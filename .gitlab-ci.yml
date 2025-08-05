@@ -9,9 +9,9 @@ dev-deploy:
     - xdp-v2
   script:
     - gradle build
-    - docker build -t registry.xdp.vn:5000/md-service-v2:1.0.0 --rm=true  -f Dockerfile service/
-    - docker push registry.xdp.vn:5000/md-service-v2:1.0.0
-    - kubectl -n be-xdp-master-data rollout restart deployment md-service
+    - docker build -t registry.xdp.vn:5000/scm-service:dev-1.0.0 --rm=true  -f Dockerfile service/
+    - docker push registry.xdp.vn:5000/scm-service:dev-1.0.0
+    - kubectl -n scm rollout restart deployment scm-service
   only:
     - dev
 
@@ -23,8 +23,8 @@ qas-deploy:
     - xdp-v2
   script:
     - gradle build
-    - docker build -t registry.xdp.vn:5000/md-service-v2:qas-1.0.0 --rm=true  -f Dockerfile service/
-    - docker push registry.xdp.vn:5000/md-service-v2:qas-1.0.0
+    - docker build -t registry.xdp.vn:5000/scm-service:qas-1.0.0 --rm=true  -f Dockerfile service/
+    - docker push registry.xdp.vn:5000/scm-service:qas-1.0.0
   only:
     - qas
   except:
@@ -37,8 +37,8 @@ prod-deploy:
   #when: manual
   script:
     - gradle build
-    - docker build -t $CI_REGISTRY/$CI_GROUP/md-service:$CI_COMMIT_TAG --rm=true  -f Dockerfile service/
-    - docker push $CI_REGISTRY/$CI_GROUP/md-service:$CI_COMMIT_TAG
+    - docker build -t $CI_REGISTRY/$CI_GROUP/scm-service:$CI_COMMIT_TAG --rm=true  -f Dockerfile service/
+    - docker push $CI_REGISTRY/$CI_GROUP/scm-service:$CI_COMMIT_TAG
     - $HOME/helm_publish.sh sicix $CI_COMMIT_TAG
   only:
     - /^prod-[0-9]+(?:.[0-9]+)+(?:.[0-9]+)+$/
