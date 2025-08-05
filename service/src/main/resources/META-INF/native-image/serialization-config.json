@@ -1,0 +1,53 @@
+[
+  {
+    "name": "com.xdp.taskcenter.model.Task"
+  },
+  {
+    "name": "com.xdp.taskcenter.model.WorkLog"
+  },
+  {
+    "name": "com.xdp.taskcenter.model.TaskMetric"
+  },
+  {
+    "name": "com.xdp.taskcenter.model.EmployeeMetricSummary"
+  },
+  {
+    "name": "com.xdp.taskcenter.dto.TaskRequest"
+  },
+  {
+    "name": "com.xdp.taskcenter.dto.WorkLogRequest"
+  },
+  {
+    "name": "com.xdp.taskcenter.dto.RequestContext"
+  },
+  {
+    "name": "io.opentelemetry.api.trace.SpanContext"
+  },
+  {
+    "name": "io.opentelemetry.api.trace.TraceState"
+  },
+  {
+    "name": "io.opentelemetry.api.baggage.Baggage"
+  },
+  {
+    "name": "java.util.HashMap"
+  },
+  {
+    "name": "java.util.ArrayList"
+  },
+  {
+    "name": "java.util.LinkedHashMap"
+  },
+  {
+    "name": "java.time.LocalDateTime"
+  },
+  {
+    "name": "java.time.LocalDate"
+  },
+  {
+    "name": "java.time.Duration"
+  },
+  {
+    "name": "java.math.BigDecimal"
+  }
+] 

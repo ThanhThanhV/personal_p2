@@ -1,0 +1,38 @@
+[
+  {
+    "interfaces": [
+      "org.springframework.data.jpa.repository.JpaRepository",
+      "org.springframework.data.repository.Repository"
+    ]
+  },
+  {
+    "interfaces": [
+      "io.opentelemetry.api.trace.Tracer"
+    ]
+  },
+  {
+    "interfaces": [
+      "io.opentelemetry.api.metrics.Meter"
+    ]
+  },
+  {
+    "interfaces": [
+      "io.micrometer.core.instrument.MeterRegistry"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.transaction.PlatformTransactionManager"
+    ]
+  },
+  {
+    "interfaces": [
+      "javax.sql.DataSource"
+    ]
+  },
+  {
+    "interfaces": [
+      "org.springframework.kafka.core.KafkaOperations"
+    ]
+  }
+] 

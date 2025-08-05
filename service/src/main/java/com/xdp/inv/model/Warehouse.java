@@ -1,0 +1,66 @@
+package com.xdp.inv.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.Constants;
+import com.xdp.inv.dto.WarehouseRequest;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.GenericGenerator;
+
+@Entity
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(indexes = {
+        @Index(name = "warehouse_code_idx", columnList = "companyId, code"),
+        @Index(name = "warehouse_site_idx", columnList = "companyId, siteId")
+})
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class Warehouse extends PersistableEntity<Long> {
+    @Id
+    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
+    @GeneratedValue(generator = "id")
+    private Long id;
+
+    private String code;
+    private String name;
+    private Long siteId;
+    private String description;
+
+    public static Warehouse of(RequestContext context, WarehouseRequest dto) {
+        return Warehouse.builder()
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .code(dto.getCode())
+                .name(dto.getName())
+                .siteId(dto.getSiteId())
+                .description(dto.getDescription())
+                .build();
+    }
+
+    public void updateFrom(RequestContext context, WarehouseRequest request) {
+        this.setName(request.getName());
+        this.setSiteId(request.getSiteId());
+        this.setDescription(request.getDescription());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+    }
+
+    public void changeStatus(RequestContext context, Integer status) {
+        this.setStatus(status);
+        this.setModifiedDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
+    }
+}

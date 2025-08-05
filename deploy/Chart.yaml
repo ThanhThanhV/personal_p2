@@ -1,0 +1,13 @@
+apiVersion: v2
+name: taskcenter-service
+description: TaskCenter Service
+home: https://sicix.vn
+keywords:
+  - xdp
+  - sicix
+maintainers:
+  - name: xdp
+    email: ducta286@gmail.com
+type: application
+version: 2.0.12
+appVersion: "prod-2.0.12"

@@ -1,0 +1,55 @@
+package com.xdp.inv.repository;
+
+import com.xdp.lib.repo.BaseRepo;
+import com.xdp.inv.model.Item;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ItemRepo extends BaseRepo<Item, Long> {
+    Optional<Item> findByCompanyIdAndCode(Long cid, String code);
+
+    Optional<Item> findByCompanyIdAndId(Long cid, Long id);
+
+    List<Item> findByCompanyIdAndCategoryId(Long cid, Long categoryId);
+
+    @Query("SELECT i FROM Item i" +
+            "    WHERE i.companyId = :companyId " +
+            "       AND (LOWER(CONCAT( " +
+            "               COALESCE(i.code, ''), " +
+            "               COALESCE(i.name, ''), " +
+            "               COALESCE(i.barcode, ''), " +
+            "               COALESCE(i.sku, ''))) " +
+            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "    ORDER BY i.createDate DESC ")
+    Page<Item> findByCompanyId(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("SELECT i FROM Item i" +
+            "    WHERE i.companyId = :companyId " +
+            "       AND i.categoryId = :categoryId " +
+            "       AND (LOWER(CONCAT( " +
+            "               COALESCE(i.code, ''), " +
+            "               COALESCE(i.name, ''), " +
+            "               COALESCE(i.barcode, ''), " +
+            "               COALESCE(i.sku, ''))) " +
+            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "    ORDER BY i.createDate DESC ")
+    Page<Item> findByCompanyIdAndCategoryId(
+            @Param("companyId") Long companyId,
+            @Param("categoryId") Long categoryId,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+}

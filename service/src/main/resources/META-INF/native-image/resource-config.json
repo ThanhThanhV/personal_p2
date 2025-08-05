@@ -1,0 +1,63 @@
+{
+  "resources": {
+    "includes": [
+      {
+        "pattern": "\\QMETA-INF/spring.factories\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports\\E"
+      },
+      {
+        "pattern": "\\QMETA-INF/spring/org.springframework.boot.actuate.autoconfigure.web.ManagementContextConfiguration.imports\\E"
+      },
+      {
+        "pattern": "\\Qapplication.yml\\E"
+      },
+      {
+        "pattern": "\\Qapplication-native.yml\\E"
+      },
+      {
+        "pattern": "\\Qapplication.properties\\E"
+      },
+      {
+        "pattern": "\\Qlogback-spring.xml\\E"
+      },
+      {
+        "pattern": "\\Qdb/migration/.*\\.sql\\E"
+      },
+      {
+        "pattern": "\\Qstatic/.*\\E"
+      },
+      {
+        "pattern": "\\Qtemplates/.*\\E"
+      },
+      {
+        "pattern": "\\Qio/opentelemetry/.*\\E"
+      },
+      {
+        "pattern": "\\Qio/micrometer/.*\\E"
+      },
+      {
+        "pattern": "\\Qorg/springframework/boot/actuate/.*\\E"
+      },
+      {
+        "pattern": "\\Qorg/hibernate/.*\\E"
+      },
+      {
+        "pattern": "\\Qorg/postgresql/.*\\E"
+      },
+      {
+        "pattern": "\\Qcom/fasterxml/jackson/.*\\E"
+      },
+      {
+        "pattern": "\\Qorg/apache/kafka/.*\\E"
+      }
+    ]
+  },
+  "bundles": [
+    {
+      "name": "messages",
+      "locales": ["en", "vi"]
+    }
+  ]
+} 

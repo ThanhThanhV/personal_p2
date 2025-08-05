@@ -1,0 +1,106 @@
+package com.xdp.inv.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.Constants;
+import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.inv.dto.ItemRequest;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.GenericGenerator;
+
+import java.math.BigDecimal;
+import java.util.Map;
+
+@Entity
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(indexes = {
+        @Index(name = "item_code_idx", columnList = "companyId, code"),
+        @Index(name = "item_category_idx", columnList = "companyId, categoryId")
+})
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class Item extends PersistableEntity<Long> {
+    @Id
+    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
+    @GeneratedValue(generator = "id")
+    private Long id;
+
+    private String code;
+    private String name;
+    private String description;
+    private Long categoryId;
+    private String unit;
+    private BigDecimal price;
+    private String barcode;
+    private String sku;
+    private String brand;
+    private String model;
+    private String manufacturer;
+    private String origin;
+    private String specifications;
+    private String notes;
+
+    @Convert(converter = HashMapConverter.class)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> attributes;
+
+    public static Item of(RequestContext context, ItemRequest dto) {
+        return Item.builder()
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .code(dto.getCode())
+                .name(dto.getName())
+                .description(dto.getDescription())
+                .categoryId(dto.getCategoryId())
+                .unit(dto.getUnit())
+                .price(dto.getPrice())
+                .barcode(dto.getBarcode())
+                .sku(dto.getSku())
+                .brand(dto.getBrand())
+                .model(dto.getModel())
+                .manufacturer(dto.getManufacturer())
+                .origin(dto.getOrigin())
+                .specifications(dto.getSpecifications())
+                .notes(dto.getNotes())
+                .attributes(dto.getAttributes())
+                .build();
+    }
+
+    public void updateFrom(RequestContext context, ItemRequest request) {
+        this.setName(request.getName());
+        this.setDescription(request.getDescription());
+        this.setCategoryId(request.getCategoryId());
+        this.setUnit(request.getUnit());
+        this.setPrice(request.getPrice());
+        this.setBarcode(request.getBarcode());
+        this.setSku(request.getSku());
+        this.setBrand(request.getBrand());
+        this.setModel(request.getModel());
+        this.setManufacturer(request.getManufacturer());
+        this.setOrigin(request.getOrigin());
+        this.setSpecifications(request.getSpecifications());
+        this.setNotes(request.getNotes());
+        this.setAttributes(request.getAttributes());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+    }
+
+    public void changeStatus(RequestContext context, Integer status) {
+        this.setStatus(status);
+        this.setModifiedDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
+    }
+}

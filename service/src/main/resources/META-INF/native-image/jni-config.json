@@ -1,0 +1,20 @@
+[
+  {
+    "name": "org.postgresql.Driver",
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "org.postgresql.util.PSQLException",
+    "allDeclaredMethods": true,
+    "allDeclaredFields": true
+  },
+  {
+    "name": "sun.security.provider.NativePRNG",
+    "allDeclaredMethods": true
+  },
+  {
+    "name": "java.security.SecureRandom",
+    "allDeclaredMethods": true
+  }
+] 

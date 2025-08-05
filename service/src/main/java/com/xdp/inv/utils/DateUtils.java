@@ -1,0 +1,74 @@
+package com.xdp.inv.utils;
+
+import com.xdp.lib.utils.DateUtil;
+import lombok.extern.slf4j.Slf4j;
+
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjuster;
+import java.time.temporal.TemporalAdjusters;
+import java.time.temporal.WeekFields;
+import java.util.Date;
+
+@Slf4j
+public class DateUtils extends DateUtil {
+
+    public static final WeekFields DEFAULT_WEEK_FIELDS = WeekFields.ISO;
+
+    public static LocalDateTime convertToLocalDateTime(String dateTimeString) {
+        if (dateTimeString == null || dateTimeString.isEmpty()) {
+            return null;
+        }
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DEFAULT_DATE_FORMAT);
+        OffsetDateTime offsetDateTime = OffsetDateTime.parse(dateTimeString, formatter);
+        return offsetDateTime.toLocalDateTime();
+    }
+
+    public static Date convertToDate(String date) {
+        return toDate(convertToLocalDateTime(date));
+    }
+
+    public static LocalDate getFirstDayOfWeek(LocalDate date) {
+        return getFirstDayOfWeek(date, DEFAULT_WEEK_FIELDS);
+    }
+
+    public static LocalDate getFirstDayOfWeek(LocalDate date, WeekFields weekFields) {
+        DayOfWeek isoFirstDayOfWeek = weekFields.getFirstDayOfWeek();
+        return date.with(weekFields.dayOfWeek(), isoFirstDayOfWeek.getValue());
+    }
+
+
+    public static LocalDateTime getLocalDateTimeOf(Date date, TemporalAdjuster adjuster) {
+        LocalDateTime localDateTime = toLocalDateTime(date);
+        return localDateTime.with(adjuster);
+    }
+
+    public static Date toDate(LocalDateTime date) {
+        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
+        return Date.from(date.atZone(zoneId).toInstant());
+    }
+
+    public static Date toDate(LocalDate date) {
+        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
+        return Date.from(date.atStartOfDay(zoneId).toInstant());
+    }
+
+    public static LocalDateTime toLocalDateTime(Date date) {
+        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
+        return date.toInstant().atZone(zoneId).toLocalDateTime();
+    }
+
+    public static String getWeek(LocalDate date) {
+        return getWeek(date, DEFAULT_WEEK_FIELDS);
+    }
+
+    public static String getWeek(LocalDate date, WeekFields weekFields) {
+        int weekOfYear = date.get(weekFields.weekOfWeekBasedYear());
+        // Lấy năm của tuần (quan trọng cho các tuần đầu/cuối năm)
+        int yearOfWeek = date.get(weekFields.weekBasedYear());
+        return String.format("%d-W%02d", yearOfWeek, weekOfYear);
+    }
+
+
+
+}

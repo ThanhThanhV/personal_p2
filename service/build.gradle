@@ -1,0 +1,67 @@
+apply plugin: "org.springframework.boot"
+dependencies {
+//    implementation "com.xdp:config-share"
+    implementation "com.xdp:user-share"
+    //implementation "com.xdp:person-share"
+    implementation "com.xdp:ns-kafka"
+    implementation 'com.xdp:ns-lib'
+    implementation 'com.xdp:ns-cache'
+    implementation "com.xdp:ns-permission"
+    implementation 'com.xdp:ns-utils'
+    implementation 'com.xdp:ns-native'
+    implementation 'com.xdp:sys-share'
+    implementation 'com.xdp:config-share'
+    implementation 'com.xdp:md-sdk'
+    implementation 'com.xdp:workflow-sdk'
+    implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+    implementation project(":share")
+    implementation 'org.jsoup:jsoup:1.20.1'
+
+    implementation "org.hibernate:hibernate-envers"
+    implementation "org.springframework.boot:spring-boot-starter-validation"
+    implementation 'io.hypersistence:hypersistence-utils-hibernate-63'
+    implementation "commons-lang:commons-lang"
+    implementation "commons-io:commons-io:2.17.0"
+    // implementation "org.springframework.boot:spring-boot-starter-webflux" // Chỉ enable nếu thực sự dùng reactive
+    implementation "org.springframework.boot:spring-boot-starter-data-jpa"
+    implementation "org.awaitility:awaitility"
+    implementation "io.vertx:vertx-core"
+    implementation "jakarta.validation:jakarta.validation-api"
+    implementation "org.springframework.kafka:spring-kafka"
+    implementation group: 'com.lmax', name: 'disruptor', version: '3.4.4'
+    runtimeOnly "org.postgresql:postgresql"
+    implementation "org.apache.commons:commons-lang3"
+    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+
+    // https://mvnrepository.com/artifact/net.sf.mpxj/mpxj
+    implementation("net.sf.mpxj:mpxj:14.2.0")
+
+    // OpenTelemetry for both JVM and Native
+    implementation 'io.opentelemetry:opentelemetry-api:1.32.0'
+    implementation 'io.opentelemetry:opentelemetry-sdk:1.32.0'
+    implementation 'io.opentelemetry:opentelemetry-exporter-otlp:1.32.0'
+//    implementation 'io.opentelemetry:opentelemetry-semconv:1.32.0-alpha'
+    implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:1.32.0'
+    // https://mvnrepository.com/artifact/org.quartz-scheduler/quartz
+    implementation("org.quartz-scheduler:quartz:2.5.0")
+    // Spring Boot 3.x OTel Instrumentation
+    implementation 'io.micrometer:micrometer-tracing-bridge-otel:1.2.0'
+    implementation 'io.opentelemetry:opentelemetry-exporter-jaeger:1.32.0'
+
+
+    bootBuildImage {
+
+        builder = 'paketobuildpacks/builder-jammy-tiny'
+        environment = [
+                'BP_NATIVE_IMAGE': 'true',
+                'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': '--initialize-at-build-time=org.apache.commons.logging.LogFactory ' +
+                        "--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener " +
+                        '-H:IncludeLocales=en,vi ' +
+                        '-H:IncludeResourceBundles=message ' +
+                        '-H:IncludeResourceBundles=language/message '
+        ]
+        createdDate = (new Date()).toInstant().toString()
+        imageName = "$System.env.NATIVE_IMAGE"
+    }
+
+}

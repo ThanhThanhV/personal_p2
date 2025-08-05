@@ -1,0 +1,70 @@
+# Multi-stage build for GraalVM Native Image
+FROM ghcr.io/graalvm/graalvm-community:21 AS builder
+
+# Install native-image
+RUN gu install native-image
+
+# Set working directory
+WORKDIR /app
+
+# Copy gradle files
+COPY gradle/ gradle/
+COPY gradlew gradlew.bat gradle.properties settings.gradle build.gradle ./
+
+# Copy source code
+COPY service/ service/
+COPY share/ share/
+
+# Make gradlew executable
+RUN chmod +x gradlew
+
+# Build native image
+RUN ./gradlew :service:nativeCompile \
+    --no-daemon \
+    --no-build-cache \
+    -Dorg.gradle.jvmargs="-Xmx8g -XX:MaxMetaspaceSize=1g"
+
+# Runtime stage
+FROM ubuntu:22.04
+
+# Install required packages for native image
+RUN apt-get update && \
+    apt-get install -y \
+    ca-certificates \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create app user
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+# Create directories
+RUN mkdir -p /app/logs && \
+    chown -R appuser:appuser /app
+
+# Copy native executable
+COPY --from=builder /app/service/build/native/nativeCompile/taskcenter-service-native /app/taskcenter-service-native
+
+# Set ownership
+RUN chown appuser:appuser /app/taskcenter-service-native && \
+    chmod +x /app/taskcenter-service-native
+
+# Switch to app user
+USER appuser
+
+# Set working directory
+WORKDIR /app
+
+# Expose ports
+EXPOSE 8080 9464
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8080/actuator/health || exit 1
+
+# Environment variables
+ENV SPRING_PROFILES_ACTIVE=native
+ENV OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED=true
+ENV OTEL_INSTRUMENTATION_SPRING_BOOT_ENABLED=true
+
+# Run the native application
+ENTRYPOINT ["./taskcenter-service-native"] 

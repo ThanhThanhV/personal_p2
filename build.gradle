@@ -1,0 +1,103 @@
+buildscript {
+    repositories {
+        mavenLocal ()
+        maven {
+            url "http://oss.xdp.vn/repository/maven-releases/"
+            allowInsecureProtocol = true
+            credentials {
+                username 'ndu6'
+                password 'Nzp5ekwXTScGdVKThTNgL44DnUJnUNez'
+            }
+        }
+        mavenCentral()
+        maven {
+            url "https://plugins.gradle.org/m2/"
+        }
+
+    }
+    dependencies {
+        classpath "org.springframework.boot:spring-boot-gradle-plugin:${springBootVersion}"
+        classpath "io.spring.gradle:dependency-management-plugin:${springDependenciesManagementVersion}"
+        classpath "gradle.plugin.com.avast.gradle:gradle-docker-compose-plugin:${dockerComposePluginVersion}"
+    }
+
+}
+
+plugins {
+    id "org.sonarqube" version "4.2.1.3168"
+    id 'org.graalvm.buildtools.native' version '0.9.28'
+}
+
+
+subprojects {
+    apply plugin: "io.spring.dependency-management"
+    apply plugin: "java-library"
+    apply plugin: 'idea'
+    apply plugin: "org.graalvm.buildtools.native"
+    sourceCompatibility = '21'
+    targetCompatibility = '21'
+
+    group = group
+    version = version
+
+    idea {
+        module {
+            downloadJavadoc = true
+            downloadSources = true
+        }
+    }
+
+    dependencyManagement {
+        imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" }
+        imports { mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}" }
+
+        dependencies {
+
+            dependency "com.xdp:ns-lib:${libVersion}"
+            dependency "com.xdp:ns-kafka:${kafkaVersion}"
+            dependency "com.xdp:ns-cache:${cacheVersion}"
+            dependency "com.xdp:ns-utils:${utilsVersion}"
+            dependency "com.xdp:ns-native:${nativeVersion}"
+            dependency "com.xdp:ns-permission:${permissionVersion}"
+            dependency "com.xdp:user-share:${userShareVersion}"
+            dependency "com.xdp:config-share:${configShareVersion}"
+            dependency "com.xdp:sys-share:${sysVersion}"
+            dependency "com.xdp:md-sdk:${mdSdkVersion}"
+            dependency "com.xdp:workflow-sdk:${workflowSdk}"
+            dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
+            dependency "commons-lang:commons-lang:${commonsLangVersion}"
+            dependency "commons-validator:commons-validator:${commonsValidatorVersion}"
+            dependency "com.google.guava:guava:${guavaVersion}"
+            dependency "io.hypersistence:hypersistence-utils-hibernate-63:${utilsHibernateVersion}"
+            dependency "org.awaitility:awaitility:${awaitilityVersion}"
+            dependency "io.vertx:vertx-core:${vertxVersion}"
+            dependency "org.hibernate:hibernate-envers:${hibernateEnvers}"
+        }
+    }
+
+    dependencies {
+        compileOnly 'org.projectlombok:lombok'
+        annotationProcessor 'org.projectlombok:lombok'
+    }
+
+    configurations {
+        compileOnly {
+            extendsFrom annotationProcessor
+        }
+    }
+
+    repositories {
+        mavenLocal ()
+        maven {
+            url "http://oss.xdp.vn/repository/maven-releases/"
+            allowInsecureProtocol = true
+            credentials {
+                username 'ndu6'
+                password 'Nzp5ekwXTScGdVKThTNgL44DnUJnUNez'
+            }
+        }
+        mavenCentral()
+        jcenter()
+
+    }
+}
