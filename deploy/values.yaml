@@ -3,7 +3,7 @@ application:
   instance: sicix
   files:
     ConfigMap:
-      taskcenter-service:
+      scm-service:
         - key: application.yml
           path: config/application.yml
           mountPath: /ngs/config/application.yml
