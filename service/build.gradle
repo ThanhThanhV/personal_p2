@@ -15,13 +15,10 @@ dependencies {
     implementation 'com.xdp:workflow-sdk'
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
     implementation project(":share")
-    implementation 'org.jsoup:jsoup:1.20.1'
 
     implementation "org.hibernate:hibernate-envers"
     implementation "org.springframework.boot:spring-boot-starter-validation"
     implementation 'io.hypersistence:hypersistence-utils-hibernate-63'
-    implementation "commons-lang:commons-lang"
-    implementation "commons-io:commons-io:2.17.0"
     // implementation "org.springframework.boot:spring-boot-starter-webflux" // Chỉ enable nếu thực sự dùng reactive
     implementation "org.springframework.boot:spring-boot-starter-data-jpa"
     implementation "org.awaitility:awaitility"
@@ -32,9 +29,6 @@ dependencies {
     runtimeOnly "org.postgresql:postgresql"
     implementation "org.apache.commons:commons-lang3"
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-
-    // https://mvnrepository.com/artifact/net.sf.mpxj/mpxj
-    implementation("net.sf.mpxj:mpxj:14.2.0")
 
     // OpenTelemetry for both JVM and Native
     implementation 'io.opentelemetry:opentelemetry-api:1.32.0'
