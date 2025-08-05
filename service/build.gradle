@@ -42,8 +42,6 @@ dependencies {
     implementation 'io.opentelemetry:opentelemetry-exporter-otlp:1.32.0'
 //    implementation 'io.opentelemetry:opentelemetry-semconv:1.32.0-alpha'
     implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:1.32.0'
-    // https://mvnrepository.com/artifact/org.quartz-scheduler/quartz
-    implementation("org.quartz-scheduler:quartz:2.5.0")
     // Spring Boot 3.x OTel Instrumentation
     implementation 'io.micrometer:micrometer-tracing-bridge-otel:1.2.0'
     implementation 'io.opentelemetry:opentelemetry-exporter-jaeger:1.32.0'
