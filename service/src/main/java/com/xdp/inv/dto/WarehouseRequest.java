@@ -18,6 +18,25 @@ public class WarehouseRequest {
     private String name;
     private Long siteId;
     private String description;
+    private String type;
+    private Long parentId;
+    
+    // Dimension fields
+    private Double length;
+    private Double width;
+    private Double height;
+    private String dimensionUnit;
+    
+    // Capacity fields
+    private Double maxWeight;
+    private String weightUnit;
+    private Double maxVolume;
+    private String volumeUnit;
+    private Integer maxItems;
+    
+    // Location information
+    private Map<String, Object> location;
+    
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 }

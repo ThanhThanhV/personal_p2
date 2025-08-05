@@ -48,4 +48,30 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+    
+    // Hierarchy related queries
+    List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
+    
+    List<Warehouse> findByCompanyIdAndPathStartingWith(Long companyId, String pathPrefix);
+    
+    List<Warehouse> findByCompanyIdAndParentIdIsNull(Long companyId);
+    
+    List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
+    
+    List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
+    
+    @Query("SELECT w FROM Warehouse w " +
+           "WHERE w.companyId = :companyId " +
+           "AND w.parentId = :parentId " +
+           "AND w.type = :type")
+    List<Warehouse> findByCompanyIdAndParentIdAndType(
+            @Param("companyId") Long companyId,
+            @Param("parentId") Long parentId,
+            @Param("type") String type
+    );
+    
+    @Query("SELECT COUNT(w) > 0 FROM Warehouse w " +
+           "WHERE w.companyId = :companyId " +
+           "AND w.parentId = :warehouseId")
+    boolean hasChildren(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId);
 }

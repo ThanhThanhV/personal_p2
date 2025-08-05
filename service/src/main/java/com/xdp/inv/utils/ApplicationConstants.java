@@ -160,7 +160,16 @@ public class ApplicationConstants extends Constants {
         item_code_required("4041", "item_code_required", "Item code is required"),
         item_name_required("4042", "item_name_required", "Item name is required"),
         item_category_required("4043", "item_category_required", "Item category is required"),
-        item_unit_required("4044", "item_unit_required", "Item unit is required");
+        item_unit_required("4044", "item_unit_required", "Item unit is required"),
+        
+        // Additional warehouse validation codes
+        warehouse_type_required("4024", "warehouse_type_required", "Warehouse type is required"),
+        warehouse_invalid_child_type("4025", "warehouse_invalid_child_type", "Invalid child warehouse type for the given parent type"),
+        warehouse_bin_no_children("4026", "warehouse_bin_no_children", "Bin type warehouse cannot have children"),
+        warehouse_invalid_type("4027", "warehouse_invalid_type", "Invalid warehouse type"),
+        warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "Dimension unit is required when dimensions are specified"),
+        warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "Weight unit is required when max weight is specified"),
+        warehouse_volume_unit_required("4030", "warehouse_volume_unit_required", "Volume unit is required when max volume is specified");
 
         String code;
         String title;
