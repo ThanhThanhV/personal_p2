@@ -1,55 +1,65 @@
-dbschema: taskcenter_service
-applicationName: taskcenter-service
+dbschema: inventory
+applicationName: inventory-service
+ROUTE_CONTEXT: 'https://dev-api.xdp.vn/xdp'
+API_key: ${API_KEY}
+
 server:
-  port: 8080
+  port: 8093
+  error:
+    include-message: always
+    include-binding-errors: always
+    include-stacktrace: on_param
+    include-exception: false
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
-  shutdown: graceful
+
 spring:
   main:
     allow-bean-definition-overriding: true
   jackson:
-    date-format: ${DATE_FORMAT}
-    time-zone: ${TZ}
-  application:
-    name: taskcenter-service
+    serialization:
+      write-dates-as-timestamps: false
+    date-format: "yyyy-MM-dd'T'HH:mm:ssZ"
+    time-zone: "Asia/Ho_Chi_Minh"
+    default-property-inclusion: non_null
   output:
     ansi:
-      enabled: never
+      enabled: always
+  messages:
+    basename: language/message
+    encoding: UTF-8
+    cache-duration: -1
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: ${dbschema}
+        jdbc:
+          lob.non_contextual_creation: true
+          fetch_size: 50
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified
+    username: xdp
+    password: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
   flyway:
     schemas:
       - ${dbschema}
     enabled: false
+
   kafka:
-    bootstrap-servers: ${KAFKA_URL}
-    group: ${nspace.application}
-    producer:
-      key-serializer: org.apache.kafka.common.serialization.StringSerializer
-      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
-eventuatelocal:
-  zookeeper:
-    connection:
-      string: ${ZOOKEEPER_URL}
-management:
-  endpoints:
-    enabled-by-default: false
-    web:
-      exposure:
-        include: prometheus, health
+    bootstrap-servers: 172.16.101.36:9092
+    group: ${dbschema}
+  management:
+    endpoints:
+      enabled-by-default: false
+      web:
+        exposure:
+          include: prometheus, health
   health:
     livenessstate:
       enabled: true
@@ -61,80 +71,94 @@ management:
       show-components: always
     prometheus:
       enabled: true
-logging:
-  level:
-    io.eventuate: info
-    io.eventuate.tram: info
-    org.springframework.orm.jpa: info
-    org.hibernate.SQL: info
-    org.springframework.jdbc.core: info
-    org.hibernate.type.descriptor.sql.BasicBinder: info
+
+  logging:
+    level:
+      io.eventuate: debug
+      io.eventuate.tram: trace
+      org.springframework.orm.jpa: trace
+      org.hibernate.SQL: debug
+      org.springframework.jdbc.core: debug
+      org.hibernate.type.descriptor.sql.BasicBinder: trace
+
+eventuatelocal:
+  kafka:
+    bootstrap:
+      servers: ${DOCKER_HOST_IP:172.16.101.36}:9092
+  zookeeper:
+    connection:
+      string: ${DOCKER_HOST_IP:172.16.101.36}:2181
+
 nspace:
-  token: 1
+  worklog:
+    validation:
+      enable: false
+  tenant:
+    default: false
+  sync-handle: taskcenter-service-local
   policy: false
   cache:
-    config: ${REDIS_CONFIG}
-    expires: 0
-    expireAfter: write
+    config: '{"singleServerConfig":{"tcpNoDelay":true,"idleConnectionTimeout":10000,"connectTimeout":10000,"timeout":3000,"retryAttempts":3,"retryInterval":1500,"password":null,"subscriptionsPerConnection":100,"clientName":${nspace.application},"address":"redis://172.16.101.36:6379","subscriptionConnectionMinimumIdleSize":1,"subscriptionConnectionPoolSize":50,"connectionMinimumIdleSize":10,"connectionPoolSize":64,"database":0,"dnsMonitoringInterval":5000},"threads":2,"nettyThreads":2}'
   application: ${applicationName}
+
   service:
     storage:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/storage
     signature:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/signature
-    task:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/task
-      cache:
-        expires: 5
-        expiresAfter: write
-    notice:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/notice
-    config:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/config
-      cache:
-        expires: 5
-        expiresAfter: write
     user:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      key: ${API_KEY}
+      headers: '{"key":"test","cid":0,"uid":"system"}'
       URL: ${ROUTE_CONTEXT}/account
       cache:
         expires: 5
         expiresAfter: write
     event:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/event
-    ticket:
+    config:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      url: ${ROUTE_CONTEXT}/config
+      cache:
+        expires: 5
+        expiresAfter: write
+      #URL: ${ROUTE_CONTEXT}/config
+    workflow:
       key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/ticket
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      URL: http://localhost:8093/
+    task:
+      key: ${API_KEY}
+      #URL: http://localhost:8093/
+      URL: ${ROUTE_CONTEXT}/task
+      cache:
+        expires: 5
+        expiresAfter: write
     project:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/project
-    request:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      url: ${ROUTE_CONTEXT}/wf/request
+      URL: http://api.gateway.svc.cluster.local:8082/nspace/project
+    ticket:
+      key: ${API_KEY}
+      URL: http://api.gateway.svc.cluster.local:8082/nspace/ticket
     person:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      headers: '{"key":"test","cid":0,"uid":"system"}'
       url: ${ROUTE_CONTEXT}/person
       cache:
         expires: 5
         expiresAfter: write
+
     system:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      headers: '{"key":"test","cid":0,"uid":"system"}'
       key: ${API_KEY}
       url: ${ROUTE_CONTEXT}/system
       cache:
-        expires: 5
+        expires: 1
+        expiresAfter: write
+    md:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/md
+    hcm:
+      headers: '{"key":"test","cid":0,"uid":"1","application":"${applicationName}"}'
+      url: https://dev-api.xdp.vn/xdp/v2/hcm

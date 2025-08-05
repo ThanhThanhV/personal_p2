@@ -1,6 +1,6 @@
 apiVersion: v2
-name: taskcenter-service
-description: TaskCenter Service
+name: scm-service
+description: scm Service
 home: https://sicix.vn
 keywords:
   - xdp
@@ -9,5 +9,5 @@ maintainers:
   - name: xdp
     email: ducta286@gmail.com
 type: application
-version: 2.0.12
-appVersion: "prod-2.0.12"
+version: 1.0.0
+appVersion: "prod-1.0.0"

@@ -15,7 +15,7 @@ container:
       protocol: TCP
   replicaCount: 1
   image:
-    repository: taskcenter-service
+    repository: scm-service
     pullPolicy: Always
     # Overrides the image tag whose default is the chart appVersion.
     tag: ""
