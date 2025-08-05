@@ -16,7 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/transaction-type")
+@RequestMapping("/transaction/type")
 @RequiredArgsConstructor
 public class TransactionTypeController {
 

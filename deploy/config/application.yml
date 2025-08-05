@@ -4,7 +4,7 @@ ROUTE_CONTEXT: 'https://dev-api.xdp.vn/xdp'
 API_key: ${API_KEY}
 
 server:
-  port: 8093
+  port: 8080
   error:
     include-message: always
     include-binding-errors: always
@@ -15,6 +15,7 @@ server:
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
 
 spring:
+  application.name: ${applicationName}
   main:
     allow-bean-definition-overriding: true
   jackson:
