@@ -35,34 +35,16 @@ public class Warehouse extends PersistableEntity<Long> {
     private Long parentId;
     private Long siteId;
     private String code;
-    //warehouse,rack,shelf,bin
+    //warehouse/zone/rack
     private String type;
     private String name;
     private String capacityCode;
-    
     // Hierarchy fields
     private Integer level;
     @Column(columnDefinition = "text")
     private String path;
     private Boolean isLeaf;
-    
-    // Dimension fields
-    private Double length;
-    private Double width; 
-    private Double height;
-    private String dimensionUnit; // cm, m, etc.
-    
-    // Capacity fields
-    private Double maxWeight;
-    private String weightUnit; // kg, ton
-    private Double maxVolume;
-    private String volumeUnit; // m3, l
-    private Integer maxItems;
-    
-    @Convert(converter = HashMapConverter.class)
-    @Column(columnDefinition = "text")
-    private Map<String, Object> location;
-    
+
     @Column(columnDefinition = "text")
     private String description;
 
@@ -80,16 +62,6 @@ public class Warehouse extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .type(dto.getType())
                 .parentId(dto.getParentId())
-                .length(dto.getLength())
-                .width(dto.getWidth())
-                .height(dto.getHeight())
-                .dimensionUnit(dto.getDimensionUnit())
-                .maxWeight(dto.getMaxWeight())
-                .weightUnit(dto.getWeightUnit())
-                .maxVolume(dto.getMaxVolume())
-                .volumeUnit(dto.getVolumeUnit())
-                .maxItems(dto.getMaxItems())
-                .location(dto.getLocation())
                 .build();
                 
         // Set hierarchy fields
@@ -102,22 +74,6 @@ public class Warehouse extends PersistableEntity<Long> {
         this.setSiteId(request.getSiteId());
         this.setDescription(request.getDescription());
         this.setType(request.getType());
-        
-        // Update dimensions
-        this.setLength(request.getLength());
-        this.setWidth(request.getWidth());
-        this.setHeight(request.getHeight());
-        this.setDimensionUnit(request.getDimensionUnit());
-        
-        // Update capacity
-        this.setMaxWeight(request.getMaxWeight());
-        this.setWeightUnit(request.getWeightUnit());
-        this.setMaxVolume(request.getMaxVolume());
-        this.setVolumeUnit(request.getVolumeUnit());
-        this.setMaxItems(request.getMaxItems());
-        
-        // Update location
-        this.setLocation(request.getLocation());
         
         // Update parent relationship if changed
         if (!java.util.Objects.equals(this.parentId, request.getParentId())) {

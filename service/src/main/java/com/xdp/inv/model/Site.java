@@ -31,8 +31,6 @@ public class Site extends PersistableEntity<Long> {
     private String code;
     private String name;
     private String address;
-    private String phone;
-    private String email;
     private String description;
 
     public static Site of(RequestContext context, SiteRequest dto) {
@@ -46,8 +44,6 @@ public class Site extends PersistableEntity<Long> {
                 .code(dto.getCode())
                 .name(dto.getName())
                 .address(dto.getAddress())
-                .phone(dto.getPhone())
-                .email(dto.getEmail())
                 .description(dto.getDescription())
                 .build();
     }
@@ -55,8 +51,6 @@ public class Site extends PersistableEntity<Long> {
     public void updateFrom(RequestContext context, SiteRequest request) {
         this.setName(request.getName());
         this.setAddress(request.getAddress());
-        this.setPhone(request.getPhone());
-        this.setEmail(request.getEmail());
         this.setDescription(request.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());

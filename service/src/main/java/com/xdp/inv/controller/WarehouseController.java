@@ -140,4 +140,87 @@ public class WarehouseController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @GetMapping("/{id}/children")
+    @Operation(summary = "Get direct children of a warehouse")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getChildren(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findChildren(RequestContext.of(companyId, requester), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/roots")
+    @Operation(summary = "Get all root warehouses (warehouses without parent)")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getRootWarehouses(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findRootWarehouses(RequestContext.of(companyId, requester)));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/leaves")
+    @Operation(summary = "Get all leaf warehouses (warehouses without children)")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getLeafWarehouses(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findLeafWarehouses(RequestContext.of(companyId, requester)));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/type/{type}")
+    @Operation(summary = "Get warehouses by type")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getByType(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable String type) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findByType(RequestContext.of(companyId, requester), type));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/path")
+    @Operation(summary = "Get warehouses by path prefix")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getByPath(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @Parameter(description = "Path prefix to search") @RequestParam String path) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.findByPath(RequestContext.of(companyId, requester), path));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @DeleteMapping("/{id}/with-children")
+    @Operation(summary = "Delete warehouse and all its children")
+    @ActionMapping(action = TaskPermission.DELETE)
+    public ResponseEntity<?> deleteWithChildren(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            warehouseService.deleteWithChildren(RequestContext.of(companyId, requester), id);
+            return ResponseUtils.handlerSuccess("Warehouse and its children deleted successfully");
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 }
