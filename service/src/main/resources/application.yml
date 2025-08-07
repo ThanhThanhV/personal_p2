@@ -58,6 +58,8 @@ org:
       audit_table_suffix: _aud
 
 nspace:
+  error:
+    prefix: INV-
   tenant:
     default: true
   reminder:
