@@ -90,6 +90,8 @@ eventuatelocal:
       string: ${DOCKER_HOST_IP:172.16.101.36}:2181
 
 nspace:
+  error:
+    prefix: INV
   worklog:
     validation:
       enable: false

@@ -46,7 +46,7 @@ public class WarehouseService {
         }
 
         // Validate parent if specified
-        if (request.getParentId() != null) {
+        if (request.getParentId() != null && !request.getParentId().equals(0L)) {
             Warehouse parent = findById(context, request.getParentId());
             validateParentChild(parent, request);
         }
