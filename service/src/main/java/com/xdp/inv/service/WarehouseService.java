@@ -1,12 +1,12 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.inv.dto.WarehouseRequest;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -44,20 +44,20 @@ public class WarehouseService {
         if (StringUtils.isEmpty(request.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
-        
+
         // Validate parent if specified
         if (request.getParentId() != null) {
             Warehouse parent = findById(context, request.getParentId());
             validateParentChild(parent, request);
         }
-        
+
         // Validate dimensions if provided
         if (request.getLength() != null || request.getWidth() != null || request.getHeight() != null) {
             if (request.getDimensionUnit() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_dimension_unit_required);
             }
         }
-        
+
         // Validate capacity if provided
         if (request.getMaxWeight() != null && request.getWeightUnit() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
@@ -65,26 +65,31 @@ public class WarehouseService {
         if (request.getMaxVolume() != null && request.getVolumeUnit() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_volume_unit_required);
         }
-        
+
         // Check if site exists
         siteService.findById(context, request.getSiteId());
     }
-    
+
     private void validateParentChild(Warehouse parent, WarehouseRequest child) {
         // Validate warehouse type hierarchy
         switch (parent.getType().toLowerCase()) {
             case "warehouse":
-                if (!child.getType().toLowerCase().equals("rack")) {
+                if (!child.getType().equalsIgnoreCase("zone")) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
+                }
+                break;
+            case "zone":
+                if (!child.getType().equalsIgnoreCase("rack")) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
                 }
                 break;
             case "rack":
-                if (!child.getType().toLowerCase().equals("shelf")) {
+                if (!child.getType().equalsIgnoreCase("shelf")) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
                 }
                 break;
             case "shelf":
-                if (!child.getType().toLowerCase().equals("bin")) {
+                if (!child.getType().equalsIgnoreCase("bin")) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
                 }
                 break;
@@ -94,18 +99,15 @@ public class WarehouseService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_type);
         }
     }
-    
+
     private void updateHierarchyFields(Warehouse warehouse) {
         if (warehouse.getParentId() == null) {
             warehouse.setLevel(1);
-            warehouse.setPath(warehouse.getId().toString());
             warehouse.setIsLeaf(true);
         } else {
             Warehouse parent = findById(new RequestContext(), warehouse.getParentId());
             warehouse.setLevel(parent.getLevel() + 1);
-            warehouse.setPath(parent.getPath() + "/" + warehouse.getId());
             warehouse.setIsLeaf(true);
-            
             // Update parent's isLeaf status
             parent.setIsLeaf(false);
             repo.save(parent);
@@ -124,18 +126,18 @@ public class WarehouseService {
     @Transactional
     public Warehouse update(RequestContext context, Long id, WarehouseRequest request) {
         Warehouse warehouse = findById(context, id);
-        
+
         // Store old parent ID to check if it changed
         Long oldParentId = warehouse.getParentId();
-        
+
         valid(context, request);
         warehouse.updateFrom(context, request);
-        
+
         // If parent changed, update hierarchy
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
             updateHierarchyFields(warehouse);
         }
-        
+
         return repo.save(warehouse);
     }
 
@@ -176,46 +178,30 @@ public class WarehouseService {
     public Page<Warehouse> getAllBySiteId(RequestContext context, Long siteId, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId, keyword, status, pageable);
     }
-    
+
     @Transactional(readOnly = true)
     public List<Warehouse> findChildren(RequestContext context, Long parentId) {
         return repo.findByCompanyIdAndParentId(context.getCompanyId(), parentId);
     }
-    
+
     @Transactional(readOnly = true)
     public List<Warehouse> findByPath(RequestContext context, String path) {
         return repo.findByCompanyIdAndPathStartingWith(context.getCompanyId(), path);
     }
-    
+
     @Transactional(readOnly = true)
     public List<Warehouse> findRootWarehouses(RequestContext context) {
         return repo.findByCompanyIdAndParentIdIsNull(context.getCompanyId());
     }
-    
+
     @Transactional(readOnly = true)
     public List<Warehouse> findByType(RequestContext context, String type) {
         return repo.findByCompanyIdAndType(context.getCompanyId(), type);
     }
-    
+
     @Transactional(readOnly = true)
     public List<Warehouse> findLeafWarehouses(RequestContext context) {
         return repo.findByCompanyIdAndIsLeafTrue(context.getCompanyId());
     }
-    
-    @Transactional
-    public void deleteWithChildren(RequestContext context, Long id) {
-        Warehouse warehouse = findById(context, id);
-        List<Warehouse> children = findByPath(context, warehouse.getPath());
-        repo.deleteAll(children);
-        
-        // Update parent's isLeaf status if needed
-        if (warehouse.getParentId() != null) {
-            Warehouse parent = findById(context, warehouse.getParentId());
-            List<Warehouse> remainingSiblings = findChildren(context, parent.getId());
-            if (remainingSiblings.isEmpty()) {
-                parent.setIsLeaf(true);
-                repo.save(parent);
-            }
-        }
-    }
+
 }
