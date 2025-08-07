@@ -208,19 +208,19 @@ public class WarehouseController {
             return ResponseUtils.handlerException(ex);
         }
     }
-
-    @DeleteMapping("/{id}/with-children")
-    @Operation(summary = "Delete warehouse and all its children")
-    @ActionMapping(action = TaskPermission.DELETE)
-    public ResponseEntity<?> deleteWithChildren(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
-        try {
-            warehouseService.deleteWithChildren(RequestContext.of(companyId, requester), id);
-            return ResponseUtils.handlerSuccess("Warehouse and its children deleted successfully");
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
+//
+//    @DeleteMapping("/{id}/with-children")
+//    @Operation(summary = "Delete warehouse and all its children")
+//    @ActionMapping(action = TaskPermission.DELETE)
+//    public ResponseEntity<?> deleteWithChildren(
+//            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+//            @RequestHeader("uid") String requester,
+//            @PathVariable Long id) {
+//        try {
+//            warehouseService.deleteWithChildren(RequestContext.of(companyId, requester), id);
+//            return ResponseUtils.handlerSuccess("Warehouse and its children deleted successfully");
+//        } catch (Exception ex) {
+//            return ResponseUtils.handlerException(ex);
+//        }
+//    }
 }
