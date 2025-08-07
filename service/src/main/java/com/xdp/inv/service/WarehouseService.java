@@ -185,11 +185,6 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> findByPath(RequestContext context, String path) {
-        return repo.findByCompanyIdAndPathStartingWith(context.getCompanyId(), path);
-    }
-
-    @Transactional(readOnly = true)
     public List<Warehouse> findRootWarehouses(RequestContext context) {
         return repo.findByCompanyIdAndParentIdIsNull(context.getCompanyId());
     }
