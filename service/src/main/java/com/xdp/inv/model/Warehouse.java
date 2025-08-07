@@ -41,8 +41,6 @@ public class Warehouse extends PersistableEntity<Long> {
     private String capacityCode;
     // Hierarchy fields
     private Integer level;
-    @Column(columnDefinition = "text")
-    private String path;
     private Boolean isLeaf;
 
     @Column(columnDefinition = "text")
@@ -87,17 +85,6 @@ public class Warehouse extends PersistableEntity<Long> {
     
     private void initializeHierarchy(Long parentId) {
         this.parentId = parentId;
-        if (parentId == null) {
-            this.level = 1;
-            this.path = this.id.toString();
-            this.isLeaf = true;
-        } else {
-            // Note: Parent's information should be fetched from database
-            // This is just a placeholder - actual implementation in service layer
-            this.level = null; // Will be set in service layer
-            this.path = null;  // Will be set in service layer
-            this.isLeaf = true;
-        }
     }
 
     public void changeStatus(RequestContext context, Integer status) {
