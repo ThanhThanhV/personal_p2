@@ -100,12 +100,13 @@ public class WarehouseService {
         }
     }
 
-    private void updateHierarchyFields(Warehouse warehouse) {
+    @Transactional
+    protected void updateHierarchyFields(RequestContext context, Warehouse warehouse) {
         if (warehouse.getParentId() == null || (warehouse.getParentId().equals(0L))) {
             warehouse.setLevel(1);
             warehouse.setIsLeaf(true);
         } else {
-            Warehouse parent = findById(new RequestContext(), warehouse.getParentId());
+            Warehouse parent = findById(context, warehouse.getParentId());
             warehouse.setLevel(parent.getLevel() + 1);
             warehouse.setIsLeaf(true);
             // Update parent's isLeaf status
@@ -119,7 +120,7 @@ public class WarehouseService {
         valid(context, request);
         checkExists(context, request);
         Warehouse warehouse = repo.save(Warehouse.of(context, request));
-        updateHierarchyFields(warehouse);
+        updateHierarchyFields(context,warehouse);
         return repo.save(warehouse);
     }
 
@@ -135,7 +136,7 @@ public class WarehouseService {
 
         // If parent changed, update hierarchy
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
-            updateHierarchyFields(warehouse);
+            updateHierarchyFields(context,warehouse);
         }
 
         return repo.save(warehouse);
