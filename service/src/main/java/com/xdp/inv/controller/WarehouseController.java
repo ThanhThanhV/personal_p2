@@ -194,20 +194,20 @@ public class WarehouseController {
             return ResponseUtils.handlerException(ex);
         }
     }
-
-    @GetMapping("/path")
-    @Operation(summary = "Get warehouses by path prefix")
-    @ActionMapping(action = TaskPermission.VIEW)
-    public ResponseEntity<?> getByPath(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Parameter(description = "Path prefix to search") @RequestParam String path) {
-        try {
-            return ResponseUtils.handlerSuccess(warehouseService.findByPath(RequestContext.of(companyId, requester), path));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
+//
+//    @GetMapping("/path")
+//    @Operation(summary = "Get warehouses by path prefix")
+//    @ActionMapping(action = TaskPermission.VIEW)
+//    public ResponseEntity<?> getByPath(
+//            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+//            @RequestHeader("uid") String requester,
+//            @Parameter(description = "Path prefix to search") @RequestParam String path) {
+//        try {
+//            return ResponseUtils.handlerSuccess(warehouseService.findByPath(RequestContext.of(companyId, requester), path));
+//        } catch (Exception ex) {
+//            return ResponseUtils.handlerException(ex);
+//        }
+//    }
 //
 //    @DeleteMapping("/{id}/with-children")
 //    @Operation(summary = "Delete warehouse and all its children")
