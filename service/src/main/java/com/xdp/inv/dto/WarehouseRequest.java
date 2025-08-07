@@ -21,7 +21,8 @@ public class WarehouseRequest {
     private Long siteId;
     private String description;
     private String type;
-    private Long parentId;
+    @Builder.Default
+    private Long parentId=0L;
     
     // Dimension fields
     private Double length;
