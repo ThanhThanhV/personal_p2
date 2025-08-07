@@ -52,8 +52,6 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     // Hierarchy related queries
     List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
     
-    List<Warehouse> findByCompanyIdAndPathStartingWith(Long companyId, String pathPrefix);
-    
     List<Warehouse> findByCompanyIdAndParentIdIsNull(Long companyId);
     
     List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
