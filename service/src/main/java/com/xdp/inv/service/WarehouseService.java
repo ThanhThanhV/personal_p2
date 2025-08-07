@@ -101,7 +101,7 @@ public class WarehouseService {
     }
 
     private void updateHierarchyFields(Warehouse warehouse) {
-        if (warehouse.getParentId() == null || (!warehouse.getParentId().equals(0L))) {
+        if (warehouse.getParentId() == null || (warehouse.getParentId().equals(0L))) {
             warehouse.setLevel(1);
             warehouse.setIsLeaf(true);
         } else {
