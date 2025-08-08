@@ -41,8 +41,6 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_unit_required);
         }
-        // Check if category exists
-        categoryService.findById(context, request.getCategoryId());
     }
 
     @Transactional
