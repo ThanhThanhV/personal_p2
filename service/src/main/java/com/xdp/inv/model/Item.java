@@ -1,11 +1,11 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.ItemRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
-import com.xdp.lib.converter.HashMapConverter;
-import com.xdp.inv.dto.ItemRequest;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -47,7 +47,19 @@ public class Item extends PersistableEntity<Long> {
     private String manufacturer;
     private String origin;
     private String specifications;
-    private String notes;
+
+    //Loại hàng hóa
+    private Long goodsTypeId;
+    //kiểu hàng hóa
+    private Long goodsKindId;
+    //xuất xứ
+    private Long goodsOriginId;
+    //Nhóm hàng hóa
+    private Long goodsGroupId;
+    //Thuộc tính hàng hóa
+    private Long goodsPropertyId;
+    //Phương thức tính giá
+    private Long pricingMethodId;
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
@@ -74,7 +86,12 @@ public class Item extends PersistableEntity<Long> {
                 .manufacturer(dto.getManufacturer())
                 .origin(dto.getOrigin())
                 .specifications(dto.getSpecifications())
-                .notes(dto.getNotes())
+                .goodsTypeId(dto.getGoodsTypeId())
+                .goodsKindId(dto.getGoodsKindId())
+                .goodsGroupId(dto.getGoodsGroupId())
+                .goodsPropertyId(dto.getGoodsPropertyId())
+                .goodsOriginId(dto.getGoodsOriginId())
+                .pricingMethodId(dto.getPricingMethodId())
                 .attributes(dto.getAttributes())
                 .build();
     }
@@ -92,7 +109,14 @@ public class Item extends PersistableEntity<Long> {
         this.setManufacturer(request.getManufacturer());
         this.setOrigin(request.getOrigin());
         this.setSpecifications(request.getSpecifications());
-        this.setNotes(request.getNotes());
+
+        this.setGoodsOriginId(request.getGoodsOriginId());
+        this.setGoodsTypeId(request.getGoodsTypeId());
+        this.setGoodsKindId(request.getGoodsKindId());
+        this.setGoodsGroupId(request.getGoodsGroupId());
+        this.setGoodsPropertyId(request.getGoodsPropertyId());
+        this.setPricingMethodId(request.getPricingMethodId());
+
         this.setAttributes(request.getAttributes());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());

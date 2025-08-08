@@ -20,6 +20,14 @@ public class ItemRequest {
     private String code;
     private String name;
     private String description;
+
+    private Long goodsTypeId;
+    private Long goodsKindId;
+    private Long goodsOriginId;
+    private Long goodsGroupId;
+    private Long goodsPropertyId;
+    private Long pricingMethodId;
+
     private Long categoryId;
     private String unit;
     private BigDecimal price;
@@ -30,7 +38,6 @@ public class ItemRequest {
     private String manufacturer;
     private String origin;
     private String specifications;
-    private String notes;
     private Map<String, Object> attributes;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
