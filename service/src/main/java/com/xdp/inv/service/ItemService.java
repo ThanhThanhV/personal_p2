@@ -38,9 +38,6 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
         }
-        if (request.getCategoryId() == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_category_required);
-        }
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_unit_required);
         }

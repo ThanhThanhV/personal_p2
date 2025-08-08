@@ -33,6 +33,12 @@ public class ItemRequest {
     private BigDecimal price;
     private String barcode;
     private String sku;
+
+    private Integer shelfLife;
+    private Integer minOnHand;
+    private Integer maxOnHand;
+
+
     private String brand;
     private String model;
     private String manufacturer;

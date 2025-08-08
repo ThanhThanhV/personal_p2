@@ -61,6 +61,11 @@ public class Item extends PersistableEntity<Long> {
     //Phương thức tính giá
     private Long pricingMethodId;
 
+    private Integer shelfLife;
+    private Integer minOnHand;
+    private Integer maxOnHand;
+
+
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
@@ -83,6 +88,9 @@ public class Item extends PersistableEntity<Long> {
                 .sku(dto.getSku())
                 .brand(dto.getBrand())
                 .model(dto.getModel())
+                .shelfLife(dto.getShelfLife())
+                .maxOnHand(dto.getMaxOnHand())
+                .minOnHand(dto.getMinOnHand())
                 .manufacturer(dto.getManufacturer())
                 .origin(dto.getOrigin())
                 .specifications(dto.getSpecifications())
@@ -109,6 +117,9 @@ public class Item extends PersistableEntity<Long> {
         this.setManufacturer(request.getManufacturer());
         this.setOrigin(request.getOrigin());
         this.setSpecifications(request.getSpecifications());
+        this.setShelfLife(request.getShelfLife());
+        this.setMinOnHand(request.getMinOnHand());
+        this.setMaxOnHand(request.getMaxOnHand());
 
         this.setGoodsOriginId(request.getGoodsOriginId());
         this.setGoodsTypeId(request.getGoodsTypeId());
