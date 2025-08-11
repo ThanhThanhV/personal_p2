@@ -53,7 +53,7 @@ public class ApplicationConstants extends Constants {
     public static final String FIELD_KEY_DELIMITER = "#";
 
     public enum TaskEvent {
-        CHANGE_INVOLVES, WORK_LOG, CHANGE_STATE, UPDATE, CREATE, DELETE, COMPLETE, REOPEN, ASSIGN, UNASSIGN, ADD_COMMENT, DELETE_COMMENT, DEADLINE,PERCENT
+        CHANGE_INVOLVES, WORK_LOG, CHANGE_STATE, UPDATE, CREATE, DELETE, COMPLETE, REOPEN, ASSIGN, UNASSIGN, ADD_COMMENT, DELETE_COMMENT, DEADLINE, PERCENT
     }
 
     public enum SLA {
@@ -64,12 +64,12 @@ public class ApplicationConstants extends Constants {
         TASK, TICKET, CHANGE, PROBLEM
     }
 
-    public enum ValueMethod{
-        FIFO,LIFO, DATE, AVG
+    public enum ValueMethod {
+        FIFO, LIFO, DATE, AVG
     }
 
-    public enum TransactionType{
-        in,out,transfer
+    public enum TransactionType {
+        in, out, transfer
     }
 
     public enum ScheduleType {
@@ -131,45 +131,62 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
-        event_not_found("4001", "event_not_found", "Event not found"),
-        calculator_method_not_found("4002", "calculator_method_not_found", "Calculator method not found"),
-        category_type_required("4003", "category_type_required", "Category type is required"),
-        category_code_required("4004", "category_code_required", "Category code is required"),
-        category_type_code_exits("4005", "category_type_code_exits", "Category with this type and code already exists"),
+        event_not_found("4001", "event_not_found", "event_not_found"),
+        calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
+        category_type_required("4003", "category_type_required", "category_type_required"),
+        category_code_required("4004", "category_code_required", "category_code_required"),
+        category_type_code_exits("4005", "category_type_code_exits", "category_type_code_exits"),
 
         // Site validation codes
-        site_code_exists("4010", "site_code_exists", "Site with this code already exists"),
-        site_code_required("4011", "site_code_required", "Site code is required"),
-        site_name_required("4012", "site_name_required", "Site name is required"),
+        site_code_exists("4010", "site_code_exists", "site_code_exists"),
+        site_code_required("4011", "site_code_required", "site_code_required"),
+        site_name_required("4012", "site_name_required", "site_name_required"),
 
         // Warehouse validation codes
-        warehouse_code_exists("4020", "warehouse_code_exists", "Warehouse with this code already exists"),
-        warehouse_code_required("4021", "warehouse_code_required", "Warehouse code is required"),
-        warehouse_name_required("4022", "warehouse_name_required", "Warehouse name is required"),
-        warehouse_site_required("4023", "warehouse_site_required", "Warehouse site is required"),
+        warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
+        warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
+        warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
+        warehouse_site_required("4023", "warehouse_site_required", "warehouse_site_required"),
 
         // Transaction Type validation codes
-        transaction_type_code_exists("4030", "transaction_type_code_exists", "Transaction type with this code already exists"),
-        transaction_type_code_required("4031", "transaction_type_code_required", "Transaction type code is required"),
-        transaction_type_name_required("4032", "transaction_type_name_required", "Transaction type name is required"),
-        transaction_type_module_required("4033", "transaction_type_module_required", "Transaction type module is required"),
-        transaction_type_direction_required("4034", "transaction_type_direction_required", "Transaction type direction is required"),
+        transaction_type_code_exists("4030", "transaction_type_code_exists", "transaction_type_code_exists"),
+        transaction_type_code_required("4031", "transaction_type_code_required", "transaction_type_code_required"),
+        transaction_type_name_required("4032", "transaction_type_name_required", "transaction_type_name_required"),
+        transaction_type_module_required("4033", "transaction_type_module_required", "transaction_type_module_required"),
+        transaction_type_direction_required("4034", "transaction_type_direction_required", "transaction_type_direction_required"),
 
         // Item validation codes
-        item_code_exists("4040", "item_code_exists", "Item with this code already exists"),
-        item_code_required("4041", "item_code_required", "Item code is required"),
-        item_name_required("4042", "item_name_required", "Item name is required"),
-        item_category_required("4043", "item_category_required", "Item category is required"),
-        item_unit_required("4044", "item_unit_required", "Item unit is required"),
-        
+        item_code_exists("4040", "item_code_exists", "item_code_exists"),
+        item_code_required("4041", "item_code_required", "item_code_required"),
+        item_name_required("4042", "item_name_required", "item_name_required"),
+        item_category_required("4043", "item_category_required", "item_category_required"),
+        item_unit_required("4044", "item_unit_required", "item_unit_required"),
+
+        // InvHeader validation codes
+        inv_header_trans_code_exists("4050", "inv_header_trans_code_exists", "inv_header_trans_code_exists"),
+        inv_header_trans_code_required("4051", "inv_header_trans_code_required", "inv_header_trans_code_required"),
+        inv_header_trans_date_required("4052", "inv_header_trans_date_required", "inv_header_trans_date_required"),
+        inv_header_from_site_required("4053", "inv_header_from_site_required", "inv_header_from_site_required"),
+        inv_header_to_site_required("4054", "inv_header_to_site_required", "inv_header_to_site_required"),
+        inv_header_warehouse_site_mismatch("4055", "inv_header_warehouse_site_mismatch", "inv_header_warehouse_site_mismatch"),
+        inv_header_same_warehouse("4056", "inv_header_same_warehouse", "inv_header_same_warehouse"),
+        inv_header_site_required("4057", "inv_header_site_required", "inv_header_site_required"),
+        inv_header_warehouse_required("4058", "inv_header_warehouse_required", "inv_header_warehouse_required"),
+        // ItemTransaction validation codes
+        item_transaction_inv_header_required("4060", "item_transaction_inv_header_required", "item_transaction_inv_header_required"),
+        item_transaction_item_id_required("4061", "item_transaction_item_id_required", "item_transaction_item_id_required"),
+        item_transaction_quantity_required("4062", "item_transaction_quantity_required", "item_transaction_quantity_required"),
+        item_transaction_unit_required("4063", "item_transaction_unit_required", "item_transaction_unit_required"),
+        item_transaction_unit_cost_required("4064", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
+
         // Additional warehouse validation codes
-        warehouse_type_required("4024", "warehouse_type_required", "Warehouse type is required"),
-        warehouse_invalid_child_type("4025", "warehouse_invalid_child_type", "Invalid child warehouse type for the given parent type"),
-        warehouse_bin_no_children("4026", "warehouse_bin_no_children", "Bin type warehouse cannot have children"),
-        warehouse_invalid_type("4027", "warehouse_invalid_type", "Invalid warehouse type"),
-        warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "Dimension unit is required when dimensions are specified"),
-        warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "Weight unit is required when max weight is specified"),
-        warehouse_volume_unit_required("4030", "warehouse_volume_unit_required", "Volume unit is required when max volume is specified");
+        warehouse_type_required("4024", "warehouse_type_required", "warehouse_type_required"),
+        warehouse_invalid_child_type("4025", "warehouse_invalid_child_type", "warehouse_invalid_child_type"),
+        warehouse_bin_no_children("4026", "warehouse_bin_no_children", "warehouse_bin_no_children"),
+        warehouse_invalid_type("4027", "warehouse_invalid_type", "warehouse_invalid_type"),
+        warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "warehouse_dimension_unit_required"),
+        warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "warehouse_weight_unit_required"),
+        warehouse_volume_unit_required("4030", "warehouse_volume_unit_required", "warehouse_volume_unit_required");
 
         String code;
         String title;
