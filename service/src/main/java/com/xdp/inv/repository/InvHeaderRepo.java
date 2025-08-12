@@ -59,68 +59,20 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // Main search method using InvHeaderSearch DTO
     @Query("SELECT i FROM InvHeader i " +
             "WHERE i.companyId = :companyId " +
-            "  AND (:search.keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.refCode, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', LOWER(:search.keyword), '%')) " +
-            "  AND (:search.tranType = '#' OR i.type = :search.tranType) " +
-            "  AND (:search.tranDate IS NULL OR DATE(i.transDate) = DATE(:search.tranDate)) " +
-            "  AND (:search.invoiceDate IS NULL OR DATE(i.invoiceDate) = DATE(:search.invoiceDate)) " +
-            "  AND (:search.status = -1 OR i.status = :search.status) " +
-            "ORDER BY i.transDate DESC, i.createDate DESC")
-    Page<InvHeader> findByCompanyId(
+            "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
+            "  AND (:tranType = '#' OR i.type = :tranType) " +
+            "  AND (:tranDate IS NULL OR DATE(i.transDate) = DATE(:tranDate)) " +
+            "  AND (:invoiceDate IS NULL OR DATE(i.invoiceDate) = DATE(:invoiceDate)) " +
+            "  AND (:status = -1 OR i.status = :status) " +
+            "ORDER BY i.code, i.transDate DESC, i.createDate DESC")
+    Page<InvHeader> search(
             @Param("companyId") Long companyId,
-            @Param("search") InvHeaderSearch search,
+            @Param("keyword") String keyword,
+            @Param("tranType") String tranType,
+            @Param("tranDate") Date tranDate,
+            @Param("invoiceDate") Date invoiceDate,
+            @Param("status") Integer status,
             Pageable pageable
     );
-    
-    // Advanced search with additional filters
-    @Query("SELECT i FROM InvHeader i " +
-            "WHERE i.companyId = :companyId " +
-            "  AND (:search.keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.refCode, ''), ' ', COALESCE(i.invoiceNo, ''), ' ', COALESCE(i.description, ''))) LIKE CONCAT('%', LOWER(:search.keyword), '%')) " +
-            "  AND (:search.tranType = '#' OR i.type = :search.tranType) " +
-            "  AND (:search.tranDate IS NULL OR DATE(i.transDate) = DATE(:search.tranDate)) " +
-            "  AND (:search.invoiceDate IS NULL OR DATE(i.invoiceDate) = DATE(:search.invoiceDate)) " +
-            "  AND (:search.status = -1 OR i.status = :search.status) " +
-            "  AND (:refType IS NULL OR i.refType = :refType) " +
-            "  AND (:application IS NULL OR i.application = :application) " +
-            "  AND (:currency IS NULL OR i.currency = :currency) " +
-            "  AND (:period IS NULL OR i.period = :period) " +
-            "ORDER BY i.transDate DESC, i.createDate DESC")
-    Page<InvHeader> findByCompanyIdAdvanced(
-            @Param("companyId") Long companyId,
-            @Param("search") InvHeaderSearch search,
-            @Param("refType") String refType,
-            @Param("application") String application,
-            @Param("currency") String currency,
-            @Param("period") String period,
-            Pageable pageable
-    );
-    
-    // Search by date range
-    @Query("SELECT i FROM InvHeader i " +
-            "WHERE i.companyId = :companyId " +
-            "  AND i.transDate BETWEEN :fromDate AND :toDate " +
-            "  AND (:search.status = -1 OR i.status = :search.status) " +
-            "ORDER BY i.transDate DESC, i.createDate DESC")
-    Page<InvHeader> findByCompanyIdAndDateRange(
-            @Param("companyId") Long companyId,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate,
-            @Param("search") InvHeaderSearch search,
-            Pageable pageable
-    );
-    
-    // Search by amount range
-    @Query("SELECT i FROM InvHeader i " +
-            "WHERE i.companyId = :companyId " +
-            "  AND i.totalAmount BETWEEN :minAmount AND :maxAmount " +
-            "  AND (:search.status = -1 OR i.status = :search.status) " +
-            "ORDER BY i.totalAmount DESC, i.transDate DESC")
-    Page<InvHeader> findByCompanyIdAndAmountRange(
-            @Param("companyId") Long companyId,
-            @Param("minAmount") Double minAmount,
-            @Param("maxAmount") Double maxAmount,
-            @Param("search") InvHeaderSearch search,
-            Pageable pageable
-    );
-    
-    // Additional query methods
+
 }

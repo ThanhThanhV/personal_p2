@@ -81,12 +81,13 @@ public class InvHeaderService {
 
 
     @Transactional(readOnly = true)
-    public Page<InvHeader> search(RequestContext context, InvHeaderSearch invHeaderSearch, Pageable pageable) {
+    public Page<InvHeader> search(RequestContext context, InvHeaderSearch searchRequest, Pageable pageable) {
         // Validate search parameters
-        if (invHeaderSearch == null) {
-            invHeaderSearch = InvHeaderSearch.builder().build();
+        if (searchRequest == null) {
+            searchRequest = InvHeaderSearch.builder().build();
         }
-        return repo.findByCompanyId(context.getCompanyId(), invHeaderSearch, pageable);
+        return repo.search(context.getCompanyId(), searchRequest.getKeyword(),
+                searchRequest.getTranType(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
     }
 
 

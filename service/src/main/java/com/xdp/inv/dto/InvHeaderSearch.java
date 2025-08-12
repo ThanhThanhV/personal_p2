@@ -25,4 +25,8 @@ public class InvHeaderSearch {
     //status
     @Builder.Default
     private Integer status = -1;
+
+    public String getKeyword() {
+        return keyword.toLowerCase();
+    }
 }
