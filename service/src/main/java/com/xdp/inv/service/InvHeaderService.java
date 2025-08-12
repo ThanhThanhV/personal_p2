@@ -15,6 +15,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class InvHeaderService {
     @Autowired
@@ -23,9 +25,10 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
         if (StringUtils.isNotEmpty(request.getCode())) {
-            repo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode()).ifPresent(invHeader -> {
-                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_trans_code_exists);
-            });
+            List<InvHeader> existingHeaders = repo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode());
+            if (!existingHeaders.isEmpty()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_exists);
+            }
         }
     }
 

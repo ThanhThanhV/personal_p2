@@ -20,6 +20,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeader> findByCompanyIdAndRefType(Long cid, String refType);
 
     List<InvHeader> findByCompanyIdAndApplication(Long cid, String application);
+    
+    List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
     @Query("SELECT i FROM InvHeader i" +
             "    WHERE i.companyId = :companyId " +
@@ -121,6 +123,4 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
     
     // Additional query methods
-    Optional<InvHeader> findByCompanyIdAndCode(Long companyId, String code);
-
 }
