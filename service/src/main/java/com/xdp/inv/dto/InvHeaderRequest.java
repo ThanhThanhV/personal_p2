@@ -19,20 +19,29 @@ public class InvHeaderRequest {
     private String application;
     private String refType;
     private String refCode;
+    //Mã giao dịch 
+    private String code;
+    //Loại giao dịch
+    private String type;
+    //kỳ hoạch toán
+    private String period;
+    //ngày giao dịch
     private Date transDate;
-    private String transCode;
+    //loại tiền tệ
     private String currency;
+    //tỉ giá
     private Double exchangeRate;
-    private Date currencyEffectDate;
+
+    private Date exchangeEffectDate;
+    //số hóa đơn
     private String invoiceNo;
+    //ngày hóa đơn
     private Date invoiceDate;
+    //số chứng từ
+    private String documentNo;
     private Double totalAmount;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
     private String description;
-    
+
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 }

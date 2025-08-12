@@ -1,0 +1,28 @@
+package com.xdp.inv.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Date;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class InvHeaderSearch {
+    //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
+    @Builder.Default
+    private String keyword = "#";
+    //loại giao dịch
+    @Builder.Default
+    private String tranType = "#";
+    //ngày giao dịch
+    private Date tranDate;
+    //ngày hóa đơn
+    private Date invoiceDate;
+    //status
+    @Builder.Default
+    private Integer status = -1;
+}

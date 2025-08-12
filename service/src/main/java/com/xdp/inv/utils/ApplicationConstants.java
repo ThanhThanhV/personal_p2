@@ -163,8 +163,6 @@ public class ApplicationConstants extends Constants {
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
 
         // InvHeader validation codes
-        inv_header_trans_code_exists("4050", "inv_header_trans_code_exists", "inv_header_trans_code_exists"),
-        inv_header_trans_code_required("4051", "inv_header_trans_code_required", "inv_header_trans_code_required"),
         inv_header_trans_date_required("4052", "inv_header_trans_date_required", "inv_header_trans_date_required"),
         inv_header_from_site_required("4053", "inv_header_from_site_required", "inv_header_from_site_required"),
         inv_header_to_site_required("4054", "inv_header_to_site_required", "inv_header_to_site_required"),
@@ -172,12 +170,14 @@ public class ApplicationConstants extends Constants {
         inv_header_same_warehouse("4056", "inv_header_same_warehouse", "inv_header_same_warehouse"),
         inv_header_site_required("4057", "inv_header_site_required", "inv_header_site_required"),
         inv_header_warehouse_required("4058", "inv_header_warehouse_required", "inv_header_warehouse_required"),
+        inv_header_from_warehouse_site_required("4059", "inv_header_from_warehouse_site_required", "inv_header_from_warehouse_site_required"),
+        inv_header_to_warehouse_site_required("4060", "inv_header_to_warehouse_site_required", "inv_header_to_warehouse_site_required"),
         // ItemTransaction validation codes
-        item_transaction_inv_header_required("4060", "item_transaction_inv_header_required", "item_transaction_inv_header_required"),
-        item_transaction_item_id_required("4061", "item_transaction_item_id_required", "item_transaction_item_id_required"),
-        item_transaction_quantity_required("4062", "item_transaction_quantity_required", "item_transaction_quantity_required"),
-        item_transaction_unit_required("4063", "item_transaction_unit_required", "item_transaction_unit_required"),
-        item_transaction_unit_cost_required("4064", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
+        item_transaction_inv_header_required("4061", "item_transaction_inv_header_required", "item_transaction_inv_header_required"),
+        item_transaction_item_id_required("4062", "item_transaction_item_id_required", "item_transaction_item_id_required"),
+        item_transaction_quantity_required("4063", "item_transaction_quantity_required", "item_transaction_quantity_required"),
+        item_transaction_unit_required("4064", "item_transaction_unit_required", "item_transaction_unit_required"),
+        item_transaction_unit_cost_required("4065", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
 
         // Additional warehouse validation codes
         warehouse_type_required("4024", "warehouse_type_required", "warehouse_type_required"),

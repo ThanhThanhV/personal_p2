@@ -38,7 +38,11 @@ public class Warehouse extends PersistableEntity<Long> {
     //warehouse/zone/rack
     private String type;
     private String name;
+    //import,export,import_export
+    private String policy;
     private String capacityCode;
+    private String capacity;
+
     // Hierarchy fields
     private Integer level;
     private Boolean isLeaf;
