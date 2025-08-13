@@ -7,6 +7,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.math.BigDecimal;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -22,11 +24,21 @@ public class ItemTransactionRequest {
     private Long toSite;
     private Long toWarehouse;
     private Double quantity;
+    //Đơn vị tính kg, chiếc, cái
     private String unit;
+    //đơn gí
     private Double unitCost;
-    private Double totalAmount;
+    //thành tiền  = unitCost * quantity
+    private BigDecimal totalAmount;
     private String state;
-    
+
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    public BigDecimal getTotalAmount() {
+        if (unitCost != null && quantity != null) {
+            totalAmount = BigDecimal.valueOf(unitCost).multiply(BigDecimal.valueOf(quantity));
+        }
+        return totalAmount;
+    }
 }

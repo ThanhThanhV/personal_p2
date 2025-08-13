@@ -1,8 +1,8 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import jakarta.persistence.*;
@@ -12,6 +12,8 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
+
+import java.math.BigDecimal;
 
 
 @Entity
@@ -44,7 +46,7 @@ public class ItemTransaction extends PersistableEntity<Long> {
     private String unit;
     private Double unitCost;
     //total amount = unitCost * quantity
-    private Double totalAmount;
+    private BigDecimal totalAmount;
     //state
     private String state;
 

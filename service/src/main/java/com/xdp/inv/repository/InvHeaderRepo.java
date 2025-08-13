@@ -60,10 +60,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             "WHERE i.companyId = :companyId " +
             "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
             "  AND (:tranType = '#' OR i.type = :tranType) " +
-            "  AND (:tranDate IS NULL OR DATE(i.transDate) = DATE(:tranDate)) " +
-            "  AND (:invoiceDate IS NULL OR DATE(i.invoiceDate) = DATE(:invoiceDate)) " +
+            "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
+            "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
             "  AND (:status = -1 OR i.status = :status) " +
-            "ORDER BY i.code, i.transDate DESC, i.createDate DESC")
+            " ORDER BY i.code, i.transDate DESC, i.createDate DESC")
     Page<InvHeader> search(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,

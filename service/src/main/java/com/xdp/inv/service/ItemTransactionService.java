@@ -52,12 +52,6 @@ public class ItemTransactionService {
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
         itemService.findById(context, request.getItemId());
-        
-        // Calculate total amount if not provided
-        if (request.getTotalAmount() == null) {
-            request.setTotalAmount(request.getQuantity() * request.getUnitCost());
-        }
-        
         return repo.save(ItemTransaction.of(context, request));
     }
 
@@ -69,11 +63,6 @@ public class ItemTransactionService {
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
         itemService.findById(context, request.getItemId());
-        // Calculate total amount if not provided
-        if (request.getTotalAmount() == null) {
-            request.setTotalAmount(request.getQuantity() * request.getUnitCost());
-        }
-        
         itemTransaction.updateFrom(context, request);
         return repo.save(itemTransaction);
     }
