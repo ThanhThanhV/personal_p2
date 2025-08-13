@@ -2,8 +2,8 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import jakarta.persistence.*;
@@ -39,7 +39,9 @@ public class InvHeader extends PersistableEntity<Long> {
     private String refCode;
     //Mã giao dịch
     private String code;
-    //Loại giao dịch
+    //Loại giao dịch lấy từ MD transaction type
+    private String transType;
+    //in/out/transfer
     private String type;
     //kỳ hoạch toán
     private String period;
@@ -63,7 +65,7 @@ public class InvHeader extends PersistableEntity<Long> {
     private Double totalAmount;
     @Column(columnDefinition = "text")
     private String description;
-    
+
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
         return InvHeader.builder()
                 .companyId(context.getCompanyId())
@@ -76,6 +78,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
+                .transType(dto.getTransType())
                 .type(dto.getType())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
@@ -95,7 +98,6 @@ public class InvHeader extends PersistableEntity<Long> {
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
         this.code = dto.getCode();
-        this.type = dto.getType();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();
