@@ -23,8 +23,8 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
 
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
-            "       AND (LOWER(i.itemCode) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#') AND (-1 = :status OR i.status = :status) " +
+            "       AND (i.itemCode LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+            "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyId(
             @Param("companyId") Long companyId,
@@ -36,8 +36,8 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.invHeader = :invHeader " +
-            "       AND (LOWER(i.itemCode) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+            "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndInvHeader(
             @Param("companyId") Long companyId,
@@ -50,8 +50,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
-            "       AND (LOWER(i.itemCode) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')) " +
+            "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndItemId(
