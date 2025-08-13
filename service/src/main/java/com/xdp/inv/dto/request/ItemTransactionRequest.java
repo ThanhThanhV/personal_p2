@@ -41,4 +41,11 @@ public class ItemTransactionRequest {
         }
         return totalAmount;
     }
+
+    public String getItemCode() {
+        if (this.itemCode != null) {
+            return this.itemCode.toUpperCase();
+        }
+        return null;
+    }
 }

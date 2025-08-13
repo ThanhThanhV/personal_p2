@@ -94,36 +94,6 @@ public class ItemController {
         }
     }
 
-    @GetMapping("/category/{categoryId}")
-    @Operation(summary = "Get all items by category ID")
-    @ActionMapping(action = TaskPermission.VIEW)
-    public ResponseEntity<?> findByCategoryId(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long categoryId) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.findByCategoryId(RequestContext.of(companyId, requester), categoryId));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
-    @GetMapping("/category/{categoryId}/search")
-    @Operation(summary = "Get all items by category ID with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
-    public ResponseEntity<?> getAllByCategoryId(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long categoryId,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
-            Pageable pageable) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.getAllByCategoryId(RequestContext.of(companyId, requester), categoryId, keyword, status, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
 
     @GetMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
@@ -132,10 +102,12 @@ public class ItemController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
+            @Parameter(description = "Param type") @RequestParam(value = "type", defaultValue = "-1") Long goodsTypeId,
+            @Parameter(description = "Param group") @RequestParam(value = "group", defaultValue = "-1") Long goodsGroupId ,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getAll(RequestContext.of(companyId, requester), keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,goodsTypeId,goodsGroupId, status, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

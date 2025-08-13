@@ -28,10 +28,7 @@ public class ItemRequest {
     private Long goodsPropertyId;
     private Long pricingMethodId;
 
-    private Long categoryId;
     private String unit;
-    private BigDecimal price;
-    private String barcode;
     private String sku;
 
     private Integer shelfLife;
@@ -39,12 +36,14 @@ public class ItemRequest {
     private Integer maxOnHand;
 
 
-    private String brand;
-    private String model;
-    private String manufacturer;
-    private String origin;
-    private String specifications;
     private Map<String, Object> attributes;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    public String getCode() {
+        if (this.code != null) {
+            return this.code.toUpperCase();
+        }
+        return null;
+    }
 }

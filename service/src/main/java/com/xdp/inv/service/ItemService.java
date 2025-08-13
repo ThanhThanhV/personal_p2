@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class ItemService {
@@ -83,23 +84,21 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<Item> findByCategoryId(RequestContext context, Long categoryId) {
-        return repo.findByCompanyIdAndCategoryId(context.getCompanyId(), categoryId);
+    public List<ItemSuggestResponse> find(RequestContext context, Set<String> codes) {
+        return repo.find(context.getCompanyId(), codes);
     }
 
+
     @Transactional(readOnly = true)
-    public Page<Item> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId, Integer status, Pageable pageable) {
+        return repo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId, status, pageable);
     }
 
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, String keyword, Pageable pageable) {
-        return repo.getSuggest(context.getCompanyId(), keyword,pageable);
+        return repo.getSuggest(context.getCompanyId(), keyword, pageable);
     }
 
-    @Transactional(readOnly = true)
-    public Page<Item> getAllByCategoryId(RequestContext context, Long categoryId, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyIdAndCategoryId(context.getCompanyId(), categoryId, keyword, status, pageable);
-    }
+
 }

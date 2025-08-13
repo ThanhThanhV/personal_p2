@@ -180,6 +180,10 @@ public class ApplicationConstants extends Constants {
         item_transaction_quantity_required("4063", "item_transaction_quantity_required", "item_transaction_quantity_required"),
         item_transaction_unit_required("4064", "item_transaction_unit_required", "item_transaction_unit_required"),
         item_transaction_unit_cost_required("4065", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
+        item_transaction_list_empty("4066", "item_transaction_list_empty", "item_transaction_list_empty"),
+        batch_insert_error("4067", "batch_insert_error", "batch_insert_error"),
+        batch_insert_rollback("4068", "batch_insert_rollback", "batch_insert_rollback"),
+        batch_insert_custom_size_error("4069", "batch_insert_custom_size_error", "batch_insert_custom_size_error"),
 
         // Additional warehouse validation codes
         warehouse_type_required("4024", "warehouse_type_required", "warehouse_type_required"),

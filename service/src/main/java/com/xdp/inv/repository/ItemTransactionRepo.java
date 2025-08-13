@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
-import com.xdp.lib.repo.BaseRepo;
 import com.xdp.inv.model.ItemTransaction;
+import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -23,9 +23,8 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
 
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, '') " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "       AND (LOWER(i.itemCode) " +
+            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#') AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyId(
             @Param("companyId") Long companyId,
@@ -37,8 +36,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.invHeader = :invHeader " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, '') " +
+            "       AND (LOWER(i.itemCode) " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndInvHeader(
@@ -52,9 +50,9 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, '') " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "       AND (LOWER(i.itemCode) " +
+            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')) " +
+            "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndItemId(
             @Param("companyId") Long companyId,

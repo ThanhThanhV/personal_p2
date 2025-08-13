@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface ItemRepo extends BaseRepo<Item, Long> {
@@ -18,18 +19,27 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     Optional<Item> findByCompanyIdAndId(Long cid, Long id);
 
-    List<Item> findByCompanyIdAndCategoryId(Long cid, Long categoryId);
+    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit " +
+            "  FROM Item i where i.companyId= :companyId and i.code in :codes")
+    List<ItemSuggestResponse> find(@Param("companyId") Long cid,
+                    @Param("codes") Set<String> codes);
+
 
     @Query("SELECT i FROM Item i" +
             "    WHERE i.companyId = :companyId " +
             "       AND (LOWER(CONCAT( " +
             "               COALESCE(i.code, ''), " +
             "               COALESCE(i.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
+            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  " +
+            "       AND (-1 = :goodsTypeId OR i.goodsTypeId = :goodsTypeId) " +
+            "       AND (-1 = :goodsGroupId OR i.goodsGroupId = :goodsGroupId) " +
+            "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
-    Page<Item> findByCompanyId(
+    Page<Item> findSearch(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
+            @Param("goodsTypeId") Long goodsTypeId,
+            @Param("goodsGroupId") Long goodsGroupId,
             @Param("status") Integer status,
             Pageable pageable
     );
@@ -47,20 +57,4 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-
-    @Query("SELECT i FROM Item i" +
-            "    WHERE i.companyId = :companyId " +
-            "       AND i.categoryId = :categoryId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.code, ''), " +
-            "               COALESCE(i.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
-            "    ORDER BY i.createDate DESC ")
-    Page<Item> findByCompanyIdAndCategoryId(
-            @Param("companyId") Long companyId,
-            @Param("categoryId") Long categoryId,
-            @Param("keyword") String keyword,
-            @Param("status") Integer status,
-            Pageable pageable
-    );
 }

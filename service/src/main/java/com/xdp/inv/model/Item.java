@@ -24,8 +24,8 @@ import java.util.Map;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_code_idx", columnList = "companyId, code"),
-        @Index(name = "item_category_idx", columnList = "companyId, categoryId")
+        @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
+        @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Item extends PersistableEntity<Long> {
@@ -38,17 +38,7 @@ public class Item extends PersistableEntity<Long> {
     private String sku;
     private String name;
     private String description;
-    private Long categoryId;
     private String unit;
-    private BigDecimal price;
-    private String barcode;
-
-    private String brand;
-    private String model;
-    private String manufacturer;
-    private String origin;
-    private String specifications;
-
     //Loại hàng hóa
     private Long goodsTypeId;
     //kiểu hàng hóa
@@ -66,7 +56,6 @@ public class Item extends PersistableEntity<Long> {
     private Integer minOnHand;
     private Integer maxOnHand;
 
-
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
@@ -83,19 +72,11 @@ public class Item extends PersistableEntity<Long> {
                 .sku(dto.getCode())
                 .name(dto.getName())
                 .description(dto.getDescription())
-                .categoryId(dto.getCategoryId())
                 .unit(dto.getUnit())
-                .price(dto.getPrice())
-                .barcode(dto.getBarcode())
                 .sku(dto.getSku())
-                .brand(dto.getBrand())
-                .model(dto.getModel())
                 .shelfLife(dto.getShelfLife())
                 .maxOnHand(dto.getMaxOnHand())
                 .minOnHand(dto.getMinOnHand())
-                .manufacturer(dto.getManufacturer())
-                .origin(dto.getOrigin())
-                .specifications(dto.getSpecifications())
                 .goodsTypeId(dto.getGoodsTypeId())
                 .goodsKindId(dto.getGoodsKindId())
                 .goodsGroupId(dto.getGoodsGroupId())
@@ -109,16 +90,8 @@ public class Item extends PersistableEntity<Long> {
     public void updateFrom(RequestContext context, ItemRequest request) {
         this.setName(request.getName());
         this.setDescription(request.getDescription());
-        this.setCategoryId(request.getCategoryId());
         this.setUnit(request.getUnit());
-        this.setPrice(request.getPrice());
-        this.setBarcode(request.getBarcode());
         this.setSku(request.getSku());
-        this.setBrand(request.getBrand());
-        this.setModel(request.getModel());
-        this.setManufacturer(request.getManufacturer());
-        this.setOrigin(request.getOrigin());
-        this.setSpecifications(request.getSpecifications());
         this.setShelfLife(request.getShelfLife());
         this.setMinOnHand(request.getMinOnHand());
         this.setMaxOnHand(request.getMaxOnHand());
@@ -129,7 +102,6 @@ public class Item extends PersistableEntity<Long> {
         this.setGoodsGroupId(request.getGoodsGroupId());
         this.setGoodsPropertyId(request.getGoodsPropertyId());
         this.setPricingMethodId(request.getPricingMethodId());
-
         this.setAttributes(request.getAttributes());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
