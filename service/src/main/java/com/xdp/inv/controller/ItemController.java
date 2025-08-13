@@ -147,9 +147,9 @@ public class ItemController {
     public ResponseEntity<?> getSuggest(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword) {
+            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword));
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword,pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

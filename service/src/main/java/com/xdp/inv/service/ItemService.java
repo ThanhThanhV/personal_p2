@@ -94,8 +94,8 @@ public class ItemService {
 
 
     @Transactional(readOnly = true)
-    public List<ItemSuggestResponse> getSuggest(RequestContext context, String keyword) {
-        return repo.getSuggest(context.getCompanyId(), keyword);
+    public Page<ItemSuggestResponse> getSuggest(RequestContext context, String keyword, Pageable pageable) {
+        return repo.getSuggest(context.getCompanyId(), keyword,pageable);
     }
 
     @Transactional(readOnly = true)

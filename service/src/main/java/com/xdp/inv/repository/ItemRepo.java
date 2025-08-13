@@ -41,9 +41,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "               COALESCE(i.name, ''))) " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND i.status = 1  " +
             "    ORDER BY i.createDate DESC ")
-    List<ItemSuggestResponse> getSuggest(
+    Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
-            @Param("keyword") String keyword
+            @Param("keyword") String keyword,
+            Pageable pageable
     );
 
 
