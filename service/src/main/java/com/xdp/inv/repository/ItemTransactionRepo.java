@@ -24,8 +24,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, ''), " +
-            "               COALESCE(i.state, ''))) " +
+            "               COALESCE(i.itemCode, '') " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyId(
@@ -39,8 +38,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             "    WHERE i.companyId = :companyId " +
             "       AND i.invHeader = :invHeader " +
             "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, ''), " +
-            "               COALESCE(i.state, ''))) " +
+            "               COALESCE(i.itemCode, '') " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndInvHeader(
@@ -55,8 +53,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
             "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.itemCode, ''), " +
-            "               COALESCE(i.state, ''))) " +
+            "               COALESCE(i.itemCode, '') " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<ItemTransaction> findByCompanyIdAndItemId(

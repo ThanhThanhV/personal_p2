@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
-import com.xdp.lib.repo.BaseRepo;
 import com.xdp.inv.model.Warehouse;
+import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -48,14 +48,14 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
-    
+
     // Hierarchy related queries
     List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
-    
+
     List<Warehouse> findByCompanyIdAndParentIdIsNull(Long companyId);
-    
+
     List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
-    
+
     List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
 
 }
