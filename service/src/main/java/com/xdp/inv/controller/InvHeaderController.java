@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.InvHeaderRequest;
-import com.xdp.inv.dto.InvHeaderSearch;
+import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.TaskPermission;

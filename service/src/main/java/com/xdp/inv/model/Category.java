@@ -5,7 +5,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
-import com.xdp.inv.dto.CategoryRequest;
+import com.xdp.inv.dto.request.CategoryRequest;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;

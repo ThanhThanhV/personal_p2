@@ -2,8 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.WarehouseRequest;
-import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import jakarta.persistence.*;
@@ -13,8 +12,6 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
-
-import java.util.Map;
 
 @Entity
 @Data

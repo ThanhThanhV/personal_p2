@@ -1,4 +1,4 @@
-package com.xdp.inv.dto;
+package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -12,12 +12,21 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class SiteRequest {
+public class ItemTransactionRequest {
     private Long id;
-    private String code;
-    private String name;
-    private String address;
-    private String description;
+    private Long invHeader;
+    private Long itemId;
+    private String itemCode;
+    private Long fromSite;
+    private Long fromWarehouse;
+    private Long toSite;
+    private Long toWarehouse;
+    private Double quantity;
+    private String unit;
+    private Double unitCost;
+    private Double totalAmount;
+    private String state;
+    
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 }

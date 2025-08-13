@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.CategoryRequest;
+import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;

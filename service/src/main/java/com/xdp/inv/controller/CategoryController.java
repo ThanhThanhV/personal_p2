@@ -1,6 +1,6 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.CategoryRequest;
+import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.TaskPermission;

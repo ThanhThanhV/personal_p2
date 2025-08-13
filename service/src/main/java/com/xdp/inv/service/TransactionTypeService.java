@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.inv.dto.TransactionTypeRequest;
+import com.xdp.inv.dto.request.TransactionTypeRequest;
 import com.xdp.inv.model.TransactionType;
 import com.xdp.inv.repository.TransactionTypeRepo;
 import com.xdp.inv.utils.ApplicationConstants;

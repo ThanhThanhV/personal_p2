@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.inv.dto.WarehouseRequest;
+import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.TaskPermission;
 import io.swagger.v3.oas.annotations.Operation;

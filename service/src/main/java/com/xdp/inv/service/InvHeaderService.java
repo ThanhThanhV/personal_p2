@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.InvHeaderRequest;
-import com.xdp.inv.dto.InvHeaderSearch;
+import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;

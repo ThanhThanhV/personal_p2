@@ -1,4 +1,4 @@
-package com.xdp.inv.dto;
+package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -7,26 +7,22 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Map;
+
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemTransactionRequest {
+public class CategoryRequest {
     private Long id;
-    private Long invHeader;
-    private Long itemId;
-    private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
-    private Double quantity;
-    private String unit;
-    private Double unitCost;
-    private Double totalAmount;
-    private String state;
-    
+    private Long parentId;
+    private String name;
+    private String code;
+    private String type;
+    private Map<String, Object> locale;
+    private String description;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
 }
