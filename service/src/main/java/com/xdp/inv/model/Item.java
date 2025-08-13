@@ -35,13 +35,14 @@ public class Item extends PersistableEntity<Long> {
     private Long id;
 
     private String code;
+    private String sku;
     private String name;
     private String description;
     private Long categoryId;
     private String unit;
     private BigDecimal price;
     private String barcode;
-    private String sku;
+
     private String brand;
     private String model;
     private String manufacturer;
@@ -79,6 +80,7 @@ public class Item extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
                 .code(dto.getCode())
+                .sku(dto.getCode())
                 .name(dto.getName())
                 .description(dto.getDescription())
                 .categoryId(dto.getCategoryId())
@@ -120,7 +122,7 @@ public class Item extends PersistableEntity<Long> {
         this.setShelfLife(request.getShelfLife());
         this.setMinOnHand(request.getMinOnHand());
         this.setMaxOnHand(request.getMaxOnHand());
-
+        this.setSku(request.getCode());
         this.setGoodsOriginId(request.getGoodsOriginId());
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setGoodsKindId(request.getGoodsKindId());

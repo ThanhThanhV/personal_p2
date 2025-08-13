@@ -1,12 +1,13 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.respons.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -89,6 +90,12 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<Item> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    }
+
+
+    @Transactional(readOnly = true)
+    public List<ItemSuggestResponse> getSuggest(RequestContext context, String keyword) {
+        return repo.getSuggest(context.getCompanyId(), keyword);
     }
 
     @Transactional(readOnly = true)

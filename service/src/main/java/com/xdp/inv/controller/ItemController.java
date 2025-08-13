@@ -140,4 +140,19 @@ public class ItemController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @GetMapping("/list/suggest")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getSuggest(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 }
