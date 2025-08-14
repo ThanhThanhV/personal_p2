@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
+import com.xdp.inv.dto.respons.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class WarehouseService {
@@ -199,6 +201,12 @@ public class WarehouseService {
     public List<Warehouse> findLeafWarehouses(RequestContext context) {
         return repo.findByCompanyIdAndIsLeafTrue(context.getCompanyId());
     }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
+        return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"),ApplicationConstants.ENTITY_ACTIVE);
+    }
+
 
 
 }

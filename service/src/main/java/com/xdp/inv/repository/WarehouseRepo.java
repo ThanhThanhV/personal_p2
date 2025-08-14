@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.respons.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -10,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
@@ -49,6 +51,17 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             Pageable pageable
     );
 
+    @Query("SELECT w.name as name, w.code as code, w.id as id, w.siteId as siteId,s.name as siteName FROM Warehouse w inner join Site s on w.siteId=s.id " +
+            "    WHERE w.companyId = :companyId " +
+            "    AND w.type in (:types) and w.status = :status " +
+            "    ORDER BY w.name,w.createDate DESC ")
+    List<WarehouseSiteResponse> getAllWarehouseSite(
+            @Param("companyId") Long companyId,
+            @Param("types") Set<String> types,
+            @Param("status") Integer status
+    );
+
+
     // Hierarchy related queries
     List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
 
@@ -57,5 +70,6 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
 
     List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
+
 
 }

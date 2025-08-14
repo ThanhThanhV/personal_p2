@@ -161,6 +161,7 @@ public class ApplicationConstants extends Constants {
         item_name_required("4042", "item_name_required", "item_name_required"),
         item_category_required("4043", "item_category_required", "item_category_required"),
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
+        item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
@@ -181,6 +182,8 @@ public class ApplicationConstants extends Constants {
         item_transaction_unit_required("4064", "item_transaction_unit_required", "item_transaction_unit_required"),
         item_transaction_unit_cost_required("4065", "item_transaction_unit_cost_required", "item_transaction_unit_cost_required"),
         item_transaction_list_empty("4066", "item_transaction_list_empty", "item_transaction_list_empty"),
+
+
         batch_insert_error("4067", "batch_insert_error", "batch_insert_error"),
         batch_insert_rollback("4068", "batch_insert_rollback", "batch_insert_rollback"),
         batch_insert_custom_size_error("4069", "batch_insert_custom_size_error", "batch_insert_custom_size_error"),

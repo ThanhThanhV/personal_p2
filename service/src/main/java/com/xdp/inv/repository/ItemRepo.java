@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface ItemRepo extends BaseRepo<Item, Long> {
@@ -21,8 +22,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit " +
             "  FROM Item i where i.companyId= :companyId and i.code in :codes")
-    List<ItemSuggestResponse> find(@Param("companyId") Long cid,
-                    @Param("codes") Set<String> codes);
+    Stream<ItemSuggestResponse> find(@Param("companyId") Long cid,
+                                     @Param("codes") Set<String> codes);
 
 
     @Query("SELECT i FROM Item i" +

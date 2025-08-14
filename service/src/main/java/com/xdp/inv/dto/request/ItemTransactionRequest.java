@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemTransactionRequest {
+    private Long index;
     private Long id;
     private Long invHeader;
     private Long itemId;

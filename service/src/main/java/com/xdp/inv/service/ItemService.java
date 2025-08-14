@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Service
 public class ItemService {
@@ -84,7 +85,7 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemSuggestResponse> find(RequestContext context, Set<String> codes) {
+    public Stream<ItemSuggestResponse> find(RequestContext context, Set<String> codes) {
         return repo.find(context.getCompanyId(), codes);
     }
 

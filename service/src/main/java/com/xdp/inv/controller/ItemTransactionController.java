@@ -37,8 +37,6 @@ public class ItemTransactionController {
         }
     }
 
-
-
     @PutMapping("/{id}")
     @Operation(summary = "Update existing item transaction")
     @ActionMapping(action = TaskPermission.UPDATE)
