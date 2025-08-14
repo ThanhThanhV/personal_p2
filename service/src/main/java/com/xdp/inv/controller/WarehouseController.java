@@ -195,7 +195,7 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/warehouse")
+    @GetMapping("/all/warehouse")
     @Operation(summary = "Get warehouses by type")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getWarehouse(
