@@ -53,7 +53,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("SELECT w.name as name, w.code as code, w.id as id, w.siteId as siteId,s.name as siteName FROM Warehouse w inner join Site s on w.siteId=s.id " +
             "    WHERE w.companyId = :companyId " +
-            "    AND w.type in (:types) and w.status = :status " +
+            "    AND w.type in (:types) and w.status = :status and s.status = :status " +
             "    ORDER BY w.name,w.createDate DESC ")
     List<WarehouseSiteResponse> getAllWarehouseSite(
             @Param("companyId") Long companyId,
