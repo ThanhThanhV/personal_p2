@@ -32,8 +32,9 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite , trans.fromWarehouse, trans.toSite, trans.toWarehouse, " +
-            " trans.quantity, trans.totalAmount, trans.unitCost, trans.unit " +
+    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
+            " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
+            " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
             " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
             "    WHERE i.companyId = :companyId and trans.invHeader = :headerId" +
             "    ORDER BY i.createDate DESC ")
