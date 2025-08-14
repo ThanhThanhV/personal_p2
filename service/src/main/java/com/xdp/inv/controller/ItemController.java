@@ -4,16 +4,25 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.request.ItemImportRequest;
+import com.xdp.inv.dto.respons.ItemImportResponse;
 import com.xdp.inv.service.ItemService;
+import com.xdp.inv.service.ExcelImportService;
+import com.xdp.inv.service.ExcelTemplateService;
 import com.xdp.inv.utils.TaskPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/item")
@@ -22,6 +31,12 @@ public class ItemController {
 
     @Autowired
     private ItemService itemService;
+    
+    @Autowired
+    private ExcelImportService excelImportService;
+    
+    @Autowired
+    private ExcelTemplateService excelTemplateService;
 
     @PostMapping
     @Operation(summary = "Create new item")
@@ -94,7 +109,6 @@ public class ItemController {
         }
     }
 
-
     @GetMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
@@ -124,6 +138,88 @@ public class ItemController {
             return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword,pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/import")
+    @Operation(summary = "Import items from Excel file")
+    @ActionMapping(action = TaskPermission.CREATE)
+    public ResponseEntity<?> importFromExcel(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "skipHeader", defaultValue = "true") Boolean skipHeader,
+            @RequestParam(value = "updateExisting", defaultValue = "false") Boolean updateExisting) {
+        try {
+            if (file.isEmpty()) {
+                return ResponseUtils.handlerException(new IllegalArgumentException("File không được để trống"));
+            }
+            
+            String fileName = file.getOriginalFilename();
+            if (fileName == null || (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))) {
+                return ResponseUtils.handlerException(new IllegalArgumentException("Chỉ hỗ trợ file Excel (.xlsx, .xls)"));
+            }
+            
+            ItemImportResponse result = excelImportService.importItems(
+                RequestContext.of(companyId, requester), 
+                file, 
+                skipHeader, 
+                updateExisting
+            );
+            
+            return ResponseUtils.handlerSuccess(result);
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/import/validate")
+    @Operation(summary = "Validate Excel file before import")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> validateExcelFile(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "skipHeader", defaultValue = "true") Boolean skipHeader) {
+        try {
+            if (file.isEmpty()) {
+                return ResponseUtils.handlerException(new IllegalArgumentException("File không được để trống"));
+            }
+            
+            String fileName = file.getOriginalFilename();
+            if (fileName == null || (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))) {
+                return ResponseUtils.handlerException(new IllegalArgumentException("Chỉ hỗ trợ file Excel (.xlsx, .xls)"));
+            }
+            
+            // Chỉ validate, không import
+            ItemImportResponse result = excelImportService.importItems(
+                RequestContext.of(companyId, requester), 
+                file, 
+                skipHeader, 
+                false
+            );
+            
+            return ResponseUtils.handlerSuccess(result);
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/import/template")
+    @Operation(summary = "Download Excel template for item import")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<byte[]> downloadTemplate(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            byte[] templateBytes = excelTemplateService.createItemImportTemplate();
+            
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"item-import-template.xlsx\"")
+                    .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(templateBytes);
+        } catch (Exception ex) {
+            throw new RuntimeException("Không thể tải template", ex);
         }
     }
 

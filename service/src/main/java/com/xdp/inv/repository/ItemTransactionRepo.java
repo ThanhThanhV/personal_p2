@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.respons.ItemTransactionResponse;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -14,8 +15,6 @@ import java.util.Optional;
 @Repository
 public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     Optional<ItemTransaction> findByCompanyIdAndId(Long cid, Long id);
-
-    List<ItemTransaction> findByCompanyIdAndInvHeader(Long cid, Long invHeader);
 
     List<ItemTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
 
@@ -32,6 +31,17 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
+    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite , trans.fromWarehouse, trans.toSite, trans.toWarehouse, " +
+            " trans.quantity, trans.totalAmount, trans.unitCost, trans.unit " +
+            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            "    WHERE i.companyId = :companyId and trans.invHeader = :headerId" +
+            "    ORDER BY i.createDate DESC ")
+    List<ItemTransactionResponse> getByHeader(
+            @Param("companyId") Long companyId,
+            @Param("headerId") Long headerId
+    );
+
 
     @Query("SELECT i FROM ItemTransaction i" +
             "    WHERE i.companyId = :companyId " +

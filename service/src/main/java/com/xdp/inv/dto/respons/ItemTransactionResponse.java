@@ -1,0 +1,74 @@
+package com.xdp.inv.dto.respons;
+
+import java.math.BigDecimal;
+
+/**
+ * Interface cho response của ItemTransaction
+ */
+public interface ItemTransactionResponse {
+
+    /**
+     * Lấy ID của transaction
+     */
+    Long getId();
+
+    /**
+     * Lấy ID của item
+     */
+    Long getItemId();
+
+    /**
+     * Lấy tên của item
+     */
+    String getItemName();
+
+    /**
+     * Lấy mã của item
+     */
+    String getItemCode();
+
+    /**
+     * Lấy ID của site nguồn
+     */
+    Long getFromSite();
+
+    /**
+     * Lấy ID của warehouse nguồn
+     */
+    Long getFromWarehouse();
+
+    /**
+     * Lấy ID của site đích
+     */
+    Long getToSite();
+
+    /**
+     * Lấy ID của warehouse đích
+     */
+    Long getToWarehouse();
+
+    /**
+     * Lấy số lượng
+     */
+    Double getQuantity();
+
+    /**
+     * Lấy đơn vị
+     */
+    String getUnit();
+
+    /**
+     * Lấy đơn giá
+     */
+    Double getUnitCost();
+
+    /**
+     * Lấy tổng tiền (unitCost * quantity)
+     */
+    BigDecimal getTotalAmount();
+
+    /**
+     * Lấy trạng thái
+     */
+    String getState();
+}

@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
+import com.xdp.inv.dto.respons.ItemTransactionResponse;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.inv.repository.ItemTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -158,8 +159,8 @@ public class ItemTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemTransaction> findByInvHeader(RequestContext context, Long invHeader) {
-        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader);
+    public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {
+        return repo.getByHeader(context.getCompanyId(), invHeader);
     }
 
     @Transactional(readOnly = true)

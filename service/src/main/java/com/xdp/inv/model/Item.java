@@ -27,6 +27,7 @@ import java.util.Map;
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
         @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId")
 })
+@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Item extends PersistableEntity<Long> {
     @Id
@@ -39,7 +40,7 @@ public class Item extends PersistableEntity<Long> {
     private String name;
     private String description;
     private String unit;
-    //Loại hàng hóa
+    //Loại hàsisng hóa
     private Long goodsTypeId;
     //kiểu hàng hóa
     private Long goodsKindId;
