@@ -18,7 +18,11 @@ import java.util.stream.Stream;
 public interface ItemRepo extends BaseRepo<Item, Long> {
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
-    Optional<Item> findByCompanyIdAndId(Long cid, Long id);
+
+    @Query("SELECT i " +
+            "  FROM Item i where i.companyId= :companyId and i.id = :id")
+    Optional<Item> findByCompanyIdAndId(@Param("companyId") Long cid,
+                                     @Param("id") Long id);
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit " +
             "  FROM Item i where i.companyId= :companyId and i.code in :codes")
