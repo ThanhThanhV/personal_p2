@@ -12,5 +12,4 @@ import java.io.Serializable;
 public class Identity implements Serializable {
     private Long id;
     private Long companyId;
-
 }
