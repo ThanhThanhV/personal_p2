@@ -133,9 +133,10 @@ public class WarehouseController {
             @RequestHeader("uid") String requester,
             @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+            @Parameter(description = "Site Id ") @RequestParam(name = "siteId", defaultValue = "-1") Long siteId,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAll(RequestContext.of(companyId, requester), keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), siteId,keyword, status, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
