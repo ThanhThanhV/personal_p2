@@ -27,6 +27,10 @@ public class InvHeaderSearch {
     private Integer status = -1;
 
     public String getKeyword() {
-        return keyword.toLowerCase();
+        if (keyword != null && !keyword.isEmpty()) {
+            return keyword.toLowerCase();
+        } else {
+            return "#";
+        }
     }
 }
