@@ -1,118 +1,17 @@
 package com.xdp.inv.utils;
 
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
 
-import java.util.Arrays;
-import java.util.Map;
-import java.util.stream.Collectors;
-
 public class ApplicationConstants extends Constants {
 
-    public static Integer TASK_INIT = 0;
-    public static Integer TASK_IN_PROCESS = 1;
-    public static Integer TASK_COMPLETED = 2;
-    public static Integer TASK_CANCEL = 3;
+    public static final Integer APPROVED = 1;
+    public static final Integer INIT = 2;
+    public static final Integer PENDING = 3;
+    public static final Integer REJECTED = 4;
+    public static final Integer CANCELED = 5;
 
-    public static final Integer STATUS_PENDING = 2;
-    public static final Integer STATUS_APPROVED = 1;
-    public static final Integer STATUS_REJECTED = 3;
-    public static final Integer STATUS_CANCELLED = 4;
-    public static final Integer STATUS_NEW = 5;
-
-    public static final String TASK_REFERENCE_KEY = "references";
-
-    @Getter
-    public enum DependencyType {
-        FS("0"), // Finish-to-Start
-        SS("1"), // Start-to-Start
-        FF("2"), // Finish-to-Finish
-        SF("3");  // Start-to-Finish
-        final String key;
-        private static final Map<String, DependencyType> mapper = Arrays.stream(values()).collect(Collectors.toMap(DependencyType::getKey, type -> type));
-
-        DependencyType(String key) {
-            this.key = key;
-        }
-
-        public static DependencyType getByKey(String key) {
-            DependencyType type = mapper.get(key);
-            if (type == null) {
-                throw new BusinessException("Invalid dependency type key: " + key);
-            }
-            return type;
-        }
-    }
-
-    public enum TaskTarget {
-        ESTIMATED_TIME, REMAINING_TIME
-    }
-
-    public static final String FIELD_KEY_DELIMITER = "#";
-
-    public enum TaskEvent {
-        CHANGE_INVOLVES, WORK_LOG, CHANGE_STATE, UPDATE, CREATE, DELETE, COMPLETE, REOPEN, ASSIGN, UNASSIGN, ADD_COMMENT, DELETE_COMMENT, DEADLINE, PERCENT
-    }
-
-    public enum SLA {
-        complete, feedback, effort, plan
-    }
-
-    public enum TaskType {
-        TASK, TICKET, CHANGE, PROBLEM
-    }
-
-    public enum ValueMethod {
-        FIFO, LIFO, DATE, AVG
-    }
-
-    public enum TransactionType {
-        in, out, transfer
-    }
-
-    public enum ScheduleType {
-        ONCE, DAILY, WEEKLY, MONTHLY, YEARLY
-    }
-
-    public enum AssignmentType {
-        ROUND_ROBIN, RANDOM, FIXED, LOAD_BALANCED
-    }
-
-    public enum TimeGroupType {
-        company,
-        org,
-        team,
-        project,
-        employee
-    }
-
-    public enum TagColor {
-
-    }
-
-    public enum TicketType {
-        TICKET,
-        PROBLEM,
-        CHANGE,
-        TASK
-    }
-
-    public enum EntityRequestOrder {
-        WORK_LOG
-    }
-
-    public enum RefAppType {
-        PROJECT,
-        PHASE,
-        WPK,
-        ORG
-    }
-
-    public enum ConfigType {
-        state
-    }
 
     @Getter
     public enum KeyMapper {
@@ -195,7 +94,24 @@ public class ApplicationConstants extends Constants {
         warehouse_invalid_type("4027", "warehouse_invalid_type", "warehouse_invalid_type"),
         warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "warehouse_dimension_unit_required"),
         warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "warehouse_weight_unit_required"),
-        warehouse_volume_unit_required("4030", "warehouse_volume_unit_required", "warehouse_volume_unit_required");
+        warehouse_volume_unit_required("4030", "warehouse_volume_unit_required", "warehouse_volume_unit_required"),
+
+        // Lot validation codes
+        lot_inv_header_not_found("4070", "lot_inv_header_not_found", "lot_inv_header_not_found"),
+        lot_item_not_found("4071", "lot_item_not_found", "lot_item_not_found"),
+        lot_item_transaction_empty("4072", "lot_item_transaction_empty", "lot_item_transaction_empty"),
+        lot_creation_failed("4073", "lot_creation_failed", "lot_creation_failed"),
+        lot_invalid_shelf_life("4074", "lot_invalid_shelf_life", "lot_invalid_shelf_life"),
+        lot_invalid_code_pattern("4075", "lot_invalid_code_pattern", "lot_invalid_code_pattern"),
+        lot_pattern_missing_sequence("4076", "lot_pattern_missing_sequence", "lot_pattern_missing_sequence"),
+        lot_pattern_invalid_chars("4077", "lot_pattern_invalid_chars", "lot_pattern_invalid_chars"),
+
+        // Code Generator validation codes
+        code_generator_not_found("4080", "code_generator_not_found", "code_generator_not_found"),
+        code_generator_already_exists("4081", "code_generator_already_exists", "code_generator_already_exists"),
+
+
+        header_approve_not_create_lot("4091", "header_approve_not_create_lot", "header_approve_not_create_lot");
 
         String code;
         String title;

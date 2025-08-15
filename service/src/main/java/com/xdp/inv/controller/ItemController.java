@@ -4,19 +4,14 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.request.ItemImportRequest;
 import com.xdp.inv.dto.respons.ItemImportResponse;
 import com.xdp.inv.service.ItemService;
-import com.xdp.inv.service.ExcelImportService;
-import com.xdp.inv.service.ExcelTemplateService;
 import com.xdp.inv.utils.TaskPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -32,12 +27,6 @@ public class ItemController {
     @Autowired
     private ItemService itemService;
     
-    @Autowired
-    private ExcelImportService excelImportService;
-    
-    @Autowired
-    private ExcelTemplateService excelTemplateService;
-
     @PostMapping
     @Operation(summary = "Create new item")
     @ActionMapping(action = TaskPermission.CREATE)
@@ -160,14 +149,7 @@ public class ItemController {
                 return ResponseUtils.handlerException(new IllegalArgumentException("Chỉ hỗ trợ file Excel (.xlsx, .xls)"));
             }
             
-            ItemImportResponse result = excelImportService.importItems(
-                RequestContext.of(companyId, requester), 
-                file, 
-                skipHeader, 
-                updateExisting
-            );
-            
-            return ResponseUtils.handlerSuccess(result);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -190,16 +172,8 @@ public class ItemController {
             if (fileName == null || (!fileName.endsWith(".xlsx") && !fileName.endsWith(".xls"))) {
                 return ResponseUtils.handlerException(new IllegalArgumentException("Chỉ hỗ trợ file Excel (.xlsx, .xls)"));
             }
-            
-            // Chỉ validate, không import
-            ItemImportResponse result = excelImportService.importItems(
-                RequestContext.of(companyId, requester), 
-                file, 
-                skipHeader, 
-                false
-            );
-            
-            return ResponseUtils.handlerSuccess(result);
+
+            return ResponseUtils.handlerSuccess();
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -212,12 +186,12 @@ public class ItemController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester) {
         try {
-            byte[] templateBytes = excelTemplateService.createItemImportTemplate();
+//            byte[] templateBytes = excelTemplateService.createItemImportTemplate();
             
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"item-import-template.xlsx\"")
                     .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
-                    .body(templateBytes);
+                    .body(new byte[0]);
         } catch (Exception ex) {
             throw new RuntimeException("Không thể tải template", ex);
         }

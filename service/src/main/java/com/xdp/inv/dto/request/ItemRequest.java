@@ -22,11 +22,16 @@ public class ItemRequest {
     private String description;
 
     private Long goodsTypeId;
-    private Long goodsKindId;
     private Long goodsOriginId;
     private Long goodsGroupId;
     private Long goodsPropertyId;
-    private Long pricingMethodId;
+    private String pricingMethod;
+
+
+    //Số ngày mua tối thiểu của hàng hoá
+    private Integer leadTime;
+    //Tồn kho an toàn
+    private Long safetyStock;
 
     private String unit;
     private String sku;

@@ -73,7 +73,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
+                .status(Constants.ENTITY_DRAFT)
                 .application(dto.getApplication())
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
@@ -97,6 +97,8 @@ public class InvHeader extends PersistableEntity<Long> {
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
+        this.transType=dto.getTransType();
+        this.type= dto.getType();
         this.code = dto.getCode();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();

@@ -38,15 +38,15 @@ public class CalculatorFactory {
         }
         return taskHandlerMap.get(type);
     }
-
-    public Handler getHandler(String type) {
-        log.info("get handler for: {}", type);
-        if (type == null || type.equalsIgnoreCase(ApplicationConstants.ValueMethod.AVG.name())) {
-            type = ApplicationConstants.TaskType.TASK.name();
-        }
-        type = type.toLowerCase();
-        return getTaskHandler(type);
-    }
+//
+//    public Handler getHandler(String type) {
+//        log.info("get handler for: {}", type);
+//        if (type == null || type.equalsIgnoreCase(ApplicationConstants.ValueMethod.AVG.name())) {
+//            type = ApplicationConstants.TaskType.TASK.name();
+//        }
+//        type = type.toLowerCase();
+//        return getTaskHandler(type);
+//    }
 
     public Handler getDefaultHandler() {
         return defaultTaskHandler;

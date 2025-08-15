@@ -1,8 +1,8 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -14,7 +14,6 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
 
-import java.math.BigDecimal;
 import java.util.Map;
 
 @Entity
@@ -27,6 +26,7 @@ import java.util.Map;
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
         @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId")
 })
+@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Item extends PersistableEntity<Long> {
     @Id
@@ -39,10 +39,8 @@ public class Item extends PersistableEntity<Long> {
     private String name;
     private String description;
     private String unit;
-    //Loại hàsisng hóa
+    //Loại hàng hóa
     private Long goodsTypeId;
-    //kiểu hàng hóa
-    private Long goodsKindId;
     //xuất xứ
     private Long goodsOriginId;
     //Nhóm hàng hóa
@@ -50,10 +48,16 @@ public class Item extends PersistableEntity<Long> {
     //Thuộc tính hàng hóa
     private Long goodsPropertyId;
     //Phương thức tính giá
-    private Long pricingMethodId;
-
+    private String pricingMethod;
+    //Số ngày mua tối thiểu của hàng hoá đơn vị tính ngày
+    private Integer leadTime;
+    //Tồn kho an toàn
+    private Long safetyStock;
+    //Số ngày hàng tồn kho
     private Integer shelfLife;
+    //Mức Tồn kho nhỏ nhất
     private Integer minOnHand;
+    //Mức Tồn kho lớn nhất
     private Integer maxOnHand;
 
     @Convert(converter = HashMapConverter.class)
@@ -74,15 +78,16 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
+                .leadTime(dto.getLeadTime())
+                .safetyStock(dto.getSafetyStock())
                 .shelfLife(dto.getShelfLife())
                 .maxOnHand(dto.getMaxOnHand())
                 .minOnHand(dto.getMinOnHand())
                 .goodsTypeId(dto.getGoodsTypeId())
-                .goodsKindId(dto.getGoodsKindId())
                 .goodsGroupId(dto.getGoodsGroupId())
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
-                .pricingMethodId(dto.getPricingMethodId())
+                .pricingMethod(dto.getPricingMethod())
                 .attributes(dto.getAttributes())
                 .build();
     }
@@ -98,10 +103,11 @@ public class Item extends PersistableEntity<Long> {
         this.setSku(request.getCode());
         this.setGoodsOriginId(request.getGoodsOriginId());
         this.setGoodsTypeId(request.getGoodsTypeId());
-        this.setGoodsKindId(request.getGoodsKindId());
         this.setGoodsGroupId(request.getGoodsGroupId());
         this.setGoodsPropertyId(request.getGoodsPropertyId());
-        this.setPricingMethodId(request.getPricingMethodId());
+        this.setSafetyStock(request.getSafetyStock());
+        this.setLeadTime(request.getLeadTime());
+        this.setPricingMethod(request.getPricingMethod());
         this.setAttributes(request.getAttributes());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -112,5 +118,12 @@ public class Item extends PersistableEntity<Long> {
         this.setStatus(status);
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
+    }
+
+    public String getCode(){
+        if(this.code!=null){
+            return this.code.trim().toUpperCase();
+        }
+        return null;
     }
 }

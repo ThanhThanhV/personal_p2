@@ -4,6 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
 import com.xdp.inv.dto.respons.ItemTransactionResponse;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.inv.repository.ItemTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -60,10 +61,10 @@ public class ItemTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty);
         }
         Map<String, ItemTransactionRequest> codeMapping = requests.stream().collect(Collectors.toMap(ItemTransactionRequest::getItemCode, item -> item));
-        Map<String, ItemSuggestResponse> items=  itemService.find(context, codeMapping.keySet()).collect(Collectors.toMap(ItemSuggestResponse::getCode,item->item));
-        if(items.keySet().size()!=codeMapping.keySet().size()){
-             codeMapping.keySet().removeAll(items.keySet());
-             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty,codeMapping);
+        Map<String, ItemSuggestResponse> items = itemService.find(context, codeMapping.keySet()).collect(Collectors.toMap(ItemSuggestResponse::getCode, item -> item));
+        if (items.keySet().size() != codeMapping.keySet().size()) {
+            codeMapping.keySet().removeAll(items.keySet());
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty, codeMapping);
         }
     }
 
@@ -79,7 +80,7 @@ public class ItemTransactionService {
 
     private void insertBatchWithJdbcTemplate(RequestContext context, List<ItemTransactionRequest> requests) {
         String sql = "INSERT INTO item_transaction (" +
-                "id, company_id, inv_header, item_id, item_code, from_site, from_warehouse, " +
+                "id, company_id, inv_header, item_id, from_site, from_warehouse, " +
                 "to_site, to_warehouse, quantity, unit, unit_cost, total_amount, state, " +
                 "create_by, update_by, create_date, modified_date, status) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
@@ -92,7 +93,6 @@ public class ItemTransactionService {
                     context.getCompanyId(),               // company_id
                     request.getInvHeader(),               // inv_header
                     request.getItemId(),                  // item_id
-                    request.getItemCode(),                // item_code
                     request.getFromSite(),                // from_site
                     request.getFromWarehouse(),           // from_warehouse
                     request.getToSite(),                  // to_site
@@ -119,8 +119,8 @@ public class ItemTransactionService {
         // Validate InvHeader exists
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
-        itemService.findById(context, request.getItemId());
-        return repo.save(ItemTransaction.of(context, request));
+        Item item =itemService.findById(context, request.getItemId());
+        return repo.save(ItemTransaction.of(context, request,item));
     }
 
     @Transactional

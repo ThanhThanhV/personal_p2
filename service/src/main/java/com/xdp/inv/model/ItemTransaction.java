@@ -36,7 +36,6 @@ public class ItemTransaction extends PersistableEntity<Long> {
     private Long invHeader;
     private Long itemId;
     private String itemCode;
-
     private Long fromSite;
     private Long fromWarehouse;
     private Long toSite;
@@ -50,7 +49,7 @@ public class ItemTransaction extends PersistableEntity<Long> {
     //state
     private String state;
 
-    public static ItemTransaction of(RequestContext context, ItemTransactionRequest dto) {
+    public static ItemTransaction of(RequestContext context, ItemTransactionRequest dto,Item item) {
         return ItemTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -60,7 +59,7 @@ public class ItemTransaction extends PersistableEntity<Long> {
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeader(dto.getInvHeader())
                 .itemId(dto.getItemId())
-                .itemCode(dto.getItemCode())
+                .itemCode(item.getCode())
                 .fromSite(dto.getFromSite())
                 .fromWarehouse(dto.getFromWarehouse())
                 .toSite(dto.getToSite())
@@ -76,7 +75,6 @@ public class ItemTransaction extends PersistableEntity<Long> {
     public void updateFrom(RequestContext context, ItemTransactionRequest dto) {
         this.invHeader = dto.getInvHeader();
         this.itemId = dto.getItemId();
-        this.itemCode = dto.getItemCode();
         this.fromSite = dto.getFromSite();
         this.fromWarehouse = dto.getFromWarehouse();
         this.toSite = dto.getToSite();
@@ -95,4 +93,5 @@ public class ItemTransaction extends PersistableEntity<Long> {
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
+
 }

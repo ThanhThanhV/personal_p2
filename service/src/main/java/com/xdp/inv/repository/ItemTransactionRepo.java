@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.respons.ItemTransactionResponse;
+import com.xdp.inv.dto.respons.ItemTransactionWithItemProjection;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -40,8 +41,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             "    ORDER BY i.createDate DESC ")
     List<ItemTransactionResponse> getByHeader(
             @Param("companyId") Long companyId,
-            @Param("headerId") Long headerId
-    );
+            @Param("headerId") Long headerId);
 
 
     @Query("SELECT i FROM ItemTransaction i" +
@@ -71,4 +71,30 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
+
+    /**
+     * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
+     * Join với bảng Item và InvHeader để lấy thông tin cần thiết
+     */
+    @Query("SELECT new com.xdp.inv.dto.respons.ItemTransactionWithItemProjection(" +
+            "   trans.id, trans.invHeader, trans.itemId,item.code, " +
+            "   trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, " +
+            "   trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, " +
+            "   item.name, item.description, item.shelfLife, item.unit, " +
+            "   header.transDate, header.invoiceNo, header.code) " +
+            "FROM ItemTransaction trans " +
+            "INNER JOIN Item item ON item.id = trans.itemId " +
+            "INNER JOIN InvHeader header ON header.id = trans.invHeader " +
+            "WHERE trans.companyId = :companyId " +
+            "  AND trans.invHeader = :invHeader " +
+            "  AND trans.status = 1 " +
+            "  AND item.status = 1 ")
+    List<ItemTransactionWithItemProjection> findItemTransactionsWithItemForLot(
+            @Param("companyId") Long companyId,
+            @Param("invHeader") Long invHeader);
+
+
+
+
 }

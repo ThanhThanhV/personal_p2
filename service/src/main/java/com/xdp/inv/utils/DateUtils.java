@@ -6,8 +6,8 @@ import lombok.extern.slf4j.Slf4j;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjuster;
-import java.time.temporal.TemporalAdjusters;
 import java.time.temporal.WeekFields;
+import java.util.Calendar;
 import java.util.Date;
 
 @Slf4j
@@ -69,6 +69,15 @@ public class DateUtils extends DateUtil {
         return String.format("%d-W%02d", yearOfWeek, weekOfYear);
     }
 
+    public static Date addDays(Date receiverDate, Integer days) {
+        if (days == null || days <= 0) {
+            return null;
+        }
+        Calendar calendar = Calendar.getInstance();
+        calendar.setTime(receiverDate);
+        calendar.add(Calendar.DAY_OF_MONTH, days);
+        return calendar.getTime();
+    }
 
 
 }

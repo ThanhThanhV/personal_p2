@@ -10,6 +10,7 @@ import java.io.Serializable;
 @NoArgsConstructor
 @AllArgsConstructor
 public class Identity implements Serializable {
-    private String id;
+    private Long id;
     private Long companyId;
+
 }
