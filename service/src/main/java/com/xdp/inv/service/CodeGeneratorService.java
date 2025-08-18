@@ -14,12 +14,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.ArrayList;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -27,11 +27,11 @@ import java.util.List;
 public class CodeGeneratorService {
 
     private final CodeGeneratorRepo codeGeneratorRepo;
-    
+
     // Cache để lưu trữ CodeGenerator theo companyId + entity + type
     // Key: companyId_entity_type, Value: CodeGenerator
     private final ConcurrentHashMap<String, CodeGenerator> codeGeneratorCache = new ConcurrentHashMap<>();
-    
+
     // Cache TTL: 5 phút
     private static final long CACHE_TTL_MS = 5 * 60 * 1000;
     private final ConcurrentHashMap<String, Long> cacheTimestamp = new ConcurrentHashMap<>();
@@ -99,10 +99,10 @@ public class CodeGeneratorService {
     @Transactional
     public void delete(RequestContext context, Long id) {
         CodeGenerator generator = getById(context, id);
-        
+
         // Clear cache trước khi delete
         clearCacheByCompany(context.getCompanyId());
-        
+
         codeGeneratorRepo.delete(generator);
     }
 
@@ -131,13 +131,17 @@ public class CodeGeneratorService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_pattern_invalid_chars);
         }
     }
+    @Transactional
+    public void updateSeq(CodeGenerator codeGenerator, Long seq) {
+        codeGeneratorRepo.updateSeq(codeGenerator.getCompanyId(), codeGenerator.getId(), seq);
+    }
 
     /**
      * Lấy hoặc tạo mới code generator theo pattern
      */
     @Transactional
     public CodeGenerator getOrCreateByPattern(RequestContext context, String entity, String pattern) {
-        String type = pattern != null ? pattern : "DEFAULT";
+        String type = "DEFAULT";
         String cacheKey = generateCacheKey(context.getCompanyId(), entity, type);
         // Kiểm tra cache trước
         CodeGenerator cachedGenerator = getFromCache(cacheKey);
@@ -150,20 +154,20 @@ public class CodeGeneratorService {
                     CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern, CodeGenerator.DEFAULT_MAX_SEQ);
                     return codeGeneratorRepo.save(newGenerator);
                 });
-        
+
         // Lưu vào cache
         putToCache(cacheKey, generator);
-        
+
         return generator;
     }
-    
+
     /**
      * Tạo cache key từ companyId, entity và type
      */
     private String generateCacheKey(Long companyId, String entity, String type) {
         return companyId + "_" + entity + "_" + type;
     }
-    
+
     /**
      * Lấy CodeGenerator từ cache
      */
@@ -172,7 +176,7 @@ public class CodeGeneratorService {
         if (timestamp == null) {
             return null;
         }
-        
+
         // Kiểm tra TTL
         if (System.currentTimeMillis() - timestamp > CACHE_TTL_MS) {
             // Cache đã hết hạn, xóa khỏi cache
@@ -180,10 +184,10 @@ public class CodeGeneratorService {
             cacheTimestamp.remove(cacheKey);
             return null;
         }
-        
+
         return codeGeneratorCache.get(cacheKey);
     }
-    
+
     /**
      * Lưu CodeGenerator vào cache
      */
@@ -191,7 +195,7 @@ public class CodeGeneratorService {
         codeGeneratorCache.put(cacheKey, generator);
         cacheTimestamp.put(cacheKey, System.currentTimeMillis());
     }
-    
+
     /**
      * Clear cache cho một company cụ thể
      */
@@ -205,7 +209,7 @@ public class CodeGeneratorService {
             return false;
         });
     }
-    
+
     /**
      * Clear toàn bộ cache
      */
@@ -246,13 +250,13 @@ public class CodeGeneratorService {
         // Cập nhật cache nếu có
         String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
         putToCache(cacheKey, generator);
-        
+
         // Lưu vào DB
         codeGeneratorRepo.save(generator);
 
         return code;
     }
-    
+
     /**
      * Sinh nhiều mã cùng lúc để tối ưu hóa khi tạo nhiều lot
      * Trả về list các mã đã được sinh
@@ -262,41 +266,41 @@ public class CodeGeneratorService {
         if (count <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_invalid_code_pattern);
         }
-        
+
         CodeGenerator generator = getById(context, generatorId);
         // Kiểm tra và reset sequence nếu cần
         checkAndResetSequence(generator);
         List<String> codes = new ArrayList<>();
         long startSeq = generator.getSeq();
-        
+
         for (int i = 0; i < count; i++) {
             long currentSeq = startSeq + i;
-            
+
             // Reset sequence nếu vượt quá max
             if (generator.getMaxSeq() != null && currentSeq > generator.getMaxSeq()) {
                 currentSeq = 1 + (currentSeq - generator.getMaxSeq() - 1);
             }
-            
+
             String code = parseLotCodePattern(generator.getPattern(), currentSeq, params);
             codes.add(code);
         }
-        
+
         // Cập nhật sequence cuối cùng
         generator.setSeq(startSeq + count);
-        
+
         // Reset sequence nếu vượt quá max
         if (generator.getMaxSeq() != null && generator.getSeq() > generator.getMaxSeq()) {
             generator.setSeq(1L);
             generator.setLastResetDate(LocalDateTime.now());
         }
-        
+
         // Cập nhật cache
         String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
         putToCache(cacheKey, generator);
-        
+
         // Lưu vào DB
         codeGeneratorRepo.save(generator);
-        
+
         return codes;
     }
 

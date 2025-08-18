@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.BaseEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -43,13 +44,13 @@ public class CodeGenerator extends BaseEntity<Long> {
     private static final String DEFAULT_PATTERN = "LOT_{MM}{DD}_{SEQ}";
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
     public static final int DEFAULT_MAX_SEQ = 9999;
-    public static final String ENTITY_LOT = "LOT";
 
     public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Integer maxSeq) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
                 .entity(entity)
                 .type(type)
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .pattern(pattern != null ? pattern : DEFAULT_PATTERN)
                 .minSeqLength(DEFAULT_MIN_SEQ_LENGTH).maxSeq(maxSeq)
                 .seq(1L)

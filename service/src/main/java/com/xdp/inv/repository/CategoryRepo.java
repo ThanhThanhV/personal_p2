@@ -8,13 +8,18 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 @Repository
 public interface CategoryRepo extends BaseRepo<Category, Long> {
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
     Optional<Category> findByCompanyIdAndId(Long cid, Long id);
+
+
+    Stream<Category> findByCompanyIdAndIdIn(Long cid, List<Long> id);
 
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +

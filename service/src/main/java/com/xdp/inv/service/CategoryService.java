@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -14,6 +14,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
 @Service
 public class CategoryService {
     @Autowired
@@ -25,6 +29,7 @@ public class CategoryService {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_type_code_exits);
         });
     }
+
 
     private void valid(CategoryRequest request) {
         if (StringUtils.isEmpty(request.getType())) {
@@ -71,6 +76,12 @@ public class CategoryService {
     public Category findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id).orElseThrow(() -> new EntityNotFoundException(Category.class, id));
     }
+
+    @Transactional(readOnly = true)
+    public Stream<Category> findByIds(RequestContext context, List<Long> ids) {
+        return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    }
+
 
     @Transactional(readOnly = true)
     public Page<Category> findByType(RequestContext context, String type, String keyword, Integer status, Pageable pageable) {

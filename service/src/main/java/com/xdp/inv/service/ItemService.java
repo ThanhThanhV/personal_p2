@@ -3,6 +3,8 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
+import com.xdp.inv.generator.CodeGeneratorFactory;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -16,13 +18,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
 
 @Service
 public class ItemService {
     @Autowired
     private ItemRepo repo;
+
+    @Autowired
+    private CodeGeneratorFactory codeGeneratorFactory;
 
     @Autowired
     private CategoryService categoryService;
@@ -35,9 +44,7 @@ public class ItemService {
     }
 
     private void valid(RequestContext context, ItemRequest request) {
-        if (StringUtils.isEmpty(request.getCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_code_required);
-        }
+
         if (StringUtils.isEmpty(request.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
         }
@@ -49,9 +56,24 @@ public class ItemService {
     @Transactional
     public Item create(RequestContext context, ItemRequest request) {
         valid(context, request);
+        String code = generateItemCodeWithCategories(context, request);
+        request.setCode(code);
         checkExists(context, request);
         return repo.save(Item.of(context, request));
     }
+
+    @Transactional
+    public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
+        List<Long> categories = List.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
+        Map<Long, String> codes = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, Category::getCode));
+        // Tạo params cho code generation
+        Map<String, Object> params = new ConcurrentHashMap<>();
+        params.put("type", codes.get(request.getGoodsTypeId()));
+        params.put("group", codes.get(request.getGoodsGroupId()));
+        params.put("origin", codes.get(request.getGoodsOriginId()));
+        return codeGeneratorFactory.getCode(context, Item.class, params);
+    }
+
 
     @Transactional
     public Item update(RequestContext context, Long id, ItemRequest request) {

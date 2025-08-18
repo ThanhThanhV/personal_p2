@@ -30,8 +30,6 @@ public class LotService {
     private final LotMasterRepo lotMasterRepo;
     private final LotDetailRepo lotDetailRepo;
     private final CodeGeneratorService codeGeneratorService;
-
-
     /**
      * Tạo nhiều lot từ invHeader
      */
@@ -50,7 +48,7 @@ public class LotService {
             return;
         }
         // Tối ưu hóa: Lấy CodeGenerator một lần và sinh tất cả codes cùng lúc
-        CodeGenerator generator = codeGeneratorService.getOrCreateByPattern(context, CodeGenerator.ENTITY_LOT, null);
+        CodeGenerator generator = codeGeneratorService.getOrCreateByPattern(context, LotMaster.class.getSimpleName(), null);
         // Tạo params cho code generation (sử dụng params từ transaction đầu tiên làm template)
         ItemTransactionWithItemProjection firstTransaction = itemTransactions.get(0);
 
@@ -133,7 +131,7 @@ public class LotService {
 
         // Tạo code cho lot sử dụng CodeGeneratorService với pattern mặc định
         // Sử dụng pattern mặc định "LOT_{YYYY}{MM}{DD}_{SEQ}" thay vì null
-        CodeGenerator generator = codeGeneratorService.getOrCreateByPattern(context, CodeGenerator.ENTITY_LOT, null);
+        CodeGenerator generator = codeGeneratorService.getOrCreateByPattern(context, LotMaster.class.getSimpleName(), null);
 
         // Tạo params cho code generation
         Map<String, String> params = new HashMap<>();
