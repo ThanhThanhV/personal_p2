@@ -63,6 +63,11 @@ spring:
     url: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified
     username: xdp
     password: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
+    hikari:
+      pool-name: BusinessHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+
   flyway:
     schemas:
       - ${dbschema}

@@ -35,7 +35,11 @@ spring:
     url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASS}
-  flyway:
+    hikari:
+      pool-name: BusinessHikariPool
+      minimum-idle: 5
+      maximum-pool-size: 20
+    flyway:
     schemas:
       - ${dbschema}
     enabled: false
