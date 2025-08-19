@@ -44,12 +44,10 @@ public class CodeGeneratorService {
         if (codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), request.getEntity(), request.getType()).isPresent()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_already_exists);
         }
-
-        CodeGenerator generator = CodeGenerator.create(context, request.getEntity(), request.getType(), request.getPattern(), request.getMaxSeq());
+        CodeGenerator generator = CodeGenerator.create(context, request);
         generator.setReset(request.getReset());
         generator.setPolicy(request.getPolicy());
         generator.setMinSeqLength(request.getMinSeqLength());
-
         return codeGeneratorRepo.save(generator);
     }
 
@@ -66,18 +64,9 @@ public class CodeGeneratorService {
                         throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_already_exists);
                     }
                 });
-
-        generator.setEntity(request.getEntity());
-        generator.setType(request.getType());
-        generator.setPattern(request.getPattern());
-        generator.setReset(request.getReset());
-        generator.setPolicy(request.getPolicy());
-        generator.setMinSeqLength(request.getMinSeqLength());
-        generator.setMaxSeq(request.getMaxSeq());
-
+        generator.update(context,request);
         // Clear cache khi update
         clearCacheByCompany(context.getCompanyId());
-
         return codeGeneratorRepo.save(generator);
     }
 
@@ -120,7 +109,7 @@ public class CodeGeneratorService {
         }
 
         // Kiểm tra các placeholder bắt buộc
-        if (!pattern.contains("{SEQ}")) {
+        if (!pattern.toUpperCase().contains("{SEQ}")) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_pattern_missing_sequence);
         }
 
@@ -131,6 +120,7 @@ public class CodeGeneratorService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_pattern_invalid_chars);
         }
     }
+
     @Transactional
     public void updateSeq(CodeGenerator codeGenerator, Long seq) {
         codeGeneratorRepo.updateSeq(codeGenerator.getCompanyId(), codeGenerator.getId(), seq);

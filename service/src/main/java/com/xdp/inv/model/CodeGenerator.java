@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.BaseEntity;
 import jakarta.persistence.Entity;
@@ -34,28 +35,41 @@ public class CodeGenerator extends BaseEntity<Long> {
     private String reset;
     private String policy;
     private Integer minSeqLength;
-    private Integer maxSeq;
+    private Long maxSeq;
+    private Long initSeq;
     @Builder.Default
     private Long seq = 0L;
     private String hash;
     private LocalDateTime lastResetDate;
     private Integer status;
 
-    private static final String DEFAULT_PATTERN = "LOT_{MM}{DD}_{SEQ}";
+    private static final String DEFAULT_PATTERN = "{YYYY}{MM}{DD}_{SEQ}";
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
     public static final int DEFAULT_MAX_SEQ = 9999;
 
-    public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Integer maxSeq) {
+    public static CodeGenerator create(RequestContext context, CodeGeneratorRequest request) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
-                .entity(entity)
-                .type(type)
+                .entity(request.getEntity())
+                .type(request.getType())
+                .initSeq(request.getInitSeq())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .pattern(pattern != null ? pattern : DEFAULT_PATTERN)
-                .minSeqLength(DEFAULT_MIN_SEQ_LENGTH).maxSeq(maxSeq)
+                .pattern(request.getPattern() != null ? request.getPattern().toUpperCase() : DEFAULT_PATTERN)
+                .minSeqLength(DEFAULT_MIN_SEQ_LENGTH)
+                .maxSeq(request.getMaxSeq())
                 .seq(1L)
                 .lastResetDate(LocalDateTime.now())
                 .build();
+    }
+
+    public void update(RequestContext context, CodeGeneratorRequest request) {
+        this.setEntity(request.getEntity());
+        this.setType(request.getType());
+        this.setPattern(request.getPattern());
+        this.setReset(request.getReset());
+        this.setPolicy(request.getPolicy());
+        this.setMinSeqLength(request.getMinSeqLength());
+        this.setMaxSeq(request.getMaxSeq());
     }
 
 }

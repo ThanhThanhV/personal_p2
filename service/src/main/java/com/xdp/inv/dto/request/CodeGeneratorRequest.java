@@ -16,19 +16,32 @@ public class CodeGeneratorRequest {
     private String entity;
 
     @Builder.Default
-    private String type="DEFAULT";
-    
+    private String type = "DEFAULT";
+
     private String pattern;
-    
+
     private String reset;
-    
+
     private String policy;
 
     private Long seq;
-    
+
+    @Builder.Default
+    private Long initSeq=0L;
+
     @NotNull(message = "Min sequence length is required")
     private Integer minSeqLength;
-    
+
     @NotNull(message = "Max sequence is required")
-    private Integer maxSeq;
+    private Long maxSeq;
+    private Integer status;
+
+    public String getPattern() {
+        if (pattern != null) {
+            return pattern.toUpperCase();
+        }
+        return null;
+    }
+
+
 }
