@@ -47,6 +47,20 @@ public class CodeGenerator extends BaseEntity<Long> {
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
     public static final int DEFAULT_MAX_SEQ = 9999;
 
+    public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Long maxSeq) {
+        return CodeGenerator.builder()
+                .companyId(context.getCompanyId())
+                .entity(entity)
+                .type(type)
+                .initSeq(1L)
+                .pattern(pattern != null ? pattern : DEFAULT_PATTERN)
+                .minSeqLength(DEFAULT_MIN_SEQ_LENGTH).maxSeq(maxSeq)
+                .seq(1L)
+                .lastResetDate(LocalDateTime.now())
+                .build();
+    }
+
+
     public static CodeGenerator create(RequestContext context, CodeGeneratorRequest request) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
