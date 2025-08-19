@@ -23,6 +23,8 @@ public class CodeGeneratorRequest {
     private String reset;
     
     private String policy;
+
+    private Long seq;
     
     @NotNull(message = "Min sequence length is required")
     private Integer minSeqLength;
