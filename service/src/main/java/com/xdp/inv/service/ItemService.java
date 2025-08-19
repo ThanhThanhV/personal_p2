@@ -1,6 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.batch.BatchImportService;
+import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
 import com.xdp.inv.generator.CodeGeneratorFactory;
@@ -35,6 +38,9 @@ public class ItemService {
 
     @Autowired
     private CategoryService categoryService;
+
+    @Autowired
+    private BatchImportService importService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, ItemRequest request) {
@@ -123,5 +129,12 @@ public class ItemService {
         return repo.getSuggest(context.getCompanyId(), keyword, pageable);
     }
 
+    public BatchResult<?> importData(RequestContext requestContext, List<ItemImportDataRequest> payloads) throws Exception {
+        return importService.importFromList(
+                requestContext,
+                Item.class,
+                payloads, new ConcurrentHashMap<>()
+        );
+    }
 
 }

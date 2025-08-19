@@ -14,9 +14,9 @@ import lombok.NoArgsConstructor;
 public class CodeGeneratorRequest {
     @NotBlank(message = "Entity is required")
     private String entity;
-    
-    @NotBlank(message = "Type is required")
-    private String type;
+
+    @Builder.Default
+    private String type="DEFAULT";
     
     private String pattern;
     

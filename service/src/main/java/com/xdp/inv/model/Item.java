@@ -2,10 +2,12 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -91,6 +93,38 @@ public class Item extends PersistableEntity<Long> {
                 .attributes(dto.getAttributes())
                 .build();
     }
+
+
+    public static Item of(RequestContext context, ItemImportDataRequest request){
+        return Item.builder()
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .id(SnowflakeId.getInstance().nextId())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .code(request.getCode())
+                .sku(request.getCode())
+                .name(request.getName())
+                .description(request.getDescription())
+                .unit(request.getUnit())
+                .sku(request.getSku())
+                .leadTime(request.getLeadTime())
+                .safetyStock(request.getSafetyStock())
+                .shelfLife(request.getShelfLife())
+                .maxOnHand(request.getMaxOnHand())
+                .minOnHand(request.getMinOnHand())
+                .goodsTypeId(request.getGoodsTypeId())
+                .goodsGroupId(request.getGoodsGroupId())
+                .goodsPropertyId(request.getGoodsPropertyId())
+                .goodsOriginId(request.getGoodsOriginId())
+                .pricingMethod(request.getPricingMethod())
+                .attributes(request.getAttributes())
+                .build();
+    }
+
 
     public void updateFrom(RequestContext context, ItemRequest request) {
         this.setName(request.getName());

@@ -47,11 +47,7 @@ public class WarehouseService {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
 
-        // Validate parent if specified
-        if (request.getParentId() != null && !request.getParentId().equals(0L)) {
-            Warehouse parent = findById(context, request.getParentId());
-            validateParentChild(parent, request);
-        }
+
 
         // Validate dimensions if provided
         if (request.getLength() != null || request.getWidth() != null || request.getHeight() != null) {
@@ -59,13 +55,9 @@ public class WarehouseService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_dimension_unit_required);
             }
         }
-
         // Validate capacity if provided
         if (request.getMaxWeight() != null && request.getWeightUnit() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
-        }
-        if (request.getMaxVolume() != null && request.getVolumeUnit() == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_volume_unit_required);
         }
 
         // Check if site exists
@@ -120,6 +112,11 @@ public class WarehouseService {
     @Transactional
     public Warehouse create(RequestContext context, WarehouseRequest request) {
         valid(context, request);
+        // Validate parent if specified
+        if (request.getParentId() != null && !request.getParentId().equals(0L)) {
+            Warehouse parent = findById(context, request.getParentId());
+            validateParentChild(parent, request);
+        }
         checkExists(context, request);
         Warehouse warehouse = repo.save(Warehouse.of(context, request));
         updateHierarchyFields(context,warehouse);

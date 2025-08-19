@@ -1,4 +1,4 @@
-dbschema: inventory
+dbSchema: inventory
 applicationName: inventory-service
 ROUTE_CONTEXT: 'https://dev-api.xdp.vn/xdp'
 API_KEY: test
@@ -14,7 +14,15 @@ server:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
 
+
 spring:
+  threads:
+    virtual:
+      enabled: true
+  batch:
+    jdbc:
+      schema: ${dbSchema}
+      table-prefix: batch_inv
   main:
     allow-bean-definition-overriding: true
   jackson:
@@ -37,7 +45,7 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        default_schema: ${dbschema}
+        default_schema: ${dbSchema}
         jdbc:
           lob.non_contextual_creation: true
           fetch_size: 50
@@ -48,12 +56,12 @@ spring:
     password: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
   flyway:
     schemas:
-      - ${dbschema}
+      - ${dbSchema}
     enabled: false
 
   kafka:
     bootstrap-servers: 172.16.101.36:9092
-    group: ${dbschema}
+    group: ${dbSchema}
   management:
     endpoints:
       enabled-by-default: false

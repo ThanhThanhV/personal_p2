@@ -1,6 +1,8 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.ItemRequest;
@@ -18,6 +20,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/item")
@@ -196,5 +200,20 @@ public class ItemController {
             throw new RuntimeException("Không thể tải template", ex);
         }
     }
+
+    @PostMapping("/import/data")
+    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using specified processor")
+    public ResponseEntity<?> importFromList(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<ItemImportDataRequest> raws) {
+        try {
+            BatchResult<?> result = itemService.importData(RequestContext.of(companyId, requester), raws);
+            return ResponseUtils.handlerSuccess(result);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 
 }
