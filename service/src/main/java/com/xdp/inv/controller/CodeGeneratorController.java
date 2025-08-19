@@ -16,7 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/code-generator")
+@RequestMapping("/generator")
 @RequiredArgsConstructor
 public class CodeGeneratorController {
 
