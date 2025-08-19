@@ -1,0 +1,30 @@
+package com.xdp.inv.dto.respons;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Date;
+
+/**
+ * Response DTO cho LotMaster
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class LotMasterResponse {
+    
+    private Long id;
+    private String code;
+    private String itemCode;
+    private Long itemId;
+    private Date receiverDate;
+    private Long siteId;
+    private Long warehouseId;
+    private Date expiredDate;
+    private Double originQuantity;
+    private Double available;
+    private Integer status;
+}
