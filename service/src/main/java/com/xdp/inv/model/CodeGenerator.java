@@ -45,7 +45,7 @@ public class CodeGenerator extends BaseEntity<Long> {
 
     private static final String DEFAULT_PATTERN = "{YYYY}{MM}{DD}_{SEQ}";
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
-    public static final int DEFAULT_MAX_SEQ = 9999;
+    public static final Long DEFAULT_MAX_SEQ = 9999L;
 
     public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Long maxSeq) {
         return CodeGenerator.builder()
