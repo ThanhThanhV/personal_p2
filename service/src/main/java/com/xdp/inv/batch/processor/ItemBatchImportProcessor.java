@@ -75,14 +75,21 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
 
         // Create and execute batch job
         Long batchId = SnowflakeId.getInstance().nextId();
+        log.info("Creating batch job with batchId: {}, items count: {}", batchId, items.size());
+        
         Job job = createBatchJob(context, items, batchId);
+        log.info("Created job: {}", job.getName());
+        
         // Execute job
         JobExecution jobExecution = jobRepository.createJobExecution(job.getName(), new JobParametersBuilder()
                 .addLong("companyId", context.getCompanyId())
                 .addString("requester", context.getRequester())
                 .addLong("batchId", batchId)
                 .toJobParameters());
+        log.info("Created JobExecution with ID: {}", jobExecution.getId());
+        
         job.execute(jobExecution);
+        log.info("Job execution completed with status: {}", jobExecution.getStatus());
         return BatchResult.<Item>builder()
                 .success(true)
                 .message("Batch job executed successfully")
@@ -100,9 +107,11 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
         };
     }
 
+    @Override
     @StepScope
-    public ItemWriter<Item> itemWriter() {
-        return new ContextAwareItemWriter();
+    public ItemWriter<Item> itemWriter(RequestContext context) {
+        log.info("Creating ContextAwareItemWriter for context: {}", context.getCompanyId());
+        return new ContextAwareItemWriter(context);
     }
 
     /**
@@ -110,6 +119,11 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
      */
     private class ContextAwareItemWriter implements ItemWriter<Item> {
         private StepExecution stepExecution;
+        private RequestContext context;
+
+        public ContextAwareItemWriter(RequestContext context) {
+            this.context = context;
+        }
 
         @BeforeStep
         public void beforeStep(StepExecution stepExecution) {
@@ -118,11 +132,14 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
 
         @Override
         public void write(Chunk<? extends Item> chunk) throws Exception {
+            log.info("ContextAwareItemWriter.write called with {} items", chunk.size());
+            
             // Lấy RequestContext từ JobExecutionContext
-            RequestContext context = contextManager.getRequestContextFromStepExecution(stepExecution);
             if (context == null) {
+                log.error("RequestContext is null!");
                 throw new IllegalStateException("RequestContext not found in JobExecutionContext");
             }
+            log.debug("Using context for company: {}", context.getCompanyId());
             try {
                 // Set tenant context
                 tenantManager.setCurrentTenant(context.getCompanyId().toString());
@@ -132,7 +149,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                         .sql("INSERT INTO inventory.item (id,company_id, code, name, description, goods_type_id, goods_group_id, goods_property_id, " +
                                 "goods_origin_id, unit, sku, pricing_method, lead_time, safety_stock, shelf_life, " +
                                 "min_on_hand, max_on_hand, status, create_date, create_by,modified_date,update_by) " +
-                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         .itemPreparedStatementSetter(new ItemPreparedStatementSetter<Item>() {
                             @Override
                             public void setValues(Item item, java.sql.PreparedStatement ps) throws java.sql.SQLException {
@@ -161,7 +178,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                                 ps.setTimestamp(21, item.getModifiedDate() != null ?
                                         new java.sql.Timestamp(item.getModifiedDate().getTime()) :
                                         new java.sql.Timestamp(System.currentTimeMillis()));
-                                ps.setString(22, item.getCreateBy());
+                                ps.setString(22, item.getUpdateBy() != null ? item.getUpdateBy() : item.getCreateBy());
                             }
                         })
                         .build();

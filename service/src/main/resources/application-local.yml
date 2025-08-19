@@ -49,17 +49,9 @@ spring:
         jdbc:
           lob.non_contextual_creation: true
           fetch_size: 50
-
-  # Cấu hình Spring Batch
   batch:
     jdbc:
       initialize-schema: always
-      username: ${DB_USERNAME}
-      password: ${DB_PASSWORD}
-      hikari:
-        pool-name: BatchHikariPool
-        minimum-idle: 2
-        maximum-pool-size: 10
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified

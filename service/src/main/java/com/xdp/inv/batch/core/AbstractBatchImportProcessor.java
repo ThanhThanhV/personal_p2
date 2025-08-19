@@ -68,7 +68,7 @@ public abstract class AbstractBatchImportProcessor<T, R> implements BatchImportP
                 .<R, R>chunk(100, transactionManager)
                 .reader(itemReader(data))
                 .processor(itemProcessor())
-                .writer(itemWriter())
+                .writer(itemWriter(context))
                 .listener(contextManager) // Add context manager as step listener
                 .build();
     }
@@ -82,5 +82,5 @@ public abstract class AbstractBatchImportProcessor<T, R> implements BatchImportP
     protected abstract ItemProcessor<R, R> itemProcessor();
 
     @StepScope
-    public abstract ItemWriter<R> itemWriter();
+    public abstract ItemWriter<R> itemWriter(RequestContext context);
 }
