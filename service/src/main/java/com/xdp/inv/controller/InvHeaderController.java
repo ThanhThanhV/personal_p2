@@ -7,6 +7,7 @@ import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/inv-header")
@@ -110,5 +113,34 @@ public class InvHeaderController {
         }
     }
 
+    @PutMapping("/on-start/{id}")
+    @ActionMapping(action = Permission.UPDATE)
+    public ResponseEntity<?> onStart(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "") String uid,
+            @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
+            @PathVariable("id") Long id,
+            @Valid @RequestBody InvHeaderRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.onStart(RequestContext.of(cid, uid, locale), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/on-finish")
+    @ActionMapping(action = Permission.UPDATE)
+    public ResponseEntity<?> finishRequest(
+            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @RequestHeader(name = "uid", defaultValue = "") String uid,
+            @RequestParam(name = "status", required = true) Integer status,
+            @Valid @RequestBody Map<String, Object> request) {
+        try {
+            invHeaderService.finishRequest(RequestContext.of(cid, uid), request, status);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 
 }

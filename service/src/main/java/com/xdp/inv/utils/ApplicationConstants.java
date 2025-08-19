@@ -7,10 +7,10 @@ import lombok.Getter;
 public class ApplicationConstants extends Constants {
 
     public static final Integer APPROVED = 1;
-    public static final Integer INIT = 2;
-    public static final Integer PENDING = 3;
-    public static final Integer REJECTED = 4;
-    public static final Integer CANCELED = 5;
+    public static final Integer PENDING = 2;
+    public static final Integer REJECTED = 3;
+    public static final Integer CANCELED = 4;
+    public static final Integer INIT = 5;
 
 
     @Getter
@@ -111,7 +111,17 @@ public class ApplicationConstants extends Constants {
         code_generator_already_exists("4081", "code_generator_already_exists", "code_generator_already_exists"),
 
 
-        header_approve_not_create_lot("4091", "header_approve_not_create_lot", "header_approve_not_create_lot");
+        header_approve_not_create_lot("4091", "header_approve_not_create_lot", "header_approve_not_create_lot"),
+        type_required("4092", "type_required", "type_required"),
+        workflow_code_required("4093", "workflow_code_required", "workflow_code_required"),
+        entity_required("4094", "entity_required", "entity_required"),
+        config_duplicate("4095", "config_duplicate", "config_duplicate"),
+        not_found_config_workflow("4096", "not_found_config_workflow", "not_found_config_workflow"),
+        inv_header_not_init("4097", "inv_header_not_init", "inv_header_not_init"),
+        invalid_request("4098", "inv_header_not_init", "invalid_request"),
+        inv_header_not_pending("4099", "inv_header_not_pending", "inv_header_not_pending"),
+        ;
+
 
         String code;
         String title;

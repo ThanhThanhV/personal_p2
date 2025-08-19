@@ -4,8 +4,10 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
+import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,7 +31,7 @@ import java.util.Date;
         @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class InvHeader extends PersistableEntity<Long> {
+public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
     @Id
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
@@ -66,6 +68,9 @@ public class InvHeader extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     private String description;
 
+    private Long processInstanceId;
+    private String state;
+
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
         return InvHeader.builder()
                 .companyId(context.getCompanyId())
@@ -73,7 +78,7 @@ public class InvHeader extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_DRAFT)
+                .status(ApplicationConstants.INIT)
                 .application(dto.getApplication())
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
