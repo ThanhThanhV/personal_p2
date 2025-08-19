@@ -3,15 +3,18 @@ package com.xdp.inv.generator;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.CodeGenerator;
 
+import java.util.List;
 import java.util.Map;
 
-public interface AutoCodeGenerator {
+public interface AutoCodeGenerator<T> {
 
     String getPattern();
 
     String getEntity();
 
-    String generateCode(RequestContext context, Map<String,Object> params);
+    String generateCode(RequestContext context, Map<String, Object> params);
+
+    void generateCode(RequestContext context, List<T> items, Map<String, Object> params);
 
     CodeGenerator getCodeGenerator();
 
@@ -21,6 +24,6 @@ public interface AutoCodeGenerator {
 
     void setCurrentSeq(Long currentSeq);
 
-    void createCodeGenerator(RequestContext context,Class<?> entiyClass,AutoCodeGenerator generator);
+    void createCodeGenerator(RequestContext context, Class<?> entiyClass, AutoCodeGenerator generator);
 
 }

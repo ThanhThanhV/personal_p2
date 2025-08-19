@@ -70,13 +70,12 @@ public class ItemService {
 
     @Transactional
     public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
-        List<Long> categories = List.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
-        Map<Long, String> codes = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, Category::getCode));
+        Set<Long> categories = Set.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
+        Map<Long, Category> codes = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, item -> item));
         // Tạo params cho code generation
         Map<String, Object> params = new ConcurrentHashMap<>();
         params.put("type", codes.get(request.getGoodsTypeId()));
         params.put("group", codes.get(request.getGoodsGroupId()));
-        params.put("origin", codes.get(request.getGoodsOriginId()));
         return codeGeneratorFactory.getCode(context, Item.class, params);
     }
 

@@ -36,5 +36,10 @@ public class CodeGeneratorFactory {
         return generator.generateCode(requestContext, params);
     }
 
+    public void getCode(RequestContext requestContext, Class<?> entityClass,List<?> items, Map<String, Object> params) {
+        AutoCodeGenerator generator = getGenerator(requestContext, entityClass);
+        generator.generateCode(requestContext,items, params);
+    }
+
 
 }

@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Component
-public abstract class AbstractCodeGenerator implements AutoCodeGenerator {
+public abstract class AbstractCodeGenerator<T> implements AutoCodeGenerator<T> {
     protected CodeGenerator codeGenerator;
     protected AtomicLong currentSeq;
 

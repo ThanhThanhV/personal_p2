@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
@@ -19,7 +20,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     Optional<Category> findByCompanyIdAndId(Long cid, Long id);
 
 
-    Stream<Category> findByCompanyIdAndIdIn(Long cid, List<Long> id);
+    Stream<Category> findByCompanyIdAndIdIn(Long cid, Set<Long> id);
 
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +

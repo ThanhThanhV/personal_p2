@@ -5,7 +5,11 @@ import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.batch.dto.ValidationResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
+import com.xdp.inv.generator.CodeGeneratorFactory;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.service.CategoryService;
+import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
@@ -19,14 +23,25 @@ import org.springframework.batch.item.ItemProcessor;
 import org.springframework.batch.item.ItemWriter;
 import org.springframework.batch.item.database.ItemPreparedStatementSetter;
 import org.springframework.batch.item.database.builder.JdbcBatchItemWriterBuilder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
 public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemImportDataRequest, Item> {
+
+    @Autowired
+    private CategoryService categoryService;
+
+    @Autowired
+    private CodeGeneratorFactory codeGeneratorFactory;
 
     @Override
     public String getType() {
@@ -36,20 +51,47 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
     @Override
     public ValidationResult validateData(RequestContext context, List<ItemImportDataRequest> dataList) throws Exception {
         ValidationResult result = new ValidationResult();
-        for (int i = 0; i < dataList.size(); i++) {
-            ItemImportDataRequest item = dataList.get(i);
+        Set<Long> categories = new HashSet<>();
+        dataList.forEach(item -> {
             result.incrementTotalValidated();
-
             if (item.getName() == null || item.getName().trim().isEmpty()) {
-                result.addError("itemName", "Item name is required", i + 1);
+                result.addError("itemName", "Item name is required", item.getId());
             }
             if (item.getGoodsTypeId() == null) {
-                result.addError("goodsTypeId", "GoodsTypeId is required", i + 1);
+                result.addError("goodsTypeId", "GoodsTypeId is required", item.getId());
             }
+            categories.add(item.getGoodsGroupId());
+            categories.add(item.getGoodsTypeId());
+            categories.add(item.getGoodsOriginId());
             if (result.isValid()) {
                 result.incrementValidCount();
             }
-        }
+        });
+                 Map<Long, Category> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, item->item));
+         
+         // Pre-generate codes để validate và kiểm tra duplicate
+         dataList.forEach(item->{
+             if (item.getCode() == null || item.getCode().trim().isEmpty()) {
+                 Map<String, Object> params = new ConcurrentHashMap<>();
+                 Category type = categoryMap.get(item.getGoodsTypeId());
+                 Category group = categoryMap.get(item.getGoodsGroupId());
+                 Category origin = categoryMap.get(item.getGoodsOriginId());
+                 
+                 params.put("type", type);
+                 params.put("group", group);
+                 params.put("origin", origin);
+                 
+                 // Generate code với sequence riêng cho mỗi type combination
+                 String generatedCode = codeGeneratorFactory.getCode(context, Item.class, params);
+                 item.setCode(generatedCode);
+                 
+                 log.debug("Generated code: {} for type: {}, group: {}, origin: {}", 
+                     generatedCode, 
+                     type != null ? type.getCode() : "null", 
+                     group != null ? group.getCode() : "null", 
+                     origin != null ? origin.getCode() : "null");
+             }
+         });
         return result;
     }
 
@@ -69,17 +111,13 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                     .message("Data validation failed")
                     .build();
         }
-
         // Transform data from ItemImportDataRequest to Item
         List<Item> items = transformData(context, data);
-
         // Create and execute batch job
         Long batchId = SnowflakeId.getInstance().nextId();
         log.info("Creating batch job with batchId: {}, items count: {}", batchId, items.size());
-        
         Job job = createBatchJob(context, items, batchId);
         log.info("Created job: {}", job.getName());
-        
         // Execute job
         JobExecution jobExecution = jobRepository.createJobExecution(job.getName(), new JobParametersBuilder()
                 .addLong("companyId", context.getCompanyId())
@@ -87,7 +125,6 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                 .addLong("batchId", batchId)
                 .toJobParameters());
         log.info("Created JobExecution with ID: {}", jobExecution.getId());
-        
         job.execute(jobExecution);
         log.info("Job execution completed with status: {}", jobExecution.getStatus());
         return BatchResult.<Item>builder()
@@ -133,7 +170,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
         @Override
         public void write(Chunk<? extends Item> chunk) throws Exception {
             log.info("ContextAwareItemWriter.write called with {} items", chunk.size());
-            
+
             // Lấy RequestContext từ JobExecutionContext
             if (context == null) {
                 log.error("RequestContext is null!");

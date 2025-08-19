@@ -15,7 +15,7 @@ import java.util.Map;
 public class ValidationError {
     private String field;
     private String message;
-    private int rowNumber;
+    private Long rowNumber;
     private LocalDateTime timestamp;
     private String severity;
     private String errorCode;
