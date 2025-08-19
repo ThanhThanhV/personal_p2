@@ -66,7 +66,7 @@ public class CodeGeneratorController {
         }
     }
 
-    @GetMapping
+    @GetMapping("/list/search")
     @Operation(summary = "Search code generators")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> search(
