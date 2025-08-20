@@ -1,6 +1,7 @@
 package com.xdp.inv.cache;
 
 import com.xdp.inv.model.CodeGenerator;
+import lombok.Getter;
 import org.redisson.api.RAtomicLong;
 import org.redisson.api.RMap;
 import org.redisson.api.RedissonClient;
@@ -18,6 +19,7 @@ import java.util.concurrent.TimeUnit;
  * Supports multi-node scaling with atomic operations
  */
 @Service
+@Getter
 public class CodeGeneratorCacheService {
     
     private static final Logger log = LoggerFactory.getLogger(CodeGeneratorCacheService.class);
@@ -28,10 +30,14 @@ public class CodeGeneratorCacheService {
     
     // Cache TTL (24 hours)
     private static final long CACHE_TTL_HOURS = 24;
-    
+
+    /**
+     * -- GETTER --
+     *  Get RedissonClient for direct access (for advanced operations)
+     */
     @Autowired
     private RedissonClient redissonClient;
-    
+
     /**
      * Generate cache key for CodeGenerator
      * Format: code_generator:{companyId}:{entity}:{code}

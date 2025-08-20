@@ -14,8 +14,9 @@ import java.io.Serializable;
 @Builder
 public class BaseCategory implements Serializable {
     private Long id;
-    private String name;
     private String code;
+    private String name;
+    private String type;
     private Integer status;
 
     public static BaseCategory of(Category category) {
@@ -23,6 +24,7 @@ public class BaseCategory implements Serializable {
                 .id(category.getId())
                 .code(category.getCode())
                 .name(category.getName())
+                .type(category.getType())
                 .status(category.getStatus())
                 .build();
 

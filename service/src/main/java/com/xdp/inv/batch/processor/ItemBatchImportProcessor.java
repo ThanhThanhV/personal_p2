@@ -6,7 +6,6 @@ import com.xdp.inv.batch.dto.ValidationResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.respons.BaseCategory;
-import com.xdp.inv.generator.CodeGeneratorFactory;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -30,7 +29,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -39,9 +37,6 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
 
     @Autowired
     private CategoryService categoryService;
-
-    @Autowired
-    private CodeGeneratorFactory codeGeneratorFactory;
 
     @Override
     public String getType() {
@@ -74,22 +69,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
         Map<Long, BaseCategory> categoryMap = categoryService.getCategoriesByIds(context, categories).stream().collect(Collectors.toMap(BaseCategory::getId, item -> item));
         // Pre-generate codes để validate và kiểm tra duplicate
         dataList.forEach(item -> {
-            Map<String, Object> params = new ConcurrentHashMap<>();
-            if (categoryMap.containsKey(item.getGoodsTypeId())) {
-                BaseCategory category = categoryMap.get(item.getGoodsTypeId());
-                params.put("type", category.getCode());
-            }
-            if (categoryMap.containsKey(item.getGoodsGroupId())) {
-                BaseCategory category = categoryMap.get(item.getGoodsGroupId());
-                params.put("group", category.getCode());
-            }
-            if (categoryMap.containsKey(item.getGoodsOriginId())) {
-                BaseCategory category = categoryMap.get(item.getGoodsOriginId());
-                params.put("origin", category.getCode());
-            }
-            // Generate code với sequence riêng cho mỗi type combination
-            String generatedCode = codeGeneratorFactory.getCode(context, getType(), params);
-            item.setCode(generatedCode);
+
         });
         return result;
     }

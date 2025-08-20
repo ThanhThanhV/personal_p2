@@ -135,7 +135,7 @@ public class ItemController {
     }
 
     @PostMapping("/import/data")
-    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using specified processor")
+    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,

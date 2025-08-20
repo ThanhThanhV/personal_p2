@@ -48,7 +48,7 @@ public class LotService {
             return;
         }
         // Tối ưu hóa: Lấy CodeGenerator một lần và sinh tất cả codes cùng lúc
-        CodeGenerator generator = codeGeneratorService.getOrCreateByPattern(context, LotMaster.class.getSimpleName(), null);
+        CodeGenerator generator = codeGeneratorService.getBaseGenerator(context.getCompanyId(), LotMaster.class.getSimpleName()).orElseThrow(()->new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
         // Tạo params cho code generation (sử dụng params từ transaction đầu tiên làm template)
         ItemTransactionWithItemProjection firstTransaction = itemTransactions.get(0);
 
