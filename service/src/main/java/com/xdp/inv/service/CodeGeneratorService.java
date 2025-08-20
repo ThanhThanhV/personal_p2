@@ -72,8 +72,8 @@ public class CodeGeneratorService {
 
         CodeGenerator updatedGenerator = codeGeneratorRepo.save(generator);
         // Nếu pattern thay đổi và đây là base pattern (DEFAULT) với policy per_object, cập nhật tất cả dynamic patterns
-        if (!oldPattern.equals(newPattern) && "DEFAULT".equals(generator.getType()) && 
-            ApplicationConstants.SequencePolicy.per_object.name().equals(updatedGenerator.getPolicy())) {
+        if (!oldPattern.equals(newPattern) && "DEFAULT".equals(generator.getType()) &&
+                ApplicationConstants.SequencePolicy.per_object.name().equals(updatedGenerator.getPolicy())) {
             updateAllDynamicPatterns(context, request);
         }
         return updatedGenerator;
@@ -135,9 +135,7 @@ public class CodeGeneratorService {
         codeGeneratorRepo.updateSeq(codeGenerator.getCompanyId(), codeGenerator.getId(), seq);
     }
 
-    /**
-     * Lấy hoặc tạo mới code generator theo pattern
-     */
+
     @Transactional
     public CodeGenerator getOrCreateByPattern(RequestContext context, String entity, String pattern) {
         String type = "DEFAULT";
@@ -150,7 +148,8 @@ public class CodeGeneratorService {
         // Nếu không có trong cache, query từ DB
         CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), entity, type)
                 .orElseGet(() -> {
-                    CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern, CodeGenerator.DEFAULT_MAX_SEQ);
+                    CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern,
+                            ApplicationConstants.SequencePolicy.common.name(), CodeGenerator.DEFAULT_MAX_SEQ);
                     return codeGeneratorRepo.save(newGenerator);
                 });
 
@@ -161,40 +160,21 @@ public class CodeGeneratorService {
     }
 
     /**
-     * Lấy hoặc tạo mới code generator với dynamic parameters để hỗ trợ sequence riêng
-     * Ví dụ: type=A, group=1 sẽ có sequence riêng khác với type=B, group=2
+     * Lấy hoặc tạo mới code generator theo pattern
      */
     @Transactional
-    public CodeGenerator getOrCreateByPatternWithDynamicKey(RequestContext context, String entity, String pattern, Map<String, Object> dynamicParams) {
-        // Kiểm tra base generator có policy per_object không
-        CodeGenerator baseGenerator = getOrCreateByPattern(context, entity, pattern);
-        if (!ApplicationConstants.SequencePolicy.per_object.name().equals(baseGenerator.getPolicy())) {
-            // Nếu không phải per_object, trả về base generator
-            return baseGenerator;
-        }
-        
+    public CodeGenerator getOrCreateByPattern(RequestContext context, String entity, String pattern, String policy) {
         String type = "DEFAULT";
-        // Tạo dynamic type từ parameters để làm unique key
-        String dynamicType = createDynamicType(type, dynamicParams);
-        String cacheKey = generateCacheKey(context.getCompanyId(), entity, dynamicType);
+        String cacheKey = generateCacheKey(context.getCompanyId(), entity, type);
         // Kiểm tra cache trước
         CodeGenerator cachedGenerator = getFromCache(cacheKey);
         if (cachedGenerator != null) {
             return cachedGenerator;
         }
-
         // Nếu không có trong cache, query từ DB
-        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), entity, dynamicType)
+        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), entity, type)
                 .orElseGet(() -> {
-                    // Sử dụng pattern và policy từ base generator
-                    String actualPattern = baseGenerator.getPattern();
-                    
-                    log.info("Creating new CodeGenerator for entity: {}, dynamicType: {}, pattern: {}",
-                            entity, dynamicType, actualPattern);
-
-                    CodeGenerator newGenerator = CodeGenerator.create(context, entity, dynamicType, actualPattern, CodeGenerator.DEFAULT_MAX_SEQ);
-                    // Copy policy từ base generator
-                    newGenerator.setPolicy(baseGenerator.getPolicy());
+                    CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern, policy, CodeGenerator.DEFAULT_MAX_SEQ);
                     return codeGeneratorRepo.save(newGenerator);
                 });
 
@@ -204,26 +184,6 @@ public class CodeGeneratorService {
         return generator;
     }
 
-    /**
-     * Tạo dynamic type từ parameters để làm unique key cho sequence
-     * Ví dụ: DEFAULT_type=A_group=1
-     */
-    private String createDynamicType(String baseType, Map<String, Object> dynamicParams) {
-        if (dynamicParams == null || dynamicParams.isEmpty()) {
-            return baseType;
-        }
-        StringBuilder typeBuilder = new StringBuilder(baseType);
-        // Sắp xếp parameters để đảm bảo tính nhất quán
-        dynamicParams.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(entry -> {
-                    if (entry.getValue() != null) {
-                        typeBuilder.append("_").append(entry.getKey()).append("=").append(entry.getValue());
-                    }
-                });
-
-        return typeBuilder.toString();
-    }
 
     /**
      * Lấy pattern thực tế cho dynamic generator từ base generator (nếu có)
@@ -338,18 +298,10 @@ public class CodeGeneratorService {
      * Và các placeholder khác từ params
      */
     @Transactional
-    public String generateCode(RequestContext context, Long generatorId, Map<String, String> params) {
-        CodeGenerator generator = getById(context, generatorId);
-
-        // Kiểm tra và reset sequence nếu cần
+    public String generateCode(RequestContext context, CodeGenerator generator, Map<String, String> params) {
         checkAndResetSequence(generator);
-
-        // Parse pattern và thay thế các placeholder
-        String code = parseLotCodePattern(generator.getPattern(), generator.getSeq(), params);
-
-        // Tăng sequence
+        String code = parseCodePattern(generator.getPattern(), generator.getSeq(), params);
         generator.setSeq(generator.getSeq() + 1);
-
         // Reset sequence nếu vượt quá max
         if (generator.getMaxSeq() != null && generator.getSeq() > generator.getMaxSeq()) {
             generator.setSeq(1L);
@@ -367,55 +319,145 @@ public class CodeGeneratorService {
     }
 
     /**
-     * Sinh mã với dynamic parameters để hỗ trợ sequence riêng cho mỗi combination
-     * Ví dụ: type=A sẽ có sequence riêng, type=B sẽ có sequence riêng khác
+     * Sinh mã với dynamic parameters theo policy
+     * - Policy = common: Sử dụng base generator với sequence chung
+     * - Policy = per_object: Tạo generator riêng cho mỗi combination với sequence riêng
      */
     @Transactional
-    public String generateCodeWithDynamicKey(RequestContext context, String entity, String pattern, Map<String, Object> dynamicParams, Map<String, String> codeParams) {
-        // Kiểm tra xem có phải policy per_object không
-        CodeGenerator baseGenerator = getOrCreateByPattern(context, entity, pattern);
-        if (!ApplicationConstants.SequencePolicy.per_object.name().equals(baseGenerator.getPolicy())) {
-            // Nếu không phải per_object policy, sử dụng sequence chung từ base generator
-            checkAndResetSequence(baseGenerator);
-            String code = parseLotCodePattern(baseGenerator.getPattern(), baseGenerator.getSeq(), codeParams);
-            // Reset sequence nếu vượt quá max
-            if (baseGenerator.getMaxSeq() != null && baseGenerator.getSeq() > baseGenerator.getMaxSeq()) {
-                baseGenerator.setSeq(1L);
-                baseGenerator.setLastResetDate(LocalDateTime.now());
-            }
-            // Cập nhật cache
-            String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getType());
-            baseGenerator.setSeq(baseGenerator.getSeq() + 1);
-            putToCache(cacheKey, baseGenerator);
-            codeGeneratorRepo.save(baseGenerator);
-            return code;
+    public String generateCodeWithDynamicKey(RequestContext context, CodeGenerator baseGenerator,
+                                             Map<String, Object> dynamicParams, Map<String, String> codeParams) {
+
+        if (ApplicationConstants.SequencePolicy.per_object.name().equals(baseGenerator.getPolicy())) {
+            // Policy per_object: Tạo sequence riêng cho mỗi combination
+            return generateCodeWithSeparateSequence(context, baseGenerator, dynamicParams, codeParams);
+        } else {
+            // Policy common: Sử dụng sequence chung
+            return generateCodeWithCommonSequence(baseGenerator, codeParams);
         }
-        // Tạo dynamic key parameters (dùng cho sequence riêng)
-        Map<String, Object> sequenceKeyParams = extractSequenceKeyParams(dynamicParams);
-        // Lấy hoặc tạo generator với dynamic key
-        CodeGenerator generator = getOrCreateByPatternWithDynamicKey(context, entity, pattern, sequenceKeyParams);
-        // Kiểm tra và reset sequence nếu cần
-        checkAndResetSequence(generator);
-        // Parse pattern và thay thế các placeholder (sử dụng tất cả params cho pattern)
-        String code = parseLotCodePattern(generator.getPattern(), generator.getSeq(), codeParams);
-        generator.setSeq(generator.getSeq() + 1);
-        // Reset sequence nếu vượt quá max
-        if (generator.getMaxSeq() != null && generator.getSeq() > generator.getMaxSeq()) {
-            generator.setSeq(generator.getInitSeq());
-            generator.setLastResetDate(LocalDateTime.now());
+    }
+
+    /**
+     * Sinh mã với sequence chung (Policy = common)
+     */
+    private String generateCodeWithCommonSequence(CodeGenerator baseGenerator, Map<String, String> codeParams) {
+        checkAndResetSequence(baseGenerator);
+
+        String code = parseCodePattern(baseGenerator.getPattern(), baseGenerator.getSeq(), codeParams);
+        // Tăng sequence và update
+        baseGenerator.setSeq(baseGenerator.getSeq() + 1);
+        // Reset nếu vượt max
+        if (baseGenerator.getMaxSeq() != null && baseGenerator.getSeq() > baseGenerator.getMaxSeq()) {
+            baseGenerator.setSeq(baseGenerator.getInitSeq());
+            baseGenerator.setLastResetDate(LocalDateTime.now());
         }
 
-        // Cập nhật cache nếu có
-        String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
-        putToCache(cacheKey, generator);
+        // Update cache và DB
+        String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getType());
+        putToCache(cacheKey, baseGenerator);
+        codeGeneratorRepo.save(baseGenerator);
 
-        // Lưu vào DB
-        codeGeneratorRepo.save(generator);
-
-        log.debug("Generated code: {} for entity: {}, dynamicType: {}, sequence: {}",
-                code, entity, generator.getType(), generator.getSeq() - 1);
+        log.debug("Generated code with common sequence: {} for entity: {}, sequence: {}",
+                code, baseGenerator.getEntity(), baseGenerator.getSeq() - 1);
 
         return code;
+    }
+
+    /**
+     * Sinh mã với sequence riêng (Policy = per_object)
+     */
+    private String generateCodeWithSeparateSequence(RequestContext context, CodeGenerator baseGenerator,
+                                                    Map<String, Object> dynamicParams, Map<String, String> codeParams) {
+
+        // Tạo dynamic key từ parameters (sử dụng code field)
+        String dynamicKey = createDynamicKey(dynamicParams);
+
+        // Lấy hoặc tạo generator riêng cho combination này
+        CodeGenerator dynamicGenerator = getOrCreateDynamicGenerator(context, baseGenerator, dynamicKey);
+
+        checkAndResetSequence(dynamicGenerator);
+
+        String code = parseCodePattern(dynamicGenerator.getPattern(), dynamicGenerator.getSeq(), codeParams);
+
+        // Tăng sequence và update
+        dynamicGenerator.setSeq(dynamicGenerator.getSeq() + 1);
+
+        // Reset nếu vượt max
+        if (dynamicGenerator.getMaxSeq() != null && dynamicGenerator.getSeq() > dynamicGenerator.getMaxSeq()) {
+            dynamicGenerator.setSeq(dynamicGenerator.getInitSeq());
+            dynamicGenerator.setLastResetDate(LocalDateTime.now());
+        }
+
+        // Update cache và DB
+        String cacheKey = generateCacheKey(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getType());
+        putToCache(cacheKey, dynamicGenerator);
+        codeGeneratorRepo.save(dynamicGenerator);
+
+        log.debug("Generated code with separate sequence: {} for entity: {}, dynamicKey: {}, sequence: {}",
+                code, baseGenerator.getEntity(), dynamicKey, dynamicGenerator.getSeq() - 1);
+
+        return code;
+    }
+
+    /**
+     * Tạo dynamic key từ parameters để làm unique identifier
+     * Sử dụng cho field 'code' trong database
+     */
+    private String createDynamicKey(Map<String, Object> dynamicParams) {
+        if (dynamicParams == null || dynamicParams.isEmpty()) {
+            return "DEFAULT";
+        }
+
+        StringBuilder keyBuilder = new StringBuilder("DEFAULT");
+
+        // Sắp xếp parameters để đảm bảo tính nhất quán
+        dynamicParams.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(entry -> {
+                    if (entry.getValue() != null) {
+                        keyBuilder.append("_").append(entry.getKey()).append("=").append(entry.getValue());
+                    }
+                });
+
+        return keyBuilder.toString();
+    }
+
+    /**
+     * Lấy hoặc tạo dynamic generator cho một combination cụ thể
+     */
+    private CodeGenerator getOrCreateDynamicGenerator(RequestContext context, CodeGenerator baseGenerator, String dynamicKey) {
+        String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), dynamicKey);
+
+        // Kiểm tra cache trước
+        CodeGenerator cachedGenerator = getFromCache(cacheKey);
+        if (cachedGenerator != null) {
+            return cachedGenerator;
+        }
+
+        // Tìm trong DB theo code field
+        Optional<CodeGenerator> existingGenerator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(
+                baseGenerator.getCompanyId(), baseGenerator.getEntity(), "DEFAULT", dynamicKey);
+
+        if (existingGenerator.isPresent()) {
+            CodeGenerator generator = existingGenerator.get();
+            putToCache(cacheKey, generator);
+            return generator;
+        }
+
+        // Tạo mới nếu chưa có
+        CodeGenerator newGenerator = CodeGenerator.create(context, baseGenerator.getEntity(), "DEFAULT",
+                baseGenerator.getPattern(), baseGenerator.getMaxSeq());
+        newGenerator.setCode(dynamicKey); // Sử dụng code field để store dynamic key
+        newGenerator.setPolicy(baseGenerator.getPolicy());
+        newGenerator.setReset(baseGenerator.getReset());
+        newGenerator.setMinSeqLength(baseGenerator.getMinSeqLength());
+
+        CodeGenerator savedGenerator = codeGeneratorRepo.save(newGenerator);
+        putToCache(cacheKey, savedGenerator);
+
+        log.info("Created new dynamic generator for entity: {}, dynamicKey: {}",
+                baseGenerator.getEntity(), dynamicKey);
+
+        return savedGenerator;
     }
 
     /**
@@ -469,7 +511,7 @@ public class CodeGeneratorService {
 
 
     /**
-     * Sinh nhiều mã cùng lúc để tối ưu hóa khi tạo nhiều lot
+     * Sinh nhiều mã cùng lúc để tối ưu hóa khi tạo nhiều
      * Trả về list các mã đã được sinh
      */
     @Transactional
@@ -490,7 +532,7 @@ public class CodeGeneratorService {
                 currentSeq = 1 + (currentSeq - generator.getMaxSeq() - 1);
             }
 
-            String code = parseLotCodePattern(generator.getPattern(), currentSeq, params);
+            String code = parseCodePattern(generator.getPattern(), currentSeq, params);
             codes.add(code);
         }
 
@@ -516,7 +558,7 @@ public class CodeGeneratorService {
     /**
      * Parse pattern và thay thế các placeholder
      */
-    private String parseLotCodePattern(String pattern, Long sequence, Map<String, String> params) {
+    private String parseCodePattern(String pattern, Long sequence, Map<String, String> params) {
         LocalDateTime now = LocalDateTime.now();
 
         // Thay thế các placeholder ngày tháng
@@ -540,7 +582,6 @@ public class CodeGeneratorService {
 
         return code;
     }
-
     /**
      * Kiểm tra và reset sequence nếu cần thiết
      * - Reset khi đổi ngày
@@ -551,7 +592,7 @@ public class CodeGeneratorService {
         LocalDateTime lastReset = generator.getLastResetDate();
 
         // Reset sequence nếu đổi ngày
-        if ( generator.getReset().equals(ApplicationConstants.SequenceReset.daily.name())&&(lastReset == null || lastReset.toLocalDate().isBefore(now.toLocalDate()))) {
+        if (generator.getReset() != null && generator.getReset().equals(ApplicationConstants.SequenceReset.daily.name()) && (lastReset == null || lastReset.toLocalDate().isBefore(now.toLocalDate()))) {
             generator.setSeq(generator.getInitSeq());
             generator.setLastResetDate(now);
         }

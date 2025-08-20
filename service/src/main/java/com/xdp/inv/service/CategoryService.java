@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -79,8 +80,8 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<Category> findByIds(RequestContext context, Set<Long> ids) {
-        return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    public Stream<BaseCategory> findByIds(RequestContext context, Set<Long> ids) {
+        return repo.findByIds(context.getCompanyId(), ids);
     }
 
 

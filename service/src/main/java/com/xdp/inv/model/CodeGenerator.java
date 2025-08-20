@@ -47,7 +47,13 @@ public class CodeGenerator extends PersistableEntity<Long> {
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
     public static final Long DEFAULT_MAX_SEQ = 9999L;
 
+
     public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Long maxSeq) {
+        return create(context, entity, type, pattern, ApplicationConstants.SequencePolicy.common.name(), maxSeq);
+    }
+
+
+    public static CodeGenerator create(RequestContext context, String entity, String type, String pattern,String policy, Long maxSeq) {
         return CodeGenerator.builder()
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -55,6 +61,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .companyId(context.getCompanyId())
                 .entity(entity)
+                .policy(policy!=null?policy:ApplicationConstants.SequencePolicy.common.name())
                 .type(type)
                 .initSeq(1L)
                 .pattern(pattern != null ? pattern : DEFAULT_PATTERN)

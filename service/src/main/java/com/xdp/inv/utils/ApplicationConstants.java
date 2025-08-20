@@ -25,6 +25,10 @@ public class ApplicationConstants extends Constants {
     }
 
 
+    public enum CodeGenerateEntity{
+        Item, Lot, LotTransaction, Header,Statistic
+    }
+
     @Getter
     public enum KeyMapper {
         id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),

@@ -3,6 +3,7 @@ package com.xdp.inv.generator;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.utils.ApplicationConstants;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -58,8 +59,8 @@ public abstract class AbstractCodeGenerator<T> implements AutoCodeGenerator<T> {
 
     abstract Long getSeq();
 
-    public void createCodeGenerator(RequestContext requestContext, Class<?> entityClass, AutoCodeGenerator generator) {
-        CodeGenerator codeGenerator = codeGeneratorService.getOrCreateByPattern(requestContext, entityClass.getSimpleName(), generator.getDefaultPattern());
+    public void createCodeGenerator(RequestContext requestContext, String entity, AutoCodeGenerator generator) {
+        CodeGenerator codeGenerator = codeGeneratorService.getOrCreateByPattern(requestContext, entity, generator.getDefaultPattern(), ApplicationConstants.SequencePolicy.per_object.name());
         generator.setCodeGenerator(codeGenerator);
         generator.setCurrentSeq(codeGenerator.getSeq());
     }

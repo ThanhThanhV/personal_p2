@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.batch;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,11 +23,14 @@ public class ItemImportDataRequest {
     private String unit;
     private String sku;
     private Long goodsTypeId;
+    @JsonIgnore
     private String goodsTypeCode;
     private Long goodsGroupId;
+    @JsonIgnore
     private String goodsGroupCode;
     private Long goodsPropertyId;
     private Long goodsOriginId;
+    @JsonIgnore
     private String goodsOriginCode;
     private String pricingMethod;
     private Integer leadTime;

@@ -12,7 +12,7 @@ public interface AutoCodeGenerator<T> {
 
     String getEntity();
 
-    String generateCode(RequestContext context, Map<String, Object> params);
+    String generateSingleCode(RequestContext context, Map<String, Object> params);
 
     void generateCode(RequestContext context, List<T> items, Map<String, Object> params);
 
@@ -24,6 +24,6 @@ public interface AutoCodeGenerator<T> {
 
     void setCurrentSeq(Long currentSeq);
 
-    void createCodeGenerator(RequestContext context, Class<?> entiyClass, AutoCodeGenerator generator);
+    void createCodeGenerator(RequestContext context, String entity, AutoCodeGenerator<T> generator);
 
 }

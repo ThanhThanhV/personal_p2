@@ -5,11 +5,11 @@ import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.batch.dto.ValidationResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.generator.CodeGeneratorFactory;
-import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.service.CategoryService;
-import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
@@ -45,7 +45,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
 
     @Override
     public String getType() {
-        return Item.class.getSimpleName().toLowerCase();
+        return ApplicationConstants.CodeGenerateEntity.Item.name();
     }
 
     @Override
@@ -67,31 +67,25 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                 result.incrementValidCount();
             }
         });
-                 Map<Long, Category> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, item->item));
-         
-         // Pre-generate codes để validate và kiểm tra duplicate
-         dataList.forEach(item->{
-             if (item.getCode() == null || item.getCode().trim().isEmpty()) {
-                 Map<String, Object> params = new ConcurrentHashMap<>();
-                 Category type = categoryMap.get(item.getGoodsTypeId());
-                 Category group = categoryMap.get(item.getGoodsGroupId());
-                 Category origin = categoryMap.get(item.getGoodsOriginId());
-                 
-                 params.put("type", type);
-                 params.put("group", group);
-                 params.put("origin", origin);
-                 
-                 // Generate code với sequence riêng cho mỗi type combination
-                 String generatedCode = codeGeneratorFactory.getCode(context, Item.class, params);
-                 item.setCode(generatedCode);
-                 
-                 log.debug("Generated code: {} for type: {}, group: {}, origin: {}", 
-                     generatedCode, 
-                     type != null ? type.getCode() : "null", 
-                     group != null ? group.getCode() : "null", 
-                     origin != null ? origin.getCode() : "null");
-             }
-         });
+        Map<Long, BaseCategory> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(BaseCategory::getId, item -> item));
+        // Pre-generate codes để validate và kiểm tra duplicate
+        dataList.forEach(item -> {
+                Map<String, Object> params = new ConcurrentHashMap<>();
+                BaseCategory type = categoryMap.get(item.getGoodsTypeId());
+                BaseCategory group = categoryMap.get(item.getGoodsGroupId());
+                BaseCategory origin = categoryMap.get(item.getGoodsOriginId());
+                params.put("type", type);
+                params.put("group", group);
+                params.put("origin", origin);
+                // Generate code với sequence riêng cho mỗi type combination
+                String generatedCode = codeGeneratorFactory.getCode(context, getType(), params);
+                item.setCode(generatedCode);
+                log.debug("Generated code: {} for type: {}, group: {}, origin: {}",
+                        generatedCode,
+                        type != null ? type.getCode() : "null",
+                        group != null ? group.getCode() : "null",
+                        origin != null ? origin.getCode() : "null");
+        });
         return result;
     }
 

@@ -5,9 +5,9 @@ import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
 import com.xdp.inv.generator.CodeGeneratorFactory;
-import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,14 +72,17 @@ public class ItemService {
     @Transactional
     public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
         Set<Long> categories = Set.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
-        Map<Long, Category> codes = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, item -> item));
+        Map<Long, BaseCategory> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(BaseCategory::getId, item -> item));
         // Tạo params cho code generation
-        Map<String, Object> params = new ConcurrentHashMap<>();
-        params.put("type", codes.get(request.getGoodsTypeId()));
-        params.put("group", codes.get(request.getGoodsGroupId()));
-        return codeGeneratorFactory.getCode(context, Item.class, params);
+        Map<String, Object> params = new HashMap<>();
+        if (categoryMap.containsKey(request.getGoodsTypeId())) {
+            params.put("type", categoryMap.get(request.getGoodsTypeId()).getName());
+        }
+        if (categoryMap.containsKey(request.getGoodsGroupId())) {
+            params.put("group", categoryMap.get(request.getGoodsGroupId()).getName());
+        }
+        return codeGeneratorFactory.getCode(context, ApplicationConstants.CodeGenerateEntity.Item.name(), params);
     }
-
 
     @Transactional
     public Item update(RequestContext context, Long id, ItemRequest request) {
@@ -135,5 +139,6 @@ public class ItemService {
                 payloads, new ConcurrentHashMap<>()
         );
     }
+
 
 }
