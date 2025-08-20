@@ -1,7 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.cache.CategoryCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -22,6 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @Service
@@ -29,6 +33,9 @@ import java.util.stream.Stream;
 public class CategoryService {
     @Autowired
     private CategoryRepo repo;
+    
+    @Autowired
+    private CategoryCacheService cacheService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {
@@ -51,9 +58,9 @@ public class CategoryService {
     public Category create(RequestContext context, CategoryRequest request) {
         valid(request);
         checkExists(context, request);
-        Category category = Category.of(context, request);
-        category = repo.save(category);
+        Category category = repo.save(Category.of(context, request));
         sendMd(context, category, ApplicationConstants.CMD_CREATE);
+        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(category));
         return category;
     }
 
@@ -62,9 +69,10 @@ public class CategoryService {
         Category category = findById(context, id);
         valid(request);
         category.updateFrom(context, request);
-        repo.save(category);
+        Category updatedCategory = repo.save(category);
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        return category;
+        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
+        return updatedCategory;
     }
 
     @Transactional
@@ -76,7 +84,10 @@ public class CategoryService {
     public Category changeStatus(RequestContext context, Long id, Integer status) {
         Category category = findById(context, id);
         category.changeStatus(context, status);
-        return category;
+        Category updatedCategory = repo.save(category);
+        // Update cache với BaseCategory representation
+        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
+        return updatedCategory;
     }
 
     @Transactional
@@ -90,8 +101,25 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<Category> findByIds(RequestContext context, List<Long> ids) {
-        return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    public Stream<BaseCategory> findByIds(RequestContext context, Set<Long> ids) {
+        return repo.findByIds(context.getCompanyId(), ids);
+    }
+
+    /**
+     * Get BaseCategories by IDs with Redis cache (primary method)
+     * Uses cache-first strategy with fallback to database
+     */
+    @Transactional(readOnly = true)
+    public List<BaseCategory> getCategoriesByIds(RequestContext context, Set<Long> ids) {
+        return cacheService.getCategoriesByIds(context.getCompanyId(), ids);
+    }
+
+    /**
+     * Get single BaseCategory by ID with Redis cache
+     */
+    @Transactional(readOnly = true)
+    public Optional<BaseCategory> getCategoryById(RequestContext context, Long id) {
+        return cacheService.getCategoryById(context.getCompanyId(), id);
     }
 
 
@@ -120,10 +148,33 @@ public class CategoryService {
             eventRequest.setEvent("sync-entity");
             StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
             log.info("--------> eventRequest: {}", eventRequest);
-            log.info("Item created event sent to Kafka successfully for item: {}", category.getCode());
         } catch (Exception ignored) {
-
+            log.error("Error sending MD event for item: {}", category.getId(), ignored);
         }
+    }
+    /**
+     * Cache Management Methods
+     */
+    
+    /**
+     * Warm up cache for frequently used categories
+     */
+    public void warmUpCache(RequestContext context, Set<Long> categoryIds) {
+        cacheService.warmUpCache(context.getCompanyId(), categoryIds);
+    }
+    
+    /**
+     * Clear category cache for company
+     */
+    public void clearCache(RequestContext context) {
+        cacheService.clearCompanyCache(context.getCompanyId());
+    }
+    
+    /**
+     * Get cache statistics
+     */
+    public java.util.Map<String, Object> getCacheStats(RequestContext context) {
+        return cacheService.getCacheStats(context.getCompanyId());
     }
 
 } 

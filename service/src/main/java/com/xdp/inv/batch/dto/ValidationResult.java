@@ -32,7 +32,7 @@ public class ValidationResult {
     private String requester;
     private Map<String, Object> metadata;
 
-    public void addError(String field, String message, int rowNumber) {
+    public void addError(String field, String message, Long rowNumber) {
         ValidationError error = ValidationError.builder()
                 .field(field)
                 .message(message)
@@ -97,8 +97,8 @@ public class ValidationResult {
         return errorsByField;
     }
 
-    public Map<Integer, List<ValidationError>> getErrorsByRow() {
-        Map<Integer, List<ValidationError>> errorsByRow = new ConcurrentHashMap<>();
+    public Map<Long, List<ValidationError>> getErrorsByRow() {
+        Map<Long, List<ValidationError>> errorsByRow = new ConcurrentHashMap<>();
 
         for (ValidationError error : errors) {
             errorsByRow.computeIfAbsent(error.getRowNumber(), k -> new ArrayList<>()).add(error);

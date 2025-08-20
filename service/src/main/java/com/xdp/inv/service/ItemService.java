@@ -5,9 +5,9 @@ import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
 import com.xdp.inv.generator.CodeGeneratorFactory;
-import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -91,24 +91,25 @@ public class ItemService {
             eventRequest.setEvent("sync-entity");
             StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
             log.info("--------> eventRequest: {}", eventRequest);
-            log.info("Item created event sent to Kafka successfully for item: {}", item.getCode());
         } catch (Exception ignored) {
-
+            log.error("Error sending MD event for item: {}", item.getId(), ignored);
         }
     }
 
     @Transactional
     public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
-        List<Long> categories = List.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
-        Map<Long, String> codes = categoryService.findByIds(context, categories).collect(Collectors.toMap(Category::getId, Category::getCode));
+        Set<Long> categories = Set.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
+        Map<Long, BaseCategory> categoryMap = categoryService.getCategoriesByIds(context, categories).stream().collect(Collectors.toMap(BaseCategory::getId, item -> item));
         // Tạo params cho code generation
-        Map<String, Object> params = new ConcurrentHashMap<>();
-        params.put("type", codes.get(request.getGoodsTypeId()));
-        params.put("group", codes.get(request.getGoodsGroupId()));
-        params.put("origin", codes.get(request.getGoodsOriginId()));
-        return codeGeneratorFactory.getCode(context, Item.class, params);
+        Map<String, Object> params = new HashMap<>();
+        if (categoryMap.containsKey(request.getGoodsTypeId())) {
+            params.put("type", categoryMap.get(request.getGoodsTypeId()).getName());
+        }
+        if (categoryMap.containsKey(request.getGoodsGroupId())) {
+            params.put("group", categoryMap.get(request.getGoodsGroupId()).getName());
+        }
+        return codeGeneratorFactory.getCode(context, ApplicationConstants.CodeGenerateEntity.Item.name(), params);
     }
-
 
     @Transactional
     public Item update(RequestContext context, Long id, ItemRequest request) {
@@ -167,5 +168,6 @@ public class ItemService {
                 payloads, new ConcurrentHashMap<>()
         );
     }
+
 
 }

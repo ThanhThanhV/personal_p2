@@ -16,6 +16,18 @@ public class ApplicationConstants extends Constants {
         excel,rest,list
     }
 
+    public enum SequencePolicy{
+        common,per_object
+    }
+
+    public enum SequenceReset{
+        daily,none,over_max_sequence
+    }
+
+
+    public enum CodeGenerateEntity{
+        Item, Lot, LotTransaction, Header,Statistic
+    }
 
     @Getter
     public enum KeyMapper {

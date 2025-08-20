@@ -38,19 +38,23 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
             " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
             "    WHERE i.companyId = :companyId and trans.invHeader = :headerId" +
-            "    ORDER BY i.createDate DESC ")
+            "    ORDER BY trans.createDate DESC ")
     List<ItemTransactionResponse> getByHeader(
             @Param("companyId") Long companyId,
             @Param("headerId") Long headerId);
 
 
-    @Query("SELECT i FROM ItemTransaction i" +
-            "    WHERE i.companyId = :companyId " +
-            "       AND i.invHeader = :invHeader " +
-            "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
+            " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
+            " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit," +
+            " trans.createBy as createBy,trans.createDate as createDate,trans.modifiedDate as modifiedDate, trans.updateBy as updateBy " +
+            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            "    WHERE trans.companyId = :companyId " +
+            "       AND trans.invHeader = :invHeader " +
+            "       AND (trans.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             "       AND (-1 = :status OR i.status = :status) " +
-            "    ORDER BY i.createDate DESC ")
-    Page<ItemTransaction> findByCompanyIdAndInvHeader(
+            "    ORDER BY trans.createDate DESC ")
+    Page<ItemTransactionResponse> findByCompanyIdAndInvHeader(
             @Param("companyId") Long companyId,
             @Param("invHeader") Long invHeader,
             @Param("keyword") String keyword,

@@ -140,7 +140,7 @@ public class LotService {
         params.put("SITE", transaction.getToSite() != null ? transaction.getToSite().toString() : "");
         params.put("WH", transaction.getToWarehouse() != null ? transaction.getToWarehouse().toString() : "");
 
-        String lotCode = codeGeneratorService.generateCode(context, generator.getId(), params);
+        String lotCode = codeGeneratorService.generateCode(context, generator, params);
 
         return LotMaster.builder()
                 .companyId(context.getCompanyId())

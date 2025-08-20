@@ -9,11 +9,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
 public interface CodeGeneratorRepo extends BaseRepo<CodeGenerator, Long> {
     Optional<CodeGenerator> findByCompanyIdAndEntityAndType(Long companyId, String entity, String type);
+    
+    List<CodeGenerator> findByCompanyIdAndEntity(Long companyId, String entity);
+
+
+    Optional<CodeGenerator> findByCompanyIdAndEntityAndTypeAndCode(Long companyId, String entity, String type,String code);
     
     Page<CodeGenerator> findByCompanyIdAndEntityContainingAndTypeContaining(
             Long companyId,

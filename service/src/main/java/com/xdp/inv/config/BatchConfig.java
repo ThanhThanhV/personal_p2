@@ -83,7 +83,6 @@ public class BatchConfig extends DefaultBatchConfiguration {
     
     private void createBatchTablesIfNotExists(JdbcTemplate jdbcTemplate) {
         String prefix = batchSchema + "." + tablePrefix.toLowerCase();
-        
         try {
             // Kiểm tra xem bảng đã tồn tại chưa
             String checkTableSQL = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = ? AND table_name = ?";

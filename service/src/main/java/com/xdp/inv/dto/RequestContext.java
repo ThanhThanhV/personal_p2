@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.io.Serializable;
 import java.util.Date;
 import java.util.Map;
 
@@ -13,15 +14,15 @@ import java.util.Map;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class RequestContext {
+public class RequestContext implements Serializable {
     private Long companyId;
     private String application;
     private String requester;
     private Date requestTime;
     private String locale;
 
-    public static RequestContext of(Long companyId, String requester, Map<String,Object> payload) {
-        return of(companyId,requester,new JsonObject(payload));
+    public static RequestContext of(Long companyId, String requester, Map<String, Object> payload) {
+        return of(companyId, requester, new JsonObject(payload));
     }
 
     public static RequestContext of(Long companyId, String requester, JsonObject payload) {
@@ -32,11 +33,11 @@ public class RequestContext {
         return RequestContext.builder().companyId(companyId).requester(requester).requestTime(new Date()).build();
     }
 
-    public static RequestContext of(Long companyId, String requester, String locale,Map<String,Object> payload) {
-        return of(companyId,requester,locale,new JsonObject(payload));
+    public static RequestContext of(Long companyId, String requester, String locale, Map<String, Object> payload) {
+        return of(companyId, requester, locale, new JsonObject(payload));
     }
 
-    public static RequestContext of(Long companyId, String requester, String locale,JsonObject payload) {
+    public static RequestContext of(Long companyId, String requester, String locale, JsonObject payload) {
         return RequestContext.builder().companyId(companyId).requester(requester).application(payload.getString("application")).requestTime(new Date()).locale(locale).build();
     }
 

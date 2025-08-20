@@ -5,7 +5,11 @@ import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.batch.dto.ValidationResult;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
+import com.xdp.inv.dto.respons.BaseCategory;
+import com.xdp.inv.generator.CodeGeneratorFactory;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.service.CategoryService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.Job;
@@ -19,37 +23,69 @@ import org.springframework.batch.item.ItemProcessor;
 import org.springframework.batch.item.ItemWriter;
 import org.springframework.batch.item.database.ItemPreparedStatementSetter;
 import org.springframework.batch.item.database.builder.JdbcBatchItemWriterBuilder;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
 public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemImportDataRequest, Item> {
 
+    @Autowired
+    private CategoryService categoryService;
+
+    @Autowired
+    private CodeGeneratorFactory codeGeneratorFactory;
+
     @Override
     public String getType() {
-        return Item.class.getSimpleName().toLowerCase();
+        return ApplicationConstants.CodeGenerateEntity.Item.name();
     }
 
     @Override
     public ValidationResult validateData(RequestContext context, List<ItemImportDataRequest> dataList) throws Exception {
         ValidationResult result = new ValidationResult();
-        for (int i = 0; i < dataList.size(); i++) {
-            ItemImportDataRequest item = dataList.get(i);
+        Set<Long> categories = new HashSet<>();
+        dataList.forEach(item -> {
             result.incrementTotalValidated();
-
             if (item.getName() == null || item.getName().trim().isEmpty()) {
-                result.addError("itemName", "Item name is required", i + 1);
+                result.addError("itemName", "Item name is required", item.getId());
             }
             if (item.getGoodsTypeId() == null) {
-                result.addError("goodsTypeId", "GoodsTypeId is required", i + 1);
+                result.addError("goodsTypeId", "GoodsTypeId is required", item.getId());
             }
+            categories.add(item.getGoodsGroupId());
+            categories.add(item.getGoodsTypeId());
+            categories.add(item.getGoodsOriginId());
             if (result.isValid()) {
                 result.incrementValidCount();
             }
-        }
+        });
+        Map<Long, BaseCategory> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(BaseCategory::getId, item -> item));
+        // Pre-generate codes để validate và kiểm tra duplicate
+        dataList.forEach(item -> {
+                Map<String, Object> params = new ConcurrentHashMap<>();
+                BaseCategory type = categoryMap.get(item.getGoodsTypeId());
+                BaseCategory group = categoryMap.get(item.getGoodsGroupId());
+                BaseCategory origin = categoryMap.get(item.getGoodsOriginId());
+                params.put("type", type);
+                params.put("group", group);
+                params.put("origin", origin);
+                // Generate code với sequence riêng cho mỗi type combination
+                String generatedCode = codeGeneratorFactory.getCode(context, getType(), params);
+                item.setCode(generatedCode);
+                log.debug("Generated code: {} for type: {}, group: {}, origin: {}",
+                        generatedCode,
+                        type != null ? type.getCode() : "null",
+                        group != null ? group.getCode() : "null",
+                        origin != null ? origin.getCode() : "null");
+        });
         return result;
     }
 
@@ -69,20 +105,22 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                     .message("Data validation failed")
                     .build();
         }
-
         // Transform data from ItemImportDataRequest to Item
         List<Item> items = transformData(context, data);
-
         // Create and execute batch job
         Long batchId = SnowflakeId.getInstance().nextId();
+        log.info("Creating batch job with batchId: {}, items count: {}", batchId, items.size());
         Job job = createBatchJob(context, items, batchId);
+        log.info("Created job: {}", job.getName());
         // Execute job
         JobExecution jobExecution = jobRepository.createJobExecution(job.getName(), new JobParametersBuilder()
                 .addLong("companyId", context.getCompanyId())
                 .addString("requester", context.getRequester())
                 .addLong("batchId", batchId)
                 .toJobParameters());
+        log.info("Created JobExecution with ID: {}", jobExecution.getId());
         job.execute(jobExecution);
+        log.info("Job execution completed with status: {}", jobExecution.getStatus());
         return BatchResult.<Item>builder()
                 .success(true)
                 .message("Batch job executed successfully")
@@ -100,9 +138,11 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
         };
     }
 
+    @Override
     @StepScope
-    public ItemWriter<Item> itemWriter() {
-        return new ContextAwareItemWriter();
+    public ItemWriter<Item> itemWriter(RequestContext context) {
+        log.info("Creating ContextAwareItemWriter for context: {}", context.getCompanyId());
+        return new ContextAwareItemWriter(context);
     }
 
     /**
@@ -110,6 +150,11 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
      */
     private class ContextAwareItemWriter implements ItemWriter<Item> {
         private StepExecution stepExecution;
+        private RequestContext context;
+
+        public ContextAwareItemWriter(RequestContext context) {
+            this.context = context;
+        }
 
         @BeforeStep
         public void beforeStep(StepExecution stepExecution) {
@@ -118,11 +163,14 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
 
         @Override
         public void write(Chunk<? extends Item> chunk) throws Exception {
+            log.info("ContextAwareItemWriter.write called with {} items", chunk.size());
+
             // Lấy RequestContext từ JobExecutionContext
-            RequestContext context = contextManager.getRequestContextFromStepExecution(stepExecution);
             if (context == null) {
+                log.error("RequestContext is null!");
                 throw new IllegalStateException("RequestContext not found in JobExecutionContext");
             }
+            log.debug("Using context for company: {}", context.getCompanyId());
             try {
                 // Set tenant context
                 tenantManager.setCurrentTenant(context.getCompanyId().toString());
@@ -132,7 +180,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                         .sql("INSERT INTO inventory.item (id,company_id, code, name, description, goods_type_id, goods_group_id, goods_property_id, " +
                                 "goods_origin_id, unit, sku, pricing_method, lead_time, safety_stock, shelf_life, " +
                                 "min_on_hand, max_on_hand, status, create_date, create_by,modified_date,update_by) " +
-                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         .itemPreparedStatementSetter(new ItemPreparedStatementSetter<Item>() {
                             @Override
                             public void setValues(Item item, java.sql.PreparedStatement ps) throws java.sql.SQLException {
@@ -161,7 +209,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                                 ps.setTimestamp(21, item.getModifiedDate() != null ?
                                         new java.sql.Timestamp(item.getModifiedDate().getTime()) :
                                         new java.sql.Timestamp(System.currentTimeMillis()));
-                                ps.setString(22, item.getCreateBy());
+                                ps.setString(22, item.getUpdateBy() != null ? item.getUpdateBy() : item.getCreateBy());
                             }
                         })
                         .build();

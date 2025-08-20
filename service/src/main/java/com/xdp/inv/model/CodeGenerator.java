@@ -3,7 +3,7 @@ package com.xdp.inv.model;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.models.BaseEntity;
+import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
 })
-public class CodeGenerator extends BaseEntity<Long> {
+public class CodeGenerator extends PersistableEntity<Long> {
     @Id
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
@@ -47,15 +47,27 @@ public class CodeGenerator extends BaseEntity<Long> {
     private static final int DEFAULT_MIN_SEQ_LENGTH = 4;
     public static final Long DEFAULT_MAX_SEQ = 9999L;
 
+
     public static CodeGenerator create(RequestContext context, String entity, String type, String pattern, Long maxSeq) {
+        return create(context, entity, type, pattern, ApplicationConstants.SequencePolicy.common.name(), maxSeq);
+    }
+
+
+    public static CodeGenerator create(RequestContext context, String entity, String type, String pattern,String policy, Long maxSeq) {
         return CodeGenerator.builder()
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
                 .companyId(context.getCompanyId())
                 .entity(entity)
+                .policy(policy!=null?policy:ApplicationConstants.SequencePolicy.common.name())
                 .type(type)
                 .initSeq(1L)
                 .pattern(pattern != null ? pattern : DEFAULT_PATTERN)
                 .minSeqLength(DEFAULT_MIN_SEQ_LENGTH).maxSeq(maxSeq)
                 .seq(1L)
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .lastResetDate(LocalDateTime.now())
                 .build();
     }
@@ -64,6 +76,10 @@ public class CodeGenerator extends BaseEntity<Long> {
     public static CodeGenerator create(RequestContext context, CodeGeneratorRequest request) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
                 .entity(request.getEntity())
                 .type(request.getType())
                 .initSeq(request.getInitSeq())
@@ -84,6 +100,8 @@ public class CodeGenerator extends BaseEntity<Long> {
         this.setPolicy(request.getPolicy());
         this.setMinSeqLength(request.getMinSeqLength());
         this.setMaxSeq(request.getMaxSeq());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
     }
 
 }
