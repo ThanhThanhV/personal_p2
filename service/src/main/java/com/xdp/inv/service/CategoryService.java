@@ -13,7 +13,7 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import lombok.extern.log4j.Log4j2;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -21,15 +21,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 @Service
-@Log4j2
+@Slf4j
 public class CategoryService {
     @Autowired
     private CategoryRepo repo;
@@ -172,6 +168,7 @@ public class CategoryService {
     public void clearCache(RequestContext context) {
         cacheService.clearCompanyCache(context.getCompanyId());
     }
+
     /**
      * Get cache statistics
      */
@@ -180,8 +177,8 @@ public class CategoryService {
     }
 
     @Transactional
-    public void importList(RequestContext requestContext,String type, List<CategoryRequest> categoryRequests) {
-        categoryRepo.saveAll(Category.of(requestContext,type, categoryRequests));
+    public void importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) {
+        categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
         cacheService.clearCompanyCache(requestContext.getCompanyId());
     }
 
