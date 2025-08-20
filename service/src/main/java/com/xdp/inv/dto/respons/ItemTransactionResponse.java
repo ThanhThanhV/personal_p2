@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.respons;
 
 import java.math.BigDecimal;
+import java.util.Date;
 
 /**
  * Interface cho response của ItemTransaction
@@ -71,4 +72,12 @@ public interface ItemTransactionResponse {
      * Lấy trạng thái
      */
     String getState();
+
+    String getCreateBy();
+
+    String getUpdateBy();
+
+    Date getCreateDate();
+
+    Date getModifiedDate();
 }
