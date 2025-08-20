@@ -181,7 +181,6 @@ public class CategoryService {
 
     @Transactional
     public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
-
         Map<String, Object> errors = validate(requestContext, type, categoryRequests);
         categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
         cacheService.clearCompanyCache(requestContext.getCompanyId());
