@@ -2,14 +2,14 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.batch.BatchImportService;
 import com.xdp.inv.batch.dto.BatchResult;
+import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
-
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.CodeGenerator;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
@@ -30,7 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.ArrayList;
 
 /**
  * Refactored ItemService using new code generation architecture
@@ -43,6 +42,7 @@ public class ItemService {
 
     private final ItemRepo itemRepo;
     private final CategoryService categoryService;
+    private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
     private final BatchImportService importService;
 
@@ -132,6 +132,7 @@ public class ItemService {
 
     /**
      * Legacy method for backward compatibility
+     *
      * @deprecated Use findByCodes instead
      */
     @Deprecated
@@ -142,6 +143,7 @@ public class ItemService {
 
     /**
      * Legacy method for backward compatibility
+     *
      * @deprecated Use getSearchResults instead
      */
     @Deprecated
@@ -152,6 +154,7 @@ public class ItemService {
 
     /**
      * Legacy method for backward compatibility
+     *
      * @deprecated Use getSuggestions instead
      */
     @Deprecated
@@ -162,6 +165,7 @@ public class ItemService {
 
     /**
      * Legacy method for backward compatibility
+     *
      * @deprecated Use importItems instead
      */
     @Deprecated
@@ -171,25 +175,26 @@ public class ItemService {
 
     // =============== Code Generation ===============
 
-        /**
-     * Generate item code using simplified architecture
-     * Direct call to CodeGeneratorService without wrapper layers
+    /**
+     * Generate item code using CategoryInfo for clear category handling
      */
     public String generateItemCode(RequestContext context, ItemRequest request) {
         try {
-            // Prepare parameters for code generation
-            Map<String, Object> params = createItemCodeParams(context, request);
-            
-            // Extract dynamic key for per-category sequencing
-            String dynamicKey = extractDynamicKey(params);
-            
+            // Create CategoryInfo with proper fallbacks
+            CategoryInfo categoryInfo = categoryInfoService.createCategoryInfo(context, request);
+
+            // Create dynamic key from category info
+            String dynamicKey = categoryInfo.createDynamicKey();
+
+            // Create parameters for pattern replacement
+            Map<String, Object> params = categoryInfo.createPatternParams();
+
+            // Add item-specific parameters
+            params.put("name", request.getName());
+            params.put("unit", request.getUnit());
+
             // Direct call to CodeGeneratorService
-            String code = codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
-            
-            log.debug("Generated item code: {} with dynamic key: {} for item: {}", 
-                     code, dynamicKey, request.getName());
-            
-            return code;
+            return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getName(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
@@ -198,209 +203,55 @@ public class ItemService {
 
 
     /**
-     * Create parameters for item code generation
+     * Generate codes for batch of items using CategoryInfo for clear handling
      */
-    private Map<String, Object> createItemCodeParams(RequestContext context, ItemRequest request) {
-        Map<String, Object> params = new HashMap<>();
-        // Collect category IDs (filter out nulls)
-        Set<Long> categoryIds = Stream.of(
-                request.getGoodsTypeId(),
-                request.getGoodsGroupId(),
-                request.getGoodsOriginId()
-        ).filter(id -> id != null).collect(Collectors.toSet());
-
-        // Load categories if needed
-        Map<Long, BaseCategory> categoryMap = new HashMap<>();
-        if (!categoryIds.isEmpty()) {
-            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
-            categoryMap = categories.stream().collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
-        }
-
-        // Add category codes for pattern replacement
-        if (request.getGoodsTypeId() != null && categoryMap.containsKey(request.getGoodsTypeId())) {
-            BaseCategory type = categoryMap.get(request.getGoodsTypeId());
-            if (type.getCode() != null) {
-                params.put("TYPE", type.getCode().toUpperCase());
-                params.put("type", type.getCode().toUpperCase()); // Alternative key
-            }
-        }
-
-        if (request.getGoodsGroupId() != null && categoryMap.containsKey(request.getGoodsGroupId())) {
-            BaseCategory group = categoryMap.get(request.getGoodsGroupId());
-            if (group.getCode() != null) {
-                params.put("GROUP", group.getCode().toUpperCase());
-                params.put("group", group.getCode().toUpperCase()); // Alternative key
-            }
-        }
-
-        // Add item properties
-        params.put("name", request.getName());
-        params.put("unit", request.getUnit());
-
-        return params;
-    }
-    
-    // =============== Code Generation Utilities ===============
-    
-    /**
-     * Extract dynamic key from parameters for per-category sequencing
-     * Uses category codes for stability and performance
-     */
-    private String extractDynamicKey(Map<String, Object> params) {
-        if (params == null || params.isEmpty()) {
-            return null; // Use BASE generator
-        }
-        
-        StringBuilder key = new StringBuilder();
-        
-        // Use category codes for dynamic key (stable and short)
-        String typeCode = getStringParam(params, "TYPE", "type");
-        String groupCode = getStringParam(params, "GROUP", "group");
-        
-        if (typeCode != null && !"ITEM".equals(typeCode)) {
-            key.append(typeCode);
-        }
-        
-        if (groupCode != null && !"GEN".equals(groupCode)) {
-            if (key.length() > 0) key.append("-");
-            key.append(groupCode);
-        }
-        
-        return key.length() > 0 ? key.toString() : null;
-    }
-    
-    /**
-     * Get string parameter with fallback keys
-     */
-    private String getStringParam(Map<String, Object> params, String primaryKey, String fallbackKey) {
-        Object value = params.get(primaryKey);
-        if (value == null) {
-            value = params.get(fallbackKey);
-        }
-        return value != null ? value.toString() : null;
-    }
-    
-    /**
-     * Generate codes for batch of items with optimization
-     * Direct implementation without wrapper layers
-     */
-    public void generateItemCodes(RequestContext context, List<ItemImportDataRequest> items, 
-                                 Map<String, Object> globalParams) {
+    public void generateItemCodes(RequestContext context, List<ItemImportDataRequest> items,
+                                  Map<String, Object> globalParams) {
         if (items == null || items.isEmpty()) {
             return;
         }
-        
+
         try {
-            // Extract category map from global params
-            @SuppressWarnings("unchecked")
-            Map<Long, BaseCategory> categoryMap = (Map<Long, BaseCategory>) globalParams.get("category");
-            
-            // Group items by dynamic key for efficient batch processing
-            Map<String, List<ItemWithIndex>> itemsByDynamicKey = groupItemsByDynamicKey(items, categoryMap);
-            
+            // Load categories for all items in one query
+            Map<Long, BaseCategory> categoryMap = categoryInfoService.loadCategoriesForBatch(context, items);
+
+            // Group items by CategoryInfo dynamic key
+            Map<String, List<CategoryInfoService.ItemWithCategoryInfo>> itemsByDynamicKey =
+                    categoryInfoService.groupItemsByCategoryInfo(items, categoryMap);
+
             // Generate codes for each group
-            for (Map.Entry<String, List<ItemWithIndex>> entry : itemsByDynamicKey.entrySet()) {
+            for (Map.Entry<String, List<CategoryInfoService.ItemWithCategoryInfo>> entry : itemsByDynamicKey.entrySet()) {
                 String dynamicKey = entry.getKey();
-                List<ItemWithIndex> groupItems = entry.getValue();
-                
-                generateCodesForGroup(context, dynamicKey, groupItems);
+                List<CategoryInfoService.ItemWithCategoryInfo> groupItems = entry.getValue();
+
+                generateCodesForCategoryGroup(context, dynamicKey, groupItems);
             }
-            
-            log.info("Generated {} item codes in {} groups", items.size(), itemsByDynamicKey.size());
-            
+
+            log.info("Generated {} item codes in {} category groups", items.size(), itemsByDynamicKey.size());
+
         } catch (Exception e) {
             log.error("Failed to generate batch item codes", e);
             throw new RuntimeException("Failed to generate batch item codes: " + e.getMessage(), e);
         }
     }
-    
+
+
     /**
-     * Group items by dynamic key for batch processing
+     * Generate codes for a group of items with same CategoryInfo
      */
-    private Map<String, List<ItemWithIndex>> groupItemsByDynamicKey(
-            List<ItemImportDataRequest> items, Map<Long, BaseCategory> categoryMap) {
-        
-        Map<String, List<ItemWithIndex>> groups = new HashMap<>();
-        
-        for (int i = 0; i < items.size(); i++) {
-            ItemImportDataRequest item = items.get(i);
-            Map<String, Object> itemParams = createBatchItemParams(item, categoryMap);
-            String dynamicKey = extractDynamicKey(itemParams);
-            String groupKey = dynamicKey != null ? dynamicKey : "BASE";
-            
-            groups.computeIfAbsent(groupKey, k -> new ArrayList<>())
-                    .add(new ItemWithIndex(item, i, itemParams));
-        }
-        
-        return groups;
-    }
-    
-    /**
-     * Generate codes for a group of items with same dynamic key
-     */
-    private void generateCodesForGroup(RequestContext context, String dynamicKey, 
-                                     List<ItemWithIndex> groupItems) {
-        
+    private void generateCodesForCategoryGroup(RequestContext context, String dynamicKey,
+                                               List<CategoryInfoService.ItemWithCategoryInfo> groupItems) {
+
         // Generate codes for this group using direct CodeGeneratorService call
-        // First get or create base generator for Item entity
         CodeGenerator baseGenerator = codeGeneratorService.getOrCreateBaseGenerator(context, "Item");
         List<String> codes = codeGeneratorService.generateCodes(
                 context, baseGenerator, dynamicKey, groupItems.size(), new HashMap<>());
-        
-        // Assign codes to items
         for (int i = 0; i < groupItems.size() && i < codes.size(); i++) {
-            ItemWithIndex itemWithIndex = groupItems.get(i);
-            itemWithIndex.item.setCode(codes.get(i));
-        }
-        
-        log.debug("Generated {} codes for dynamic key: {}", codes.size(), dynamicKey);
-    }
-    
-    /**
-     * Create parameters for a specific batch item
-     */
-    private Map<String, Object> createBatchItemParams(ItemImportDataRequest item, 
-                                                     Map<Long, BaseCategory> categoryMap) {
-        Map<String, Object> params = new HashMap<>();
-        
-        // Add category codes for pattern replacement
-        if (item.getGoodsTypeId() != null && categoryMap != null) {
-            BaseCategory type = categoryMap.get(item.getGoodsTypeId());
-            if (type != null && type.getCode() != null) {
-                params.put("TYPE", type.getCode().toUpperCase());
-                params.put("type", type.getCode().toUpperCase()); // Alternative key
-            }
-        }
-        
-        if (item.getGoodsGroupId() != null && categoryMap != null) {
-            BaseCategory group = categoryMap.get(item.getGoodsGroupId());
-            if (group != null && group.getCode() != null) {
-                params.put("GROUP", group.getCode().toUpperCase());
-                params.put("group", group.getCode().toUpperCase()); // Alternative key
-            }
-        }
-        
-        // Add item properties
-        params.put("name", item.getName());
-        params.put("description", item.getDescription());
-        
-        return params;
-    }
-    
-    /**
-     * Item with index for batch processing
-     */
-    private static class ItemWithIndex {
-        final ItemImportDataRequest item;
-        final int index;
-        final Map<String, Object> params;
-        
-        ItemWithIndex(ItemImportDataRequest item, int index, Map<String, Object> params) {
-            this.item = item;
-            this.index = index;
-            this.params = params;
+            CategoryInfoService.ItemWithCategoryInfo itemWithCategoryInfo = groupItems.get(i);
+            itemWithCategoryInfo.getItem().setCode(codes.get(i));
         }
     }
+
 
     // =============== Batch Import ===============
 

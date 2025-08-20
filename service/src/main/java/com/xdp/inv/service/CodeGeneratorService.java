@@ -305,7 +305,7 @@ public class CodeGeneratorService {
     public String generateCode(RequestContext context, String entity, String dynamicKey, 
                               Map<String, Object> params) {
 
-        CodeGenerator generator =generatorRepo.findBaseGenerator(context.getCompanyId(),entity).orElseThrow(()->new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
+        CodeGenerator generator =getOrCreateBaseGenerator(context,entity);
         if (generator.getSequencePolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && dynamicKey != null && !dynamicKey.trim().isEmpty()) {
             // Use DYNAMIC generator (auto-creates BASE if needed)
             generator = getOrCreateDynamicGenerator(context, entity, dynamicKey);
