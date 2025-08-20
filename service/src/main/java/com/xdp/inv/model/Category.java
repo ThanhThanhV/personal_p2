@@ -32,8 +32,6 @@ import java.util.Map;
 public class Category extends PersistableEntity<Long> {
     @Id
     private Long id;
-    @Id
-    private Long companyId;
     //ItemType, ItemOrigin
     private String type;
     //ticket_person

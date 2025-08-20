@@ -45,7 +45,13 @@ public class CodeGeneratorService {
         generator.setPolicy(request.getPolicy());
         generator.setMinSeqLength(request.getMinSeqLength());
         generator.setCode(null); // Base generator có code = null
-        return codeGeneratorRepo.save(generator);
+        CodeGenerator savedGenerator = codeGeneratorRepo.save(generator);
+        
+        // Cache the newly created generator
+        String cacheKey = cacheService.generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
+        cacheService.putToCache(cacheKey, savedGenerator);
+        
+        return savedGenerator;
     }
 
 
@@ -69,10 +75,11 @@ public class CodeGeneratorService {
 
         generator.update(context, request);
 
-        // Clear cache khi update
-        cacheService.clearCacheByCompany(context.getCompanyId());
-
         CodeGenerator updatedGenerator = codeGeneratorRepo.save(generator);
+        
+        // Update cache with new generator data
+        String cacheKey = cacheService.generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
+        cacheService.putToCache(cacheKey, updatedGenerator);
         // Nếu pattern thay đổi và đây là base generator (code = null) với policy per_object, cập nhật tất cả dynamic patterns
         if (!oldPattern.equals(newPattern) && generator.getCode() == null &&
                 ApplicationConstants.SequencePolicy.per_object.name().equals(updatedGenerator.getPolicy())) {
@@ -109,9 +116,21 @@ public class CodeGeneratorService {
     @Transactional
     public void resetSequence(RequestContext context, Long id) {
         CodeGenerator generator = getById(context, id);
-        generator.setSeq(1L);
+        
+        // Reset sequence in Redis first
+        Long initSeq = generator.getInitSeq() != null ? generator.getInitSeq() : 1L;
+        cacheService.setSequence(generator.getCompanyId(), generator.getEntity(), generator.getCode(), initSeq);
+        
+        // Update generator object
+        generator.setSeq(initSeq);
         generator.setLastResetDate(LocalDateTime.now());
-        codeGeneratorRepo.save(generator);
+        
+        // Update cache
+        String cacheKey = cacheService.generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getCode());
+        cacheService.putToCache(cacheKey, generator);
+        
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
     }
 
     private void validatePattern(String pattern) {
@@ -259,7 +278,6 @@ public class CodeGeneratorService {
     public String generateCode(RequestContext context, CodeGenerator generator, Map<String, String> params) {
         // Reset sequence if needed using Redis
         resetSequenceIfNeeded(generator);
-        
         // Use Redis atomic increment for sequence
         long currentSeq = cacheService.incrementSequence(
             generator.getCompanyId(), 
@@ -532,44 +550,61 @@ public class CodeGeneratorService {
     /**
      * Sinh nhiều mã cùng lúc để tối ưu hóa khi tạo nhiều
      * Trả về list các mã đã được sinh
+     * Uses Redis cache for sequence management
      */
     @Transactional
-    public List<String> generateMultipleCodes(RequestContext context, Long generatorId, Map<String, String> params, int count) {
+    public List<String> generateMultipleCodes(RequestContext context, CodeGenerator generator, Map<String, String> params, int count) {
         if (count <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_invalid_code_pattern);
         }
-        CodeGenerator generator = getById(context, generatorId);
-        // Kiểm tra và reset sequence nếu cần
-        checkAndResetSequence(generator);
         List<String> codes = new ArrayList<>();
-        long startSeq = generator.getSeq();
+        // Reset sequence if needed using Redis
+        resetSequenceIfNeeded(generator);
+        // Use Redis batch increment for better performance
+        long startSeq = cacheService.batchIncrementSequence(
+            generator.getCompanyId(), 
+            generator.getEntity(), 
+            generator.getCode(), 
+            count
+        );
+        
         for (int i = 0; i < count; i++) {
             long currentSeq = startSeq + i;
 
-            // Reset sequence nếu vượt quá max
+            // Handle max sequence reset
             if (generator.getMaxSeq() != null && currentSeq > generator.getMaxSeq()) {
-                currentSeq = 1 + (currentSeq - generator.getMaxSeq() - 1);
+                // Reset sequence in Redis
+                long initSeq = generator.getInitSeq() != null ? generator.getInitSeq() : 1L;
+                cacheService.setSequence(generator.getCompanyId(), generator.getEntity(), generator.getCode(), initSeq);
+                
+                // Recalculate batch from reset point
+                startSeq = cacheService.batchIncrementSequence(
+                    generator.getCompanyId(), 
+                    generator.getEntity(), 
+                    generator.getCode(), 
+                    count - i
+                );
+                currentSeq = startSeq;
+                generator.setLastResetDate(LocalDateTime.now());
             }
 
             String code = parseCodePattern(generator.getPattern(), currentSeq, params);
             codes.add(code);
         }
 
-        // Cập nhật sequence cuối cùng
+        // Update generator sequence in memory for cache consistency
         generator.setSeq(startSeq + count);
+        
+        // Update cache with latest generator state
+        String cacheKey = cacheService.generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getCode());
+        cacheService.putToCache(cacheKey, generator);
 
-        // Reset sequence nếu vượt quá max
-        if (generator.getMaxSeq() != null && generator.getSeq() > generator.getMaxSeq()) {
-            generator.setSeq(1L);
-            generator.setLastResetDate(LocalDateTime.now());
-        }
-        // Cập nhật cache
-        String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
-        putToCache(cacheKey, generator);
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
 
-        // Lưu vào DB
-        codeGeneratorRepo.save(generator);
-
+        log.debug("Generated {} codes using Redis cache for generator: {}:{}", 
+                codes.size(), generator.getEntity(), generator.getCode());
+        
         return codes;
     }
 
@@ -793,7 +828,6 @@ public class CodeGeneratorService {
      */
     private String parseCodePattern(String pattern, Long sequence, Map<String, String> params) {
         LocalDateTime now = LocalDateTime.now();
-
         // Thay thế các placeholder ngày tháng
         String code = pattern
                 .replace("{YYYY}", String.format("%04d", now.getYear()))
