@@ -178,13 +178,12 @@ public class CategoryService {
     @Transactional
     public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
         Map<String, Object> errors = validate(requestContext, categoryRequests);
-        if (!errors.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.import_error, errors);
-        }
         categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
         cacheService.clearCompanyCache(requestContext.getCompanyId());
+        if (errors != null && !errors.isEmpty()) {
+            return Map.of("errors", errors);
+        }
         return Map.of();
-
     }
 
     public Map<String, Object> validate(RequestContext context, List<CategoryRequest> categoryRequests) {

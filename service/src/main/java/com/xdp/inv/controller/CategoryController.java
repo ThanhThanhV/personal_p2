@@ -49,8 +49,7 @@ public class CategoryController {
             @PathVariable("type") String type,
             @Valid @RequestBody List<CategoryRequest> requests) {
         try {
-            categoryService.importList(RequestContext.of(companyId, requester), type,requests);
-            return ResponseUtils.handlerSuccess();
+            return ResponseUtils.handlerSuccess(categoryService.importList(RequestContext.of(companyId, requester), type,requests));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
