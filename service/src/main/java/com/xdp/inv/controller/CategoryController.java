@@ -40,7 +40,7 @@ public class CategoryController {
         }
     }
 
-    @PostMapping("/import/{type}/data")
+    @PostMapping("/import/{type}")
     @Operation(summary = "Create new category")
     @ActionMapping(action = TaskPermission.CREATE)
     public ResponseEntity<?> importData(
