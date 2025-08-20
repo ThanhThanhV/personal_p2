@@ -59,4 +59,8 @@ public class MapUtils extends com.xdp.lib.utils.MapUtils {
         }
         return new HashMap<>();
     }
+
+    public static Map<String, Object> toMap(Object obj) {
+        return new ObjectMapper().convertValue(obj, new TypeReference<Map<String, Object>>() {});
+    }
 }

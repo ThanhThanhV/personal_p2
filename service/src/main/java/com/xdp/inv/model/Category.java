@@ -6,6 +6,7 @@ import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -29,8 +30,6 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Category extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     //ItemType, ItemOrigin
     private String type;
@@ -49,6 +48,7 @@ public class Category extends PersistableEntity<Long> {
      */
     public static Category of(RequestContext context, CategoryRequest dto) {
         return Category.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

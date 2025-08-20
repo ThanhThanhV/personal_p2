@@ -11,8 +11,13 @@ import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.extern.log4j.Log4j2;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -20,6 +25,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +35,7 @@ import java.util.stream.Stream;
 
 
 @Service
+@Log4j2
 public class ItemService {
     @Autowired
     private ItemRepo repo;
@@ -65,7 +72,29 @@ public class ItemService {
         String code = generateItemCodeWithCategories(context, request);
         request.setCode(code);
         checkExists(context, request);
-        return repo.save(Item.of(context, request));
+        Item item = repo.save(Item.of(context, request));
+        sendMd(context, item, ApplicationConstants.CMD_CREATE);
+        return item;
+    }
+
+    private void sendMd(RequestContext context, Item item, String action) {
+        try {
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            Map<String, Object> payload = new HashMap<>();
+            Map<String, Object> itemInfo = MapUtils.toMap(item);
+            payload.put("item", itemInfo);
+            payload.put("action", action);
+            payload.put("entity", "item");
+            payload.put("uid", item.getCreateBy() != null ? item.getCreateBy() : "system");
+            eventRequest.setPayload(payload);
+            eventRequest.setCompanyId(context.getCompanyId());
+            eventRequest.setEvent("sync-entity");
+            StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
+            log.info("--------> eventRequest: {}", eventRequest);
+            log.info("Item created event sent to Kafka successfully for item: {}", item.getCode());
+        } catch (Exception ignored) {
+
+        }
     }
 
     @Transactional
@@ -86,7 +115,9 @@ public class ItemService {
         Item item = findById(context, id);
         valid(context, request);
         item.updateFrom(context, request);
-        return repo.save(item);
+        item = repo.save(item);
+        sendMd(context, item, ApplicationConstants.CMD_UPDATE);
+        return item;
     }
 
     @Transactional
