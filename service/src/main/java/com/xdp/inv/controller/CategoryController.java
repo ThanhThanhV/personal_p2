@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -15,6 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Set;
 
 @RestController
@@ -34,6 +35,22 @@ public class CategoryController {
             @Valid @RequestBody CategoryRequest request) {
         try {
             return ResponseUtils.handlerSuccess(categoryService.create(RequestContext.of(companyId, requester), request));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/import/{type}/data")
+    @Operation(summary = "Create new category")
+    @ActionMapping(action = TaskPermission.CREATE)
+    public ResponseEntity<?> importData(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("type") String type,
+            @Valid @RequestBody List<CategoryRequest> requests) {
+        try {
+            categoryService.importList(RequestContext.of(companyId, requester), type,requests);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -140,7 +157,7 @@ public class CategoryController {
             @RequestBody Set<Long> categoryIds) {
         try {
             return ResponseUtils.handlerSuccess(
-                categoryService.getCategoriesByIds(RequestContext.of(companyId, requester), categoryIds)
+                    categoryService.getCategoriesByIds(RequestContext.of(companyId, requester), categoryIds)
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
@@ -156,7 +173,7 @@ public class CategoryController {
             @PathVariable Long id) {
         try {
             return ResponseUtils.handlerSuccess(
-                categoryService.getCategoryById(RequestContext.of(companyId, requester), id)
+                    categoryService.getCategoryById(RequestContext.of(companyId, requester), id)
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
@@ -200,11 +217,12 @@ public class CategoryController {
             @RequestHeader("uid") String requester) {
         try {
             return ResponseUtils.handlerSuccess(
-                categoryService.getCacheStats(RequestContext.of(companyId, requester))
+                    categoryService.getCacheStats(RequestContext.of(companyId, requester))
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
+
 
 }

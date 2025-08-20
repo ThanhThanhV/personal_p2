@@ -59,32 +59,37 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
             }
             if (item.getGoodsTypeId() == null) {
                 result.addError("goodsTypeId", "GoodsTypeId is required", item.getId());
+            } else {
+                categories.add(item.getGoodsTypeId());
             }
-            categories.add(item.getGoodsGroupId());
-            categories.add(item.getGoodsTypeId());
-            categories.add(item.getGoodsOriginId());
+            if (item.getGoodsGroupId() == null) {
+                result.addError("goodsGroupId", "GoodsGroupId is required", item.getId());
+            } else {
+                categories.add(item.getGoodsGroupId());
+            }
             if (result.isValid()) {
                 result.incrementValidCount();
             }
         });
-        Map<Long, BaseCategory> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(BaseCategory::getId, item -> item));
+        Map<Long, BaseCategory> categoryMap = categoryService.getCategoriesByIds(context, categories).stream().collect(Collectors.toMap(BaseCategory::getId, item -> item));
         // Pre-generate codes để validate và kiểm tra duplicate
         dataList.forEach(item -> {
-                Map<String, Object> params = new ConcurrentHashMap<>();
-                BaseCategory type = categoryMap.get(item.getGoodsTypeId());
-                BaseCategory group = categoryMap.get(item.getGoodsGroupId());
-                BaseCategory origin = categoryMap.get(item.getGoodsOriginId());
-                params.put("type", type);
-                params.put("group", group);
-                params.put("origin", origin);
-                // Generate code với sequence riêng cho mỗi type combination
-                String generatedCode = codeGeneratorFactory.getCode(context, getType(), params);
-                item.setCode(generatedCode);
-                log.debug("Generated code: {} for type: {}, group: {}, origin: {}",
-                        generatedCode,
-                        type != null ? type.getCode() : "null",
-                        group != null ? group.getCode() : "null",
-                        origin != null ? origin.getCode() : "null");
+            Map<String, Object> params = new ConcurrentHashMap<>();
+            if (categoryMap.containsKey(item.getGoodsTypeId())) {
+                BaseCategory category = categoryMap.get(item.getGoodsTypeId());
+                params.put("type", category.getCode());
+            }
+            if (categoryMap.containsKey(item.getGoodsGroupId())) {
+                BaseCategory category = categoryMap.get(item.getGoodsGroupId());
+                params.put("group", category.getCode());
+            }
+            if (categoryMap.containsKey(item.getGoodsOriginId())) {
+                BaseCategory category = categoryMap.get(item.getGoodsOriginId());
+                params.put("origin", category.getCode());
+            }
+            // Generate code với sequence riêng cho mỗi type combination
+            String generatedCode = codeGeneratorFactory.getCode(context, getType(), params);
+            item.setCode(generatedCode);
         });
         return result;
     }
@@ -179,8 +184,8 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                         .dataSource(tenantManager.getCurrentDataSource())
                         .sql("INSERT INTO inventory.item (id,company_id, code, name, description, goods_type_id, goods_group_id, goods_property_id, " +
                                 "goods_origin_id, unit, sku, pricing_method, lead_time, safety_stock, shelf_life, " +
-                                "min_on_hand, max_on_hand, status, create_date, create_by,modified_date,update_by) " +
-                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                                "min_on_hand, max_on_hand, status, create_date, create_by,modified_date,update_by,version) " +
+                                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         .itemPreparedStatementSetter(new ItemPreparedStatementSetter<Item>() {
                             @Override
                             public void setValues(Item item, java.sql.PreparedStatement ps) throws java.sql.SQLException {
@@ -210,6 +215,7 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
                                         new java.sql.Timestamp(item.getModifiedDate().getTime()) :
                                         new java.sql.Timestamp(System.currentTimeMillis()));
                                 ps.setString(22, item.getUpdateBy() != null ? item.getUpdateBy() : item.getCreateBy());
+                                ps.setLong(23, 0L);
                             }
                         })
                         .build();

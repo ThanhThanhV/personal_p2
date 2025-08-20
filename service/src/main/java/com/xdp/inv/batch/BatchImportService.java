@@ -22,14 +22,10 @@ public class BatchImportService {
     @Autowired
     private BatchProcessorFactory processorFactory;
 
-    // Configuration constants
-    private static final int DEFAULT_TIMEOUT_SECONDS = 600;
-    private static final int DEFAULT_MAX_CONCURRENT_JOBS = 10;
-
-    public <T, R> BatchResult<R> importFromList(RequestContext context, Class<?> entityClass, List<T> dataList, Map<String, Object> params) throws Exception {
+    public <T, R> BatchResult<R> importFromList(RequestContext context, String entityClass, List<T> dataList, Map<String, Object> params) throws Exception {
         log.info("Starting list import with processor: {} with {} items for company: {}",
                 ApplicationConstants.ReaderType.list, dataList != null ? dataList.size() : 0, context.getCompanyId());
-        BatchImportProcessor<T, R> processor = processorFactory.getProcessor(entityClass.getSimpleName());
+        BatchImportProcessor<T, R> processor = processorFactory.getProcessor(entityClass);
         if (processor == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.batch_processor_not_found);
         }

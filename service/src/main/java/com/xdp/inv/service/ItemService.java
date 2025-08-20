@@ -135,7 +135,7 @@ public class ItemService {
     public BatchResult<?> importData(RequestContext requestContext, List<ItemImportDataRequest> payloads) throws Exception {
         return importService.importFromList(
                 requestContext,
-                Item.class,
+                ApplicationConstants.CodeGenerateEntity.Item.name(),
                 payloads, new ConcurrentHashMap<>()
         );
     }

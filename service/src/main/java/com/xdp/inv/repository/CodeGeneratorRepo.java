@@ -20,11 +20,13 @@ public interface CodeGeneratorRepo extends BaseRepo<CodeGenerator, Long> {
 
 
     Optional<CodeGenerator> findByCompanyIdAndEntityAndTypeAndCode(Long companyId, String entity, String type,String code);
-    
+
+
+    @Query("select g from CodeGenerator g where g.companyId= :companyId and g.entity= :entity and g.type= :type and g.code='base' ")
     Page<CodeGenerator> findByCompanyIdAndEntityContainingAndTypeContaining(
-            Long companyId,
-            String entity,
-            String type,
+            @Param("companyId") Long companyId,
+            @Param("entity") String entity,
+            @Param("type") String type,
             Pageable pageable
     );
 

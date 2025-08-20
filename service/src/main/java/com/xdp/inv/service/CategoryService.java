@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -25,9 +26,11 @@ import java.util.stream.Stream;
 public class CategoryService {
     @Autowired
     private CategoryRepo repo;
-    
+
     @Autowired
     private CategoryCacheService cacheService;
+    @Autowired
+    private CategoryRepo categoryRepo;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {
@@ -78,7 +81,7 @@ public class CategoryService {
         Category updatedCategory = repo.save(category);
         // Update cache với BaseCategory representation
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
-        
+
         return updatedCategory;
     }
 
@@ -129,26 +132,32 @@ public class CategoryService {
     /**
      * Cache Management Methods
      */
-    
+
     /**
      * Warm up cache for frequently used categories
      */
     public void warmUpCache(RequestContext context, Set<Long> categoryIds) {
         cacheService.warmUpCache(context.getCompanyId(), categoryIds);
     }
-    
+
     /**
      * Clear category cache for company
      */
     public void clearCache(RequestContext context) {
         cacheService.clearCompanyCache(context.getCompanyId());
     }
-    
     /**
      * Get cache statistics
      */
-    public java.util.Map<String, Object> getCacheStats(RequestContext context) {
+    public Map<String, Object> getCacheStats(RequestContext context) {
         return cacheService.getCacheStats(context.getCompanyId());
     }
 
-} 
+    @Transactional
+    public void importList(RequestContext requestContext,String type, List<CategoryRequest> categoryRequests) {
+        categoryRepo.saveAll(Category.of(requestContext,type, categoryRequests));
+        cacheService.clearCompanyCache(requestContext.getCompanyId());
+    }
+
+
+}

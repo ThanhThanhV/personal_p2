@@ -7,10 +7,12 @@ import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.repository.CodeGeneratorRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,8 +20,6 @@ import java.time.LocalDateTime;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import jakarta.annotation.PreDestroy;
-import org.springframework.scheduling.annotation.Scheduled;
 
 @Service
 @RequiredArgsConstructor
@@ -40,12 +40,16 @@ public class CodeGeneratorService {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_already_exists);
         }
         CodeGenerator generator = CodeGenerator.create(context, request);
+        generator.setCode("base");
         generator.setReset(request.getReset());
         generator.setPolicy(request.getPolicy());
         generator.setMinSeqLength(request.getMinSeqLength());
         generator.setCode(null); // Base generator có code = null
         return codeGeneratorRepo.save(generator);
     }
+
+
+
 
     @Transactional
     public CodeGenerator update(RequestContext context, Long id, CodeGeneratorRequest request) {
@@ -146,7 +150,7 @@ public class CodeGeneratorService {
         // Nếu không có trong cache, query từ DB (base generator có code = null)
         CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), entity, type, null)
                 .orElseGet(() -> {
-                    CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern,
+                    CodeGenerator newGenerator = CodeGenerator.create(context,"base", entity, type, pattern,
                             ApplicationConstants.SequencePolicy.common.name(), CodeGenerator.DEFAULT_MAX_SEQ);
                     newGenerator.setCode(null); // Base generator có code = null
                     return codeGeneratorRepo.save(newGenerator);
@@ -171,7 +175,7 @@ public class CodeGeneratorService {
             return cachedGenerator;
         }
         // Nếu không có trong cache, query từ DB (base generator có code = null)
-        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), entity, type, null)
+        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), entity, type, "base")
                 .orElseGet(() -> {
                     CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern, policy, CodeGenerator.DEFAULT_MAX_SEQ);
                     newGenerator.setCode(null); // Base generator có code = null
@@ -456,7 +460,7 @@ public class CodeGeneratorService {
             return generator;
         }
         // Tạo mới nếu chưa có
-        CodeGenerator newGenerator = CodeGenerator.create(context, baseGenerator.getEntity(), "DEFAULT",
+        CodeGenerator newGenerator = CodeGenerator.create(context,dynamicKey, baseGenerator.getEntity(), "DEFAULT",
                 baseGenerator.getPattern(), baseGenerator.getMaxSeq());
         newGenerator.setCode(dynamicKey); // Sử dụng code field để store dynamic key
         newGenerator.setPolicy(baseGenerator.getPolicy());

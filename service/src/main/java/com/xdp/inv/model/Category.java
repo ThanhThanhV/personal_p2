@@ -2,18 +2,19 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
-import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -26,12 +27,13 @@ import java.util.Map;
         @Index(name = "category_parent_idx", columnList = "companyId, parentId"),
         @Index(name = "category_idx", columnList = "companyId,type, code"),
 })
+@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Category extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
+    @Id
+    private Long companyId;
     //ItemType, ItemOrigin
     private String type;
     //ticket_person
@@ -44,12 +46,36 @@ public class Category extends PersistableEntity<Long> {
     //person, material, function...
     private String description;
 
+
+    public static List<Category> of(RequestContext context, String type, List<CategoryRequest> requests) {
+        return requests.stream().map(request -> Category.of(context,type, request)).toList();
+    }
+
+    public static Category of(RequestContext context, String type, CategoryRequest dto) {
+        return Category.builder()
+                .companyId(context.getCompanyId())
+                .id(SnowflakeId.getInstance().nextId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .parentId(dto.getParentId())
+                .locale(dto.getLocale())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .name(dto.getName())
+                .code(dto.getCode())
+                .type(type)
+                .description(dto.getDescription())
+                .build();
+    }
+
     /**
      * Factory method để tạo Category từ CategoryDTO
      */
     public static Category of(RequestContext context, CategoryRequest dto) {
         return Category.builder()
                 .companyId(context.getCompanyId())
+                .id(SnowflakeId.getInstance().nextId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .parentId(dto.getParentId())
@@ -90,24 +116,5 @@ public class Category extends PersistableEntity<Long> {
                 && code != null && !code.trim().isEmpty()
                 && type != null && !type.trim().isEmpty();
     }
-
-    /**
-     * Tạo bản sao của category
-     */
-    public Category copy(RequestContext context) {
-        return Category.builder()
-                .companyId(this.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
-                .name(this.name + " (Copy)")
-                .code(this.code + "_copy")
-                .type(this.type)
-                .description(this.description)
-                .build();
-    }
-
 
 }

@@ -39,7 +39,6 @@ public class BatchProcessorFactory {
         if (processorType == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.batch_processor_type_required);
         }
-        processorType = processorType.trim().toLowerCase();
         return (BatchImportProcessor<T, R>) processorCache.computeIfAbsent(processorType, type -> {
             return processors.stream()
                     .filter(processor -> type.equals(processor.getType()))
