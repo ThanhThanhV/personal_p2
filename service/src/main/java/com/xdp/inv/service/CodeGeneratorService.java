@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.cache.CodeGeneratorCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.model.CodeGenerator;
@@ -15,9 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import jakarta.annotation.PreDestroy;
+import org.springframework.scheduling.annotation.Scheduled;
 
 @Service
 @RequiredArgsConstructor
@@ -25,27 +27,23 @@ import java.util.regex.Pattern;
 public class CodeGeneratorService {
 
     private final CodeGeneratorRepo codeGeneratorRepo;
+    private final CodeGeneratorCacheService cacheService;
 
-    // Cache để lưu trữ CodeGenerator theo companyId + entity + type
-    // Key: companyId_entity_type, Value: CodeGenerator
-    private final ConcurrentHashMap<String, CodeGenerator> codeGeneratorCache = new ConcurrentHashMap<>();
 
-    // Cache TTL: 5 phút
-    private static final long CACHE_TTL_MS = 5 * 60 * 1000;
-    private final ConcurrentHashMap<String, Long> cacheTimestamp = new ConcurrentHashMap<>();
 
     @Transactional
     public CodeGenerator create(RequestContext context, CodeGeneratorRequest request) {
         validatePattern(request.getPattern());
 
-        // Check if code generator with same entity and type already exists
-        if (codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), request.getEntity(), request.getType()).isPresent()) {
+        // Check if base generator with same entity and type already exists (code = null)
+        if (codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), request.getEntity(), request.getType(), null).isPresent()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_already_exists);
         }
         CodeGenerator generator = CodeGenerator.create(context, request);
         generator.setReset(request.getReset());
         generator.setPolicy(request.getPolicy());
         generator.setMinSeqLength(request.getMinSeqLength());
+        generator.setCode(null); // Base generator có code = null
         return codeGeneratorRepo.save(generator);
     }
 
@@ -57,8 +55,8 @@ public class CodeGeneratorService {
         String oldPattern = generator.getPattern();
         String newPattern = request.getPattern();
 
-        // Check if updating to a pattern that already exists
-        codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), request.getEntity(), request.getType())
+        // Check if updating to a pattern that already exists (base generator với code = null)
+        codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), request.getEntity(), request.getType(), null)
                 .ifPresent(existing -> {
                     if (!existing.getId().equals(id)) {
                         throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_already_exists);
@@ -68,11 +66,11 @@ public class CodeGeneratorService {
         generator.update(context, request);
 
         // Clear cache khi update
-        clearCacheByCompany(context.getCompanyId());
+        cacheService.clearCacheByCompany(context.getCompanyId());
 
         CodeGenerator updatedGenerator = codeGeneratorRepo.save(generator);
-        // Nếu pattern thay đổi và đây là base pattern (DEFAULT) với policy per_object, cập nhật tất cả dynamic patterns
-        if (!oldPattern.equals(newPattern) && "DEFAULT".equals(generator.getType()) &&
+        // Nếu pattern thay đổi và đây là base generator (code = null) với policy per_object, cập nhật tất cả dynamic patterns
+        if (!oldPattern.equals(newPattern) && generator.getCode() == null &&
                 ApplicationConstants.SequencePolicy.per_object.name().equals(updatedGenerator.getPolicy())) {
             updateAllDynamicPatterns(context, request);
         }
@@ -145,11 +143,12 @@ public class CodeGeneratorService {
         if (cachedGenerator != null) {
             return cachedGenerator;
         }
-        // Nếu không có trong cache, query từ DB
-        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), entity, type)
+        // Nếu không có trong cache, query từ DB (base generator có code = null)
+        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), entity, type, null)
                 .orElseGet(() -> {
                     CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern,
                             ApplicationConstants.SequencePolicy.common.name(), CodeGenerator.DEFAULT_MAX_SEQ);
+                    newGenerator.setCode(null); // Base generator có code = null
                     return codeGeneratorRepo.save(newGenerator);
                 });
 
@@ -171,10 +170,11 @@ public class CodeGeneratorService {
         if (cachedGenerator != null) {
             return cachedGenerator;
         }
-        // Nếu không có trong cache, query từ DB
-        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(context.getCompanyId(), entity, type)
+        // Nếu không có trong cache, query từ DB (base generator có code = null)
+        CodeGenerator generator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(context.getCompanyId(), entity, type, null)
                 .orElseGet(() -> {
                     CodeGenerator newGenerator = CodeGenerator.create(context, entity, type, pattern, policy, CodeGenerator.DEFAULT_MAX_SEQ);
+                    newGenerator.setCode(null); // Base generator có code = null
                     return codeGeneratorRepo.save(newGenerator);
                 });
 
@@ -187,12 +187,15 @@ public class CodeGeneratorService {
 
     /**
      * Lấy pattern thực tế cho dynamic generator từ base generator (nếu có)
+     * @deprecated Utility method - có thể sử dụng trong tương lai
      */
+    @Deprecated
+    @SuppressWarnings("unused")
     private String getActualPatternForDynamicGenerator(RequestContext context, String entity, String fallbackPattern) {
         try {
-            // Tìm base generator (type = "DEFAULT")
-            Optional<CodeGenerator> baseGenerator = codeGeneratorRepo.findByCompanyIdAndEntityAndType(
-                    context.getCompanyId(), entity, "DEFAULT");
+            // Tìm base generator (type = "DEFAULT" và code = null)
+            Optional<CodeGenerator> baseGenerator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(
+                    context.getCompanyId(), entity, "DEFAULT", null);
 
             if (baseGenerator.isPresent()) {
                 String basePattern = baseGenerator.get().getPattern();
@@ -209,82 +212,33 @@ public class CodeGeneratorService {
     }
 
     /**
-     * Tạo cache key từ companyId, entity và type
+     * Tạo cache key từ companyId, entity và type sử dụng cache service
      */
     private String generateCacheKey(Long companyId, String entity, String type) {
-        return companyId + "_" + entity + "_" + type;
+        return cacheService.generateCacheKey(companyId, entity, type);
     }
 
-    /**
-     * Tạo cache key với dynamic parameters để hỗ trợ sequence riêng cho mỗi combination
-     * Ví dụ: companyId_Item_DEFAULT_typeA_groupB
-     */
-    private String generateDynamicCacheKey(Long companyId, String entity, String type, Map<String, Object> dynamicParams) {
-        StringBuilder keyBuilder = new StringBuilder();
-        keyBuilder.append(companyId).append("_").append(entity).append("_").append(type);
 
-        if (dynamicParams != null && !dynamicParams.isEmpty()) {
-            // Sắp xếp keys để đảm bảo tính nhất quán của cache key
-            dynamicParams.entrySet().stream()
-                    .sorted(Map.Entry.comparingByKey())
-                    .forEach(entry -> {
-                        if (entry.getValue() != null) {
-                            keyBuilder.append("_").append(entry.getKey()).append("=").append(entry.getValue());
-                        }
-                    });
-        }
-
-        return keyBuilder.toString();
-    }
 
     /**
-     * Lấy CodeGenerator từ cache
+     * Lấy CodeGenerator từ cache sử dụng Redis
      */
     private CodeGenerator getFromCache(String cacheKey) {
-        Long timestamp = cacheTimestamp.get(cacheKey);
-        if (timestamp == null) {
-            return null;
-        }
-
-        // Kiểm tra TTL
-        if (System.currentTimeMillis() - timestamp > CACHE_TTL_MS) {
-            // Cache đã hết hạn, xóa khỏi cache
-            codeGeneratorCache.remove(cacheKey);
-            cacheTimestamp.remove(cacheKey);
-            return null;
-        }
-
-        return codeGeneratorCache.get(cacheKey);
+        return cacheService.getFromCache(cacheKey);
     }
 
     /**
-     * Lưu CodeGenerator vào cache
+     * Lưu CodeGenerator vào cache sử dụng Redis
      */
     private void putToCache(String cacheKey, CodeGenerator generator) {
-        codeGeneratorCache.put(cacheKey, generator);
-        cacheTimestamp.put(cacheKey, System.currentTimeMillis());
+        cacheService.putToCache(cacheKey, generator);
     }
 
     /**
-     * Clear cache cho một company cụ thể
+     * Clear cache cho một company cụ thể sử dụng Redis
      */
     public void clearCacheByCompany(Long companyId) {
-        codeGeneratorCache.entrySet().removeIf(entry -> {
-            String key = entry.getKey();
-            if (key.startsWith(companyId + "_")) {
-                cacheTimestamp.remove(key);
-                return true;
-            }
-            return false;
-        });
-    }
-
-    /**
-     * Clear toàn bộ cache
-     */
-    public void clearAllCache() {
-        codeGeneratorCache.clear();
-        cacheTimestamp.clear();
+        cacheService.clearCacheByCompany(companyId);
     }
 
     /**
@@ -299,23 +253,53 @@ public class CodeGeneratorService {
      */
     @Transactional
     public String generateCode(RequestContext context, CodeGenerator generator, Map<String, String> params) {
-        checkAndResetSequence(generator);
-        String code = parseCodePattern(generator.getPattern(), generator.getSeq(), params);
-        generator.setSeq(generator.getSeq() + 1);
-        // Reset sequence nếu vượt quá max
-        if (generator.getMaxSeq() != null && generator.getSeq() > generator.getMaxSeq()) {
-            generator.setSeq(1L);
+        // Reset sequence if needed using Redis
+        resetSequenceIfNeeded(generator);
+        
+        // Use Redis atomic increment for sequence
+        long currentSeq = cacheService.incrementSequence(
+            generator.getCompanyId(), 
+            generator.getEntity(), 
+            generator.getCode()
+        );
+        
+        // Handle max sequence reset
+        if (generator.getMaxSeq() != null && currentSeq > generator.getMaxSeq()) {
+            long initSeq = generator.getInitSeq() != null ? generator.getInitSeq() : 1L;
+            cacheService.setSequence(generator.getCompanyId(), generator.getEntity(), generator.getCode(), initSeq);
+            currentSeq = initSeq;
             generator.setLastResetDate(LocalDateTime.now());
         }
+        
+        // Generate code with current sequence
+        String code = parseCodePattern(generator.getPattern(), currentSeq, params);
+        
+        // Update generator sequence in DB (async or periodic sync)
+        generator.setSeq(currentSeq);
+        
+        // Update cache
+        String cacheKey = cacheService.generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getCode());
+        cacheService.putToCache(cacheKey, generator);
+        
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
 
-        // Cập nhật cache nếu có
-        String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
-        putToCache(cacheKey, generator);
-
-        // Lưu vào DB
-        codeGeneratorRepo.save(generator);
-
+        log.debug("Generated code: {} with sequence: {} for entity: {}", code, currentSeq, generator.getEntity());
         return code;
+    }
+
+    /**
+     * Reset sequence if needed using Redis cache service
+     */
+    private void resetSequenceIfNeeded(CodeGenerator generator) {
+        cacheService.resetSequenceIfNeeded(
+            generator.getCompanyId(),
+            generator.getEntity(), 
+            generator.getCode(),
+            generator.getReset(),
+            generator.getMaxSeq(),
+            generator.getInitSeq()
+        );
     }
 
     /**
@@ -326,7 +310,6 @@ public class CodeGeneratorService {
     @Transactional
     public String generateCodeWithDynamicKey(RequestContext context, CodeGenerator baseGenerator,
                                              Map<String, Object> dynamicParams, Map<String, String> codeParams) {
-
         if (ApplicationConstants.SequencePolicy.per_object.name().equals(baseGenerator.getPolicy())) {
             // Policy per_object: Tạo sequence riêng cho mỗi combination
             return generateCodeWithSeparateSequence(context, baseGenerator, dynamicParams, codeParams);
@@ -340,24 +323,39 @@ public class CodeGeneratorService {
      * Sinh mã với sequence chung (Policy = common)
      */
     private String generateCodeWithCommonSequence(CodeGenerator baseGenerator, Map<String, String> codeParams) {
-        checkAndResetSequence(baseGenerator);
-
-        String code = parseCodePattern(baseGenerator.getPattern(), baseGenerator.getSeq(), codeParams);
-        // Tăng sequence và update
-        baseGenerator.setSeq(baseGenerator.getSeq() + 1);
-        // Reset nếu vượt max
-        if (baseGenerator.getMaxSeq() != null && baseGenerator.getSeq() > baseGenerator.getMaxSeq()) {
-            baseGenerator.setSeq(baseGenerator.getInitSeq());
+        // Reset sequence if needed using Redis
+        resetSequenceIfNeeded(baseGenerator);
+        
+        // Use Redis atomic increment for sequence
+        long currentSeq = cacheService.incrementSequence(
+            baseGenerator.getCompanyId(), 
+            baseGenerator.getEntity(), 
+            baseGenerator.getCode()
+        );
+        
+        // Handle max sequence reset
+        if (baseGenerator.getMaxSeq() != null && currentSeq > baseGenerator.getMaxSeq()) {
+            long initSeq = baseGenerator.getInitSeq() != null ? baseGenerator.getInitSeq() : 1L;
+            cacheService.setSequence(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getCode(), initSeq);
+            currentSeq = initSeq;
             baseGenerator.setLastResetDate(LocalDateTime.now());
         }
-
-        // Update cache và DB
-        String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getType());
+        
+        // Generate code with current sequence
+        String code = parseCodePattern(baseGenerator.getPattern(), currentSeq, codeParams);
+        
+        // Update generator sequence in memory for cache
+        baseGenerator.setSeq(currentSeq);
+        
+        // Update cache
+        String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getCode());
         putToCache(cacheKey, baseGenerator);
-        codeGeneratorRepo.save(baseGenerator);
+        
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
 
         log.debug("Generated code with common sequence: {} for entity: {}, sequence: {}",
-                code, baseGenerator.getEntity(), baseGenerator.getSeq() - 1);
+                code, baseGenerator.getEntity(), currentSeq);
 
         return code;
     }
@@ -374,26 +372,39 @@ public class CodeGeneratorService {
         // Lấy hoặc tạo generator riêng cho combination này
         CodeGenerator dynamicGenerator = getOrCreateDynamicGenerator(context, baseGenerator, dynamicKey);
 
-        checkAndResetSequence(dynamicGenerator);
-
-        String code = parseCodePattern(dynamicGenerator.getPattern(), dynamicGenerator.getSeq(), codeParams);
-
-        // Tăng sequence và update
-        dynamicGenerator.setSeq(dynamicGenerator.getSeq() + 1);
-
-        // Reset nếu vượt max
-        if (dynamicGenerator.getMaxSeq() != null && dynamicGenerator.getSeq() > dynamicGenerator.getMaxSeq()) {
-            dynamicGenerator.setSeq(dynamicGenerator.getInitSeq());
+        // Reset sequence if needed using Redis
+        resetSequenceIfNeeded(dynamicGenerator);
+        
+        // Use Redis atomic increment for sequence
+        long currentSeq = cacheService.incrementSequence(
+            dynamicGenerator.getCompanyId(), 
+            dynamicGenerator.getEntity(), 
+            dynamicGenerator.getCode()
+        );
+        
+        // Handle max sequence reset
+        if (dynamicGenerator.getMaxSeq() != null && currentSeq > dynamicGenerator.getMaxSeq()) {
+            long initSeq = dynamicGenerator.getInitSeq() != null ? dynamicGenerator.getInitSeq() : 1L;
+            cacheService.setSequence(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getCode(), initSeq);
+            currentSeq = initSeq;
             dynamicGenerator.setLastResetDate(LocalDateTime.now());
         }
-
-        // Update cache và DB
-        String cacheKey = generateCacheKey(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getType());
+        
+        // Generate code with current sequence
+        String code = parseCodePattern(dynamicGenerator.getPattern(), currentSeq, codeParams);
+        
+        // Update generator sequence in memory for cache
+        dynamicGenerator.setSeq(currentSeq);
+        
+        // Update cache
+        String cacheKey = generateCacheKey(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getCode());
         putToCache(cacheKey, dynamicGenerator);
-        codeGeneratorRepo.save(dynamicGenerator);
+        
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
 
         log.debug("Generated code with separate sequence: {} for entity: {}, dynamicKey: {}, sequence: {}",
-                code, baseGenerator.getEntity(), dynamicKey, dynamicGenerator.getSeq() - 1);
+                code, baseGenerator.getEntity(), dynamicKey, currentSeq);
 
         return code;
     }
@@ -404,21 +415,24 @@ public class CodeGeneratorService {
      */
     private String createDynamicKey(Map<String, Object> dynamicParams) {
         if (dynamicParams == null || dynamicParams.isEmpty()) {
-            return "DEFAULT";
+            return null; // Base generator có code = null
         }
 
-        StringBuilder keyBuilder = new StringBuilder("DEFAULT");
+        StringBuilder keyBuilder = new StringBuilder();
 
         // Sắp xếp parameters để đảm bảo tính nhất quán
         dynamicParams.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(entry -> {
                     if (entry.getValue() != null) {
-                        keyBuilder.append("_").append(entry.getKey()).append("=").append(entry.getValue());
+                        if (keyBuilder.length() > 0) {
+                            keyBuilder.append("_");
+                        }
+                        keyBuilder.append(entry.getKey()).append("=").append(entry.getValue());
                     }
                 });
 
-        return keyBuilder.toString();
+        return keyBuilder.length() > 0 ? keyBuilder.toString() : null;
     }
 
     /**
@@ -432,7 +446,6 @@ public class CodeGeneratorService {
         if (cachedGenerator != null) {
             return cachedGenerator;
         }
-
         // Tìm trong DB theo code field
         Optional<CodeGenerator> existingGenerator = codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(
                 baseGenerator.getCompanyId(), baseGenerator.getEntity(), "DEFAULT", dynamicKey);
@@ -442,7 +455,6 @@ public class CodeGeneratorService {
             putToCache(cacheKey, generator);
             return generator;
         }
-
         // Tạo mới nếu chưa có
         CodeGenerator newGenerator = CodeGenerator.create(context, baseGenerator.getEntity(), "DEFAULT",
                 baseGenerator.getPattern(), baseGenerator.getMaxSeq());
@@ -463,7 +475,10 @@ public class CodeGeneratorService {
     /**
      * Trích xuất các parameters dùng để tạo sequence key riêng
      * Có thể customize logic này để quyết định parameters nào sẽ tạo sequence riêng
+     * @deprecated Utility method - có thể sử dụng trong tương lai
      */
+    @Deprecated
+    @SuppressWarnings("unused")
     private Map<String, Object> extractSequenceKeyParams(Map<String, Object> allParams) {
         if (allParams == null) {
             return Map.of();
@@ -493,7 +508,7 @@ public class CodeGeneratorService {
         try {
             List<CodeGenerator> dynamicGenerators = codeGeneratorRepo.findByCompanyIdAndEntity(context.getCompanyId(), request.getEntity())
                     .stream()
-                    .filter(gen -> !gen.getType().equals("DEFAULT"))
+                    .filter(gen -> gen.getCode() != null) // Dynamic generators có code != null
                     .toList();
             log.info("Tìm thấy {} dynamic generators cần cập nhật pattern cho entity: {}",
                     dynamicGenerators.size(), request.getEntity());
@@ -544,7 +559,6 @@ public class CodeGeneratorService {
             generator.setSeq(1L);
             generator.setLastResetDate(LocalDateTime.now());
         }
-
         // Cập nhật cache
         String cacheKey = generateCacheKey(generator.getCompanyId(), generator.getEntity(), generator.getType());
         putToCache(cacheKey, generator);
@@ -553,6 +567,221 @@ public class CodeGeneratorService {
         codeGeneratorRepo.save(generator);
 
         return codes;
+    }
+
+    /**
+     * Sinh nhiều mã với parameters khác nhau cho mỗi item (batch generation)
+     * Mỗi item có thể có dynamic params khác nhau (type, group...) -> sequence riêng
+     * 
+     * @param context Request context
+     * @param baseGenerator Base generator configuration
+     * @param itemParamsList List các parameters cho từng item
+     * @return List các mã đã được sinh theo thứ tự
+     */
+    @Transactional
+    public List<String> generateMultipleCodesWithDynamicParams(RequestContext context, CodeGenerator baseGenerator, 
+                                                              List<Map<String, Object>> itemParamsList) {
+        if (itemParamsList == null || itemParamsList.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        List<String> codes = new ArrayList<>();
+        
+        if (ApplicationConstants.SequencePolicy.per_object.name().equals(baseGenerator.getPolicy())) {
+            // Policy per_object: Nhóm theo dynamic key để tối ưu batch
+            codes = generateCodesWithSeparateSequences(context, baseGenerator, itemParamsList);
+        } else {
+            // Policy common: Sử dụng sequence chung
+            codes = generateCodesWithCommonSequence(context, baseGenerator, itemParamsList);
+        }
+
+        log.debug("Generated {} codes for entity: {}, policy: {}", 
+                codes.size(), baseGenerator.getEntity(), baseGenerator.getPolicy());
+
+        return codes;
+    }
+
+    /**
+     * Sinh codes với policy common - sử dụng sequence chung cho tất cả
+     */
+    private List<String> generateCodesWithCommonSequence(RequestContext context, CodeGenerator baseGenerator,
+                                                        List<Map<String, Object>> itemParamsList) {
+        List<String> codes = new ArrayList<>();
+        
+        // Reset sequence if needed using Redis
+        resetSequenceIfNeeded(baseGenerator);
+        
+        // Use Redis batch increment for better performance
+        long startSeq = cacheService.batchIncrementSequence(
+            baseGenerator.getCompanyId(), 
+            baseGenerator.getEntity(), 
+            baseGenerator.getCode(), 
+            itemParamsList.size()
+        );
+        
+        for (int i = 0; i < itemParamsList.size(); i++) {
+            Map<String, Object> itemParams = itemParamsList.get(i);
+            Map<String, String> codeParams = convertToCodeParams(itemParams);
+            
+            long currentSeq = startSeq + i;
+            
+            // Handle max sequence reset (check only once for batch)
+            if (baseGenerator.getMaxSeq() != null && currentSeq > baseGenerator.getMaxSeq()) {
+                // Reset and recalculate for remaining items
+                long initSeq = baseGenerator.getInitSeq() != null ? baseGenerator.getInitSeq() : 1L;
+                cacheService.setSequence(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getCode(), initSeq);
+                
+                // Recalculate batch from reset point
+                startSeq = cacheService.batchIncrementSequence(
+                    baseGenerator.getCompanyId(), 
+                    baseGenerator.getEntity(), 
+                    baseGenerator.getCode(), 
+                    itemParamsList.size() - i
+                );
+                currentSeq = startSeq;
+                baseGenerator.setLastResetDate(LocalDateTime.now());
+            }
+            
+            String code = parseCodePattern(baseGenerator.getPattern(), currentSeq, codeParams);
+            codes.add(code);
+        }
+        
+        // Update generator sequence in memory for cache
+        baseGenerator.setSeq(startSeq + itemParamsList.size());
+        
+        // Update cache
+        String cacheKey = generateCacheKey(baseGenerator.getCompanyId(), baseGenerator.getEntity(), baseGenerator.getCode());
+        putToCache(cacheKey, baseGenerator);
+        
+        // Note: Skip DB save to avoid optimistic locking conflicts
+        // Sequence is managed by Redis, DB sync can be done periodically if needed
+        
+        return codes;
+    }
+
+    /**
+     * Sinh codes với policy per_object - nhóm theo dynamic key để tối ưu
+     */
+    private List<String> generateCodesWithSeparateSequences(RequestContext context, CodeGenerator baseGenerator,
+                                                           List<Map<String, Object>> itemParamsList) {
+        List<String> codes = new ArrayList<>();
+        
+        // Nhóm items theo dynamic key để batch process
+        Map<String, List<ItemWithIndex>> groupedItems = groupItemsByDynamicKey(itemParamsList);
+        
+        // Process từng nhóm
+        for (Map.Entry<String, List<ItemWithIndex>> entry : groupedItems.entrySet()) {
+            String dynamicKey = entry.getKey();
+            List<ItemWithIndex> items = entry.getValue();
+            
+            // Lấy hoặc tạo generator cho dynamic key này
+            CodeGenerator dynamicGenerator = getOrCreateDynamicGenerator(context, baseGenerator, dynamicKey);
+            
+            // Reset sequence if needed using Redis
+            resetSequenceIfNeeded(dynamicGenerator);
+            
+            // Use Redis batch increment for better performance
+            long startSeq = cacheService.batchIncrementSequence(
+                dynamicGenerator.getCompanyId(), 
+                dynamicGenerator.getEntity(), 
+                dynamicGenerator.getCode(), 
+                items.size()
+            );
+            
+            // Generate codes cho nhóm này
+            for (int i = 0; i < items.size(); i++) {
+                ItemWithIndex item = items.get(i);
+                Map<String, String> codeParams = convertToCodeParams(item.params);
+                
+                long currentSeq = startSeq + i;
+                
+                // Handle max sequence reset (check only once for batch)
+                if (dynamicGenerator.getMaxSeq() != null && currentSeq > dynamicGenerator.getMaxSeq()) {
+                    // Reset and recalculate for remaining items
+                    long initSeq = dynamicGenerator.getInitSeq() != null ? dynamicGenerator.getInitSeq() : 1L;
+                    cacheService.setSequence(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getCode(), initSeq);
+                    
+                    // Recalculate batch from reset point
+                    startSeq = cacheService.batchIncrementSequence(
+                        dynamicGenerator.getCompanyId(), 
+                        dynamicGenerator.getEntity(), 
+                        dynamicGenerator.getCode(), 
+                        items.size() - i
+                    );
+                    currentSeq = startSeq;
+                    dynamicGenerator.setLastResetDate(LocalDateTime.now());
+                }
+                
+                String code = parseCodePattern(dynamicGenerator.getPattern(), currentSeq, codeParams);
+                
+                // Lưu code vào đúng vị trí trong result list
+                while (codes.size() <= item.originalIndex) {
+                    codes.add(null);
+                }
+                codes.set(item.originalIndex, code);
+            }
+            
+            // Update generator sequence in memory for cache
+            dynamicGenerator.setSeq(startSeq + items.size());
+            
+            // Update cache
+            String cacheKey = generateCacheKey(dynamicGenerator.getCompanyId(), dynamicGenerator.getEntity(), dynamicGenerator.getCode());
+            putToCache(cacheKey, dynamicGenerator);
+            
+            // Note: Skip DB save to avoid optimistic locking conflicts
+            // Sequence is managed by Redis, DB sync can be done periodically if needed
+        }
+        
+        return codes;
+    }
+
+    /**
+     * Nhóm items theo dynamic key để batch process
+     */
+    private Map<String, List<ItemWithIndex>> groupItemsByDynamicKey(List<Map<String, Object>> itemParamsList) {
+        Map<String, List<ItemWithIndex>> grouped = new LinkedHashMap<>();
+        
+        for (int i = 0; i < itemParamsList.size(); i++) {
+            Map<String, Object> itemParams = itemParamsList.get(i);
+            String dynamicKey = createDynamicKey(itemParams);
+            
+            grouped.computeIfAbsent(dynamicKey, k -> new ArrayList<>())
+                   .add(new ItemWithIndex(i, itemParams));
+        }
+        
+        return grouped;
+    }
+
+    /**
+     * Convert Object params to String params cho pattern replacement
+     */
+    private Map<String, String> convertToCodeParams(Map<String, Object> params) {
+        Map<String, String> codeParams = new HashMap<>();
+        
+        if (params != null) {
+            params.forEach((key, value) -> {
+                if (value instanceof com.xdp.inv.model.Category) {
+                    codeParams.put(key.toUpperCase(), ((com.xdp.inv.model.Category) value).getCode());
+                } else if (value != null) {
+                    codeParams.put(key.toUpperCase(), value.toString());
+                }
+            });
+        }
+        
+        return codeParams;
+    }
+
+    /**
+     * Helper class để track original index khi group items
+     */
+    private static class ItemWithIndex {
+        final int originalIndex;
+        final Map<String, Object> params;
+        
+        ItemWithIndex(int originalIndex, Map<String, Object> params) {
+            this.originalIndex = originalIndex;
+            this.params = params;
+        }
     }
 
     /**
@@ -582,6 +811,92 @@ public class CodeGeneratorService {
 
         return code;
     }
+    /**
+     * Sync sequence từ Redis về database (optional - có thể chạy periodic)
+     * Chỉ sync khi cần thiết để tránh optimistic locking conflicts
+     */
+    public void syncSequenceToDatabase(Long companyId, String entity, String code) {
+        try {
+            long redisSequence = cacheService.getCurrentSequence(companyId, entity, code);
+            if (redisSequence > 0) {
+                Long generatorId = getGeneratorIdByKey(companyId, entity, code);
+                if (generatorId != null) {
+                    // Use native query để bypass optimistic locking
+                    codeGeneratorRepo.updateSeq(companyId, generatorId, redisSequence);
+                    log.debug("Synced sequence to DB: {}:{}:{} = {}", companyId, entity, code, redisSequence);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to sync sequence to DB for {}:{}:{}", companyId, entity, code, e);
+        }
+    }
+    
+    /**
+     * Sync tất cả sequences từ Redis về DB
+     * Sử dụng khi shutdown hoặc periodic sync
+     */
+    public void syncAllSequencesToDatabase() {
+        try {
+            log.info("Starting sync all sequences from Redis to Database...");
+            
+            // Lấy tất cả CodeGenerators từ DB
+            List<CodeGenerator> allGenerators = codeGeneratorRepo.findAll();
+            int syncedCount = 0;
+            int totalCount = allGenerators.size();
+            
+            for (CodeGenerator generator : allGenerators) {
+                try {
+                    syncSequenceToDatabase(generator.getCompanyId(), generator.getEntity(), generator.getCode());
+                    syncedCount++;
+                } catch (Exception e) {
+                    log.warn("Failed to sync generator {}: {}", generator.getId(), e.getMessage());
+                }
+            }
+            
+            log.info("Completed sync sequences: {}/{} generators synced successfully", syncedCount, totalCount);
+        } catch (Exception e) {
+            log.error("Failed to sync all sequences to database", e);
+        }
+    }
+    
+    /**
+     * Shutdown hook để sync sequences khi application stop
+     * Đảm bảo data consistency khi restart
+     */
+    @PreDestroy
+    public void onShutdown() {
+        log.info("Application shutting down, syncing all sequences from Redis to Database...");
+        try {
+            syncAllSequencesToDatabase();
+            log.info("Shutdown sequence sync completed successfully");
+        } catch (Exception e) {
+            log.error("Failed to sync sequences during shutdown", e);
+        }
+    }
+    
+    /**
+     * Scheduled task để sync sequences periodic (chạy mỗi 30 phút)
+     * Có thể disable bằng cách comment @Scheduled annotation
+     */
+    @Scheduled(fixedRate = 30 * 60 * 1000) // 30 minutes
+    public void scheduledSequenceSync() {
+        try {
+            log.debug("Running scheduled sequence sync...");
+            syncAllSequencesToDatabase();
+        } catch (Exception e) {
+            log.warn("Scheduled sequence sync failed", e);
+        }
+    }
+    
+    /**
+     * Helper method để lấy generator ID
+     */
+    private Long getGeneratorIdByKey(Long companyId, String entity, String code) {
+        return codeGeneratorRepo.findByCompanyIdAndEntityAndTypeAndCode(companyId, entity, "DEFAULT", code)
+            .map(CodeGenerator::getId)
+            .orElse(null);
+    }
+
     /**
      * Kiểm tra và reset sequence nếu cần thiết
      * - Reset khi đổi ngày

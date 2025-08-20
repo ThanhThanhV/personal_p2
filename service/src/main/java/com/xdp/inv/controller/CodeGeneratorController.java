@@ -111,4 +111,18 @@ public class CodeGeneratorController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @PostMapping("/sync-sequences")
+    @Operation(summary = "Manually sync all sequences from Redis to Database")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> syncSequences(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            codeGeneratorService.syncAllSequencesToDatabase();
+            return ResponseUtils.handlerSuccess("All sequences synced successfully from Redis to Database");
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 }

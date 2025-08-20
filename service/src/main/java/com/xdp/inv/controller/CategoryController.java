@@ -15,6 +15,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
@@ -127,5 +129,82 @@ public class CategoryController {
         }
     }
 
+    // =============== Cache Management Endpoints ===============
+
+    @PostMapping("/cache/by-ids")
+    @Operation(summary = "Get BaseCategories by IDs with Redis cache")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getCategoriesByIds(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody Set<Long> categoryIds) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                categoryService.getCategoriesByIds(RequestContext.of(companyId, requester), categoryIds)
+            );
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/cache/{id}")
+    @Operation(summary = "Get BaseCategory by ID with Redis cache")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getCategoryById(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                categoryService.getCategoryById(RequestContext.of(companyId, requester), id)
+            );
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/cache/warm-up")
+    @Operation(summary = "Warm up category cache")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> warmUpCache(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody Set<Long> categoryIds) {
+        try {
+            categoryService.warmUpCache(RequestContext.of(companyId, requester), categoryIds);
+            return ResponseUtils.handlerSuccess("Cache warmed up successfully");
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @DeleteMapping("/cache/clear")
+    @Operation(summary = "Clear category cache for company")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> clearCache(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            categoryService.clearCache(RequestContext.of(companyId, requester));
+            return ResponseUtils.handlerSuccess("Cache cleared successfully");
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/cache/stats")
+    @Operation(summary = "Get category cache statistics")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getCacheStats(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                categoryService.getCacheStats(RequestContext.of(companyId, requester))
+            );
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 
 }

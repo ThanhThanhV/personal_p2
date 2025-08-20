@@ -72,7 +72,7 @@ public class ItemService {
     @Transactional
     public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
         Set<Long> categories = Set.of(request.getGoodsGroupId(), request.getGoodsOriginId(), request.getGoodsTypeId());
-        Map<Long, BaseCategory> categoryMap = categoryService.findByIds(context, categories).collect(Collectors.toMap(BaseCategory::getId, item -> item));
+        Map<Long, BaseCategory> categoryMap = categoryService.getCategoriesByIds(context, categories).stream().collect(Collectors.toMap(BaseCategory::getId, item -> item));
         // Tạo params cho code generation
         Map<String, Object> params = new HashMap<>();
         if (categoryMap.containsKey(request.getGoodsTypeId())) {
