@@ -179,7 +179,7 @@ public class ItemTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransaction> getAllByInvHeader(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
+    public Page<ItemTransactionResponse> getAllByInvHeader(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, keyword, status, pageable);
     }
 
