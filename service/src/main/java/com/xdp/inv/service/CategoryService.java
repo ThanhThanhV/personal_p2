@@ -7,8 +7,13 @@ import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.extern.log4j.Log4j2;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -16,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +29,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Service
+@Log4j2
 public class CategoryService {
     @Autowired
     private CategoryRepo repo;
@@ -54,6 +61,7 @@ public class CategoryService {
         valid(request);
         checkExists(context, request);
         Category category = repo.save(Category.of(context, request));
+        sendMd(context, category, ApplicationConstants.CMD_CREATE);
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(category));
         return category;
     }
@@ -64,8 +72,8 @@ public class CategoryService {
         valid(request);
         category.updateFrom(context, request);
         Category updatedCategory = repo.save(category);
+        sendMd(context, category, ApplicationConstants.CMD_UPDATE);
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
-
         return updatedCategory;
     }
 
@@ -129,6 +137,24 @@ public class CategoryService {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
     }
 
+    private void sendMd(RequestContext context, Category category, String action) {
+        try {
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            Map<String, Object> payload = new HashMap<>();
+            Map<String, Object> itemInfo = MapUtils.toMap(category);
+            payload.put("scm-category", itemInfo);
+            payload.put("action", action);
+            payload.put("entity", "scm-category");
+            payload.put("uid", category.getCreateBy() != null ? category.getCreateBy() : "system");
+            eventRequest.setPayload(payload);
+            eventRequest.setCompanyId(context.getCompanyId());
+            eventRequest.setEvent("sync-entity");
+            StaticContextAccessor.getBean(EventPublish.class).publish("md-service", context.getCompanyId(), eventRequest);
+            log.info("--------> eventRequest: {}", eventRequest);
+        } catch (Exception ignored) {
+            log.error("Error sending MD event for item: {}", category.getId(), ignored);
+        }
+    }
     /**
      * Cache Management Methods
      */

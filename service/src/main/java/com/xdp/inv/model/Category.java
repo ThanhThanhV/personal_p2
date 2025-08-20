@@ -74,8 +74,8 @@ public class Category extends PersistableEntity<Long> {
      */
     public static Category of(RequestContext context, CategoryRequest dto) {
         return Category.builder()
-                .companyId(context.getCompanyId())
                 .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .parentId(dto.getParentId())
