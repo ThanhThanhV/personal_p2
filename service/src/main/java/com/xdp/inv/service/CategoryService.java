@@ -12,6 +12,7 @@ import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
 @Service
@@ -151,6 +153,7 @@ public class CategoryService {
             log.error("Error sending MD event for item: {}", category.getId(), ignored);
         }
     }
+
     /**
      * Warm up cache for frequently used categories
      */
@@ -164,6 +167,7 @@ public class CategoryService {
     public void clearCache(RequestContext context) {
         cacheService.clearCompanyCache(context.getCompanyId());
     }
+
     /**
      * Get cache statistics
      */
@@ -172,9 +176,40 @@ public class CategoryService {
     }
 
     @Transactional
-    public void importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) {
+    public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
+        Map<String, Object> errors = validate(requestContext, categoryRequests);
+        if (!errors.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.import_error, errors);
+        }
         categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
         cacheService.clearCompanyCache(requestContext.getCompanyId());
+        return Map.of();
+
+    }
+
+    public Map<String, Object> validate(RequestContext context, List<CategoryRequest> categoryRequests) {
+        Map<String, Object> errors = new ConcurrentHashMap<>();
+        categoryRequests.forEach(request -> {
+            Map<String, Object> error = valid(context, request);
+            if (error != null) {
+                errors.put(request.getId().toString(), error);
+            }
+        });
+        return errors;
+    }
+
+    public Map<String, Object> valid(RequestContext context, CategoryRequest request) {
+        Map<String, Object> error = new ConcurrentHashMap<>();
+        if (StringUtils.isEmpty(request.getCode())) {
+            error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_code_required.getMsg()));
+        }
+        if (StringUtils.isEmpty(request.getName())) {
+            error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_name_required.getMsg()));
+        }
+        if (!error.isEmpty()) {
+            return error;
+        }
+        return null;
     }
 
 

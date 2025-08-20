@@ -46,12 +46,13 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+        import_error("3000", "import_error", "import_error"),
         event_not_found("4001", "event_not_found", "event_not_found"),
         calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
         category_type_required("4003", "category_type_required", "category_type_required"),
         category_code_required("4004", "category_code_required", "category_code_required"),
         category_type_code_exits("4005", "category_type_code_exits", "category_type_code_exits"),
-
+        category_name_required("4006", "category_name_required", "category_name_required"),
         // Site validation codes
         site_code_exists("4010", "site_code_exists", "site_code_exists"),
         site_code_required("4011", "site_code_required", "site_code_required"),
