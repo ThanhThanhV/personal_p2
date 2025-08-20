@@ -152,10 +152,6 @@ public class CategoryService {
         }
     }
     /**
-     * Cache Management Methods
-     */
-
-    /**
      * Warm up cache for frequently used categories
      */
     public void warmUpCache(RequestContext context, Set<Long> categoryIds) {
@@ -168,7 +164,6 @@ public class CategoryService {
     public void clearCache(RequestContext context) {
         cacheService.clearCompanyCache(context.getCompanyId());
     }
-
     /**
      * Get cache statistics
      */
