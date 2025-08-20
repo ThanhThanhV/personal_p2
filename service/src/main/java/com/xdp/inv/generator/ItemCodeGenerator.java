@@ -74,9 +74,7 @@ public class ItemCodeGenerator extends AbstractCodeGenerator<ItemImportDataReque
         if (items == null || items.isEmpty()) {
             return;
         }
-
         Map<Long, BaseCategory> categoryMap = (Map<Long, BaseCategory>) params.get("category");
-
         // Tạo list parameters cho từng item
         List<Map<String, Object>> itemParamsList = new ArrayList<>();
         for (ItemImportDataRequest item : items) {
