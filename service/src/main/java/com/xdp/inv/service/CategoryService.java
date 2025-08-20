@@ -182,17 +182,17 @@ public class CategoryService {
     @Transactional
     public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
         Map<String, Object> errors = validate(requestContext, type, categoryRequests);
-        categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
-        cacheService.clearCompanyCache(requestContext.getCompanyId());
         if (errors != null && !errors.isEmpty()) {
             return Map.of("errors", errors);
         }
+        categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
+        cacheService.clearCompanyCache(requestContext.getCompanyId());
         return Map.of();
     }
 
     public Map<String, Object> validate(RequestContext context, String type, List<CategoryRequest> categoryRequests) {
         Map<String, Object> errors = new ConcurrentHashMap<>();
-        Map<String, List<CategoryRequest>> groupByCode = categoryRequests.stream().collect(Collectors.groupingBy(CategoryRequest::getCode));
+        Map<String, List<CategoryRequest>> groupByCode = categoryRequests.stream().filter(item -> item.getCode() != null).collect(Collectors.groupingBy(CategoryRequest::getCode));
         List<String> codes = repo.getCode(context.getCompanyId(), type, groupByCode.keySet());
         categoryRequests.forEach(request -> {
             Map<String, Object> error = valid(context, request, codes);
