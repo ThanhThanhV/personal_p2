@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -36,6 +38,8 @@ public class CategoryService {
     private CategoryCacheService cacheService;
     @Autowired
     private CategoryRepo categoryRepo;
+    @Autowired
+    private ItemRepo itemRepo;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {
@@ -177,7 +181,8 @@ public class CategoryService {
 
     @Transactional
     public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
-        Map<String, Object> errors = validate(requestContext, categoryRequests);
+
+        Map<String, Object> errors = validate(requestContext, type, categoryRequests);
         categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
         cacheService.clearCompanyCache(requestContext.getCompanyId());
         if (errors != null && !errors.isEmpty()) {
@@ -186,10 +191,12 @@ public class CategoryService {
         return Map.of();
     }
 
-    public Map<String, Object> validate(RequestContext context, List<CategoryRequest> categoryRequests) {
+    public Map<String, Object> validate(RequestContext context, String type, List<CategoryRequest> categoryRequests) {
         Map<String, Object> errors = new ConcurrentHashMap<>();
+        Map<String, List<CategoryRequest>> groupByCode = categoryRequests.stream().collect(Collectors.groupingBy(CategoryRequest::getCode));
+        List<String> codes = repo.getCode(context.getCompanyId(), type, groupByCode.keySet());
         categoryRequests.forEach(request -> {
-            Map<String, Object> error = valid(context, request);
+            Map<String, Object> error = valid(context, request, codes);
             if (error != null) {
                 errors.put(request.getId().toString(), error);
             }
@@ -197,14 +204,20 @@ public class CategoryService {
         return errors;
     }
 
-    public Map<String, Object> valid(RequestContext context, CategoryRequest request) {
+    public Map<String, Object> valid(RequestContext context, CategoryRequest request, List<String> codeExist) {
         Map<String, Object> error = new ConcurrentHashMap<>();
         if (StringUtils.isEmpty(request.getCode())) {
             error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_code_required.getMsg()));
+        } else {
+            if (codeExist.contains(request.getCode())) {
+                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_type_code_exits.getMsg()));
+            }
         }
+
         if (StringUtils.isEmpty(request.getName())) {
             error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_name_required.getMsg()));
         }
+
         if (!error.isEmpty()) {
             return error;
         }
