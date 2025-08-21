@@ -291,6 +291,8 @@ public class ItemService {
     }
 
 
+
+
     private void validateItemRequest(RequestContext context, ItemRequest request) {
         if (StringUtils.isEmpty(request.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);

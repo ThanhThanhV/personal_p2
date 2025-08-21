@@ -23,15 +23,12 @@ public class ItemImportDataRequest {
     private String unit;
     private String sku;
     private Long goodsTypeId;
-    @JsonIgnore
-    private String goodsTypeCode;
+
     private Long goodsGroupId;
-    @JsonIgnore
-    private String goodsGroupCode;
+
     private Long goodsPropertyId;
     private Long goodsOriginId;
-    @JsonIgnore
-    private String goodsOriginCode;
+
     private String pricingMethod;
     private Integer leadTime;
     private Long safetyStock;

@@ -108,7 +108,7 @@ public class CodeGeneratorService {
             context, request.getEntity(), request.getPattern(), request.getPolicy());
         
         // Set additional properties
-        generator.setResetPolicy(request.getReset());
+        generator.setReset(request.getReset());
         generator.setMinSeqLength(request.getMinSeqLength());
         generator.setMaxSeq(request.getMaxSeq());
         generator.setInitSeq(request.getInitSeq());
@@ -128,18 +128,18 @@ public class CodeGeneratorService {
      * Create DYNAMIC generator from BASE template
      */
     @Transactional
-    public CodeGenerator createDynamicGenerator(RequestContext context, String entity, String dynamicKey) {
+    public CodeGenerator createDynamicGenerator(RequestContext context, String entity, String code) {
         // Get or create BASE generator first (auto-initialization)
         CodeGenerator baseGenerator = getOrCreateBaseGenerator(context, entity);
         
         // Check if DYNAMIC generator already exists
-        if (generatorRepo.existsDynamicGenerator(context.getCompanyId(), entity, dynamicKey)) {
-            return generatorRepo.findDynamicGenerator(context.getCompanyId(), entity, dynamicKey)
+        if (generatorRepo.existsDynamicGenerator(context.getCompanyId(), entity, code)) {
+            return generatorRepo.findDynamicGenerator(context.getCompanyId(), entity, code)
                     .orElseThrow(() -> new BusinessException("Dynamic generator exists but not found"));
         }
         
         // Create DYNAMIC generator from BASE
-        CodeGenerator dynamicGenerator = CodeGenerator.createDynamic(baseGenerator, dynamicKey);
+        CodeGenerator dynamicGenerator = CodeGenerator.createDynamic(baseGenerator, code);
         dynamicGenerator.setCreateBy(context.getRequester());
         dynamicGenerator.setUpdateBy(context.getRequester());
         
@@ -151,7 +151,7 @@ public class CodeGeneratorService {
         cacheService.putToCache(saved.getCacheKey(), saved);
         
         log.info("Created DYNAMIC generator: {} for entity: {} with key: {}", 
-                saved.getId(), entity, dynamicKey);
+                saved.getId(), entity, code);
         return saved;
     }
     
@@ -247,21 +247,21 @@ public class CodeGeneratorService {
      * Get or create DYNAMIC generator
      */
     @Transactional
-    public CodeGenerator getOrCreateDynamicGenerator(RequestContext context, String entity, String dynamicKey) {
+    public CodeGenerator getOrCreateDynamicGenerator(RequestContext context, String entity, String code) {
         // Try cache first
         String cacheKey = String.format("code_generator:%d:%s:DYNAMIC:%s", 
-                                      context.getCompanyId(), entity, dynamicKey);
+                                      context.getCompanyId(), entity, code);
         
         CodeGenerator cached = cacheService.getFromCache(cacheKey);
         if (cached != null) {
             // Convert from cache format (simplified since we now use new model)
-            return generatorRepo.findDynamicGenerator(context.getCompanyId(), entity, dynamicKey)
+            return generatorRepo.findDynamicGenerator(context.getCompanyId(), entity, code)
                     .orElse(null);
         }
         
         // Try database
         Optional<CodeGenerator> existing = generatorRepo.findDynamicGenerator(
-            context.getCompanyId(), entity, dynamicKey);
+            context.getCompanyId(), entity, code);
         
         if (existing.isPresent()) {
             // Cache and return
@@ -270,7 +270,7 @@ public class CodeGeneratorService {
         }
 
         // Create new DYNAMIC generator
-        return createDynamicGenerator(context, entity, dynamicKey);
+        return createDynamicGenerator(context, entity, code);
     }
     
     /**
@@ -302,13 +302,13 @@ public class CodeGeneratorService {
     /**
      * Generate single code
      */
-    public String generateCode(RequestContext context, String entity, String dynamicKey, 
+    public String generateCode(RequestContext context, String entity, String code, 
                               Map<String, Object> params) {
 
         CodeGenerator generator =getOrCreateBaseGenerator(context,entity);
-        if (generator.getSequencePolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && dynamicKey != null && !dynamicKey.trim().isEmpty()) {
+        if (generator.getPolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && code != null && !code.trim().isEmpty()) {
             // Use DYNAMIC generator (auto-creates BASE if needed)
-            generator = getOrCreateDynamicGenerator(context, entity, dynamicKey);
+            generator = getOrCreateDynamicGenerator(context, entity, code);
         }
         
         // Check if sequence needs reset
@@ -321,7 +321,7 @@ public class CodeGeneratorService {
         long sequence = cacheService.incrementSequence(
             generator.getCompanyId(), 
             generator.getEntity(), 
-            generator.getDynamicKey() != null ? generator.getDynamicKey() : "BASE"
+            generator.getCode() != null ? generator.getCode() : "BASE"
         );
         
         // Handle max sequence reset
@@ -330,7 +330,7 @@ public class CodeGeneratorService {
             cacheService.setSequence(
                 generator.getCompanyId(), 
                 generator.getEntity(), 
-                generator.getDynamicKey() != null ? generator.getDynamicKey() : "BASE",
+                generator.getCode() != null ? generator.getCode() : "BASE",
                 initSeq
             );
             sequence = initSeq;
@@ -342,23 +342,23 @@ public class CodeGeneratorService {
         Map<String, String> stringParams = convertParams(params);
         
         // Generate code using pattern processor
-        String code = patternProcessor.processPattern(generator.getPattern(), sequence, stringParams, generator.getMinSeqLength());
+        String generatedCode = patternProcessor.processPattern(generator.getPattern(), sequence, stringParams, generator.getMinSeqLength());
         
         log.debug("Generated code: {} using generator: {} with sequence: {}", 
-                 code, generator.getDisplayName(), sequence);
+                 generatedCode, generator.getDisplayName(), sequence);
         
-        return code;
+        return generatedCode;
     }
 
     /**
      * Generate multiple codes (batch)
      */
-    public List<String> generateCodes(RequestContext context, CodeGenerator generator, String dynamicKey,
+    public List<String> generateCodes(RequestContext context, CodeGenerator generator, String code,
                                      int count, Map<String, Object> params) {
 
-        if (generator.getSequencePolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && dynamicKey != null && !dynamicKey.trim().isEmpty()) {
+        if (generator.getPolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && code != null && !code.trim().isEmpty()) {
             // Use DYNAMIC generator (auto-creates BASE if needed)
-            generator = getOrCreateDynamicGenerator(context, generator.getGeneratorType(), dynamicKey);
+            generator = getOrCreateDynamicGenerator(context, generator.getType(), code);
         }
         
         // Check if sequence needs reset
@@ -371,7 +371,7 @@ public class CodeGeneratorService {
         long startSeq = cacheService.batchIncrementSequence(
             generator.getCompanyId(),
             generator.getEntity(),
-            generator.getDynamicKey() != null ? generator.getDynamicKey() : "BASE",
+            generator.getCode() != null ? generator.getCode() : "BASE",
             count
         );
         
@@ -381,8 +381,8 @@ public class CodeGeneratorService {
         // Generate codes manually (batch processing)
         List<String> codes = new java.util.ArrayList<>();
         for (int i = 0; i < count; i++) {
-            String code = patternProcessor.processPattern(generator.getPattern(), startSeq + i, stringParams, generator.getMinSeqLength());
-            codes.add(code);
+            String generatedCode = patternProcessor.processPattern(generator.getPattern(), startSeq + i, stringParams, generator.getMinSeqLength());
+            codes.add(generatedCode);
         }
         return codes;
     }
@@ -428,10 +428,10 @@ public class CodeGeneratorService {
                     log.warn("Failed to get Redis sequence for key: {}", seqKey, e);
                 }
                 
-                if (redisSeq != null && !redisSeq.equals(generator.getCurrentSeq())) {
+                if (redisSeq != null && !redisSeq.equals(generator.getSeq())) {
                     generatorRepo.updateSequence(generator.getId(), redisSeq);
                     log.debug("Synced sequence for generator: {} from {} to {}", 
-                             generator.getDisplayName(), generator.getCurrentSeq(), redisSeq);
+                             generator.getDisplayName(), generator.getSeq(), redisSeq);
                 }
             } catch (Exception e) {
                 log.warn("Failed to sync sequence for generator: {}", generator.getDisplayName(), e);
@@ -501,8 +501,8 @@ public class CodeGeneratorService {
             objectParams.putAll(params);
         }
         
-        String dynamicKey = generator.isDynamicGenerator() ? generator.getDynamicKey() : null;
-        return generateCode(context, generator.getEntity(), dynamicKey, objectParams);
+        String code = generator.isDynamicGenerator() ? generator.getCode() : null;
+        return generateCode(context, generator.getEntity(), code, objectParams);
     }
     
     /**
@@ -515,8 +515,8 @@ public class CodeGeneratorService {
             objectParams.putAll(params);
         }
         
-        String dynamicKey = generator.isDynamicGenerator() ? generator.getDynamicKey() : null;
-        return generateCodes(context, generator, dynamicKey, count, objectParams);
+        String code = generator.isDynamicGenerator() ? generator.getCode() : null;
+        return generateCodes(context, generator, code, count, objectParams);
     }
 
     /**

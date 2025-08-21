@@ -9,6 +9,7 @@ import lombok.*;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
 
+import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
 /**
@@ -23,7 +24,7 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(callSuper = false)
 @Table(name = "code_generator", indexes = {
     @Index(name = "idx_company_entity_type_key", 
-           columnList = "companyId,entity,generatorType,dynamicKey")
+           columnList = "companyId,entity,type,code")
 })
 public class CodeGenerator extends PersistableEntity<Long> {
     
@@ -33,75 +34,35 @@ public class CodeGenerator extends PersistableEntity<Long> {
     private Long id;
     @Column(nullable = false, length = 50)
     private String entity;
-    
-    /**
-     * Generator type: "BASE" or "DYNAMIC"
-     * - BASE: Template generator with default pattern
-     * - DYNAMIC: Per-object sequence generator
-     */
     @Column(nullable = false, length = 20)
-    private String generatorType;
-    
-    /**
-     * Dynamic key for per-object sequences
-     * - NULL for BASE generators
-     * - "TYPE1-GROUP2" for DYNAMIC generators
-     */
+    private String type;
     @Column(length = 255)
-    private String dynamicKey;
-    
-    /**
-     * Code generation pattern template
-     * Example: "{TYPE}-{GROUP}-{SEQ}", "{YYYY}{MM}{DD}_{SEQ}"
-     */
+    private String code;
     @Column(nullable = false, length = 500)
     private String pattern;
-    
+
     /**
      * Sequence reset policy: "daily", "monthly", "yearly", "never"
      */
     @Column(length = 20)
-    private String resetPolicy;
-    
-    /**
-     * Sequence generation policy: "common", "per_object"
-     */
+    private String reset;
+
     @Column(length = 20)
-    private String sequencePolicy;
-    
-    /**
-     * Minimum sequence length (zero-padding)
-     */
+    private String policy;
+
     @Builder.Default
     private Integer minSeqLength = 4;
-    
-    /**
-     * Maximum sequence value before reset
-     */
+
     private Long maxSeq;
-    
-    /**
-     * Initial sequence value after reset
-     */
+
     @Builder.Default
     private Long initSeq = 1L;
-    
-    /**
-     * Current sequence value
-     */
+
     @Builder.Default
-    private Long currentSeq = 1L;
-    
-    /**
-     * Hash for pattern validation and caching
-     */
+    private Long seq = 1L;
+
     private String patternHash;
-    
-    /**
-     * Last reset timestamp
-     */
     private LocalDateTime lastResetDate;
-    
 
     // =============== Constants ===============
     
@@ -125,7 +86,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
      * Create BASE generator with specific policy
      */
     public static CodeGenerator createBase(RequestContext context, String entity, 
-                                              String pattern, String sequencePolicy) {
+                                              String pattern, String policy) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -133,15 +94,15 @@ public class CodeGenerator extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .entity(entity)
-                .generatorType(GENERATOR_TYPE_BASE)
-                .dynamicKey(null)  // BASE generators have no dynamic key
+                .type(GENERATOR_TYPE_BASE)
+                .code(null)  // BASE generators have no dynamic key
                 .pattern(pattern != null ? pattern.toUpperCase() : DEFAULT_PATTERN)
-                .resetPolicy(ApplicationConstants.SequenceReset.none.name())
-                .sequencePolicy(sequencePolicy != null ? sequencePolicy : ApplicationConstants.SequencePolicy.common.name())
+                .reset(ApplicationConstants.SequenceReset.none.name())
+                .policy(policy != null ? policy : ApplicationConstants.SequencePolicy.common.name())
                 .minSeqLength(DEFAULT_MIN_SEQ_LENGTH)
                 .maxSeq(DEFAULT_MAX_SEQ)
                 .initSeq(1L)
-                .currentSeq(1L)
+                .seq(1L)
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .lastResetDate(LocalDateTime.now())
                 .build();
@@ -150,8 +111,8 @@ public class CodeGenerator extends PersistableEntity<Long> {
     /**
      * Create DYNAMIC generator from BASE template
      */
-    public static CodeGenerator createDynamic(CodeGenerator baseGenerator, String dynamicKey) {
-        if (!GENERATOR_TYPE_BASE.equals(baseGenerator.getGeneratorType())) {
+    public static CodeGenerator createDynamic(CodeGenerator baseGenerator, String code) {
+        if (!GENERATOR_TYPE_BASE.equals(baseGenerator.getType())) {
             throw new IllegalArgumentException("Can only create dynamic generator from BASE generator");
         }
         
@@ -159,49 +120,38 @@ public class CodeGenerator extends PersistableEntity<Long> {
                 .companyId(baseGenerator.getCompanyId())
                 .createBy(baseGenerator.getCreateBy())
                 .updateBy(baseGenerator.getUpdateBy())
-                .createDate(java.sql.Timestamp.valueOf(LocalDateTime.now()))
+                .createDate(Timestamp.valueOf(LocalDateTime.now()))
                 .modifiedDate(java.sql.Timestamp.valueOf(LocalDateTime.now()))
                 .entity(baseGenerator.getEntity())
-                .generatorType(GENERATOR_TYPE_DYNAMIC)
-                .dynamicKey(dynamicKey)  // Specific dynamic key
+                .type(GENERATOR_TYPE_DYNAMIC)
+                .code(code)  // Specific dynamic key
                 .pattern(baseGenerator.getPattern())  // Inherit pattern
-                .resetPolicy(baseGenerator.getResetPolicy())
-                .sequencePolicy(baseGenerator.getSequencePolicy())
+                .reset(baseGenerator.getReset())
+                .policy(baseGenerator.getPolicy())
                 .minSeqLength(baseGenerator.getMinSeqLength())
                 .maxSeq(baseGenerator.getMaxSeq())
                 .initSeq(baseGenerator.getInitSeq())
-                .currentSeq(baseGenerator.getInitSeq())  // Start from init
+                .seq(baseGenerator.getInitSeq())  // Start from init
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .lastResetDate(LocalDateTime.now())
                 .build();
     }
     
-    /**
-     * Create from request (backward compatibility)
-     */
-    public static CodeGenerator fromRequest(RequestContext context, CodeGeneratorRequest request) {
-        return createBase(
-            context,
-            request.getEntity(),
-            request.getPattern(),
-            request.getPolicy()
-        );
-    }
-    
+
     // =============== Business Methods ===============
     
     /**
      * Check if this is a BASE generator
      */
     public boolean isBaseGenerator() {
-        return GENERATOR_TYPE_BASE.equals(this.generatorType);
+        return GENERATOR_TYPE_BASE.equals(this.type);
     }
     
     /**
      * Check if this is a DYNAMIC generator
      */
     public boolean isDynamicGenerator() {
-        return GENERATOR_TYPE_DYNAMIC.equals(this.generatorType);
+        return GENERATOR_TYPE_DYNAMIC.equals(this.type);
     }
     
     /**
@@ -211,7 +161,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
         if (isBaseGenerator()) {
             return String.format("code_generator:%d:%s:BASE", getCompanyId(), entity);
         } else {
-            return String.format("code_generator:%d:%s:DYNAMIC:%s", getCompanyId(), entity, dynamicKey);
+            return String.format("code_generator:%d:%s:DYNAMIC:%s", getCompanyId(), entity, code);
         }
     }
     
@@ -222,7 +172,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
         if (isBaseGenerator()) {
             return String.format("code_seq:%d:%s:BASE", getCompanyId(), entity);
         } else {
-            return String.format("code_seq:%d:%s:DYNAMIC:%s", getCompanyId(), entity, dynamicKey);
+            return String.format("code_seq:%d:%s:DYNAMIC:%s", getCompanyId(), entity, code);
         }
     }
     
@@ -231,8 +181,8 @@ public class CodeGenerator extends PersistableEntity<Long> {
      */
     public void updateFromRequest(RequestContext context, CodeGeneratorRequest request) {
         this.setPattern(request.getPattern() != null ? request.getPattern().toUpperCase() : this.pattern);
-        this.setResetPolicy(request.getReset());
-        this.setSequencePolicy(request.getPolicy());
+        this.setReset(request.getReset());
+        this.setPolicy(request.getPolicy());
         this.setMinSeqLength(request.getMinSeqLength());
         this.setMaxSeq(request.getMaxSeq());
         this.setUpdateBy(context.getRequester());
@@ -247,7 +197,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
         
         LocalDateTime now = LocalDateTime.now();
         
-        return switch (resetPolicy != null ? resetPolicy : "daily") {
+        return switch (reset != null ? reset : "daily") {
             case "daily" -> !lastResetDate.toLocalDate().equals(now.toLocalDate());
             case "monthly" -> lastResetDate.getMonth() != now.getMonth() || 
                              lastResetDate.getYear() != now.getYear();
@@ -261,7 +211,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
      * Reset sequence to initial value
      */
     public void resetSequence() {
-        this.currentSeq = this.initSeq != null ? this.initSeq : 1L;
+        this.seq = this.initSeq != null ? this.initSeq : 1L;
         this.lastResetDate = LocalDateTime.now();
     }
     
@@ -269,7 +219,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
      * Increment sequence
      */
     public long incrementSequence() {
-        return ++this.currentSeq;
+        return ++this.seq;
     }
     
     /**
@@ -279,7 +229,7 @@ public class CodeGenerator extends PersistableEntity<Long> {
         if (isBaseGenerator()) {
             return String.format("%s:BASE", entity);
         } else {
-            return String.format("%s:DYNAMIC:%s", entity, dynamicKey);
+            return String.format("%s:DYNAMIC:%s", entity, code);
         }
     }
     
@@ -293,17 +243,17 @@ public class CodeGenerator extends PersistableEntity<Long> {
             throw new IllegalStateException("Entity cannot be null or empty");
         }
         
-        if (generatorType == null || 
-            (!GENERATOR_TYPE_BASE.equals(generatorType) && !GENERATOR_TYPE_DYNAMIC.equals(generatorType))) {
-            throw new IllegalStateException("GeneratorType must be BASE or DYNAMIC");
+        if (type == null || 
+            (!GENERATOR_TYPE_BASE.equals(type) && !GENERATOR_TYPE_DYNAMIC.equals(type))) {
+            throw new IllegalStateException("Type must be BASE or DYNAMIC");
         }
         
-        if (GENERATOR_TYPE_BASE.equals(generatorType) && dynamicKey != null) {
+        if (GENERATOR_TYPE_BASE.equals(type) && code != null) {
             throw new IllegalStateException("BASE generator cannot have dynamic key");
         }
         
-        if (GENERATOR_TYPE_DYNAMIC.equals(generatorType) && 
-            (dynamicKey == null || dynamicKey.trim().isEmpty())) {
+        if (GENERATOR_TYPE_DYNAMIC.equals(type) && 
+            (code == null || code.trim().isEmpty())) {
             throw new IllegalStateException("DYNAMIC generator must have dynamic key");
         }
         
@@ -323,6 +273,6 @@ public class CodeGenerator extends PersistableEntity<Long> {
     @Override
     public String toString() {
         return String.format("CodeGenerator{id=%d, entity='%s', type='%s', key='%s', pattern='%s'}", 
-                            id, entity, generatorType, dynamicKey, pattern);
+                            id, entity, type, code, pattern);
     }
 }
