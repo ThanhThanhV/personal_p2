@@ -47,9 +47,10 @@ public class CategoryController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable("type") String type,
+            @RequestParam(value = "force", defaultValue = "0") boolean forceUpdate,
             @Valid @RequestBody List<CategoryRequest> requests) {
         try {
-            return ResponseUtils.handlerSuccess(categoryService.importList(RequestContext.of(companyId, requester), type,requests));
+            return ResponseUtils.handlerSuccess(categoryService.importList(RequestContext.of(companyId, requester),forceUpdate, type,requests));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

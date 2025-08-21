@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
@@ -7,7 +8,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigDecimal;
 import java.util.Map;
 
 @Data
@@ -40,6 +40,13 @@ public class ItemRequest {
     private Integer minOnHand;
     private Integer maxOnHand;
 
+    @JsonIgnore
+    @Builder.Default
+    private boolean autoCode = true;
+
+    @JsonIgnore
+    @Builder.Default
+    private boolean forceUpdate = true;
 
     private Map<String, Object> attributes;
     @Builder.Default

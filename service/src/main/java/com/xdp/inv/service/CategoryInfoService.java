@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
+import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
@@ -63,68 +64,30 @@ public class CategoryInfoService {
     /**
      * Create CategoryInfo from ItemImportDataRequest
      */
-    public CategoryInfo createCategoryInfo(ItemImportDataRequest item, Map<Long, BaseCategory> categoryMap) {
+    public CategoryInfo createCategoryInfo(ItemRequest item, Map<Long, BaseCategory> categoryMap) {
         return CategoryInfo.builder()
                 .typeId(item.getGoodsTypeId())
                 .typeCode(getCategoryCode(categoryMap, item.getGoodsTypeId(), DEFAULT_TYPE_CODE))
                 .hasValidType(item.getGoodsTypeId() != null && categoryMap.containsKey(item.getGoodsTypeId()))
-                
                 .groupId(item.getGoodsGroupId())
                 .groupCode(getCategoryCode(categoryMap, item.getGoodsGroupId(), DEFAULT_GROUP_CODE))
                 .hasValidGroup(item.getGoodsGroupId() != null && categoryMap.containsKey(item.getGoodsGroupId()))
-                
-                .originId(item.getGoodsOriginId())
-                .originCode(getCategoryCode(categoryMap, item.getGoodsOriginId(), DEFAULT_ORIGIN_CODE))
-                .hasValidOrigin(item.getGoodsOriginId() != null && categoryMap.containsKey(item.getGoodsOriginId()))
-                
                 .build();
     }
     
-    /**
-     * Load categories for batch processing
-     */
-    public Map<Long, BaseCategory> loadCategoriesForBatch(RequestContext context, List<ItemImportDataRequest> items) {
-        // Extract all unique category IDs from all items
-        Set<Long> allCategoryIds = items.stream()
-                .flatMap(item -> Stream.of(
-                        item.getGoodsTypeId(),
-                        item.getGoodsGroupId(),
-                        item.getGoodsOriginId()
-                ))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        
-        return loadCategoriesWithCache(context, allCategoryIds);
-    }
-    
-    /**
-     * Create CategoryInfo list for batch items
-     */
-    public List<CategoryInfo> createCategoryInfoList(List<ItemImportDataRequest> items, 
-                                                    Map<Long, BaseCategory> categoryMap) {
-        return items.stream()
-                .map(item -> createCategoryInfo(item, categoryMap))
-                .collect(Collectors.toList());
-    }
-    
+
     /**
      * Group items by CategoryInfo dynamic key
      */
-    public Map<String, List<ItemWithCategoryInfo>> groupItemsByCategoryInfo(
-            List<ItemImportDataRequest> items, Map<Long, BaseCategory> categoryMap) {
-        
-        Map<String, List<ItemWithCategoryInfo>> groups = new HashMap<>();
-        
-        for (int i = 0; i < items.size(); i++) {
-            ItemImportDataRequest item = items.get(i);
+    public Map<String, List<ItemWithCategoryInfo<?>>> groupItemsByCategoryInfo(
+            List<ItemRequest> items, Map<Long, BaseCategory> categoryMap) {
+        Map<String, List<ItemWithCategoryInfo<?>>> groups = new HashMap<>();
+        items.forEach(item->{
             CategoryInfo categoryInfo = createCategoryInfo(item, categoryMap);
             String dynamicKey = categoryInfo.createDynamicKey();
             String groupKey = dynamicKey != null ? dynamicKey : "BASE";
-            
-            groups.computeIfAbsent(groupKey, k -> new ArrayList<>())
-                    .add(new ItemWithCategoryInfo(item, i, categoryInfo));
-        }
-        
+            groups.computeIfAbsent(groupKey, k -> new ArrayList<>()).add(new ItemWithCategoryInfo(item,item.getCode(),  categoryInfo));
+        });
         log.debug("Grouped {} items into {} category groups", items.size(), groups.size());
         return groups;
     }
@@ -175,32 +138,8 @@ public class CategoryInfoService {
         return code.toUpperCase().trim();
     }
     
-    /**
-     * Get category name with fallback
-     */
-    private String getCategoryName(Map<Long, BaseCategory> categoryMap, Long categoryId, String defaultName) {
-        if (categoryId == null) {
-            return defaultName;
-        }
-        
-        BaseCategory category = categoryMap.get(categoryId);
-        if (category == null || category.getName() == null || category.getName().trim().isEmpty()) {
-            return defaultName;
-        }
-        
-        return category.getName().trim();
-    }
-    
+
     // =============== Helper Classes ===============
     
-    /**
-     * Item with CategoryInfo for batch processing
-     */
-    @lombok.Data
-    @lombok.AllArgsConstructor
-    public static class ItemWithCategoryInfo {
-        private ItemImportDataRequest item;
-        private int index;
-        private CategoryInfo categoryInfo;
-    }
+
 }

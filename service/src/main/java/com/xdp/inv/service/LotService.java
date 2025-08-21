@@ -59,7 +59,8 @@ public class LotService {
         baseParams.put("ITEM", firstTransaction.getItemCode());
         baseParams.put("WH", firstTransaction.getToWarehouse() != null ? firstTransaction.getToWarehouse().toString() : "");
         // Sinh tất cả codes cùng lúc
-        List<String> lotCodes = codeGeneratorService.generateMultipleCodes(context, generator, baseParams, itemTransactions.size());
+        List<String> lotCodes =new ArrayList<>();
+//                codeGeneratorService.generateMultipleCodes(context, generator, baseParams, itemTransactions.size());
 
         List<LotCreationResponse.LotInfo> lotInfos = new ArrayList<>();
 

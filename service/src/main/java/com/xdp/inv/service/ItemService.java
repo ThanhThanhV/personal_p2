@@ -1,10 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.batch.BatchImportService;
-import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.CategoryInfo;
+import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.batch.ItemImportDataRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.respons.BaseCategory;
 import com.xdp.inv.dto.respons.ItemSuggestResponse;
@@ -16,6 +15,7 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MessageContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
@@ -24,10 +24,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -163,15 +161,6 @@ public class ItemService {
         return getSuggestions(context, keyword, pageable);
     }
 
-    /**
-     * Legacy method for backward compatibility
-     *
-     * @deprecated Use importItems instead
-     */
-    @Deprecated
-    public BatchResult<?> importData(RequestContext context, List<ItemImportDataRequest> items) throws Exception {
-        return importItems(context, items);
-    }
 
     // =============== Code Generation ===============
 
@@ -205,27 +194,19 @@ public class ItemService {
     /**
      * Generate codes for batch of items using CategoryInfo for clear handling
      */
-    public void generateItemCodes(RequestContext context, List<ItemImportDataRequest> items,
+    public void generateItemCodes(RequestContext context, Map<Long, BaseCategory> categoryMap, List<ItemRequest> items,
                                   Map<String, Object> globalParams) {
         if (items == null || items.isEmpty()) {
             return;
         }
 
         try {
-            // Load categories for all items in one query
-            Map<Long, BaseCategory> categoryMap = categoryInfoService.loadCategoriesForBatch(context, items);
-
             // Group items by CategoryInfo dynamic key
-            Map<String, List<CategoryInfoService.ItemWithCategoryInfo>> itemsByDynamicKey =
-                    categoryInfoService.groupItemsByCategoryInfo(items, categoryMap);
-
+            Map<String, List<ItemWithCategoryInfo<?>>> itemsByDynamicKey = categoryInfoService.groupItemsByCategoryInfo(items, categoryMap);
             // Generate codes for each group
-            for (Map.Entry<String, List<CategoryInfoService.ItemWithCategoryInfo>> entry : itemsByDynamicKey.entrySet()) {
-                String dynamicKey = entry.getKey();
-                List<CategoryInfoService.ItemWithCategoryInfo> groupItems = entry.getValue();
-
-                generateCodesForCategoryGroup(context, dynamicKey, groupItems);
-            }
+            itemsByDynamicKey.forEach((dynamicKey, groupItems) -> {
+                generateCodesForCategoryGroup(context, "Item", dynamicKey, groupItems);
+            });
 
             log.info("Generated {} item codes in {} category groups", items.size(), itemsByDynamicKey.size());
 
@@ -235,20 +216,18 @@ public class ItemService {
         }
     }
 
-
     /**
      * Generate codes for a group of items with same CategoryInfo
      */
-    private void generateCodesForCategoryGroup(RequestContext context, String dynamicKey,
-                                               List<CategoryInfoService.ItemWithCategoryInfo> groupItems) {
+    private void generateCodesForCategoryGroup(RequestContext context, String entity, String dynamicKey,
+                                               List<ItemWithCategoryInfo<?>> groupItems) {
 
         // Generate codes for this group using direct CodeGeneratorService call
-        CodeGenerator baseGenerator = codeGeneratorService.getOrCreateBaseGenerator(context, "Item");
-        List<String> codes = codeGeneratorService.generateCodes(
-                context, baseGenerator, dynamicKey, groupItems.size(), new HashMap<>());
+        CodeGenerator baseGenerator = codeGeneratorService.getOrCreateBaseGenerator(context, entity);
+        List<String> codes = codeGeneratorService.generateCodes(context, baseGenerator, dynamicKey, groupItems, new HashMap<>());
         for (int i = 0; i < groupItems.size() && i < codes.size(); i++) {
-            CategoryInfoService.ItemWithCategoryInfo itemWithCategoryInfo = groupItems.get(i);
-            itemWithCategoryInfo.getItem().setCode(codes.get(i));
+            ItemWithCategoryInfo<ItemRequest> itemWithCategoryInfo = (ItemWithCategoryInfo<ItemRequest>) groupItems.get(i);
+            itemWithCategoryInfo.getItem().setCode(itemWithCategoryInfo.getCode());
         }
     }
 
@@ -259,38 +238,98 @@ public class ItemService {
      * Import items from batch data using new architecture
      */
     @Transactional
-    public BatchResult<?> importItems(RequestContext context, List<ItemImportDataRequest> items) {
+    public Map<String, Object> importItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items) {
         try {
             // Pre-load categories for all items to optimize performance
             Set<Long> allCategoryIds = items.stream()
                     .flatMap(item -> Stream.of(item.getGoodsTypeId(), item.getGoodsGroupId(), item.getGoodsOriginId()))
                     .filter(id -> id != null)
                     .collect(Collectors.toSet());
-
             // Cache categories for batch processing
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, allCategoryIds);
-            Map<Long, BaseCategory> categoryMap = categories.stream()
-                    .collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
-
-            // Prepare global parameters for batch import
+            Map<Long, BaseCategory> categoryMap = categories.stream().collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
+            Map<String, ItemRequest> codeRequests = new ConcurrentHashMap<>();
+            Map<Long, ItemRequest> idRequests = new ConcurrentHashMap<>();
+            items.forEach(item -> {
+                if (item.getCode() != null) {
+                    codeRequests.put(item.getCode(), item);
+                }
+                idRequests.put(item.getId(), item);
+            });
+            Map<String, Item> existItems = itemRepo.findItemByCodes(context.getCompanyId(), codeRequests.keySet()).collect(Collectors.toMap(Item::getCode, item -> item));
+            Map<Long, Object> errors = validItems(context, update, autoCode, items, existItems.keySet(), categoryMap);
+            if (errors != null && !errors.isEmpty()) {
+                return Map.of("error", errors);
+            }
+            List<Item> updateRequests = new ArrayList<>();
+            existItems.forEach((code, item) -> {
+                ItemRequest itemRequest = codeRequests.get(code);
+                updateRequests.add(Item.of(context, itemRequest));
+                idRequests.remove(itemRequest.getId());
+            });
+            itemRepo.saveAll(updateRequests);
             Map<String, Object> globalParams = new HashMap<>();
+            List<ItemRequest> insertItems = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
-
-            // Use batch import service with new code generation
-            return importService.importFromList(
-                    context,
-                    ApplicationConstants.CodeGenerateEntity.Item.name(),
-                    items,
-                    globalParams
-            );
-
+            if (!autoCode) {
+                generateItemCodes(context, categoryMap, insertItems, globalParams);
+            }
+            importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
+            return Map.of();
         } catch (Exception e) {
             log.error("Failed to import items batch", e);
-            throw new BusinessException("Import failed: " + e.getMessage());
+            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }
     }
 
+    public Map<Long, Object> validItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items, Set<String> exitsItems, Map<Long, BaseCategory> categoryMap) {
+        try {
+            Map<Long, Object> errors = new ConcurrentHashMap<>();
+            items.forEach(item -> {
+                Map<String, Object> error = validItem(context, update, autoCode, item, exitsItems, categoryMap);
+                if (error != null && !error.isEmpty()) {
+                    errors.put(item.getId(), error);
+                }
+            });
+            return errors;
+        } catch (Exception ex) {
+            log.error("Failed to validate items batch", ex);
+            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+        }
+    }
 
+    public Map<String, Object> validItem(RequestContext context, boolean update, boolean autoCode, ItemRequest item, Set<String> existItems, Map<Long, BaseCategory> categoryMap) {
+        try {
+            Map<String, Object> error = new ConcurrentHashMap<>();
+            if (!autoCode && (item.getCode() == null || item.getCode().isEmpty())) {
+                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_code_required.getMsg()));
+            }
+            if (!update && item.getCode() != null && !item.getCode().isEmpty() && existItems.contains(item.getCode())) {
+                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_code_exists.getMsg()));
+            }
+            if (item.getGoodsGroupId() == null) {
+                error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_goods_group_required.getMsg()));
+            } else {
+                if (!categoryMap.containsKey(item.getGoodsGroupId())) {
+                    error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_not_exist_required.getMsg()));
+                }
+            }
+            if (item.getGoodsTypeId() == null) {
+                error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_goods_type_required.getMsg()));
+            } else {
+                if (!categoryMap.containsKey(item.getGoodsTypeId())) {
+                    error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_not_exist_required.getMsg()));
+                }
+            }
+            if (item.getPricingMethod() == null) {
+                error.put("priceMethod", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_price_method_required.getMsg()));
+            }
+            return error;
+        } catch (Exception ex) {
+            log.error("Failed to validate items batch", ex);
+            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+        }
+    }
 
 
     private void validateItemRequest(RequestContext context, ItemRequest request) {
@@ -320,7 +359,7 @@ public class ItemService {
             categoryIds.removeAll(foundIds);
             if (!categoryIds.isEmpty()) {
                 log.warn("Referenced categories not found: {}", categoryIds);
-                throw new BusinessException("Invalid category references: " + categoryIds);
+                throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
             }
         }
     }

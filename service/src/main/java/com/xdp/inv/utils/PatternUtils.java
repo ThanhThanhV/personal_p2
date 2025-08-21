@@ -28,7 +28,7 @@ public class PatternUtils {
      * Process pattern with sequence and parameters
      * This is the main method for code generation
      */
-    public String processPattern(String pattern, long sequence, Map<String, String> params, Integer minSeqLength) {
+    public String processPattern(String pattern, long sequence, Map<String, Object> params, Integer minSeqLength) {
         if (pattern == null || pattern.trim().isEmpty()) {
             throw new IllegalArgumentException("Pattern cannot be null or empty");
         }
@@ -52,10 +52,10 @@ public class PatternUtils {
         
         // Replace custom parameters
         if (params != null) {
-            for (Map.Entry<String, String> entry : params.entrySet()) {
+            for (Map.Entry<String, Object> entry : params.entrySet()) {
                 if (entry.getValue() != null) {
                     String placeholder = "{" + entry.getKey().toUpperCase() + "}";
-                    processedPattern = processedPattern.replace(placeholder, entry.getValue());
+                    processedPattern = processedPattern.replace(placeholder, entry.getValue().toString());
                 }
             }
         }
@@ -169,23 +169,7 @@ public class PatternUtils {
                placeholder.equals("HH") || placeholder.equals("MI") || 
                placeholder.equals("SS") || placeholder.equals("SEQ");
     }
-    
-    /**
-     * Generate example code for pattern preview
-     */
-    public String generateExample(String pattern, Map<String, String> params) {
-        if (!validatePattern(pattern)) {
-            return "Invalid pattern";
-        }
-        
-        try {
-            return processPattern(pattern, 1L, params, 3);
-        } catch (Exception e) {
-            log.warn("Failed to generate example for pattern: {}", pattern, e);
-            return "Error generating example";
-        }
-    }
-    
+
     /**
      * Get pattern complexity score (for performance optimization)
      */

@@ -53,6 +53,8 @@ public class ApplicationConstants extends Constants {
         category_code_required("4004", "category_code_required", "category_code_required"),
         category_type_code_exits("4005", "category_type_code_exits", "category_type_code_exits"),
         category_name_required("4006", "category_name_required", "category_name_required"),
+        category_not_exist_required("4007", "category_not_exist_required", "category_not_exist_required"),
+
         // Site validation codes
         site_code_exists("4010", "site_code_exists", "site_code_exists"),
         site_code_required("4011", "site_code_required", "site_code_required"),
@@ -81,10 +83,16 @@ public class ApplicationConstants extends Constants {
         // Item validation codes
         item_code_exists("4040", "item_code_exists", "item_code_exists"),
         item_code_required("4041", "item_code_required", "item_code_required"),
+
+
+
         item_name_required("4042", "item_name_required", "item_name_required"),
         item_category_required("4043", "item_category_required", "item_category_required"),
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
         item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
+        item_goods_type_required("4046", "item_goods_type_required", "item_goods_type_required"),
+        item_goods_group_required("4047", "item_goods_type_required", "item_goods_type_required"),
+        item_price_method_required("4048", "item_goods_type_required", "item_goods_type_required"),
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),

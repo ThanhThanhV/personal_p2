@@ -1,27 +1,22 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.batch.ItemImportDataRequest;
-import com.xdp.lib.annotation.ActionMapping;
-import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.respons.ItemImportResponse;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.TaskPermission;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/item")
@@ -30,7 +25,7 @@ public class ItemController {
 
     @Autowired
     private ItemService itemService;
-    
+
     @PostMapping
     @Operation(summary = "Create new item")
     @ActionMapping(action = TaskPermission.CREATE)
@@ -110,11 +105,11 @@ public class ItemController {
             @RequestHeader("uid") String requester,
             @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
             @Parameter(description = "Param type") @RequestParam(value = "type", defaultValue = "-1") Long goodsTypeId,
-            @Parameter(description = "Param group") @RequestParam(value = "group", defaultValue = "-1") Long goodsGroupId ,
+            @Parameter(description = "Param group") @RequestParam(value = "group", defaultValue = "-1") Long goodsGroupId,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,goodsTypeId,goodsGroupId, status, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword, goodsTypeId, goodsGroupId, status, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -126,31 +121,29 @@ public class ItemController {
     public ResponseEntity<?> getSuggest(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,Pageable pageable) {
+            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword, Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword,pageable));
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
-    @PostMapping("/import/data")
+    @PostMapping("/import")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestBody List<ItemImportDataRequest> raws) {
+            @RequestParam(value = "update", defaultValue = "0") boolean update,
+            @RequestParam(value = "autoCode", defaultValue = "0") boolean autoCode,
+            @RequestBody List<ItemRequest> raws) {
         try {
-
-
-            BatchResult<?> result = itemService.importData(RequestContext.of(companyId, requester), raws);
+            Map<String, Object> result = itemService.importItems(RequestContext.of(companyId, requester), update,autoCode, raws);
             return ResponseUtils.handlerSuccess(result);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
-
-    
 
 
 }

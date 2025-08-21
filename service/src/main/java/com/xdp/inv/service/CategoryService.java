@@ -180,22 +180,33 @@ public class CategoryService {
     }
 
     @Transactional
-    public Map<String, Object> importList(RequestContext requestContext, String type, List<CategoryRequest> categoryRequests) throws Exception {
-        Map<String, Object> errors = validate(requestContext, type, categoryRequests);
+    public Map<String, Object> importList(RequestContext requestContext, boolean forceUpdate, String type, List<CategoryRequest> categoryRequests) throws Exception {
+        List<Category> categories = new ArrayList<>();
+        Map<String, CategoryRequest> groupByCode = categoryRequests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(CategoryRequest::getCode, item -> item));
+        Map<String, Category> exitsList = categoryRepo.getCategoryByCodes(requestContext.getCompanyId(), type, groupByCode.keySet()).collect(Collectors.toMap(Category::getCode, ctg -> ctg));
+        Map<String, Object> errors = validate(requestContext, forceUpdate, categoryRequests, exitsList);
         if (errors != null && !errors.isEmpty()) {
             return Map.of("errors", errors);
         }
-        categoryRepo.saveAll(Category.of(requestContext, type, categoryRequests));
+        if (forceUpdate) {
+            if (exitsList != null) {
+                exitsList.forEach((code, categoryExits) -> {
+                    categoryExits.updateFrom(requestContext, groupByCode.get(code));
+                    categories.add(categoryExits);
+                    groupByCode.remove(categoryExits.getCode());
+                });
+            }
+        }
+        categories.addAll(Category.of(requestContext, type, groupByCode.values().stream().toList()));
+        categoryRepo.saveAll(categories);
         cacheService.clearCompanyCache(requestContext.getCompanyId());
         return Map.of();
     }
 
-    public Map<String, Object> validate(RequestContext context, String type, List<CategoryRequest> categoryRequests) {
+    public Map<String, Object> validate(RequestContext context, boolean forceUpdate, List<CategoryRequest> requests, Map<String, Category> groupByCode) {
         Map<String, Object> errors = new ConcurrentHashMap<>();
-        Map<String, List<CategoryRequest>> groupByCode = categoryRequests.stream().filter(item -> item.getCode() != null).collect(Collectors.groupingBy(CategoryRequest::getCode));
-        List<String> codes = repo.getCode(context.getCompanyId(), type, groupByCode.keySet());
-        categoryRequests.forEach(request -> {
-            Map<String, Object> error = valid(context, request, codes);
+        requests.forEach(request -> {
+            Map<String, Object> error = valid(context, forceUpdate, request, groupByCode.keySet());
             if (error != null) {
                 errors.put(request.getId().toString(), error);
             }
@@ -203,16 +214,15 @@ public class CategoryService {
         return errors;
     }
 
-    public Map<String, Object> valid(RequestContext context, CategoryRequest request, List<String> codeExist) {
+    public Map<String, Object> valid(RequestContext context, boolean forceUpdate, CategoryRequest request, Set<String> codeExist) {
         Map<String, Object> error = new ConcurrentHashMap<>();
         if (StringUtils.isEmpty(request.getCode())) {
             error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_code_required.getMsg()));
         } else {
-            if (codeExist.contains(request.getCode())) {
+            if (forceUpdate && codeExist.contains(request.getCode())) {
                 error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_type_code_exits.getMsg()));
             }
         }
-
         if (StringUtils.isEmpty(request.getName())) {
             error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_name_required.getMsg()));
         }
