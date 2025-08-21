@@ -262,10 +262,11 @@ public class ItemService {
             List<Item> updateRequests = new ArrayList<>();
             existItems.forEach((code, item) -> {
                 ItemRequest itemRequest = codeRequests.get(code);
-                updateRequests.add(Item.of(context, itemRequest));
+                item.updateFrom(context, itemRequest);
+                updateRequests.add(item);
                 idRequests.remove(itemRequest.getId());
             });
-            updateItems(updateRequests);
+            itemRepo.saveAll(updateRequests);
             Map<String, Object> globalParams = new HashMap<>();
             List<ItemRequest> newItemRequest = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
@@ -281,11 +282,6 @@ public class ItemService {
             log.error("Failed to import items batch", e);
             throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }
-    }
-
-    @Transactional
-    public void updateItems(List<Item> items) {
-        itemRepo.saveAll(items);
     }
 
 
