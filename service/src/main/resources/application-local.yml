@@ -17,12 +17,10 @@ server:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
 
-
 spring:
   threads:
     virtual:
       enabled: true
-
   main:
     allow-bean-definition-overriding: true
   jackson:
@@ -44,14 +42,14 @@ spring:
       ddl-auto: update
     properties:
       hibernate:
+        order_inserts: true
         dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: ${dbSchema}
         jdbc:
           lob.non_contextual_creation: true
           fetch_size: 50
-  batch:
-    jdbc:
-      initialize-schema: always
+          batch_size: 200
+
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified

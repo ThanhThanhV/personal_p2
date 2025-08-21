@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.batch.BatchImportService;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
@@ -43,8 +42,6 @@ public class ItemService {
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
-    private final BatchImportService importService;
-
     // =============== CRUD Operations ===============
 
     @Transactional
