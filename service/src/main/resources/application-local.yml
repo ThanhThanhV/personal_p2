@@ -115,6 +115,7 @@ nspace:
       enable: false
   tenant:
     default: false
+  generator: '{"Lot":"{YYYY}{MM}{DD}_{SEQ}","Receipt":"RCP-{YYYY}{MM}{DD}-{SEQ}","Invoice":"INV-{YYYY}{MM}{DD}-{SEQ}","Header":"{transType}{YYYY}{MM}{DD}-{SEQ}","Item":"{TYPE}-{GROUP}-{SEQ}","Transaction":"TXN-{YYYY}{MM}{DD}-{SEQ}"}'
   sync-handle: taskcenter-service-local
   policy: false
   cache:
@@ -200,70 +201,3 @@ nspace:
     hcm:
       headers: '{"key":"test","cid":0,"uid":"1","application":"${applicationName}"}'
       url: https://dev-api.xdp.vn/xdp/v2/hcm
-template.export.person.task: '{
-   "header":{
-     "A":{
-        "label":{
-             "vi":"Tên",
-             "en":"Name"
-        }
-     },
-     "B":{
-        "label":{
-           "vi":"Người tạo",
-           "en":"RequestedBy"
-        }
-     },
-     "C":{
-        "label":{
-           "vi":"Người Chịu Trách Nhiệm",
-           "en":"Responsible"
-        }
-     },
-     "D":{
-        "label":{
-           "vi":"Ngày Tạo",
-           "en":"Create Date"
-        }
-
-     },
-     "E":{
-        "label":{
-            "vi":"Hạn Hoàn Thành",
-            "en":"Deadline"
-        }
-     },
-     "F":{
-        "label":{
-            "vi":"Trạng Thái",
-            "en":"STATE"
-        }
-     }
-   },
-   "content":{
-        "A":{
-            "type":"text",
-            "value":"name"
-        },
-        "B":{
-            "type":"text",
-            "value":"requestedBy"
-        },
-        "C":{
-            "type":"text",
-            "value":"responsibleId"
-        },
-        "D":{
-            "type":"date",
-            "value":"createDate"
-        },
-        "E":{
-            "type":"date",
-            "value":"deadline"
-        },
-        "F":{
-            "type":"text",
-            "value":"state"
-        }
-   }
-}'

@@ -9,13 +9,17 @@ import com.xdp.inv.repository.CodeGeneratorRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.PatternUtils;
 import com.xdp.lib.exceptions.BusinessException;
+import io.vertx.core.json.JsonObject;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,19 +34,20 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public class CodeGeneratorService {
 
+    @Value("${nspace.generator.defaut:{\"Lot\":\"{YYYY}{MM}{DD}_{SEQ}\",\"Receipt\":\"RCP-{YYYY}{MM}{DD}-{SEQ}\",\"Invoice\":\"INV-{YYYY}{MM}{DD}-{SEQ}\",\"Header\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"Item\":\"{TYPE}-{GROUP}-{SEQ}\",\"Transaction\":\"TXN-{YYYY}{MM}{DD}-{SEQ}\"}}")
+    private String defaultPattern;
+
     private final CodeGeneratorRepo generatorRepo;
     private final CodeGeneratorCacheService cacheService;
     private final PatternUtils patternProcessor;
 
-    // Default patterns for auto-creation
-    private static final Map<String, String> DEFAULT_PATTERNS = Map.of(
-            "Item", "{TYPE}-{GROUP}-{SEQ}",
-            "Lot", "{YYYY}{MM}{DD}_{SEQ}",
-            "Header", "{YYYY}-{MM}-{DD}-{SEQ}",
-            "Transaction", "TXN-{YYYY}{MM}{DD}-{SEQ}",
-            "Invoice", "INV-{YYYY}{MM}{DD}-{SEQ}",
-            "Receipt", "RCP-{YYYY}{MM}{DD}-{SEQ}"
-    );
+    protected JsonObject patterns;
+
+    @PostConstruct
+    public void init(){
+        patterns=new JsonObject(defaultPattern);
+    }
+
 
     // =============== CRUD Operations ===============
 
@@ -227,7 +232,7 @@ public class CodeGeneratorService {
         }
 
         // Auto-create base generator with default pattern
-        String defaultPattern = DEFAULT_PATTERNS.getOrDefault(entity, "{YYYY}{MM}{DD}_{SEQ}");
+        String defaultPattern = patterns.getString(entity, "{YYYY}{MM}{DD}_{SEQ}");
 
         log.info("Auto-creating base generator for entity: {} with pattern: {}", entity, defaultPattern);
 
@@ -238,7 +243,7 @@ public class CodeGeneratorService {
                 .reset(ApplicationConstants.SequenceReset.daily.name())
                 .initSeq(1L)
                 .maxSeq(9999L)
-                .minSeqLength(3)
+                .minSeqLength(4)
                 .build();
 
         return createBaseGenerator(context, request);
@@ -463,26 +468,6 @@ public class CodeGeneratorService {
         }
     }
 
-
-    // =============== Utility Methods ===============
-
-    /**
-     * Convert Object params to String params for PatternProcessor
-     */
-    private Map<String, String> convertParams(Map<String, Object> params) {
-        if (params == null) return new java.util.HashMap<>();
-
-        Map<String, String> stringParams = new java.util.HashMap<>();
-        for (Map.Entry<String, Object> entry : params.entrySet()) {
-            if (entry.getValue() != null) {
-                stringParams.put(entry.getKey(), entry.getValue().toString());
-            }
-        }
-        return stringParams;
-    }
-
-    // =============== Legacy Methods (Backward Compatibility) ===============
-
     /**
      * Get or create by pattern (legacy method)
      */
@@ -533,7 +518,7 @@ public class CodeGeneratorService {
      */
     public List<String> generateMultipleCodes(RequestContext context, CodeGenerator generator,
                                               Map<String, String> params, int count) {
-        Map<String, Object> objectParams = new java.util.HashMap<>();
+        Map<String, Object> objectParams = new HashMap<>();
         if (params != null) {
             objectParams.putAll(params);
         }
@@ -542,13 +527,7 @@ public class CodeGeneratorService {
         return generateCodes(context, generator, code, count, objectParams);
     }
 
-    /**
-     * Update sequence (legacy method)
-     */
-    @Transactional
-    public void updateSeq(CodeGenerator generator, Long sequence) {
-        generatorRepo.updateSequence(generator.getId(), sequence);
-    }
+
 
     /**
      * Reset sequence (legacy method)

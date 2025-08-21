@@ -1,8 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.InvHeaderImport;
 import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -12,6 +13,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.MapUtils;
 import com.xdp.workflow.sdk.service.WorkflowService;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -26,6 +28,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class InvHeaderService {
     @Autowired
     private InvHeaderRepo repo;
@@ -33,6 +36,9 @@ public class InvHeaderService {
     private WorkflowConfigService workflowConfigService;
     @Autowired
     private WorkflowService<InvHeader> workflowService;
+
+    @Autowired
+    private CodeGeneratorService codeGeneratorService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -48,17 +54,30 @@ public class InvHeaderService {
         if (StringUtils.isEmpty(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_required);
         }
-        if (request.getTransDate() == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_trans_date_required);
-        }
+
     }
 
     @Transactional
     public InvHeader create(RequestContext context, InvHeaderRequest request) {
         valid(context, request);
+        String code = generateCode(context, request);
+        request.setCode(code);
         checkExists(context, request);
         return repo.save(InvHeader.of(context, request));
     }
+
+    /**
+     * Generate item code using CategoryInfo for clear category handling
+     */
+    public String generateCode(RequestContext context, InvHeaderRequest request) {
+        try {
+            return codeGeneratorService.generateCode(context, "Header", null, Map.of("transType", request.getTransType()));
+        } catch (Exception e) {
+            log.error("Failed to generate item code for: {}", request.getTransType(), e);
+            throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
+        }
+    }
+
 
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderRequest request) {
@@ -133,4 +152,14 @@ public class InvHeaderService {
         invHeader.setModifiedDate(new Date());
         repo.save(invHeader);
     }
+
+    @Transactional
+    public Map<String, Object> importHeaders(RequestContext context, boolean update, boolean autoCode, List<InvHeaderImport> headers) {
+        headers.forEach(header -> {
+            create(context, header.toHeaderRequest());
+        });
+        return null;
+    }
+
+
 }

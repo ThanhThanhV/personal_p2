@@ -1,6 +1,8 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.InvHeaderImport;
 import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.service.InvHeaderService;
@@ -16,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -143,4 +146,20 @@ public class InvHeaderController {
         }
     }
 
+
+    @PostMapping("/import")
+    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    public ResponseEntity<?> importFromList(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestParam(value = "update", defaultValue = "0") boolean update,
+            @RequestParam(value = "autoCode", defaultValue = "0") boolean autoCode,
+            @RequestBody List<InvHeaderImport> raws) {
+        try {
+            Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(companyId, requester), update, autoCode, raws);
+            return ResponseUtils.handlerSuccess(result);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }

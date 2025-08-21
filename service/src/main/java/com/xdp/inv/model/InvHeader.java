@@ -7,6 +7,7 @@ import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -33,8 +34,6 @@ import java.util.Date;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private String application;
     private String refType;
@@ -73,6 +72,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
         return InvHeader.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
