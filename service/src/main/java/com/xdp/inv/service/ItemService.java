@@ -257,7 +257,7 @@ public class ItemService {
             Map<String, Item> existItems = itemRepo.findItemByCodes(context.getCompanyId(), codeRequests.keySet()).collect(Collectors.toMap(Item::getCode, item -> item));
             Map<Long, Object> errors = validItems(context, update, autoCode, items, existItems.keySet(), categoryMap);
             if (errors != null && !errors.isEmpty()) {
-                return Map.of("error", errors);
+                return Map.of("errors", errors);
             }
             List<Item> updateRequests = new ArrayList<>();
             existItems.forEach((code, item) -> {
