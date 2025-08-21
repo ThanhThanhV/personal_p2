@@ -22,6 +22,7 @@ import org.apache.commons.lang.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -231,13 +232,10 @@ public class ItemService {
         }
     }
 
-
-    // =============== Batch Import ===============
-
     /**
      * Import items from batch data using new architecture
      */
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Map<String, Object> importItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items) {
         try {
             // Pre-load categories for all items to optimize performance
@@ -267,20 +265,29 @@ public class ItemService {
                 updateRequests.add(Item.of(context, itemRequest));
                 idRequests.remove(itemRequest.getId());
             });
-            itemRepo.saveAll(updateRequests);
+            updateItems(updateRequests);
             Map<String, Object> globalParams = new HashMap<>();
-            List<ItemRequest> insertItems = idRequests.values().stream().toList();
+            List<ItemRequest> newItemRequest = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
-            if (!autoCode) {
-                generateItemCodes(context, categoryMap, insertItems, globalParams);
+            if (autoCode) {
+                generateItemCodes(context, categoryMap, newItemRequest, globalParams);
             }
-            importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
+
+            List<Item> itemInserts = newItemRequest.stream().map(item -> Item.of(context, item)).toList();
+            itemRepo.saveAll(itemInserts);
+//            importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
             return Map.of();
         } catch (Exception e) {
             log.error("Failed to import items batch", e);
             throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }
     }
+
+    @Transactional
+    public void updateItems(List<Item> items) {
+        itemRepo.saveAll(items);
+    }
+
 
     public Map<Long, Object> validItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items, Set<String> exitsItems, Map<Long, BaseCategory> categoryMap) {
         try {

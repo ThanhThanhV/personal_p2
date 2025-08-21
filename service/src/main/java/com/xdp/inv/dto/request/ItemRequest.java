@@ -1,6 +1,5 @@
 package com.xdp.inv.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
@@ -8,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.io.Serializable;
 import java.util.Map;
 
 @Data
@@ -15,7 +15,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemRequest {
+public class ItemRequest implements Serializable {
     private Long id;
     private String code;
     private String name;
@@ -39,14 +39,6 @@ public class ItemRequest {
     private Integer shelfLife;
     private Integer minOnHand;
     private Integer maxOnHand;
-
-    @JsonIgnore
-    @Builder.Default
-    private boolean autoCode = true;
-
-    @JsonIgnore
-    @Builder.Default
-    private boolean forceUpdate = true;
 
     private Map<String, Object> attributes;
     @Builder.Default

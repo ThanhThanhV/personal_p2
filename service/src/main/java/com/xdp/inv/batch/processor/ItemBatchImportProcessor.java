@@ -4,10 +4,8 @@ import com.xdp.inv.batch.core.AbstractBatchImportProcessor;
 import com.xdp.inv.batch.dto.BatchResult;
 import com.xdp.inv.batch.dto.ValidationResult;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.batch.ItemImportDataRequest;
-import com.xdp.inv.dto.respons.BaseCategory;
+import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.model.Item;
-import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
@@ -22,21 +20,14 @@ import org.springframework.batch.item.ItemProcessor;
 import org.springframework.batch.item.ItemWriter;
 import org.springframework.batch.item.database.ItemPreparedStatementSetter;
 import org.springframework.batch.item.database.builder.JdbcBatchItemWriterBuilder;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Component
-public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemImportDataRequest, Item> {
-
-    @Autowired
-    private CategoryService categoryService;
+public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemRequest, Item> {
 
     @Override
     public String getType() {
@@ -44,44 +35,18 @@ public class ItemBatchImportProcessor extends AbstractBatchImportProcessor<ItemI
     }
 
     @Override
-    public ValidationResult validateData(RequestContext context, List<ItemImportDataRequest> dataList) throws Exception {
-        ValidationResult result = new ValidationResult();
-        Set<Long> categories = new HashSet<>();
-        dataList.forEach(item -> {
-            result.incrementTotalValidated();
-            if (item.getName() == null || item.getName().trim().isEmpty()) {
-                result.addError("itemName", "Item name is required", item.getId());
-            }
-            if (item.getGoodsTypeId() == null) {
-                result.addError("goodsTypeId", "GoodsTypeId is required", item.getId());
-            } else {
-                categories.add(item.getGoodsTypeId());
-            }
-            if (item.getGoodsGroupId() == null) {
-                result.addError("goodsGroupId", "GoodsGroupId is required", item.getId());
-            } else {
-                categories.add(item.getGoodsGroupId());
-            }
-            if (result.isValid()) {
-                result.incrementValidCount();
-            }
-        });
-        Map<Long, BaseCategory> categoryMap = categoryService.getCategoriesByIds(context, categories).stream().collect(Collectors.toMap(BaseCategory::getId, item -> item));
-        // Pre-generate codes để validate và kiểm tra duplicate
-        dataList.forEach(item -> {
-
-        });
-        return result;
+    public ValidationResult validateData(RequestContext context, List<ItemRequest> dataList) throws Exception {
+        return ValidationResult.builder().build();
     }
 
 
-    public List<Item> transformData(RequestContext context, List<ItemImportDataRequest> raws) throws Exception {
+    public List<Item> transformData(RequestContext context, List<ItemRequest> raws) throws Exception {
         return raws.stream().map(raw -> Item.of(context, raw)).toList();
     }
 
 
     @Override
-    public BatchResult<Item> processData(RequestContext context, List<ItemImportDataRequest> data, Map<String, Object> parameters) throws Exception {
+    public BatchResult<Item> processData(RequestContext context, List<ItemRequest> data, Map<String, Object> parameters) throws Exception {
         // Validate data
         ValidationResult validationResult = validateData(context, data);
         if (!validationResult.isValid()) {
