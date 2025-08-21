@@ -2,8 +2,8 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemTransactionRequest;
-import com.xdp.inv.dto.respons.ItemSuggestResponse;
-import com.xdp.inv.dto.respons.ItemTransactionResponse;
+import com.xdp.inv.dto.response.ItemSuggestResponse;
+import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.inv.repository.ItemTransactionRepo;

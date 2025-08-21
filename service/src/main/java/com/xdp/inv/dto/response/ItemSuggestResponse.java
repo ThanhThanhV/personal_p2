@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.respons;
+package com.xdp.inv.dto.response;
 
 public interface ItemSuggestResponse {
     Long getId();

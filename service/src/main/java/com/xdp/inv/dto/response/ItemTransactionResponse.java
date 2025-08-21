@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.respons;
+package com.xdp.inv.dto.response;
 
 import java.math.BigDecimal;
 import java.util.Date;

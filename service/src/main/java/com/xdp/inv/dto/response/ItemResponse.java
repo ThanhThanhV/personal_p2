@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.respons;
+package com.xdp.inv.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -6,18 +6,18 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Response DTO cho Warehouse
+ * Response DTO cho Item
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class WarehouseResponse {
+public class ItemResponse {
     
     private Long id;
     private String code;
     private String name;
-    private Long siteId;
-    private String type;
+    private String description;
+    private String unit;
     private Integer status;
 }

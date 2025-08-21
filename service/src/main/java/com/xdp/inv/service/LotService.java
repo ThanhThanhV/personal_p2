@@ -1,8 +1,8 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.respons.ItemTransactionWithItemProjection;
-import com.xdp.inv.dto.respons.LotCreationResponse;
+import com.xdp.inv.dto.response.ItemTransactionWithItemProjection;
+import com.xdp.inv.dto.response.LotCreationResponse;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotDetail;

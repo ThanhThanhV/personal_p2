@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.respons.ItemSuggestResponse;
+import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -9,7 +9,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;

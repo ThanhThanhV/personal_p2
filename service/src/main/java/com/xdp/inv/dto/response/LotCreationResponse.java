@@ -1,7 +1,5 @@
-package com.xdp.inv.dto.respons;
+package com.xdp.inv.dto.response;
 
-import com.xdp.inv.model.LotDetail;
-import com.xdp.inv.model.LotMaster;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

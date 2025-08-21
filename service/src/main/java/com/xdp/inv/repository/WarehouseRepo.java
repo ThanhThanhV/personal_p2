@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.respons.WarehouseSiteResponse;
+import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;

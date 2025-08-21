@@ -1,8 +1,7 @@
 package com.xdp.inv.cache;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.respons.BaseCategory;
+import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.repository.CategoryRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

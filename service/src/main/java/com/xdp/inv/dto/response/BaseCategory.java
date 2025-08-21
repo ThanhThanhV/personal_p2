@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.respons;
+package com.xdp.inv.dto.response;
 
 import com.xdp.inv.model.Category;
 import lombok.AllArgsConstructor;

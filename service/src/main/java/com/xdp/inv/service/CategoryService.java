@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.cache.CategoryCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
-import com.xdp.inv.dto.respons.BaseCategory;
+import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;

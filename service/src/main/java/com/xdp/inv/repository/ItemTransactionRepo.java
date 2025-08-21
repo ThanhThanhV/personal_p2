@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.respons.ItemTransactionResponse;
-import com.xdp.inv.dto.respons.ItemTransactionWithItemProjection;
+import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.ItemTransactionWithItemProjection;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -81,7 +81,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
      * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
-    @Query("SELECT new com.xdp.inv.dto.respons.ItemTransactionWithItemProjection(" +
+    @Query("SELECT new com.xdp.inv.dto.response.ItemTransactionWithItemProjection(" +
             "   trans.id, trans.invHeader, trans.itemId,item.code, " +
             "   trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, " +
             "   trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, " +

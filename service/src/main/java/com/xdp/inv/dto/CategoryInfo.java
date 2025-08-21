@@ -1,7 +1,7 @@
 package com.xdp.inv.dto;
 
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.respons.BaseCategory;
+import com.xdp.inv.dto.response.BaseCategory;
 import lombok.Builder;
 import lombok.Data;
 

@@ -3,7 +3,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.respons.ItemTransactionWithItemProjection;
+import com.xdp.inv.dto.response.ItemTransactionWithItemProjection;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.models.PersistableEntity;
