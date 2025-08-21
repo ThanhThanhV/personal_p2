@@ -92,37 +92,6 @@ public class Item extends PersistableEntity<Long> {
     }
 
 
-    public static Item of(RequestContext context, ItemImportDataRequest request){
-        return Item.builder()
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .id(SnowflakeId.getInstance().nextId())
-                .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
-                .code(request.getCode())
-                .sku(request.getCode())
-                .name(request.getName())
-                .description(request.getDescription())
-                .unit(request.getUnit())
-                .sku(request.getSku())
-                .leadTime(request.getLeadTime())
-                .safetyStock(request.getSafetyStock())
-                .shelfLife(request.getShelfLife())
-                .maxOnHand(request.getMaxOnHand())
-                .minOnHand(request.getMinOnHand())
-                .goodsTypeId(request.getGoodsTypeId())
-                .goodsGroupId(request.getGoodsGroupId())
-                .goodsPropertyId(request.getGoodsPropertyId())
-                .goodsOriginId(request.getGoodsOriginId())
-                .pricingMethod(request.getPricingMethod())
-                .attributes(request.getAttributes())
-                .build();
-    }
-
-
     public void updateFrom(RequestContext context, ItemRequest request) {
         this.setName(request.getName());
         this.setDescription(request.getDescription());
