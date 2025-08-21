@@ -42,6 +42,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  " +
             "       AND (-1 = :goodsTypeId OR i.goodsTypeId = :goodsTypeId) " +
             "       AND (-1 = :goodsGroupId OR i.goodsGroupId = :goodsGroupId) " +
+            "       AND (-1 = :goodsOriginId OR i.goodsOriginId = :goodsOriginId) " +
+            "       AND (-1 = :goodsPropertyId OR i.goodsPropertyId = :goodsPropertyId) " +
+            "       AND ('#' = :pricingMethod OR i.pricingMethod = :pricingMethod) " +
+            "       AND ('#' = :unit OR i.unit = :unit) " +
             "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
     Page<Item> findSearch(
@@ -49,9 +53,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword,
             @Param("goodsTypeId") Long goodsTypeId,
             @Param("goodsGroupId") Long goodsGroupId,
+            @Param("goodsOriginId") Long goodsOriginId,
+            @Param("goodsPropertyId") Long goodsPropertyId,
+            @Param("pricingMethod") String pricingMethod,
+            @Param("unit") String unit,
             @Param("status") Integer status,
             Pageable pageable
     );
+
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit FROM Item i" +
             "    WHERE i.companyId = :companyId " +

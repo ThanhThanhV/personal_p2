@@ -97,6 +97,7 @@ public class ItemController {
         }
     }
 
+
     @GetMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
@@ -104,12 +105,17 @@ public class ItemController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param type") @RequestParam(value = "type", defaultValue = "-1") Long goodsTypeId,
-            @Parameter(description = "Param group") @RequestParam(value = "group", defaultValue = "-1") Long goodsGroupId,
+            @Parameter(description = "Param type") @RequestParam(value = "goodsTypeId", defaultValue = "-1") Long goodsTypeId,
+            @Parameter(description = "Param group") @RequestParam(value = "goodsGroupId", defaultValue = "-1") Long goodsGroupId,
+            @Parameter(description = "Param group") @RequestParam(value = "goodsOriginId", defaultValue = "-1") Long goodsOriginId,
+            @Parameter(description = "Param group") @RequestParam(value = "goodsPropertyId", defaultValue = "-1") Long goodsPropertyId,
+            @Parameter(description = "Param group") @RequestParam(value = "pricingMethod", defaultValue = "#") String pricingMethod,
+            @Parameter(description = "Param group") @RequestParam(value = "unit", defaultValue = "#") String unit,
             @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword, goodsTypeId, goodsGroupId, status, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,
+                    goodsTypeId, goodsGroupId,goodsOriginId,goodsPropertyId,pricingMethod,unit, status, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -138,7 +144,7 @@ public class ItemController {
             @RequestParam(value = "autoCode", defaultValue = "0") boolean autoCode,
             @RequestBody List<ItemRequest> raws) {
         try {
-            Map<String, Object> result = itemService.importItems(RequestContext.of(companyId, requester), update,autoCode, raws);
+            Map<String, Object> result = itemService.importItems(RequestContext.of(companyId, requester), update, autoCode, raws);
             return ResponseUtils.handlerSuccess(result);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

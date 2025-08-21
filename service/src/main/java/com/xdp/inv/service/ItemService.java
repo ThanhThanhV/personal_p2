@@ -111,11 +111,7 @@ public class ItemService {
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
     }
 
-    @Transactional(readOnly = true)
-    public Page<Item> search(RequestContext context, String keyword, Long goodsTypeId,
-                             Long goodsGroupId, Integer status, Pageable pageable) {
-        return itemRepo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId, status, pageable);
-    }
+
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggestions(RequestContext context, String keyword, Pageable pageable) {
@@ -134,7 +130,6 @@ public class ItemService {
      *
      * @deprecated Use findByCodes instead
      */
-    @Deprecated
     @Transactional(readOnly = true)
     public Stream<ItemSuggestResponse> find(RequestContext context, Set<String> codes) {
         return findByCodes(context, codes);
@@ -143,12 +138,14 @@ public class ItemService {
     /**
      * Legacy method for backward compatibility
      *
-     * @deprecated Use getSearchResults instead
      */
-    @Deprecated
     @Transactional(readOnly = true)
-    public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId, Integer status, Pageable pageable) {
-        return itemRepo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId, status, pageable);
+    public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId,
+                                 Long goodsOriginId,Long goodsPropertyId,String pricingMethod,String unit,
+                                 Integer status, Pageable pageable) {
+        return itemRepo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId,
+                goodsOriginId,goodsPropertyId,pricingMethod,unit,
+                status, pageable);
     }
 
     /**
