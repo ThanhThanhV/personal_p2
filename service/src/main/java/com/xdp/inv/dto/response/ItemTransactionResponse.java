@@ -18,6 +18,7 @@ public interface ItemTransactionResponse {
      */
     Long getItemId();
 
+    Long getInvHeader();
     /**
      * Lấy tên của item
      */

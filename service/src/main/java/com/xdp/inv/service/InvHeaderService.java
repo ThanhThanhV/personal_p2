@@ -1,8 +1,10 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvHeaderImport;
+import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.request.ItemTransactionRequest;
+import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.WorkflowConfig;
@@ -22,9 +24,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -56,7 +56,6 @@ public class InvHeaderService {
         if (StringUtils.isEmpty(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_required);
         }
-
     }
 
     @Transactional
@@ -156,19 +155,61 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public Map<String, Object> importHeaders(RequestContext context, boolean update, boolean autoCode, List<InvHeaderImport> headers) {
-        Map<String,Object> errors=new ConcurrentHashMap<>();
-        Map<Long,Object> error=new ConcurrentHashMap<>();
+    public Map<String, Object> importHeaders(RequestContext context, boolean update, boolean autoCode, List<InvHeaderBatch> headers) {
+        Map<String, Object> errors = new ConcurrentHashMap<>();
+        Map<Long, Object> error = new ConcurrentHashMap<>();
         headers.forEach(header -> {
             InvHeader invHeader = create(context, header.toHeaderRequest());
             error.putAll(getItemTransactionService().createBatch(context, invHeader, header.getGoods()));
         });
-        if(!error.isEmpty()){
-            errors.put("errors",error);
+        if (!error.isEmpty()) {
+            errors.put("errors", error);
             return errors;
         }
         return null;
     }
+
+    public List<InvHeaderBatch> export(RequestContext context, Set<Long> invHeaderIds) {
+        List<InvHeaderBatch> results = new ArrayList<>();
+
+        if (invHeaderIds == null || invHeaderIds.isEmpty()) {
+            return results;
+        }
+        // Lấy danh sách InvHeader theo IDs
+        List<InvHeader> invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), invHeaderIds);
+        Map<Long,List<ItemTransactionResponse>> items =getItemTransactionService().getByHeaders(context,invHeaderIds);
+        for (InvHeader invHeader : invHeaders) {
+            // Tạo InvHeaderBatch từ InvHeader
+            InvHeaderBatch headerBatch = InvHeaderBatch.builder()
+                    .id(invHeader.getId())
+                    .code(invHeader.getCode())
+                    .transType(invHeader.getTransType())
+                    .type(invHeader.getType())
+                    .period(invHeader.getPeriod())
+                    .transDate(invHeader.getTransDate())
+                    .currency(invHeader.getCurrency())
+                    .exchangeRate(invHeader.getExchangeRate())
+                    .exchangeEffectDate(invHeader.getExchangeEffectDate())
+                    .invoiceNo(invHeader.getInvoiceNo())
+                    .invoiceDate(invHeader.getInvoiceDate())
+                    .documentNo(invHeader.getDocumentNo())
+                    .totalAmount(invHeader.getTotalAmount())
+                    .description(invHeader.getDescription())
+                    .build();
+
+            // Lấy danh sách ItemTransaction tương ứng với InvHeader
+            List<ItemTransactionResponse> itemTransactions = items.get(invHeader.getId());
+            // Chuyển đổi ItemTransactionResponse thành ItemTransactionRequest
+            List<ItemTransactionRequest> goods = itemTransactions.stream()
+                    .map(ItemTransactionRequest::of)
+                    .collect(Collectors.toList());
+            headerBatch.setGoods(goods);
+            results.add(headerBatch);
+        }
+        return results;
+    }
+
+
 
     private ItemTransactionService getItemTransactionService() {
         return StaticContextAccessor.getBean(ItemTransactionService.class);

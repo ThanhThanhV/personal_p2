@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -43,5 +44,24 @@ public class ItemTransactionRequest {
         }
         return totalAmount;
     }
+
+    public static ItemTransactionRequest of(ItemTransactionResponse response) {
+        return ItemTransactionRequest.builder()
+                .id(response.getId())
+                .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
+                .fromSite(response.getFromSite())
+                .fromWarehouse(response.getFromWarehouse())
+                .toSite(response.getToSite())
+                .toWarehouse(response.getToWarehouse())
+                .quantity(response.getQuantity())
+                .unit(response.getUnit())
+                .unitCost(response.getUnitCost())
+                .totalAmount(response.getTotalAmount())
+                .state(response.getState())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .build();
+    }
+
 
 }

@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
@@ -33,7 +35,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
+    @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
             " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
@@ -44,7 +46,19 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             @Param("headerId") Long headerId);
 
 
-    @Query("SELECT trans.id as id, trans.itemId as itemId, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
+    @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
+            " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
+            " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
+            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            "    WHERE i.companyId = :companyId and trans.invHeader in :headerIds" +
+            "    ORDER BY trans.createDate DESC ")
+    Stream<ItemTransactionResponse> getByHeaders(
+            @Param("companyId") Long companyId,
+            @Param("headerIds") Set<Long> headerIds);
+
+
+
+    @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit," +
             " trans.createBy as createBy,trans.createDate as createDate,trans.modifiedDate as modifiedDate, trans.updateBy as updateBy " +
