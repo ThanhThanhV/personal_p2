@@ -112,7 +112,7 @@ public class SiteService {
 
             // Publish event
             StaticContextAccessor.getBean(EventPublish.class)
-                    .publish("md-service-v2", context.getCompanyId(), eventRequest);
+                    .publish("md-service", context.getCompanyId(), eventRequest);
 
             log.debug("Published site event: {} for item: {}", action, site.getId());
 
