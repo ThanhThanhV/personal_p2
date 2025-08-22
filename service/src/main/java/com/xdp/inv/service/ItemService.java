@@ -243,6 +243,10 @@ public class ItemService {
                 idRequests.remove(itemRequest.getId());
             });
             itemRepo.saveAll(updateRequests);
+            // Send event notification
+            updateRequests.forEach(item -> sendItemEvent(context, item, ApplicationConstants.CMD_UPDATE));
+
+
             Map<String, Object> globalParams = new HashMap<>();
             List<ItemRequest> newItemRequest = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
@@ -252,6 +256,8 @@ public class ItemService {
 
             List<Item> itemInserts = newItemRequest.stream().map(item -> Item.of(context, item)).toList();
             itemRepo.saveAll(itemInserts);
+            // Send event notification
+            itemInserts.forEach(item -> sendItemEvent(context, item, ApplicationConstants.CMD_CREATE));
 //            importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
             return Map.of();
         } catch (Exception e) {

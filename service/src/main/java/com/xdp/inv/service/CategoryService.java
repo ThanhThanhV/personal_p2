@@ -199,6 +199,10 @@ public class CategoryService {
         }
         categories.addAll(Category.of(requestContext, type, groupByCode.values().stream().toList()));
         categoryRepo.saveAll(categories);
+        // Publish events for each created/updated category
+        categories.forEach(category -> {
+            sendMd(requestContext, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
+        });
         cacheService.clearCompanyCache(requestContext.getCompanyId());
         return Map.of();
     }
