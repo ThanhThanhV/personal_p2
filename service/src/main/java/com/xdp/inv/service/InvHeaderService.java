@@ -63,6 +63,8 @@ public class InvHeaderService {
         String code = generateCode(context, request);
         request.setCode(code);
         checkExists(context, request);
+
+
         return repo.save(InvHeader.of(context, request));
     }
 
