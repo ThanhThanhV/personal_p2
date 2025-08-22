@@ -181,7 +181,7 @@ public class InvHeaderService {
         }
         headers.forEach(header -> {
             InvHeader invHeader = createHeader(context, header.toHeaderRequest());
-            if(!codeMapping.containsKey(invHeader.getCode())) {
+            if (!codeMapping.containsKey(invHeader.getCode())) {
                 invHeaders.add(createHeader(context, header.toHeaderRequest()));
                 itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));
             }
@@ -204,9 +204,13 @@ public class InvHeaderService {
         headers.forEach(header -> {
             InvHeaderRequest request = header.toHeaderRequest();
             Map<String, Object> headerError = validate(context, request);
-            error.put(request.getId(), headerError);
+            if (headerError != null && !headerError.isEmpty()) {
+                error.put(request.getId(), headerError);
+            }
             Map<Long, Object> transError = getItemTransactionService().validBatch(context, header.getGoods());
-            error.putAll(transError);
+            if (transError != null && !transError.isEmpty()) {
+                error.putAll(transError);
+            }
         });
         return error;
     }
