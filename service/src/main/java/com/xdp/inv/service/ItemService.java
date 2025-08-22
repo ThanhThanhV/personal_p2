@@ -108,6 +108,11 @@ public class ItemService {
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
     }
 
+    @Transactional(readOnly = true)
+    public Map<Long,ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
+        return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
+    }
+
 
 
     @Transactional(readOnly = true)
@@ -115,27 +120,8 @@ public class ItemService {
         return itemRepo.getSuggest(context.getCompanyId(), keyword, pageable);
     }
 
-    @Transactional(readOnly = true)
-    public Stream<ItemSuggestResponse> findByCodes(RequestContext context, Set<String> codes) {
-        return itemRepo.find(context.getCompanyId(), codes);
-    }
 
-    // =============== Legacy Method Compatibility ===============
 
-    /**
-     * Legacy method for backward compatibility
-     *
-     * @deprecated Use findByCodes instead
-     */
-    @Transactional(readOnly = true)
-    public Stream<ItemSuggestResponse> find(RequestContext context, Set<String> codes) {
-        return findByCodes(context, codes);
-    }
-
-    /**
-     * Legacy method for backward compatibility
-     *
-     */
     @Transactional(readOnly = true)
     public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId,
                                  Long goodsOriginId,Long goodsPropertyId,String pricingMethod,String unit,
@@ -145,12 +131,6 @@ public class ItemService {
                 status, pageable);
     }
 
-    /**
-     * Legacy method for backward compatibility
-     *
-     * @deprecated Use getSuggestions instead
-     */
-    @Deprecated
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, String keyword, Pageable pageable) {
         return getSuggestions(context, keyword, pageable);

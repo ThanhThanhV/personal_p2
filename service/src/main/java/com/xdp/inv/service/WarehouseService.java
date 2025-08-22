@@ -16,7 +16,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 public class WarehouseService {
@@ -204,6 +207,11 @@ public class WarehouseService {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"),ApplicationConstants.ENTITY_ACTIVE);
     }
 
+
+    @Transactional(readOnly = true)
+    public Map<Long,WarehouseSiteResponse> getWareHouseActive(RequestContext context, Set<Long> ids) {
+        return repo.getAllWarehouseByIds(context.getCompanyId(), ids,ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId,item ->item));
+    }
 
 
 }

@@ -61,6 +61,8 @@ public class ApplicationConstants extends Constants {
         site_name_required("4012", "site_name_required", "site_name_required"),
 
         // Warehouse validation codes
+        warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
+        warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
         warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
         warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
         warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
@@ -72,7 +74,6 @@ public class ApplicationConstants extends Constants {
         warehouse_invalid_type("4027", "warehouse_invalid_type", "warehouse_invalid_type"),
         warehouse_dimension_unit_required("4028", "warehouse_dimension_unit_required", "warehouse_dimension_unit_required"),
         warehouse_weight_unit_required("4029", "warehouse_weight_unit_required", "warehouse_weight_unit_required"),
-
         // Transaction Type validation codes
         transaction_type_code_exists("4030", "transaction_type_code_exists", "transaction_type_code_exists"),
         transaction_type_code_required("4031", "transaction_type_code_required", "transaction_type_code_required"),
@@ -83,9 +84,6 @@ public class ApplicationConstants extends Constants {
         // Item validation codes
         item_code_exists("4040", "item_code_exists", "item_code_exists"),
         item_code_required("4041", "item_code_required", "item_code_required"),
-
-
-
         item_name_required("4042", "item_name_required", "item_name_required"),
         item_category_required("4043", "item_category_required", "item_category_required"),
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
@@ -93,6 +91,7 @@ public class ApplicationConstants extends Constants {
         item_goods_type_required("4046", "item_goods_type_required", "item_goods_type_required"),
         item_goods_group_required("4047", "item_goods_type_required", "item_goods_type_required"),
         item_price_method_required("4048", "item_goods_type_required", "item_goods_type_required"),
+        item_not_found_or_inactive("4049", "item_not_found_or_inactive", "item_not_found_or_inactive"),
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),

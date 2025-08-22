@@ -4,13 +4,19 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.WarehouseSiteResponse;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemTransaction;
+import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -19,12 +25,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
+@Slf4j
 public class ItemTransactionService {
     @Autowired
     private ItemTransactionRepo repo;
@@ -36,7 +42,19 @@ public class ItemTransactionService {
     private ItemService itemService;
 
     @Autowired
+    private WarehouseService warehouseService;
+
+    @Autowired
+    private TenantManager tenantManager;
+
+    @Autowired
+    private CodeGeneratorService codeGeneratorService;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private ItemRepo itemRepo;
+
 
     private void valid(RequestContext context, ItemTransactionRequest request) {
         if (request.getInvHeader() == null) {
@@ -54,45 +72,120 @@ public class ItemTransactionService {
         if (request.getUnitCost() == null || request.getUnitCost() < 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
         }
-    }
 
-    private void validBatch(RequestContext context, List<ItemTransactionRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty);
-        }
-        Map<String, ItemTransactionRequest> codeMapping = requests.stream().collect(Collectors.toMap(ItemTransactionRequest::getItemCode, item -> item));
-        Map<String, ItemSuggestResponse> items = itemService.find(context, codeMapping.keySet()).collect(Collectors.toMap(ItemSuggestResponse::getCode, item -> item));
-        if (items.keySet().size() != codeMapping.keySet().size()) {
-            codeMapping.keySet().removeAll(items.keySet());
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty, codeMapping);
-        }
     }
 
     @Transactional
-    public void createBatch(RequestContext context, List<ItemTransactionRequest> requests) {
-        validBatch(context, requests);
-        // Validate InvHeader exists for all requests
-        Long invHeaderId = requests.get(0).getInvHeader();
-        invHeaderService.findById(context, invHeaderId);
-        // Use JdbcTemplate batch insert for better performance
-        insertBatchWithJdbcTemplate(context, requests);
+    public Map<Long, Object> validBatch(RequestContext context, InvHeader invHeader, List<ItemTransactionRequest> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty);
+        }
+        Map<Long, Object> errors = new ConcurrentHashMap<>();
+        Map<Long, ItemTransactionRequest> idsMapping = new ConcurrentHashMap<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        requests.forEach(request -> {
+            request.setInvHeader(invHeader.getId());
+            idsMapping.put(request.getItemId(), request);
+            warehouseIds.add(request.getFromWarehouse());
+            warehouseIds.add(request.getToWarehouse());
+        });
+        Map<Long, WarehouseSiteResponse> warehouses = warehouseService.getWareHouseActive(context, warehouseIds);
+        Map<Long, ItemSuggestResponse> activeExistItems = itemService.getIdActiveByIds(context, idsMapping.keySet());
+        requests.forEach(request -> {
+            Map<String, Object> error = valid(request, activeExistItems.keySet(), warehouses);
+            if (error != null && !error.isEmpty()) {
+                errors.put(request.getId(), error);
+            }
+            request.setItemCode(activeExistItems.get(request.getItemId()).getCode());
+        });
+        return errors;
     }
 
-    private void insertBatchWithJdbcTemplate(RequestContext context, List<ItemTransactionRequest> requests) {
+    public Map<String, Object> valid(ItemTransactionRequest request, Set<Long> items, Map<Long, WarehouseSiteResponse> warehouses) {
+        Map<String, Object> error = new ConcurrentHashMap<>();
+        if (request.getItemId() == null) {
+            error.put("itemId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_transaction_item_id_required.getMsg()));
+        }
+        if (request.getQuantity() == null || request.getQuantity() <= 0) {
+            error.put("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_transaction_quantity_required.getMsg()));
+        }
+        if (StringUtils.isEmpty(request.getUnit())) {
+            error.put("unit", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_transaction_unit_required.getMsg()));
+        }
+        if (request.getUnitCost() == null || request.getUnitCost() < 0) {
+            error.put("unitCost", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required.getMsg()));
+        }
+        if (!items.contains(request.getItemId())) {
+            error.put("itemId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_not_found_or_inactive.getMsg()));
+        }
+        error.putAll(validWareHouse("fromWarehouse", request.getFromWarehouse(), request.getFromSite(), warehouses));
+        error.putAll(validWareHouse("toWarehouse", request.getToWarehouse(), request.getToSite(), warehouses));
+        return error;
+    }
+
+    public Map<String, Object> validWareHouse(String errorCode, Long warehouseId, Long siteId, Map<Long, WarehouseSiteResponse> warehouses) {
+        Map<String, Object> error = new ConcurrentHashMap<>();
+        if (warehouseId != null && siteId != null) {
+            if (!warehouses.containsKey(warehouseId)) {
+                error.put(errorCode, MessageContext.getMessage(ApplicationConstants.ValidationCode.warehouse_not_found_or_inactive.getMsg()));
+            } else {
+                if (!siteId.equals(warehouses.get(warehouseId).getSiteId())) {
+                    error.put(errorCode, MessageContext.getMessage(ApplicationConstants.ValidationCode.warehouse_not_in_site.getMsg()));
+                }
+            }
+        }
+        return error;
+    }
+
+    @Transactional
+    public Map<Long, Object> createBatch(RequestContext context, InvHeader invHeader, List<ItemTransactionRequest> requests) {
+        try {
+            Map<Long, Object> errors = validBatch(context, invHeader, requests);
+            if(errors!=null && !errors.isEmpty()){
+                return errors;
+            }
+            AtomicInteger index = new AtomicInteger(0);
+            List<ItemTransaction> itemTransactions = new ArrayList<>();
+            generateCode(context, invHeader, requests.size()).forEach(code -> {
+                ItemTransactionRequest request = requests.get(index.getAndAdd(1));
+                itemTransactions.add(ItemTransaction.of(context, request, code));
+            });
+            insertBatchWithJdbcTemplate(context, itemTransactions);
+        } catch (Exception ex) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+        }
+        return Map.of();
+    }
+
+    /**
+     * Generate item code using CategoryInfo for clear category handling
+     */
+    public List<String> generateCode(RequestContext context, InvHeader invHeader, int count) {
+        try {
+            return codeGeneratorService.generateCodes(context, "Transaction", null, count, Map.of("header", invHeader.getCode()));
+        } catch (Exception e) {
+            log.error("Failed to generate item code for: {}", invHeader.getCode(), e);
+            throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
+        }
+    }
+
+    private void insertBatchWithJdbcTemplate(RequestContext context, List<ItemTransaction> requests) throws Exception {
         String sql = "INSERT INTO item_transaction (" +
-                "id, company_id, inv_header, item_id, from_site, from_warehouse, " +
+                "id,code, company_id, inv_header, item_id,item_code, from_site, from_warehouse, " +
                 "to_site, to_warehouse, quantity, unit, unit_cost, total_amount, state, " +
                 "create_by, update_by, create_date, modified_date, status) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        tenantManager.setCurrentTenant(context.getCompanyId().toString());
         // Prepare batch parameters
         List<Object[]> batchArgs = new ArrayList<>();
-        for (int i = 0; i < requests.size(); i++) {
-            ItemTransactionRequest request = requests.get(i);
+        requests.forEach(request -> {
             Object[] args = {
                     SnowflakeId.getInstance().nextId(),   // id
+                    request.getCode(),
                     context.getCompanyId(),               // company_id
                     request.getInvHeader(),               // inv_header
                     request.getItemId(),                  // item_id
+                    request.getItemCode(),                  // item_id
                     request.getFromSite(),                // from_site
                     request.getFromWarehouse(),           // from_warehouse
                     request.getToSite(),                  // to_site
@@ -109,7 +202,7 @@ public class ItemTransactionService {
                     ApplicationConstants.ENTITY_ACTIVE   // status
             };
             batchArgs.add(args);
-        }
+        });
         jdbcTemplate.batchUpdate(sql, batchArgs);
     }
 
@@ -119,8 +212,8 @@ public class ItemTransactionService {
         // Validate InvHeader exists
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
-        Item item =itemService.findById(context, request.getItemId());
-        return repo.save(ItemTransaction.of(context, request,item));
+        Item item = itemService.findById(context, request.getItemId());
+        return repo.save(ItemTransaction.of(context, request, item));
     }
 
     @Transactional

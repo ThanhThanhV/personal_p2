@@ -23,10 +23,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Optional<Item> findByCompanyIdAndId(@Param("companyId") Long cid,
                                      @Param("id") Long id);
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit " +
-            "  FROM Item i where i.companyId= :companyId and i.code in :codes")
-    Stream<ItemSuggestResponse> find(@Param("companyId") Long cid,
-                                     @Param("codes") Set<String> codes);
+    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
+    Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid,@Param("ids") Set<Long> ids);
 
     @Query("SELECT i FROM Item i where i.companyId= :companyId and i.code in :codes")
     Stream<Item> findItemByCodes(@Param("companyId") Long cid,

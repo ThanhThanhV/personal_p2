@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public class CodeGeneratorService {
 
-    @Value("${nspace.generator.defaut:{\"Lot\":\"{YYYY}{MM}{DD}_{SEQ}\",\"Receipt\":\"RCP-{YYYY}{MM}{DD}-{SEQ}\",\"Invoice\":\"INV-{YYYY}{MM}{DD}-{SEQ}\",\"Header\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"Item\":\"{TYPE}-{GROUP}-{SEQ}\",\"Transaction\":\"TXN-{YYYY}{MM}{DD}-{SEQ}\"}}")
+    @Value("${nspace.generator.defaut:{\"Lot\":\"{YYYY}{MM}{DD}_{SEQ}\",\"Receipt\":\"RCP-{YYYY}{MM}{DD}-{SEQ}\",\"Invoice\":\"INV-{YYYY}{MM}{DD}-{SEQ}\",\"Header\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"Item\":\"{TYPE}-{GROUP}-{SEQ}\",\"Transaction\":\"{HEADER}-{SEQ}\"}}")
     private String defaultPattern;
 
     private final CodeGeneratorRepo generatorRepo;
@@ -383,6 +383,17 @@ public class CodeGeneratorService {
         }
         return codes;
     }
+
+    public List<String> generateCodes(RequestContext context, String entity, String code,
+                                      int count, Map<String, Object> params) {
+        CodeGenerator generator = getOrCreateBaseGenerator(context, entity);
+        if (generator.getPolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && code != null && !code.trim().isEmpty()) {
+            // Use DYNAMIC generator (auto-creates BASE if needed)
+            generator = getOrCreateDynamicGenerator(context, entity, code);
+        }
+        return generateCodes(context, generator, code, count, params);
+    }
+
     /**
      * Generate multiple codes (batch)
      */

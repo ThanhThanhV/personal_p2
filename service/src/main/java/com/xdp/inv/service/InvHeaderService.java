@@ -12,6 +12,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.MapUtils;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -63,8 +65,6 @@ public class InvHeaderService {
         String code = generateCode(context, request);
         request.setCode(code);
         checkExists(context, request);
-
-
         return repo.save(InvHeader.of(context, request));
     }
 
@@ -157,11 +157,21 @@ public class InvHeaderService {
 
     @Transactional
     public Map<String, Object> importHeaders(RequestContext context, boolean update, boolean autoCode, List<InvHeaderImport> headers) {
+        Map<String,Object> errors=new ConcurrentHashMap<>();
+        Map<Long,Object> error=new ConcurrentHashMap<>();
         headers.forEach(header -> {
-            create(context, header.toHeaderRequest());
+            InvHeader invHeader = create(context, header.toHeaderRequest());
+            error.putAll(getItemTransactionService().createBatch(context, invHeader, header.getGoods()));
         });
+        if(!error.isEmpty()){
+            errors.put("errors",error);
+            return errors;
+        }
         return null;
     }
 
+    private ItemTransactionService getItemTransactionService() {
+        return StaticContextAccessor.getBean(ItemTransactionService.class);
+    }
 
 }

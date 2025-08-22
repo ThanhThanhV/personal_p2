@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 public class ItemTransactionRequest {
     private Long index;
     private Long id;
+    private String code;
     private Long invHeader;
     private Long itemId;
     private String itemCode;

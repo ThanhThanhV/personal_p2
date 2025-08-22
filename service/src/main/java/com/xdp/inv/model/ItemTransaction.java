@@ -33,6 +33,7 @@ public class ItemTransaction extends PersistableEntity<Long> {
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
     private Long id;
+    private String code;
     private Long invHeader;
     private Long itemId;
     private String itemCode;
@@ -54,12 +55,37 @@ public class ItemTransaction extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
+                .code(dto.getCode())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeader(dto.getInvHeader())
                 .itemId(dto.getItemId())
                 .itemCode(item.getCode())
+                .fromSite(dto.getFromSite())
+                .fromWarehouse(dto.getFromWarehouse())
+                .toSite(dto.getToSite())
+                .toWarehouse(dto.getToWarehouse())
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .unitCost(dto.getUnitCost())
+                .totalAmount(dto.getTotalAmount())
+                .state(dto.getState())
+                .build();
+    }
+
+    public static ItemTransaction of(RequestContext context,ItemTransactionRequest dto, String code) {
+        return ItemTransaction.builder()
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .code(code)
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .invHeader(dto.getInvHeader())
+                .itemId(dto.getItemId())
+                .itemCode(dto.getItemCode())
                 .fromSite(dto.getFromSite())
                 .fromWarehouse(dto.getFromWarehouse())
                 .toSite(dto.getToSite())
