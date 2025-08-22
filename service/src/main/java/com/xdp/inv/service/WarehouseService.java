@@ -6,8 +6,13 @@ import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -15,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -22,6 +28,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
+@Slf4j
 public class WarehouseService {
     @Autowired
     private WarehouseRepo repo;
@@ -123,7 +130,10 @@ public class WarehouseService {
         checkExists(context, request);
         Warehouse warehouse = repo.save(Warehouse.of(context, request));
         updateHierarchyFields(context,warehouse);
-        return repo.save(warehouse);
+        // Send event notification
+        warehouse = repo.save(warehouse);
+        sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_CREATE);
+        return warehouse;
     }
 
     @Transactional
@@ -140,8 +150,10 @@ public class WarehouseService {
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
             updateHierarchyFields(context,warehouse);
         }
-
-        return repo.save(warehouse);
+        warehouse = repo.save(warehouse);
+        // Send event notification
+        sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_UPDATE);
+        return warehouse;
     }
 
     @Transactional
@@ -207,7 +219,32 @@ public class WarehouseService {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"),ApplicationConstants.ENTITY_ACTIVE);
     }
 
+    private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
+        try {
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            Map<String, Object> payload = new HashMap<>();
 
+            // Convert warehouse to map
+            Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
+            payload.put("ware-house", siteInfo);
+            payload.put("action", action);
+            payload.put("entity", "ware-house");
+            payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
+
+            eventRequest.setPayload(payload);
+            eventRequest.setCompanyId(context.getCompanyId());
+            eventRequest.setEvent("sync-entity");
+
+            // Publish event
+            StaticContextAccessor.getBean(EventPublish.class)
+                    .publish("md-service", context.getCompanyId(), eventRequest);
+
+            log.debug("Published warehouse event: {} for warehouse: {}", action, warehouse.getId());
+        } catch (Exception e) {
+            log.error("Failed to send warehouse event for warehouse: {}", warehouse.getId(), e);
+            // Don't throw exception - event publishing should not break main flow
+        }
+    }
     @Transactional(readOnly = true)
     public Map<Long,WarehouseSiteResponse> getWareHouseActive(RequestContext context, Set<Long> ids) {
         return repo.getAllWarehouseByIds(context.getCompanyId(), ids,ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId,item ->item));

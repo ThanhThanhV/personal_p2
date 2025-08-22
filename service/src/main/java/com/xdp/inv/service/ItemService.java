@@ -12,9 +12,11 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
@@ -367,8 +369,8 @@ public class ItemService {
             eventRequest.setEvent("sync-entity");
 
             // Publish event
-//            StaticContextAccessor.getBean(EventPublish.class)
-//                    .publish("md-service", context.getCompanyId(), eventRequest);
+            StaticContextAccessor.getBean(EventPublish.class)
+                    .publish("md-service", context.getCompanyId(), eventRequest);
 
             log.debug("Published item event: {} for item: {}", action, item.getId());
 

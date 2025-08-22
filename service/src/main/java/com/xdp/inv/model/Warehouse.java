@@ -5,6 +5,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -26,8 +27,6 @@ import org.hibernate.annotations.GenericGenerator;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Warehouse extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private Long parentId;
     private Long siteId;
@@ -49,6 +48,7 @@ public class Warehouse extends PersistableEntity<Long> {
 
     public static Warehouse of(RequestContext context, WarehouseRequest dto) {
         Warehouse warehouse = Warehouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
