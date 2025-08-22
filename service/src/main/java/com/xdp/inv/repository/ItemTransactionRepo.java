@@ -35,6 +35,10 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             Pageable pageable
     );
 
+
+    @Query("SELECT i FROM ItemTransaction i WHERE i.companyId = :companyId and i.code in :codes")
+    Stream<ItemTransaction> getByCodes(@Param("companyId") Long companyId,@Param("codes") Set<String> codes);
+
     @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +

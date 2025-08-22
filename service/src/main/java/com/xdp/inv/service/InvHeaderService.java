@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.ItemTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -13,6 +14,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.MapUtils;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
@@ -27,6 +29,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -153,29 +156,87 @@ public class InvHeaderService {
         repo.save(invHeader);
     }
 
+    public Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
+        return repo.getByCodes(context.getCompanyId(), codes);
+    }
+
     @Transactional
-    public Map<String, Object> importHeaders(RequestContext context, boolean update, boolean autoCode, List<InvHeaderBatch> headers) {
+    public Map<String, Object> importHeaders(RequestContext context, boolean update, List<InvHeaderBatch> headers) {
         Map<String, Object> errors = new ConcurrentHashMap<>();
-        Map<Long, Object> error = new ConcurrentHashMap<>();
-        headers.forEach(header -> {
-            InvHeader invHeader = create(context, header.toHeaderRequest());
-            error.putAll(getItemTransactionService().createBatch(context, invHeader, header.getGoods()));
-        });
-        if (!error.isEmpty()) {
+        Map<Long, Object> error = valid(context, headers);
+        if (error != null && !error.isEmpty()) {
             errors.put("errors", error);
             return errors;
         }
+        List<ItemTransaction> itemTransactions = new ArrayList<>();
+        List<InvHeader> invHeaders = new ArrayList<>();
+        Map<String, InvHeaderBatch> codeMapping = headers.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(InvHeaderBatch::getCode, item -> item));
+        if (update) {
+            List<InvHeader> exits = new ArrayList<>();
+            getHeaderByCodes(context, codeMapping.keySet()).forEach(item -> {
+                item.updateFrom(context, codeMapping.get(item.getCode()).toHeaderRequest());
+                exits.add(item);
+            });
+            repo.saveAll(exits);
+        }
+        headers.forEach(header -> {
+            InvHeader invHeader = createHeader(context, header.toHeaderRequest());
+            if(!codeMapping.containsKey(invHeader.getCode())) {
+                invHeaders.add(createHeader(context, header.toHeaderRequest()));
+                itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));
+            }
+        });
+        repo.saveAll(invHeaders);
+        getItemTransactionService().saveAll(itemTransactions);
         return null;
     }
 
+    public InvHeader createHeader(RequestContext context, InvHeaderRequest request) {
+        if (request.getCode() == null) {
+            String code = generateCode(context, request);
+            request.setCode(code);
+        }
+        return InvHeader.of(context, request);
+    }
+
+    public Map<Long, Object> valid(RequestContext context, List<InvHeaderBatch> headers) {
+        Map<Long, Object> error = new ConcurrentHashMap<>();
+        headers.forEach(header -> {
+            InvHeaderRequest request = header.toHeaderRequest();
+            Map<String, Object> headerError = validate(context, request);
+            error.put(request.getId(), headerError);
+            Map<Long, Object> transError = getItemTransactionService().validBatch(context, header.getGoods());
+            error.putAll(transError);
+        });
+        return error;
+    }
+
+
+    public Map<String, Object> validate(RequestContext context, InvHeaderRequest request) {
+        Map<String, Object> errors = new ConcurrentHashMap<>();
+        if (request.getCurrency() == null) {
+            errors.put("currency", MessageContext.getMessage(ApplicationConstants.ValidationCode.inv_header_currency_required.getMsg()));
+        }
+        if (request.getTransType() == null) {
+            errors.put("transType", MessageContext.getMessage(ApplicationConstants.ValidationCode.inv_header_currency_required.getMsg()));
+        }
+        if (request.getPeriod() == null) {
+            errors.put("period", MessageContext.getMessage(ApplicationConstants.ValidationCode.period_required.getMsg()));
+        }
+        if (request.getTotalAmount() == null) {
+            errors.put("totalAmount", MessageContext.getMessage(ApplicationConstants.ValidationCode.period_required.getMsg()));
+        }
+        return errors;
+    }
+
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
-        List<InvHeader> invHeaders=List.of();
-        Set<Long> ids=search.getIds();
+        List<InvHeader> invHeaders = List.of();
+        Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
         } else {
             invHeaders = repo.search(context.getCompanyId(), search.getKeyword(), search.getTranType(), search.getTranDate(), search.getInvoiceDate(), search.getStatus());
-            if(invHeaders!=null && !invHeaders.isEmpty()) {
+            if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<Long>(invHeaders.stream().map(InvHeader::getId).toList());
             }
         }

@@ -8,20 +8,16 @@ import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemTransaction;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.lib.utils.SnowflakeId;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,15 +42,7 @@ public class ItemTransactionService {
     private WarehouseService warehouseService;
 
     @Autowired
-    private TenantManager tenantManager;
-
-    @Autowired
     private CodeGeneratorService codeGeneratorService;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
-    @Autowired
-    private ItemRepo itemRepo;
 
 
     private void valid(RequestContext context, ItemTransactionRequest request) {
@@ -77,7 +65,7 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public Map<Long, Object> validBatch(RequestContext context, InvHeader invHeader, List<ItemTransactionRequest> requests) {
+    public Map<Long, Object> validBatch(RequestContext context, List<ItemTransactionRequest> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty);
         }
@@ -85,7 +73,6 @@ public class ItemTransactionService {
         Map<Long, ItemTransactionRequest> idsMapping = new ConcurrentHashMap<>();
         Set<Long> warehouseIds = new HashSet<>();
         requests.forEach(request -> {
-            request.setInvHeader(invHeader.getId());
             idsMapping.put(request.getItemId(), request);
             warehouseIds.add(request.getFromWarehouse());
             warehouseIds.add(request.getToWarehouse());
@@ -139,23 +126,26 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public Map<Long, Object> createBatch(RequestContext context, InvHeader invHeader, List<ItemTransactionRequest> requests) {
+    public List<ItemTransaction> createBatch(RequestContext context, InvHeader invHeader, boolean update, List<ItemTransactionRequest> requests) {
         try {
-            Map<Long, Object> errors = validBatch(context, invHeader, requests);
-            if (errors != null && !errors.isEmpty()) {
-                return errors;
-            }
             AtomicInteger index = new AtomicInteger(0);
             List<ItemTransaction> itemTransactions = new ArrayList<>();
-            generateCode(context, invHeader, requests.size()).forEach(code -> {
-                ItemTransactionRequest request = requests.get(index.getAndAdd(1));
-                itemTransactions.add(ItemTransaction.of(context, request, code));
+            Map<String, ItemTransactionRequest> mapCodes = requests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(ItemTransactionRequest::getCode, item -> item));
+            repo.getByCodes(context.getCompanyId(), mapCodes.keySet()).forEach(item -> {
+                item.updateFrom(context, mapCodes.get(item.getCode()));
+                itemTransactions.add(item);
             });
-            repo.saveAll(itemTransactions);
+            int count= requests.size()-mapCodes.size();
+            generateCode(context, invHeader, count).forEach(code -> {
+                ItemTransactionRequest request = requests.get(index.getAndAdd(1));
+                if (request.getCode() != null && !mapCodes.containsKey(request.getCode())) {
+                    itemTransactions.add(ItemTransaction.of(context, request, code));
+                }
+            });
+            return itemTransactions;
         } catch (Exception ex) {
             throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }
-        return Map.of();
     }
 
     /**
@@ -168,43 +158,6 @@ public class ItemTransactionService {
             log.error("Failed to generate item code for: {}", invHeader.getCode(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
         }
-    }
-
-    private void insertBatchWithJdbcTemplate(RequestContext context, List<ItemTransaction> requests) throws Exception {
-        String sql = "INSERT INTO item_transaction (" +
-                "id,code, company_id, inv_header, item_id,item_code, from_site, from_warehouse, " +
-                "to_site, to_warehouse, quantity, unit, unit_cost, total_amount, state, " +
-                "create_by, update_by, create_date, modified_date, status) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        tenantManager.setCurrentTenant(context.getCompanyId().toString());
-        // Prepare batch parameters
-        List<Object[]> batchArgs = new ArrayList<>();
-        requests.forEach(request -> {
-            Object[] args = {
-                    SnowflakeId.getInstance().nextId(),   // id
-                    request.getCode(),
-                    context.getCompanyId(),               // company_id
-                    request.getInvHeader(),               // inv_header
-                    request.getItemId(),                  // item_id
-                    request.getItemCode(),                  // item_id
-                    request.getFromSite(),                // from_site
-                    request.getFromWarehouse(),           // from_warehouse
-                    request.getToSite(),                  // to_site
-                    request.getToWarehouse(),             // to_warehouse
-                    request.getQuantity(),                // quantity
-                    request.getUnit(),                    // unit
-                    request.getUnitCost(),                // unit_cost
-                    request.getTotalAmount(),             // total_amount
-                    request.getState(),                   // state
-                    context.getRequester(),               // create_by
-                    context.getRequester(),               // update_by
-                    context.getRequestTime(),             // create_date
-                    context.getRequestTime(),             // modified_date
-                    ApplicationConstants.ENTITY_ACTIVE   // status
-            };
-            batchArgs.add(args);
-        });
-        jdbcTemplate.batchUpdate(sql, batchArgs);
     }
 
     @Transactional
@@ -227,6 +180,11 @@ public class ItemTransactionService {
         itemService.findById(context, request.getItemId());
         itemTransaction.updateFrom(context, request);
         return repo.save(itemTransaction);
+    }
+
+    @Transactional
+    public void saveAll(List<ItemTransaction> transactions) {
+        repo.saveAll(transactions);
     }
 
     @Transactional

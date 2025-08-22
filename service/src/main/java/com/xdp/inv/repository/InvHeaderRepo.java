@@ -1,17 +1,18 @@
 package com.xdp.inv.repository;
 
-import com.xdp.lib.repo.BaseRepo;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Date;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
@@ -57,6 +58,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("invoiceDate") Date invoiceDate,
             @Param("status") Integer status
     );
+
+
+    @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
+    Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
 
 }
