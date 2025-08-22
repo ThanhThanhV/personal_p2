@@ -5,6 +5,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.inv.dto.request.SiteRequest;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -25,8 +26,6 @@ import org.hibernate.annotations.GenericGenerator;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Site extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private String code;
     private String name;
@@ -35,6 +34,7 @@ public class Site extends PersistableEntity<Long> {
 
     public static Site of(RequestContext context, SiteRequest dto) {
         return Site.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

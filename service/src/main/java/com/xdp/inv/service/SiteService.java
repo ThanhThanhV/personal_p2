@@ -1,12 +1,17 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.inv.dto.request.SiteRequest;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.kafka.dto.EventRequest;
+import com.xdp.kafka.service.EventPublish;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -14,7 +19,11 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
+import java.util.Map;
+
 @Service
+@Slf4j
 public class SiteService {
     @Autowired
     private SiteRepo repo;
@@ -39,7 +48,11 @@ public class SiteService {
     public Site create(RequestContext context, SiteRequest request) {
         valid(request);
         checkExists(context, request);
-        return repo.save(Site.of(context, request));
+        // Send event notification
+        Site site = Site.of(context, request);
+        Site saveSite = repo.save(site);
+        sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
+        return saveSite;
     }
 
     @Transactional
@@ -47,7 +60,10 @@ public class SiteService {
         Site site = findById(context, id);
         valid(request);
         site.updateFrom(context, request);
-        return repo.save(site);
+        Site updatedSite = repo.save(site);
+        // Send event notification
+        sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
+        return updatedSite;
     }
 
     @Transactional
@@ -76,5 +92,33 @@ public class SiteService {
     @Transactional(readOnly = true)
     public Page<Site> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    }
+
+    private void sendSiteEvent(RequestContext context, Site site, String action) {
+        try {
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            Map<String, Object> payload = new HashMap<>();
+
+            // Convert site to map
+            Map<String, Object> siteInfo = MapUtils.toMap(site);
+            payload.put("site", siteInfo);
+            payload.put("action", action);
+            payload.put("entity", "site");
+            payload.put("uid", site.getCreateBy() != null ? site.getCreateBy() : "system");
+
+            eventRequest.setPayload(payload);
+            eventRequest.setCompanyId(context.getCompanyId());
+            eventRequest.setEvent("sync-entity");
+
+            // Publish event
+            StaticContextAccessor.getBean(EventPublish.class)
+                    .publish("md-service-v2", context.getCompanyId(), eventRequest);
+
+            log.debug("Published site event: {} for item: {}", action, site.getId());
+
+        } catch (Exception e) {
+            log.error("Failed to send site event for item: {}", site.getId(), e);
+            // Don't throw exception - event publishing should not break main flow
+        }
     }
 }
