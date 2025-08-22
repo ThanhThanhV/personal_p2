@@ -168,9 +168,9 @@ public class InvHeaderController {
     public ResponseEntity<?> importFromList(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestBody Set<Long> headers) {
+            @RequestBody InvHeaderSearch payload) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.export(RequestContext.of(companyId, requester), headers));
+            return ResponseUtils.handlerSuccess(invHeaderService.export(RequestContext.of(companyId, requester), payload));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

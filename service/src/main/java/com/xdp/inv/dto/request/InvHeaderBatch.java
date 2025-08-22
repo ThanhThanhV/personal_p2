@@ -1,14 +1,18 @@
 package com.xdp.inv.dto.request;
 
 
+import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.model.InvHeader;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @AllArgsConstructor
@@ -46,5 +50,41 @@ public class InvHeaderBatch implements Serializable {
                 exchangeEffectDate(exchangeEffectDate).invoiceNo(invoiceNo).invoiceDate(invoiceDate).documentNo(documentNo).
                 totalAmount(totalAmount).description(description).build();
     }
+
+    public static List<InvHeaderBatch> of(List<InvHeader> headers, Map<Long, List<ItemTransactionResponse>> items) {
+        if(headers==null ||headers.isEmpty()){
+            return List.of();
+        }
+        List<InvHeaderBatch> results = new ArrayList<>();
+        headers.forEach(header -> {
+            InvHeaderBatch headerBatch = InvHeaderBatch.of(header);
+            if (items.containsKey(header.getId())) {
+                headerBatch.setGoods(ItemTransactionRequest.of(items.get(header.getId())));
+            }
+            results.add(headerBatch);
+        });
+        return results;
+    }
+
+
+    public static InvHeaderBatch of(InvHeader invHeader) {
+        return InvHeaderBatch.builder()
+                .id(invHeader.getId())
+                .code(invHeader.getCode())
+                .transType(invHeader.getTransType())
+                .type(invHeader.getType())
+                .period(invHeader.getPeriod())
+                .transDate(invHeader.getTransDate())
+                .currency(invHeader.getCurrency())
+                .exchangeRate(invHeader.getExchangeRate())
+                .exchangeEffectDate(invHeader.getExchangeEffectDate())
+                .invoiceNo(invHeader.getInvoiceNo())
+                .invoiceDate(invHeader.getInvoiceDate())
+                .documentNo(invHeader.getDocumentNo())
+                .totalAmount(invHeader.getTotalAmount())
+                .description(invHeader.getDescription())
+                .build();
+    }
+
 
 }

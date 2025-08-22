@@ -3,7 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
-import com.xdp.inv.dto.request.ItemTransactionRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.model.InvHeader;
@@ -169,47 +168,20 @@ public class InvHeaderService {
         return null;
     }
 
-    public List<InvHeaderBatch> export(RequestContext context, Set<Long> invHeaderIds) {
-        List<InvHeaderBatch> results = new ArrayList<>();
-
-        if (invHeaderIds == null || invHeaderIds.isEmpty()) {
-            return results;
+    public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
+        List<InvHeader> invHeaders=List.of();
+        Set<Long> ids=Set.of();
+        if (search.getIds() != null && !search.getIds().isEmpty()) {
+            invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
+        } else {
+            invHeaders = repo.search(context.getCompanyId(), search.getKeyword(), search.getTranType(), search.getTranDate(), search.getInvoiceDate(), search.getStatus());
+            if(invHeaders!=null && !invHeaders.isEmpty()) {
+                ids = new HashSet<Long>(invHeaders.stream().map(InvHeader::getId).toList());
+            }
         }
-        // Lấy danh sách InvHeader theo IDs
-        List<InvHeader> invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), invHeaderIds);
-        Map<Long,List<ItemTransactionResponse>> items =getItemTransactionService().getByHeaders(context,invHeaderIds);
-        for (InvHeader invHeader : invHeaders) {
-            // Tạo InvHeaderBatch từ InvHeader
-            InvHeaderBatch headerBatch = InvHeaderBatch.builder()
-                    .id(invHeader.getId())
-                    .code(invHeader.getCode())
-                    .transType(invHeader.getTransType())
-                    .type(invHeader.getType())
-                    .period(invHeader.getPeriod())
-                    .transDate(invHeader.getTransDate())
-                    .currency(invHeader.getCurrency())
-                    .exchangeRate(invHeader.getExchangeRate())
-                    .exchangeEffectDate(invHeader.getExchangeEffectDate())
-                    .invoiceNo(invHeader.getInvoiceNo())
-                    .invoiceDate(invHeader.getInvoiceDate())
-                    .documentNo(invHeader.getDocumentNo())
-                    .totalAmount(invHeader.getTotalAmount())
-                    .description(invHeader.getDescription())
-                    .build();
-
-            // Lấy danh sách ItemTransaction tương ứng với InvHeader
-            List<ItemTransactionResponse> itemTransactions = items.get(invHeader.getId());
-            // Chuyển đổi ItemTransactionResponse thành ItemTransactionRequest
-            List<ItemTransactionRequest> goods = itemTransactions.stream()
-                    .map(ItemTransactionRequest::of)
-                    .collect(Collectors.toList());
-            headerBatch.setGoods(goods);
-            results.add(headerBatch);
-        }
-        return results;
+        Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
+        return InvHeaderBatch.of(invHeaders, items);
     }
-
-
 
     private ItemTransactionService getItemTransactionService() {
         return StaticContextAccessor.getBean(ItemTransactionService.class);
