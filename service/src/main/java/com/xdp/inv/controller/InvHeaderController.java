@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/inv-header")
@@ -157,6 +158,19 @@ public class InvHeaderController {
         try {
             Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(companyId, requester), update, autoCode, raws);
             return ResponseUtils.handlerSuccess(result);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    public ResponseEntity<?> importFromList(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody Set<Long> headers) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.export(RequestContext.of(companyId, requester), headers));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Date;
+import java.util.Set;
 
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
@@ -18,7 +19,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
-    List<InvHeader> findByCompanyIdAndIdIn(Long cid, List<Long> ids);
+    List<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     // Main search method using InvHeaderSearch DTO
     @Query("SELECT i FROM InvHeader i " +

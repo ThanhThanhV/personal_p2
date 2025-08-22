@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -141,7 +142,7 @@ public class ItemTransactionService {
     public Map<Long, Object> createBatch(RequestContext context, InvHeader invHeader, List<ItemTransactionRequest> requests) {
         try {
             Map<Long, Object> errors = validBatch(context, invHeader, requests);
-            if(errors!=null && !errors.isEmpty()){
+            if (errors != null && !errors.isEmpty()) {
                 return errors;
             }
             AtomicInteger index = new AtomicInteger(0);
@@ -255,6 +256,13 @@ public class ItemTransactionService {
     public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {
         return repo.getByHeader(context.getCompanyId(), invHeader);
     }
+
+
+    @Transactional(readOnly = true)
+    public Map<Long, List<ItemTransactionResponse>> getByHeaders(RequestContext context, Set<Long> invHeaders) {
+        return repo.getByHeaders(context.getCompanyId(), invHeaders).collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeader));
+    }
+
 
     @Transactional(readOnly = true)
     public List<ItemTransaction> findByItemId(RequestContext context, Long itemId) {
