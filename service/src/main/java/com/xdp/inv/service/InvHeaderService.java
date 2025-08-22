@@ -170,7 +170,7 @@ public class InvHeaderService {
 
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         List<InvHeader> invHeaders=List.of();
-        Set<Long> ids=Set.of();
+        Set<Long> ids=search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
         } else {
