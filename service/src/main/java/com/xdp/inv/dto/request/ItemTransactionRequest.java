@@ -9,6 +9,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
@@ -61,6 +62,13 @@ public class ItemTransactionRequest {
                 .state(response.getState())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
+    }
+
+    public static List<ItemTransactionRequest> of(List<ItemTransactionResponse> responses) {
+        if (responses == null || responses.isEmpty()) {
+            return List.of();
+        }
+        return responses.stream().map(ItemTransactionRequest::of).toList();
     }
 
 
