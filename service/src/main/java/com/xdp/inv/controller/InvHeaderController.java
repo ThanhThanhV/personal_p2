@@ -1,8 +1,7 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.request.InvHeaderImport;
+import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
-import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.service.InvHeaderService;
@@ -154,7 +153,7 @@ public class InvHeaderController {
             @RequestHeader("uid") String requester,
             @RequestParam(value = "update", defaultValue = "0") boolean update,
             @RequestParam(value = "autoCode", defaultValue = "0") boolean autoCode,
-            @RequestBody List<InvHeaderImport> raws) {
+            @RequestBody List<InvHeaderBatch> raws) {
         try {
             Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(companyId, requester), update, autoCode, raws);
             return ResponseUtils.handlerSuccess(result);

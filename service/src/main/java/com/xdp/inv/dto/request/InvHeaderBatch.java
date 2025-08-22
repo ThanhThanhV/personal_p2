@@ -14,7 +14,7 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-public class InvHeaderImport implements Serializable {
+public class InvHeaderBatch implements Serializable {
     private Long id;
     private String code;
     private String transType;

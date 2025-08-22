@@ -150,7 +150,7 @@ public class ItemTransactionService {
                 ItemTransactionRequest request = requests.get(index.getAndAdd(1));
                 itemTransactions.add(ItemTransaction.of(context, request, code));
             });
-            insertBatchWithJdbcTemplate(context, itemTransactions);
+            repo.saveAll(itemTransactions);
         } catch (Exception ex) {
             throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }

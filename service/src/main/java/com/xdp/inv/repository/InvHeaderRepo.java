@@ -18,6 +18,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    List<InvHeader> findByCompanyIdAndIdIn(Long cid, List<Long> ids);
+
     // Main search method using InvHeaderSearch DTO
     @Query("SELECT i FROM InvHeader i " +
             "WHERE i.companyId = :companyId " +
