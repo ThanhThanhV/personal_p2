@@ -19,20 +19,17 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LotSplitRequest {
-
-    private String reason;
-    private Date splitDate;
     private Long id;
-    private List<LotSplitItem> splitItems;
+    private List<LotSplitItem> items;
     private Double quantity;
     @JsonIgnore
     private Double remainder;
 
     public void calculateQuantities() {
         this.remainder = this.quantity;
-        if (this.splitItems != null && this.quantity != null) {
+        if (this.items != null && this.quantity != null) {
             Double calculatedTotal = 0.0;
-            for (LotSplitItem item : this.splitItems) {
+            for (LotSplitItem item : this.items) {
                 if (item.getType() != null && item.getType().equals(ApplicationConstants.LotSplitType.PERCENT.name())) {
                     Double calculatedQuantity = Math.floor(this.quantity * item.getPercentage());
                     item.setQuantity(calculatedQuantity);

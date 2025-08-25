@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LotSplitItem {
+
     private String code;
     private Double quantity;
     private String unit;

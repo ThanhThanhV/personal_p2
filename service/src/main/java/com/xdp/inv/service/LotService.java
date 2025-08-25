@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 @Service
@@ -74,7 +75,23 @@ public class LotService {
      */
     public String generateCode(RequestContext context, LotMasterRequest request) {
         try {
-            return codeGeneratorService.generateCode(context, "Lot", null, Map.of("TRANSACTION", request.getCode()));
+            return generateCode(context, Map.of("TRANSACTION", request.getCode()));
+        } catch (Exception e) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+        }
+    }
+
+    public String generateCode(RequestContext context, LotMaster request) {
+        try {
+            return generateCode(context, Map.of("TRANSACTION", request.getCode()));
+        } catch (Exception e) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+        }
+    }
+
+    protected String generateCode(RequestContext context, Map<String, Object> request) {
+        try {
+            return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
@@ -97,15 +114,33 @@ public class LotService {
             splitRequest.setQuantity(lotMaster.getQuantity());
             if (splitRequest.getRemainder() < 0) {
                 error.put(lotMaster.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
-            } else {
-                lotMasters.addAll(LotMaster.splitLotMaster(context, lotMaster, splitRequest));
+            } else if (splitRequest.getRemainder() > 0) {
+                lotMaster.setAvailable(splitRequest.getRemainder());
+                lotMasters.add(lotMaster);
+            } else if (splitRequest.getRemainder() == 0) {
+                lotMaster.setAvailable(splitRequest.getRemainder());
+                lotMaster.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
+            lotMasters.addAll(splitLotMaster(context, lotMaster, splitRequest));
         });
         if (!error.isEmpty()) {
             return Map.of("errors", error);
         }
         lotMasterRepo.saveAll(lotMasters);
         return Map.of();
+    }
+
+    public List<LotMaster> splitLotMaster(RequestContext context, LotMaster master, LotSplitRequest request) {
+        List<LotMaster> lotMasters = new ArrayList<>();
+        request.calculateQuantities();
+        AtomicLong index = new AtomicLong(master.getIndex());
+        request.getItems().forEach(item -> {
+            LotMaster lotSplit = LotMaster.splitLotMaster(context, master, item, index.addAndGet(1L));
+            String code = generateCode(context, lotSplit);
+            lotSplit.setCode(code);
+            lotMasters.add(lotSplit);
+        });
+        return lotMasters;
     }
 
     /**
@@ -116,7 +151,6 @@ public class LotService {
         if (request.getSourceLotIds().size() < 2) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
-
         // Validate và lấy thông tin các source lots
         List<LotMaster> sourceLots = lotMasterRepo.findAllById(request.getSourceLotIds());
         if (sourceLots.size() != request.getSourceLotIds().size()) {
