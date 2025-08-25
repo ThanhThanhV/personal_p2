@@ -226,9 +226,9 @@ public class WarehouseService {
 
             // Convert warehouse to map
             Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
-            payload.put("ware-house", siteInfo);
+            payload.put("warehouse", siteInfo);
             payload.put("action", action);
-            payload.put("entity", "ware-house");
+            payload.put("entity", "warehouse");
             payload.put("uid", warehouse.getCreateBy() != null ? warehouse.getCreateBy() : "system");
 
             eventRequest.setPayload(payload);
