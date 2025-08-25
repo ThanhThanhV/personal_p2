@@ -43,8 +43,7 @@ public class InvHeaderService {
 
     @Autowired
     private CodeGeneratorService codeGeneratorService;
-    @Autowired
-    private LotService lotService;
+
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -164,7 +163,7 @@ public class InvHeaderService {
         repo.save(invHeader);
         //khi approved thì tạo lot master
         if (status.equals(ApplicationConstants.APPROVED)) {
-            lotService.createLotsFromInvHeader(context, invHeader);
+            getLotService().createLotsFromInvHeader(context, invHeader);
         }
     }
 
@@ -264,4 +263,8 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ItemTransactionService.class);
     }
 
+
+    public LotService getLotService() {
+        return StaticContextAccessor.getBean(LotService.class);
+    }
 }
