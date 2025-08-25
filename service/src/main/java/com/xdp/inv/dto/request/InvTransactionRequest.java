@@ -16,7 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemTransactionRequest {
+public class InvTransactionRequest {
     private Long index;
     private Long id;
     private String code;
@@ -46,8 +46,8 @@ public class ItemTransactionRequest {
         return totalAmount;
     }
 
-    public static ItemTransactionRequest of(ItemTransactionResponse response) {
-        return ItemTransactionRequest.builder()
+    public static InvTransactionRequest of(ItemTransactionResponse response) {
+        return InvTransactionRequest.builder()
                 .id(response.getId())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
@@ -64,11 +64,11 @@ public class ItemTransactionRequest {
                 .build();
     }
 
-    public static List<ItemTransactionRequest> of(List<ItemTransactionResponse> responses) {
+    public static List<InvTransactionRequest> of(List<ItemTransactionResponse> responses) {
         if (responses == null || responses.isEmpty()) {
             return List.of();
         }
-        return responses.stream().map(ItemTransactionRequest::of).toList();
+        return responses.stream().map(InvTransactionRequest::of).toList();
     }
 
 

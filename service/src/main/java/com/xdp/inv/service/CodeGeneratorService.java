@@ -317,7 +317,6 @@ public class CodeGeneratorService {
             // Use DYNAMIC generator (auto-creates BASE if needed)
             generator = getOrCreateDynamicGenerator(context, entity, code);
         }
-
         // Check if sequence needs reset
         if (generator.needsReset()) {
             generator.resetSequence();

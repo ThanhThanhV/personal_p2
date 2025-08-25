@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.inv.dto.request.ItemTransactionRequest;
+import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.service.ItemTransactionService;
 import com.xdp.inv.utils.TaskPermission;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/item-transaction")
 @RequiredArgsConstructor
-public class ItemTransactionController {
+public class InvTransactionController {
 
     @Autowired
     private ItemTransactionService itemTransactionService;
@@ -29,7 +29,7 @@ public class ItemTransactionController {
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @Valid @RequestBody ItemTransactionRequest request) {
+            @Valid @RequestBody InvTransactionRequest request) {
         try {
             return ResponseUtils.handlerSuccess(itemTransactionService.create(RequestContext.of(companyId, requester), request));
         } catch (Exception ex) {
@@ -44,7 +44,7 @@ public class ItemTransactionController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable Long id,
-            @Valid @RequestBody ItemTransactionRequest request) {
+            @Valid @RequestBody InvTransactionRequest request) {
         try {
             return ResponseUtils.handlerSuccess(itemTransactionService.update(RequestContext.of(companyId, requester), id, request));
         } catch (Exception ex) {
@@ -152,6 +152,24 @@ public class ItemTransactionController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @GetMapping("/inv-header/{invHeader}/view")
+    @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getAllByInvHeaderForView(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long invHeader,
+            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
+            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemTransactionService.getAllByInvHeaderForView(RequestContext.of(companyId, requester), invHeader, keyword, status, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 
     @GetMapping("/item/{itemId}/search")
     @Operation(summary = "Get all item transactions by item ID with paging and status filter")

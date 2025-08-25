@@ -148,17 +148,13 @@ public class ItemService {
         try {
             // Create CategoryInfo with proper fallbacks
             CategoryInfo categoryInfo = categoryInfoService.createCategoryInfo(context, request);
-
             // Create dynamic key from category info
             String dynamicKey = categoryInfo.createDynamicKey();
-
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
-
             // Add item-specific parameters
             params.put("name", request.getName());
             params.put("unit", request.getUnit());
-
             // Direct call to CodeGeneratorService
             return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
         } catch (Exception e) {

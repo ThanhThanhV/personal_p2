@@ -42,7 +42,7 @@ public class InvHeaderBatch implements Serializable {
     private Double totalAmount;
     private String description;
 
-    List<ItemTransactionRequest> goods;
+    List<InvTransactionRequest> goods;
 
     public InvHeaderRequest toHeaderRequest() {
         return InvHeaderRequest.builder().id(id).code(code).transType(transType).type(type).
@@ -59,7 +59,7 @@ public class InvHeaderBatch implements Serializable {
         headers.forEach(header -> {
             InvHeaderBatch headerBatch = InvHeaderBatch.of(header);
             if (items.containsKey(header.getId())) {
-                headerBatch.setGoods(ItemTransactionRequest.of(items.get(header.getId())));
+                headerBatch.setGoods(InvTransactionRequest.of(items.get(header.getId())));
             }
             results.add(headerBatch);
         });

@@ -3,6 +3,8 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotSplitItem;
+import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.response.LotMasterRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.DateUtils;
@@ -18,7 +20,10 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 @Entity
 @Data
@@ -56,9 +61,47 @@ public class LotMaster extends PersistableEntity<Long> {
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode){
-        return createLotMaster(context,request,lotCode,0L);
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
+        return createLotMaster(context, request, lotCode, 0L);
     }
+
+    public static List<LotMaster> splitLotMaster(RequestContext context, LotMaster master, LotSplitRequest request) {
+        List<LotMaster> lotMasters = new ArrayList<>();
+        request.calculateQuantities();
+        AtomicLong index = new AtomicLong(master.getIndex());
+        request.getSplitItems().forEach(item -> {
+            lotMasters.add(splitLotMaster(context, master, item, index.addAndGet(1L)));
+        });
+        return lotMasters;
+    }
+
+    public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
+        BigDecimal totalAmount = BigDecimal.valueOf(request.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
+        return LotMaster.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .code(request.getCode())
+                .invTransactionId(master.getInvTransactionId())
+                .index(index)
+                .itemCode(master.getItemCode())
+                .itemId(master.getItemId())
+                .receiverDate(master.getReceiverDate())
+                .siteId(master.getSiteId())
+                .warehouseId(master.getWarehouseId())
+                .expiredDate(master.getExpiredDate())
+                .quantity(request.getQuantity())
+                .available(request.getQuantity()) // Ban đầu available = quantity
+                .unit(request.getUnit())
+                .unitCost(master.getUnitCost())
+                .totalAmount(totalAmount)
+                .build();
+    }
+
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
         Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());

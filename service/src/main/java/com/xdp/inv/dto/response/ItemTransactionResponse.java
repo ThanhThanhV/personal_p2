@@ -12,7 +12,6 @@ public interface ItemTransactionResponse {
      * Lấy ID của transaction
      */
     Long getId();
-
     /**
      * Lấy ID của item
      */
@@ -23,7 +22,6 @@ public interface ItemTransactionResponse {
      * Lấy tên của item
      */
     String getItemName();
-
     /**
      * Lấy mã của item
      */
@@ -33,12 +31,10 @@ public interface ItemTransactionResponse {
      * Lấy ID của site nguồn
      */
     Long getFromSite();
-
     /**
      * Lấy ID của warehouse nguồn
      */
     Long getFromWarehouse();
-
     /**
      * Lấy ID của site đích
      */
@@ -48,7 +44,6 @@ public interface ItemTransactionResponse {
      * Lấy ID của warehouse đích
      */
     Long getToWarehouse();
-
     /**
      * Lấy số lượng
      */

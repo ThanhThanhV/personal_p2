@@ -6,7 +6,7 @@ import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.ItemTransaction;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -113,6 +113,13 @@ public class InvHeaderService {
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
     }
 
+    @Transactional(readOnly = true)
+    public InvHeader viewById(RequestContext context, Long id) {
+        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+    }
+
+
 
     @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch searchRequest, Pageable pageable) {
@@ -156,7 +163,7 @@ public class InvHeaderService {
         repo.save(invHeader);
     }
 
-    public Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
+    protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
         return repo.getByCodes(context.getCompanyId(), codes);
     }
 
@@ -168,20 +175,20 @@ public class InvHeaderService {
             errors.put("errors", error);
             return errors;
         }
-        List<ItemTransaction> itemTransactions = new ArrayList<>();
+        List<InvTransaction> itemTransactions = new ArrayList<>();
         List<InvHeader> invHeaders = new ArrayList<>();
         Map<String, InvHeaderBatch> codeMapping = headers.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(InvHeaderBatch::getCode, item -> item));
         if (update) {
             List<InvHeader> exits = new ArrayList<>();
             getHeaderByCodes(context, codeMapping.keySet()).forEach(item -> {
-                InvHeaderBatch invHeaderBatch= codeMapping.get(item.getCode());
+                InvHeaderBatch invHeaderBatch = codeMapping.get(item.getCode());
                 item.updateFrom(context, invHeaderBatch.toHeaderRequest());
                 exits.add(item);
                 headers.remove(invHeaderBatch);
             });
             repo.saveAll(exits);
         }
-        headers.forEach(header->{
+        headers.forEach(header -> {
             InvHeader invHeader = createHeader(context, header.toHeaderRequest());
             invHeaders.add(invHeader);
             itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));

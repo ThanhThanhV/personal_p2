@@ -1,6 +1,11 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotAdjustRequest;
+import com.xdp.inv.dto.request.LotMergeRequest;
+import com.xdp.inv.dto.request.LotSplitRequest;
+import com.xdp.inv.dto.response.LotAdjustResponse;
+import com.xdp.inv.dto.response.LotMergeResponse;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -9,6 +14,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/lot")
@@ -34,6 +42,69 @@ public class LotController {
         try {
             lotService.createLotsFromInvHeader(RequestContext.of(companyId, requester), invHeaderId);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Tách lot thành nhiều lot nhỏ hơn
+     *
+     * @param requests Thông tin tách lot
+     * @return Response chi tiết về việc tách lot
+     */
+    @PostMapping("/split")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> splitLot(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<LotSplitRequest> requests) {
+        log.info("Nhận yêu cầu tách lot từ {} nguồn", requests != null ? requests.size() : 0);
+        try {
+            Map<String, Object> response = lotService.splitLot(RequestContext.of(companyId, requester), requests);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Merge nhiều lot thành một lot duy nhất
+     *
+     * @param request Thông tin merge lot
+     * @return Response chi tiết về việc merge lot
+     */
+    @PostMapping("/merge")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> mergeLots(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotMergeRequest request) {
+        log.info("Nhận yêu cầu merge lot: {}", request.getSourceLotIds());
+        try {
+            LotMergeResponse response = lotService.mergeLots(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Điều chỉnh số lượng của lot
+     *
+     * @param request Thông tin điều chỉnh lot
+     * @return Response chi tiết về việc điều chỉnh lot
+     */
+    @PostMapping("/adjust")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> adjustLot(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotAdjustRequest request) {
+        log.info("Nhận yêu cầu điều chỉnh lot: {}", request.getLotId());
+        try {
+            LotAdjustResponse response = lotService.adjustLot(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -2,7 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.ItemTransactionRequest;
+import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import jakarta.persistence.*;
@@ -23,12 +23,12 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_transaction_inv_header_idx", columnList = "companyId, invHeader"),
-        @Index(name = "item_transaction_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "item_transaction_state_idx", columnList = "companyId, state")
+        @Index(name = "inv_transaction_inv_header_idx", columnList = "companyId, invHeader"),
+        @Index(name = "inv_transaction_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "inv_transaction_state_idx", columnList = "companyId,invHeader, state")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemTransaction extends PersistableEntity<Long> {
+public class InvTransaction extends PersistableEntity<Long> {
     @Id
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
@@ -50,8 +50,8 @@ public class ItemTransaction extends PersistableEntity<Long> {
     //state
     private String state;
 
-    public static ItemTransaction of(RequestContext context, ItemTransactionRequest dto,Item item) {
-        return ItemTransaction.builder()
+    public static InvTransaction of(RequestContext context, InvTransactionRequest dto, Item item) {
+        return InvTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -74,8 +74,8 @@ public class ItemTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemTransaction of(RequestContext context,ItemTransactionRequest dto) {
-        return ItemTransaction.builder()
+    public static InvTransaction of(RequestContext context, InvTransactionRequest dto) {
+        return InvTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -98,7 +98,7 @@ public class ItemTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void updateFrom(RequestContext context, ItemTransactionRequest dto) {
+    public void updateFrom(RequestContext context, InvTransactionRequest dto) {
         this.invHeader = dto.getInvHeader();
         this.itemId = dto.getItemId();
         this.fromSite = dto.getFromSite();

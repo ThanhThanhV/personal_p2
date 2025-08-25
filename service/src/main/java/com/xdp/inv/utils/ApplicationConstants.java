@@ -16,6 +16,12 @@ public class ApplicationConstants extends Constants {
         excel, rest, list
     }
 
+    public enum LotSplitType {
+        UNIT,      // Tách theo số lượng cụ thể
+        PERCENT    // Tách theo tỷ lệ phần trăm
+    }
+
+
     /**
      * GR - Goods Receipt Nhập kho
      * GI - Goods Issue Xuất kho
@@ -147,6 +153,10 @@ public class ApplicationConstants extends Constants {
         lot_insufficient_quantity("4079", "lot_insufficient_quantity", "lot_insufficient_quantity"),
         lot_merge_minimum_required("4082", "lot_merge_minimum_required", "lot_merge_minimum_required"),
         lot_merge_incompatible("4083", "lot_merge_incompatible", "lot_merge_incompatible"),
+        lot_invalid_adjustment_type("4084", "lot_invalid_adjustment_type", "lot_invalid_adjustment_type"),
+        lot_split_sources_required("4085", "lot_split_sources_required", "lot_split_sources_required"),
+        lot_split_items_required("4086", "lot_split_items_required", "lot_split_items_required"),
+
 
         // Code Generator validation codes
         code_generator_not_found("4080", "code_generator_not_found", "code_generator_not_found"),

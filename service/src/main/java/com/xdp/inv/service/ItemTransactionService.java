@@ -1,13 +1,13 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.ItemTransactionRequest;
+import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
-import com.xdp.inv.model.ItemTransaction;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.ItemTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 @Service
@@ -45,7 +44,7 @@ public class ItemTransactionService {
     private CodeGeneratorService codeGeneratorService;
 
 
-    private void valid(RequestContext context, ItemTransactionRequest request) {
+    private void valid(RequestContext context, InvTransactionRequest request) {
         if (request.getInvHeader() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_inv_header_required);
         }
@@ -65,12 +64,12 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public Map<Long, Object> validBatch(RequestContext context, List<ItemTransactionRequest> requests) {
+    public Map<Long, Object> validBatch(RequestContext context, List<InvTransactionRequest> requests) {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_list_empty);
         }
         Map<Long, Object> errors = new ConcurrentHashMap<>();
-        Map<Long, ItemTransactionRequest> idsMapping = new ConcurrentHashMap<>();
+        Map<Long, InvTransactionRequest> idsMapping = new ConcurrentHashMap<>();
         Set<Long> warehouseIds = new HashSet<>();
         requests.forEach(request -> {
             idsMapping.put(request.getItemId(), request);
@@ -89,7 +88,7 @@ public class ItemTransactionService {
         return errors;
     }
 
-    public Map<String, Object> valid(ItemTransactionRequest request, Set<Long> items, Map<Long, WarehouseSiteResponse> warehouses) {
+    public Map<String, Object> valid(InvTransactionRequest request, Set<Long> items, Map<Long, WarehouseSiteResponse> warehouses) {
         Map<String, Object> error = new ConcurrentHashMap<>();
         if (request.getItemId() == null) {
             error.put("itemId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_transaction_item_id_required.getMsg()));
@@ -126,12 +125,12 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public List<ItemTransaction> createBatch(RequestContext context, InvHeader invHeader, boolean update, List<ItemTransactionRequest> requests) {
+    public List<InvTransaction> createBatch(RequestContext context, InvHeader invHeader, boolean update, List<InvTransactionRequest> requests) {
         try {
-            List<ItemTransaction> itemTransactions = new ArrayList<>();
-            Map<String, ItemTransactionRequest> mapCodes = requests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(ItemTransactionRequest::getCode, item -> item));
+            List<InvTransaction> itemTransactions = new ArrayList<>();
+            Map<String, InvTransactionRequest> mapCodes = requests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(InvTransactionRequest::getCode, item -> item));
             repo.getByCodes(context.getCompanyId(), mapCodes.keySet()).forEach(item -> {
-                ItemTransactionRequest request = mapCodes.get(item.getCode());
+                InvTransactionRequest request = mapCodes.get(item.getCode());
                 item.updateFrom(context, request);
                 itemTransactions.add(item);
                 requests.remove(request);
@@ -147,13 +146,13 @@ public class ItemTransactionService {
     }
 
 
-    public ItemTransaction createItemTransaction(RequestContext context, InvHeader invHeader, ItemTransactionRequest request) {
+    public InvTransaction createItemTransaction(RequestContext context, InvHeader invHeader, InvTransactionRequest request) {
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
             request.setCode(code);
         }
         request.setInvHeader(invHeader.getId());
-        return ItemTransaction.of(context, request);
+        return InvTransaction.of(context, request);
     }
 
     /**
@@ -169,18 +168,18 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public ItemTransaction create(RequestContext context, ItemTransactionRequest request) {
+    public InvTransaction create(RequestContext context, InvTransactionRequest request) {
         valid(context, request);
         // Validate InvHeader exists
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
-        return repo.save(ItemTransaction.of(context, request, item));
+        return repo.save(InvTransaction.of(context, request, item));
     }
 
     @Transactional
-    public ItemTransaction update(RequestContext context, Long id, ItemTransactionRequest request) {
-        ItemTransaction itemTransaction = findById(context, id);
+    public InvTransaction update(RequestContext context, Long id, InvTransactionRequest request) {
+        InvTransaction itemTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
         invHeaderService.findById(context, request.getInvHeader());
@@ -191,31 +190,31 @@ public class ItemTransactionService {
     }
 
     @Transactional
-    public void saveAll(List<ItemTransaction> transactions) {
+    public void saveAll(List<InvTransaction> transactions) {
         repo.saveAll(transactions);
     }
 
     @Transactional
-    public ItemTransaction disable(RequestContext context, Long id) {
+    public InvTransaction disable(RequestContext context, Long id) {
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }
 
     @Transactional
-    public ItemTransaction changeStatus(RequestContext context, Long id, Integer status) {
-        ItemTransaction itemTransaction = findById(context, id);
+    public InvTransaction changeStatus(RequestContext context, Long id, Integer status) {
+        InvTransaction itemTransaction = findById(context, id);
         itemTransaction.changeStatus(context, status);
         return itemTransaction;
     }
 
     @Transactional
-    public ItemTransaction enable(RequestContext context, Long id) {
+    public InvTransaction enable(RequestContext context, Long id) {
         return changeStatus(context, id, ApplicationConstants.ENTITY_ACTIVE);
     }
 
     @Transactional(readOnly = true)
-    public ItemTransaction findById(RequestContext context, Long id) {
+    public InvTransaction findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new EntityNotFoundException(ItemTransaction.class, id));
+                .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
     }
 
     @Transactional(readOnly = true)
@@ -231,17 +230,17 @@ public class ItemTransactionService {
 
 
     @Transactional(readOnly = true)
-    public List<ItemTransaction> findByItemId(RequestContext context, Long itemId) {
+    public List<InvTransaction> findByItemId(RequestContext context, Long itemId) {
         return repo.findByCompanyIdAndItemId(context.getCompanyId(), itemId);
     }
 
     @Transactional(readOnly = true)
-    public List<ItemTransaction> findByState(RequestContext context, String state) {
+    public List<InvTransaction> findByState(RequestContext context, String state) {
         return repo.findByCompanyIdAndState(context.getCompanyId(), state);
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransaction> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
+    public Page<InvTransaction> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
     }
 
@@ -251,7 +250,14 @@ public class ItemTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
+    public Page<ItemTransactionResponse> getAllByInvHeaderForView(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
+        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, keyword, status, pageable);
+    }
+
+
+
+    @Transactional(readOnly = true)
+    public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
     }
 }

@@ -2,7 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.LotMasterRequest;
-import com.xdp.inv.model.ItemTransaction;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -16,19 +16,19 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
-public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
-    Optional<ItemTransaction> findByCompanyIdAndId(Long cid, Long id);
+public interface ItemTransactionRepo extends BaseRepo<InvTransaction, Long> {
+    Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 
-    List<ItemTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
+    List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
 
-    List<ItemTransaction> findByCompanyIdAndState(Long cid, String state);
+    List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
-    @Query("SELECT i FROM ItemTransaction i" +
+    @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND (i.itemCode LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
-    Page<ItemTransaction> findByCompanyId(
+    Page<InvTransaction> findByCompanyId(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
@@ -36,13 +36,13 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     );
 
 
-    @Query("SELECT i FROM ItemTransaction i WHERE i.companyId = :companyId and i.code in :codes")
-    Stream<ItemTransaction> getByCodes(@Param("companyId") Long companyId,@Param("codes") Set<String> codes);
+    @Query("SELECT i FROM InvTransaction i WHERE i.companyId = :companyId and i.code in :codes")
+    Stream<InvTransaction> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
     @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
-            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            " FROM InvTransaction trans inner join Item i on i.id=trans.itemId  " +
             "    WHERE i.companyId = :companyId and trans.invHeader = :headerId" +
             "    ORDER BY trans.createDate DESC ")
     List<ItemTransactionResponse> getByHeader(
@@ -53,7 +53,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
     @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit " +
-            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            " FROM InvTransaction trans inner join Item i on i.id=trans.itemId  " +
             "    WHERE i.companyId = :companyId and trans.invHeader in :headerIds" +
             "    ORDER BY trans.createDate DESC ")
     Stream<ItemTransactionResponse> getByHeaders(
@@ -66,7 +66,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit," +
             " trans.createBy as createBy,trans.createDate as createDate,trans.modifiedDate as modifiedDate, trans.updateBy as updateBy " +
-            " FROM ItemTransaction trans inner join Item i on i.id=trans.itemId  " +
+            " FROM InvTransaction trans inner join Item i on i.id=trans.itemId  " +
             "    WHERE trans.companyId = :companyId " +
             "       AND trans.invHeader = :invHeader " +
             "       AND (trans.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
@@ -80,13 +80,13 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT i FROM ItemTransaction i" +
+    @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
             "       AND (i.itemCode  LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             "       AND (-1 = :status OR i.status = :status) " +
             "    ORDER BY i.createDate DESC ")
-    Page<ItemTransaction> findByCompanyIdAndItemId(
+    Page<InvTransaction> findByCompanyIdAndItemId(
             @Param("companyId") Long companyId,
             @Param("itemId") Long itemId,
             @Param("keyword") String keyword,
@@ -105,7 +105,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             "   trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, " +
             "   item.name, item.description, item.shelfLife, item.unit, " +
             "   header.transDate, header.invoiceNo, header.code) " +
-            "FROM ItemTransaction trans " +
+            "FROM InvTransaction trans " +
             "INNER JOIN Item item ON item.id = trans.itemId " +
             "INNER JOIN InvHeader header ON header.id = trans.invHeader " +
             "WHERE trans.companyId = :companyId " +
