@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public class CodeGeneratorService {
 
-    @Value("${nspace.generator.defaut:{\"Lot\":\"{YYYY}{MM}{DD}_{SEQ}\",\"Receipt\":\"RCP-{YYYY}{MM}{DD}-{SEQ}\",\"Invoice\":\"INV-{YYYY}{MM}{DD}-{SEQ}\",\"Header\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"Item\":\"{TYPE}-{GROUP}-{SEQ}\",\"Transaction\":\"{HEADER}-{SEQ}\"}}")
+    @Value("${nspace.generator.defaut:{\"Lot\":{\"pattern\":\"LOT-{TRANSACTION}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Header\":{\"pattern\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"reset\":\"daily\",\"policy\":\"per-object\"},\"Item\":{\"pattern\":\"{TYPE}-{GROUP}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Transaction\":{\"pattern\":\"{HEADER}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"}}}")
     private String defaultPattern;
 
     private final CodeGeneratorRepo generatorRepo;
@@ -44,8 +44,8 @@ public class CodeGeneratorService {
     protected JsonObject patterns;
 
     @PostConstruct
-    public void init(){
-        patterns=new JsonObject(defaultPattern);
+    public void init() {
+        patterns = new JsonObject(defaultPattern);
     }
 
 
@@ -232,20 +232,20 @@ public class CodeGeneratorService {
         }
 
         // Auto-create base generator with default pattern
-        String defaultPattern = patterns.getString(entity, "{YYYY}{MM}{DD}_{SEQ}");
-
+        JsonObject config = patterns.getJsonObject(entity);
+        String defaultPattern = config.getString("pattern", "{YYYY}{MM}{DD}_{SEQ}");
+        String policy = config.getString("policy", ApplicationConstants.SequencePolicy.per_object.name());
+        String reset = config.getString("reset", ApplicationConstants.SequenceReset.daily.name());
         log.info("Auto-creating base generator for entity: {} with pattern: {}", entity, defaultPattern);
-
         CodeGeneratorRequest request = CodeGeneratorRequest.builder()
                 .entity(entity)
                 .pattern(defaultPattern)
-                .policy(ApplicationConstants.SequencePolicy.per_object.name())
-                .reset(ApplicationConstants.SequenceReset.daily.name())
+                .policy(policy)
+                .reset(reset)
                 .initSeq(1L)
                 .maxSeq(9999L)
                 .minSeqLength(4)
                 .build();
-
         return createBaseGenerator(context, request);
     }
 
@@ -358,10 +358,8 @@ public class CodeGeneratorService {
                                       List<ItemWithCategoryInfo<?>> items, Map<String, Object> params) {
 
         if (generator.getPolicy().equals(ApplicationConstants.SequencePolicy.per_object.name()) && code != null && !code.trim().isEmpty()) {
-            // Use DYNAMIC generator (auto-creates BASE if needed)
             generator = getOrCreateDynamicGenerator(context, generator.getEntity(), code);
         }
-
         // Check if sequence needs reset
         if (generator.needsReset()) {
             generator.resetSequence();
@@ -372,7 +370,7 @@ public class CodeGeneratorService {
         long startSeq = cacheService.batchIncrementSequence(
                 generator.getCompanyId(),
                 generator.getEntity(),
-                generator.getCode() != null ? generator.getCode() : "BASE",items.size());
+                generator.getCode() != null ? generator.getCode() : "BASE", items.size());
         // Generate codes manually (batch processing)
         List<String> codes = new java.util.ArrayList<>();
         AtomicLong seq = new AtomicLong(startSeq);
@@ -537,7 +535,6 @@ public class CodeGeneratorService {
         String code = generator.isDynamicGenerator() ? generator.getCode() : null;
         return generateCodes(context, generator, code, count, objectParams);
     }
-
 
 
     /**

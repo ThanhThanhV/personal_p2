@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.dto.response.ItemTransactionWithItemProjection;
+import com.xdp.inv.dto.response.LotMasterRequest;
 import com.xdp.inv.model.ItemTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -99,9 +99,9 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
      * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
-    @Query("SELECT new com.xdp.inv.dto.response.ItemTransactionWithItemProjection(" +
-            "   trans.id, trans.invHeader, trans.itemId,item.code, " +
-            "   trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, " +
+    @Query("SELECT new com.xdp.inv.dto.response.LotMasterRequest(" +
+            "   trans.id,trans.code, trans.invHeader, trans.itemId,item.code, " +
+            "   trans.toSite, trans.toWarehouse, " +
             "   trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, " +
             "   item.name, item.description, item.shelfLife, item.unit, " +
             "   header.transDate, header.invoiceNo, header.code) " +
@@ -112,7 +112,7 @@ public interface ItemTransactionRepo extends BaseRepo<ItemTransaction, Long> {
             "  AND trans.invHeader = :invHeader " +
             "  AND trans.status = 1 " +
             "  AND item.status = 1 ")
-    List<ItemTransactionWithItemProjection> findItemTransactionsWithItemForLot(
+    List<LotMasterRequest> findItemTransactionsWithItemForLot(
             @Param("companyId") Long companyId,
             @Param("invHeader") Long invHeader);
 

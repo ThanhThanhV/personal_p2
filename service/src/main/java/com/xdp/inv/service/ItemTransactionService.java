@@ -128,34 +128,42 @@ public class ItemTransactionService {
     @Transactional
     public List<ItemTransaction> createBatch(RequestContext context, InvHeader invHeader, boolean update, List<ItemTransactionRequest> requests) {
         try {
-            AtomicInteger index = new AtomicInteger(0);
             List<ItemTransaction> itemTransactions = new ArrayList<>();
             Map<String, ItemTransactionRequest> mapCodes = requests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(ItemTransactionRequest::getCode, item -> item));
             repo.getByCodes(context.getCompanyId(), mapCodes.keySet()).forEach(item -> {
-                item.updateFrom(context, mapCodes.get(item.getCode()));
+                ItemTransactionRequest request = mapCodes.get(item.getCode());
+                item.updateFrom(context, request);
                 itemTransactions.add(item);
+                requests.remove(request);
             });
-            int count= requests.size()-mapCodes.size();
-            generateCode(context, invHeader, count).forEach(code -> {
-                ItemTransactionRequest request = requests.get(index.getAndAdd(1));
-                if (request.getCode() != null && !mapCodes.containsKey(request.getCode())) {
-                    itemTransactions.add(ItemTransaction.of(context, request, code));
-                }
+            requests.forEach(request -> {
+                itemTransactions.add(createItemTransaction(context, invHeader, request));
             });
+
             return itemTransactions;
         } catch (Exception ex) {
             throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
         }
     }
 
+
+    public ItemTransaction createItemTransaction(RequestContext context, InvHeader invHeader, ItemTransactionRequest request) {
+        if (request.getCode() == null) {
+            String code = generateCode(context, invHeader);
+            request.setCode(code);
+        }
+        request.setInvHeader(invHeader.getId());
+        return ItemTransaction.of(context, request);
+    }
+
     /**
      * Generate item code using CategoryInfo for clear category handling
      */
-    public List<String> generateCode(RequestContext context, InvHeader invHeader, int count) {
+    public String generateCode(RequestContext context, InvHeader request) {
         try {
-            return codeGeneratorService.generateCodes(context, "Transaction", null, count, Map.of("header", invHeader.getCode()));
+            return codeGeneratorService.generateCode(context, "Transaction", null, Map.of("header", request.getCode()));
         } catch (Exception e) {
-            log.error("Failed to generate item code for: {}", invHeader.getCode(), e);
+            log.error("Failed to generate item code for: {}", request.getCode(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
         }
     }

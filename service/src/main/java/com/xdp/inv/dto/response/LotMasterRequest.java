@@ -16,20 +16,19 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ItemTransactionWithItemProjection {
+public class LotMasterRequest {
     
     // Từ ItemTransaction
     private Long id;
+    private String code;
     private Long invHeader;
     private Long itemId;
     private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
+    private Long siteId;
+    private Long warehouseId;
     private Double quantity;
     private String unit;
-    private Double unitCost;
+    private Double cost;
     private BigDecimal totalAmount;
     private String state;
     

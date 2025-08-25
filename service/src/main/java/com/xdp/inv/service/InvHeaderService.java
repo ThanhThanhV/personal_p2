@@ -174,17 +174,17 @@ public class InvHeaderService {
         if (update) {
             List<InvHeader> exits = new ArrayList<>();
             getHeaderByCodes(context, codeMapping.keySet()).forEach(item -> {
-                item.updateFrom(context, codeMapping.get(item.getCode()).toHeaderRequest());
+                InvHeaderBatch invHeaderBatch= codeMapping.get(item.getCode());
+                item.updateFrom(context, invHeaderBatch.toHeaderRequest());
                 exits.add(item);
+                headers.remove(invHeaderBatch);
             });
             repo.saveAll(exits);
         }
-        headers.forEach(header -> {
+        headers.forEach(header->{
             InvHeader invHeader = createHeader(context, header.toHeaderRequest());
-            if (!codeMapping.containsKey(invHeader.getCode())) {
-                invHeaders.add(createHeader(context, header.toHeaderRequest()));
-                itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));
-            }
+            invHeaders.add(invHeader);
+            itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));
         });
         repo.saveAll(invHeaders);
         getItemTransactionService().saveAll(itemTransactions);

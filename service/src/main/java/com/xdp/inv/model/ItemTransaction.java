@@ -74,12 +74,12 @@ public class ItemTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemTransaction of(RequestContext context,ItemTransactionRequest dto, String code) {
+    public static ItemTransaction of(RequestContext context,ItemTransactionRequest dto) {
         return ItemTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
-                .code(code)
+                .code(dto.getCode())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)

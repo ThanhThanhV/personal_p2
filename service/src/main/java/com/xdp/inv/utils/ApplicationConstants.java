@@ -12,22 +12,33 @@ public class ApplicationConstants extends Constants {
     public static final Integer CANCELED = 4;
     public static final Integer INIT = 5;
 
-    public enum ReaderType{
-        excel,rest,list
+    public enum ReaderType {
+        excel, rest, list
     }
 
-    public enum SequencePolicy{
-        common,per_object
+    /**
+     * GR - Goods Receipt Nhập kho
+     * GI - Goods Issue Xuất kho
+     * ADJUSTMENT - Điều chỉnh tồn kho
+     * TRANSFER - Điều chuyển
+     */
+    public enum InventoryType {
+        GR, GI, ADJUSTMENT, TRANSFER
     }
 
-    public enum SequenceReset{
-        daily,none,over_max_sequence
+    /**
+     * common - quy tắc sinh mã chung
+     * per_object - quy tắc cho từng đối tượng
+     */
+    public enum SequencePolicy {
+        common, per_object
+    }
+
+    public enum SequenceReset {
+        daily, none, over_max_sequence
     }
 
 
-    public enum CodeGenerateEntity{
-        Item, Lot, LotTransaction, Header,Statistic
-    }
 
     @Getter
     public enum KeyMapper {

@@ -33,6 +33,8 @@ public class LotDetail extends PersistableEntity<Long> {
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape=JsonFormat.Shape.STRING, pattern="yyyy-MM-dd'T'HH:mm:ssZ", timezone="Asia/Ho_Chi_Minh")
     private Date transDate;
+    //enum ApplicationConstants.InventoryType
+    private String type;
     //số lượng
     private Double quality;
     private String invoiceNo;

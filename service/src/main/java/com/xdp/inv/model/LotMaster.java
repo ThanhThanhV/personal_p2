@@ -3,12 +3,12 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.response.ItemTransactionWithItemProjection;
+import com.xdp.inv.dto.response.LotMasterRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
@@ -16,8 +16,8 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 @Entity
@@ -31,50 +31,60 @@ import java.util.Date;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LotMaster extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private String code;
     private Long invTransactionId;
-
+    private Long index;
     private String itemCode;
     private Long itemId;
-    //Ngày nhập hàng default = ngày giao dịch của inv header
-    private Date receiverDate;
     //site nhập
     private Long siteId;
     //kho nhập
     private Long warehouseId;
+    //Ngày nhập hàng default = ngày giao dịch của inv header
+    private Date receiverDate;
     //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     private Date expiredDate;
-    private Double originQuantity;
+    //tổng số hàng nhập về
+    private Double quantity;
+    //số lượng còn lại
     private Double available;
+    //đơn vị tính
+    private String unit;
+    //giá
+    private Double unitCost;
+    //total amount = unitCost * quantity
+    private BigDecimal totalAmount;
 
-    private LotMaster create(RequestContext context, ItemTransactionWithItemProjection transaction, String lotCode) {
-        Date expiredDate = null;
-        // Validate shelfLife
-        if (transaction.getShelfLife() != null && transaction.getShelfLife() > 0) {
-            expiredDate = DateUtils.addDays(transaction.getTransDate(), transaction.getShelfLife());
-        }
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode){
+        return createLotMaster(context,request,lotCode,0L);
+    }
+
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
+        Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
         return LotMaster.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE) // Active
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
-                .invTransactionId(transaction.getId())
-                .itemCode(transaction.getItemCode())
-                .itemId(transaction.getItemId())
-                .receiverDate(transaction.getTransDate())
-                .siteId(transaction.getToSite())
-                .warehouseId(transaction.getToWarehouse())
+                .invTransactionId(request.getId())
+                .index(index)
+                .itemCode(request.getItemCode())
+                .itemId(request.getItemId())
+                .receiverDate(request.getTransDate())
+                .siteId(request.getSiteId())
+                .warehouseId(request.getWarehouseId())
                 .expiredDate(expiredDate)
-                .originQuantity(transaction.getQuantity())
-                .available(transaction.getQuantity()) // Ban đầu available = originQuantity
+                .quantity(request.getQuantity())
+                .available(request.getQuantity()) // Ban đầu available = quantity
+                .unit(request.getUnit())
+                .unitCost(request.getCost())
+                .totalAmount(request.getTotalAmount())
                 .build();
     }
-
 
 }
