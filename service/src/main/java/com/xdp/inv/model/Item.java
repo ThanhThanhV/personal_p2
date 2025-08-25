@@ -57,6 +57,8 @@ public class Item extends PersistableEntity<Long> {
     private Integer minOnHand;
     //Mức Tồn kho lớn nhất
     private Integer maxOnHand;
+    //tài khoản hoạch toán kế toán
+    private String accountId;
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
@@ -74,6 +76,7 @@ public class Item extends PersistableEntity<Long> {
                 .code(dto.getCode())
                 .sku(dto.getCode())
                 .name(dto.getName())
+                .accountId(dto.getAccountId())
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
@@ -120,8 +123,8 @@ public class Item extends PersistableEntity<Long> {
         this.setUpdateBy(context.getRequester());
     }
 
-    public String getCode(){
-        if(this.code!=null){
+    public String getCode() {
+        if (this.code != null) {
             return this.code.trim().toUpperCase();
         }
         return null;

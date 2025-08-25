@@ -40,6 +40,8 @@ public class ItemRequest implements Serializable {
     private Integer minOnHand;
     private Integer maxOnHand;
 
+    private String accountId;
+
     private Map<String, Object> attributes;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
