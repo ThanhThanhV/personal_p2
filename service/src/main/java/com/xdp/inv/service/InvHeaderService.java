@@ -43,6 +43,8 @@ public class InvHeaderService {
 
     @Autowired
     private CodeGeneratorService codeGeneratorService;
+    @Autowired
+    private LotService lotService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -120,7 +122,6 @@ public class InvHeaderService {
     }
 
 
-
     @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch searchRequest, Pageable pageable) {
         // Validate search parameters
@@ -161,6 +162,10 @@ public class InvHeaderService {
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
         repo.save(invHeader);
+        //khi approved thì tạo lot master
+        if (status.equals(ApplicationConstants.APPROVED)) {
+            lotService.createLotsFromInvHeader(context, invHeader);
+        }
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

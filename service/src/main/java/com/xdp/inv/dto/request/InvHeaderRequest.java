@@ -46,4 +46,11 @@ public class InvHeaderRequest {
 
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    public Date getTransDate() {
+        if (transDate == null) {
+            transDate = new Date();
+        }
+        return transDate;
+    }
 }

@@ -38,13 +38,12 @@ public class LotService {
 
 
     @Transactional
-    public void createLotsFromInvHeader(RequestContext context, Long invHeaderId) {
-        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
-        }
+    public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
+//        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
+//            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
+//        }
         //todo test thì remove all lot
-        removeAllLot(context, invHeaderId);
+        removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = itemTransactionRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
         if (itemTransactions.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_item_not_found);
@@ -56,6 +55,13 @@ public class LotService {
         });
         lotMasterRepo.saveAll(lotMasters);
     }
+
+    @Transactional
+    public void createLotsFromInvHeader(RequestContext context, Long invHeaderId) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        createLotsFromInvHeader(context, invHeader);
+    }
+
 
     public void removeAllLot(RequestContext context, Long invHeaderId) {
         lotMasterRepo.deleteByHeaderId(context.getCompanyId(), invHeaderId);
@@ -268,7 +274,6 @@ public class LotService {
                 .note(request.getNote())
                 .build();
     }
-
 
 
     /**
