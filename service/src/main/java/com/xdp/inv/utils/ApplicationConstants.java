@@ -21,9 +21,12 @@ public class ApplicationConstants extends Constants {
      * GI - Goods Issue Xuất kho
      * ADJUSTMENT - Điều chỉnh tồn kho
      * TRANSFER - Điều chuyển
+     * SPLIT - Tách lot
+     * MERGE - Gộp lot
+     * CREATE - Tạo lot mới
      */
     public enum InventoryType {
-        GR, GI, ADJUSTMENT, TRANSFER
+        GR, GI, ADJUSTMENT, TRANSFER, SPLIT, MERGE, CREATE
     }
 
     /**
@@ -140,6 +143,10 @@ public class ApplicationConstants extends Constants {
         lot_invalid_code_pattern("4075", "lot_invalid_code_pattern", "lot_invalid_code_pattern"),
         lot_pattern_missing_sequence("4076", "lot_pattern_missing_sequence", "lot_pattern_missing_sequence"),
         lot_pattern_invalid_chars("4077", "lot_pattern_invalid_chars", "lot_pattern_invalid_chars"),
+        lot_not_found("4078", "lot_not_found", "lot_not_found"),
+        lot_insufficient_quantity("4079", "lot_insufficient_quantity", "lot_insufficient_quantity"),
+        lot_merge_minimum_required("4082", "lot_merge_minimum_required", "lot_merge_minimum_required"),
+        lot_merge_incompatible("4083", "lot_merge_incompatible", "lot_merge_incompatible"),
 
         // Code Generator validation codes
         code_generator_not_found("4080", "code_generator_not_found", "code_generator_not_found"),
