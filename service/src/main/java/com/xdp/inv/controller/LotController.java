@@ -12,6 +12,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -105,6 +106,47 @@ public class LotController {
         try {
             LotAdjustResponse response = lotService.adjustLot(RequestContext.of(companyId, requester), request);
             return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Tìm kiếm tất cả lot theo invHeader
+     *
+     * @param invHeaderId ID của invHeader
+     * @return Response chi tiết về danh sách lot
+     */
+    @GetMapping("/inv-header/{invHeaderId}")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> findLotsByInvHeader(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long invHeaderId,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Đếm số lượng lot theo invHeader
+     *
+     * @param invHeaderId ID của invHeader
+     * @return Response chứa số lượng lot
+     */
+    @GetMapping("/count/by-inv-header/{invHeaderId}")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> countLotsByInvHeader(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long invHeaderId) {
+        log.info("Nhận yêu cầu đếm lot theo invHeader: {}", invHeaderId);
+        try {
+            Long count = lotService.countLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId);
+            return ResponseUtils.handlerSuccess(Map.of("count", count));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

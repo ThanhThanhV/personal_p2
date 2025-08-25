@@ -4,7 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.InvTransactionRequest;
-import com.xdp.inv.service.ItemTransactionService;
+import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.utils.TaskPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.*;
 public class InvTransactionController {
 
     @Autowired
-    private ItemTransactionService itemTransactionService;
+    private InvTransactionService itemTransactionService;
 
     @PostMapping
     @Operation(summary = "Create new item transaction")

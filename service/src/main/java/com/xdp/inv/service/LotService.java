@@ -10,7 +10,7 @@ import com.xdp.inv.dto.response.LotMergeResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotDetail;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.ItemTransactionRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotDetailRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -18,6 +18,8 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +33,7 @@ import java.util.stream.Collectors;
 public class LotService {
 
     private final InvHeaderService invHeaderService;
-    private final ItemTransactionRepo itemTransactionRepo;
+    private final InvTransactionRepo itemTransactionRepo;
     private final LotMasterRepo lotMasterRepo;
     private final LotDetailRepo lotDetailRepo;
     private final CodeGeneratorService codeGeneratorService;
@@ -328,6 +330,24 @@ public class LotService {
             return BigDecimal.ZERO;
         }
         return BigDecimal.valueOf(unitCost * quantity);
+    }
+
+    /**
+     * Tìm kiếm tất cả lot theo invHeader
+     */
+    public Page<LotMaster> findLotsByInvHeader(RequestContext context, Long invHeaderId, Pageable pageable) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(), pageable);
+    }
+
+    /**
+     * Đếm số lượng lot theo invHeader
+     */
+    public Long countLotsByInvHeader(RequestContext context, Long invHeaderId) {
+        // Validate invHeader tồn tại
+        invHeaderService.findById(context, invHeaderId);
+
+        return lotMasterRepo.countByInvHeader(context.getCompanyId(), invHeaderId);
     }
 
     /**

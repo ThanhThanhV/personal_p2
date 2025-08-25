@@ -259,8 +259,8 @@ public class InvHeaderService {
         return InvHeaderBatch.of(invHeaders, items);
     }
 
-    private ItemTransactionService getItemTransactionService() {
-        return StaticContextAccessor.getBean(ItemTransactionService.class);
+    private InvTransactionService getItemTransactionService() {
+        return StaticContextAccessor.getBean(InvTransactionService.class);
     }
 
 

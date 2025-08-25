@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
-public interface ItemTransactionRepo extends BaseRepo<InvTransaction, Long> {
+public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 
     List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);

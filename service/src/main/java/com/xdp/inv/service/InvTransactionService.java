@@ -8,7 +8,7 @@ import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.repository.ItemTransactionRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
-public class ItemTransactionService {
+public class InvTransactionService {
     @Autowired
-    private ItemTransactionRepo repo;
+    private InvTransactionRepo repo;
 
     @Autowired
     private InvHeaderService invHeaderService;
