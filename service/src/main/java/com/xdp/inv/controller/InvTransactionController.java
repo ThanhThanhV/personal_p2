@@ -153,23 +153,6 @@ public class InvTransactionController {
         }
     }
 
-    @GetMapping("/inv-header/{invHeader}/view")
-    @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
-    public ResponseEntity<?> getAllByInvHeaderForView(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long invHeader,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
-            Pageable pageable) {
-        try {
-            return ResponseUtils.handlerSuccess(itemTransactionService.getAllByInvHeaderForView(RequestContext.of(companyId, requester), invHeader, keyword, status, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
 
     @GetMapping("/item/{itemId}/search")
     @Operation(summary = "Get all item transactions by item ID with paging and status filter")

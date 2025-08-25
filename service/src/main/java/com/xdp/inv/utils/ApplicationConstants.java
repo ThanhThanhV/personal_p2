@@ -157,13 +157,21 @@ public class ApplicationConstants extends Constants {
         lot_split_sources_required("4085", "lot_split_sources_required", "lot_split_sources_required"),
         lot_split_items_required("4086", "lot_split_items_required", "lot_split_items_required"),
 
+        // InvAccounting validation codes
+        inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
+        inv_accounting_accounting_required("4088", "inv_accounting_accounting_required", "inv_accounting_accounting_required"),
+        inv_accounting_type_required("4089", "inv_accounting_type_required", "inv_accounting_type_required"),
+        inv_accounting_amount_required("4090", "inv_accounting_amount_required", "inv_accounting_amount_required"),
+        inv_accounting_type_invalid("4091", "inv_accounting_type_invalid", "inv_accounting_type_invalid"),
+        inv_accounting_item_transaction_not_found("4092", "inv_accounting_item_transaction_not_found", "inv_accounting_item_transaction_not_found"),
+        inv_accounting_list_empty("4093", "inv_accounting_list_empty", "inv_accounting_list_empty"),
+        inv_accounting_ids_empty("4094", "inv_accounting_ids_empty", "inv_accounting_ids_empty"),
 
         // Code Generator validation codes
         code_generator_not_found("4080", "code_generator_not_found", "code_generator_not_found"),
         code_generator_already_exists("4081", "code_generator_already_exists", "code_generator_already_exists"),
 
-
-        header_approve_not_create_lot("4091", "header_approve_not_create_lot", "header_approve_not_create_lot"),
+        header_approve_not_create_lot("4095", "header_approve_not_create_lot", "header_approve_not_create_lot"),
         type_required("4092", "type_required", "type_required"),
         workflow_code_required("4093", "workflow_code_required", "workflow_code_required"),
         entity_required("4094", "entity_required", "entity_required"),
