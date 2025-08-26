@@ -3,8 +3,8 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
-import com.xdp.inv.dto.response.LotMasterRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.models.PersistableEntity;
@@ -129,8 +129,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .itemCode(request.getItemCode())
                 .itemId(request.getItemId())
                 .receiverDate(request.getTransDate())
-                .siteId(request.getSiteId())
-                .warehouseId(request.getWarehouseId())
+                .siteId(request.getFromSiteId()!=null?request.getFromSiteId():request.getToSiteId() )
+                .warehouseId(request.getFromWarehouseId()!=null?request.getFromWarehouseId():request.getToWarehouseId())
                 .expiredDate(expiredDate)
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity

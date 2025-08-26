@@ -19,6 +19,7 @@ public class LotMasterResponse {
     private Long id;
     private String code;
     private String itemCode;
+    private String itemName;
     private Long itemId;
     private Date receiverDate;
     private Long siteId;

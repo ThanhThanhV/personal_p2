@@ -2,15 +2,15 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotAdjustRequest;
+import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotMergeRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.response.LotAdjustResponse;
-import com.xdp.inv.dto.response.LotMasterRequest;
-import com.xdp.inv.dto.response.LotMergeResponse;
+import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotDetail;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.InvTransactionRepo;
+
 import com.xdp.inv.repository.LotDetailRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -27,7 +27,6 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -35,7 +34,7 @@ import java.util.stream.Stream;
 public class LotService {
 
     private final InvHeaderService invHeaderService;
-    private final InvTransactionRepo itemTransactionRepo;
+
     private final LotMasterRepo lotMasterRepo;
     private final LotDetailRepo lotDetailRepo;
     private final CodeGeneratorService codeGeneratorService;
@@ -48,7 +47,7 @@ public class LotService {
 //        }
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
-        List<LotMasterRequest> itemTransactions = itemTransactionRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
+        List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
         if (itemTransactions.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_item_not_found);
         }
@@ -81,7 +80,7 @@ public class LotService {
      */
     public String generateCode(RequestContext context, LotMasterRequest request) {
         try {
-            return generateCode(context, Map.of("TRANSACTION", request.getCode()));
+            return generateCode(context, Map.of("ITEM", request.getItemCode()));
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
@@ -89,7 +88,7 @@ public class LotService {
 
     public String generateCode(RequestContext context, LotMaster request) {
         try {
-            return generateCode(context, Map.of("TRANSACTION", request.getCode()));
+            return generateCode(context, Map.of("ITEM", request.getItemCode()));
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
@@ -112,7 +111,6 @@ public class LotService {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_split_sources_required);
         }
-
         Map<Long, Object> error = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
@@ -259,7 +257,7 @@ public class LotService {
     private LotMasterRequest createLotMasterRequestFromMerge(LotMaster sourceLot) {
         return LotMasterRequest.builder()
                 .id(sourceLot.getInvTransactionId())
-                .code(sourceLot.getCode())
+                .transType(sourceLot.getTransType())
                 .itemId(sourceLot.getItemId())
                 .itemCode(sourceLot.getItemCode())
                 .siteId(sourceLot.getSiteId())
@@ -309,7 +307,7 @@ public class LotService {
     /**
      * Tìm kiếm tất cả lot theo invHeader
      */
-    public Page<LotMaster> findLotsByInvHeader(RequestContext context, Long invHeaderId, Pageable pageable) {
+    public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId, Pageable pageable) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(), pageable);
     }

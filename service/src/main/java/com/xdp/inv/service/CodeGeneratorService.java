@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicLong;
 @Slf4j
 public class CodeGeneratorService {
 
-    @Value("${nspace.generator.defaut:{\"Lot\":{\"pattern\":\"LOT-{TRANSACTION}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Header\":{\"pattern\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"reset\":\"daily\",\"policy\":\"per-object\"},\"Item\":{\"pattern\":\"{TYPE}-{GROUP}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Transaction\":{\"pattern\":\"{HEADER}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"}}}")
+    @Value("${nspace.generator.defaut:{\"Lot\":{\"pattern\":\"LOT-{ITEM}-{YYYY}{MM}{DD}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Header\":{\"pattern\":\"{transType}-{YYYY}{MM}{DD}-{SEQ}\",\"reset\":\"daily\",\"policy\":\"per-object\"},\"Item\":{\"pattern\":\"{TYPE}-{GROUP}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"},\"Transaction\":{\"pattern\":\"{HEADER}-{SEQ}\",\"reset\":\"none\",\"policy\":\"per-object\"}}}")
     private String defaultPattern;
 
     private final CodeGeneratorRepo generatorRepo;

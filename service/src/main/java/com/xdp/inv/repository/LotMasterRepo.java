@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import com.xdp.inv.dto.request.LotMasterRequest;
 
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
@@ -40,11 +42,18 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo invHeader
      */
-    @Query("select lot from LotMaster lot " +
-           "inner join InvTransaction tran on tran.id = lot.invTransactionId " +
-           "where lot.companyId = :companyId and tran.invHeader = :invHeaderId " +
-           "order by lot.createDate desc")
-    Page<LotMaster> findAllByInvHeader(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId, Pageable pageable);
+    @Query("SELECT " +
+           "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
+           "   item.name as itemName, lot.itemId as itemId, " +
+           "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
+           "   lot.expiredDate as expiredDate, lot.quantity as originQuantity, " +
+           "   lot.available as available, lot.status as status " +
+           "FROM LotMaster lot " +
+           "INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId " +
+           "LEFT JOIN Item item ON item.id = lot.itemId " +
+           "WHERE lot.companyId = :companyId AND tran.invHeader = :invHeaderId " +
+           "ORDER BY lot.createDate DESC")
+    Page<LotMasterResponse> findAllByInvHeader(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId, Pageable pageable);
 
     /**
      * Tìm tất cả lot theo invHeader với status
@@ -65,5 +74,29 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
            "inner join InvTransaction tran on tran.id = lot.invTransactionId " +
            "where lot.companyId = :companyId and tran.invHeader = :invHeaderId")
     Long countByInvHeader(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId);
+
+    /**
+     * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
+     * Join với bảng Item và InvHeader để lấy thông tin cần thiết
+     */
+    @Query("SELECT " +
+           "   new com.xdp.inv.dto.request.LotMasterRequest(trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType, " +
+           "   trans.itemId as itemId, item.code as itemCode, trans.toSite as toSiteId, trans.toWarehouse as toWarehouseId," +
+           "   trans.fromSite as fromSiteId,trans.fromWarehouse as fromWarehouseId,null as siteId, null as warehouseId, " +
+           "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +
+           "   trans.state as state, item.name as itemName, item.description as itemDescription, " +
+           "   item.shelfLife as shelfLife, item.unit as itemUnit, header.transDate as transDate, " +
+           "   header.invoiceNo as invoiceNo, header.code as invHeaderCode) " +
+           "FROM InvTransaction trans " +
+           "INNER JOIN Item item ON item.id = trans.itemId " +
+           "INNER JOIN InvHeader header ON header.id = trans.invHeader " +
+           "WHERE trans.companyId = :companyId " +
+           "  AND trans.invHeader = :invHeader " +
+           "  AND trans.status = 1 " +
+           "  AND item.status = 1 " +
+           "ORDER BY trans.createDate DESC")
+    List<LotMasterRequest> findItemTransactionsWithItemForLot(
+            @Param("companyId") Long companyId,
+            @Param("invHeader") Long invHeader);
 
 }
