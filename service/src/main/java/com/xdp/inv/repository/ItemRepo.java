@@ -44,6 +44,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "       AND ('#' = :pricingMethod OR i.pricingMethod = :pricingMethod) " +
             "       AND ('#' = :unit OR i.unit = :unit) " +
             "       AND (-1 = :status OR i.status = :status) " +
+            "       AND ('#' = :accountId OR i.accountId = :accountId) " +
             "    ORDER BY i.createDate DESC ")
     Page<Item> findSearch(
             @Param("companyId") Long companyId,
@@ -54,6 +55,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("goodsPropertyId") Long goodsPropertyId,
             @Param("pricingMethod") String pricingMethod,
             @Param("unit") String unit,
+            @Param("accountId") String accountId,
             @Param("status") Integer status,
             Pageable pageable
     );

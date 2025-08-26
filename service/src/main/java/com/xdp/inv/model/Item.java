@@ -57,7 +57,7 @@ public class Item extends PersistableEntity<Long> {
     private Integer minOnHand;
     //Mức Tồn kho lớn nhất
     private Integer maxOnHand;
-    //tài khoản hoạch toán kế toán
+    //tài khoản hoạch toán
     private String accountId;
 
     @Convert(converter = HashMapConverter.class)
@@ -80,7 +80,6 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
-
                 .leadTime(dto.getLeadTime())
                 .safetyStock(dto.getSafetyStock())
                 .shelfLife(dto.getShelfLife())

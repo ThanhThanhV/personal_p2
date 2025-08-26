@@ -111,10 +111,9 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long,ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
+    public Map<Long, ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
         return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
     }
-
 
 
     @Transactional(readOnly = true)
@@ -123,14 +122,12 @@ public class ItemService {
     }
 
 
-
     @Transactional(readOnly = true)
     public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId,
-                                 Long goodsOriginId,Long goodsPropertyId,String pricingMethod,String unit,
-                                 Integer status, Pageable pageable) {
+                                 Long goodsOriginId, Long goodsPropertyId, String pricingMethod, String unit,
+                                 String accountId, Integer status, Pageable pageable) {
         return itemRepo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId,
-                goodsOriginId,goodsPropertyId,pricingMethod,unit,
-                status, pageable);
+                goodsOriginId, goodsPropertyId, pricingMethod, unit, accountId, status, pageable);
     }
 
     @Transactional(readOnly = true)

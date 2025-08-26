@@ -104,18 +104,19 @@ public class ItemController {
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param type") @RequestParam(value = "goodsTypeId", defaultValue = "-1") Long goodsTypeId,
-            @Parameter(description = "Param group") @RequestParam(value = "goodsGroupId", defaultValue = "-1") Long goodsGroupId,
-            @Parameter(description = "Param group") @RequestParam(value = "goodsOriginId", defaultValue = "-1") Long goodsOriginId,
-            @Parameter(description = "Param group") @RequestParam(value = "goodsPropertyId", defaultValue = "-1") Long goodsPropertyId,
-            @Parameter(description = "Param group") @RequestParam(value = "pricingMethod", defaultValue = "#") String pricingMethod,
-            @Parameter(description = "Param group") @RequestParam(value = "unit", defaultValue = "#") String unit,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+            @Parameter(description = "Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
+            @Parameter(description = "Type") @RequestParam(value = "goodsTypeId", defaultValue = "-1") Long goodsTypeId,
+            @Parameter(description = "Group") @RequestParam(value = "goodsGroupId", defaultValue = "-1") Long goodsGroupId,
+            @Parameter(description = "Origin") @RequestParam(value = "goodsOriginId", defaultValue = "-1") Long goodsOriginId,
+            @Parameter(description = "Properties") @RequestParam(value = "goodsPropertyId", defaultValue = "-1") Long goodsPropertyId,
+            @Parameter(description = "Price method") @RequestParam(value = "pricingMethod", defaultValue = "#") String pricingMethod,
+            @Parameter(description = "AccountId") @RequestParam(value = "accountId", defaultValue = "#") String accountId,
+            @Parameter(description = "Unit") @RequestParam(value = "unit", defaultValue = "#") String unit,
+            @Parameter(description = "Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,
-                    goodsTypeId, goodsGroupId,goodsOriginId,goodsPropertyId,pricingMethod,unit, status, pageable));
+                    goodsTypeId, goodsGroupId,goodsOriginId,goodsPropertyId,pricingMethod,unit,accountId, status, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
