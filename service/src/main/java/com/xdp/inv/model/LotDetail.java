@@ -12,7 +12,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
+ 
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -60,7 +60,7 @@ public class LotDetail extends PersistableEntity<Long> {
     }
 
     public static LotDetail createFromMaster(RequestContext context, LotMaster master) {
-        String type = getTypeFromTransType(master.getTransType());
+        
         BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
         return LotDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -83,7 +83,7 @@ public class LotDetail extends PersistableEntity<Long> {
     }
 
     public static LotDetail createFromMaster(RequestContext context, LotMaster master,Double quantity,String action) {
-        BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
+        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(master.getUnitCost()));
         return LotDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(action)
@@ -96,7 +96,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(master.getQuantity())
+                .quality(quantity)
                 .itemId(master.getItemId())
                 .unitCost(master.getUnitCost())
                 .totalAmount(totalAmount)

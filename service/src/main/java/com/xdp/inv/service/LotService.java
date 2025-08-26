@@ -16,6 +16,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -139,7 +140,14 @@ public class LotService {
                 sourceLot.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
             List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest);
-            lotDetails.addAll(LotDetail.createFromMaster(context, splitLots));
+            // Record SPLIT_OUT from source and SPLIT_IN to each target
+            double totalSplitQuantity = splitRequest.getItems().stream().mapToDouble(item -> item.getQuantity()).sum();
+            if (totalSplitQuantity > 0) {
+                lotDetails.add(LotDetail.createFromMaster(context, sourceLot, -totalSplitQuantity, "SPLIT_OUT"));
+            }
+            splitLots.forEach(newLot -> {
+                lotDetails.add(LotDetail.createFromMaster(context, newLot, newLot.getQuantity(), "SPLIT_IN"));
+            });
             lotMasters.addAll(splitLots);
         });
         if (!error.isEmpty()) {
@@ -195,9 +203,13 @@ public class LotService {
             lotTarget = LotMaster.createLotMaster(context, lotMasterRequest, code, "MERGE", null);
         }
         lotTarget.setQuantity(totalQuantity.doubleValue());
-        LotDetail lotDetail = LotDetail.createFromMaster(context, lotTarget);
+        LotDetail lotDetailCreateOrIn = LotDetail.createFromMaster(context, lotTarget, lotTarget.getQuantity(), request.getTarget() != null ? "MERGE_IN" : "CREATE");
         lotMasterRepo.save(lotTarget);
-        lotDetailRepo.save(lotDetail);
+        lotDetailRepo.save(lotDetailCreateOrIn);
+        // record MERGE_OUT for each source
+        sourceLots.forEach(src -> {
+            lotDetailRepo.save(LotDetail.createFromMaster(context, src, -src.getAvailable(), "MERGE_OUT"));
+        });
         lotMasterRepo.updateAvailable(context.getCompanyId(), 0L, ApplicationConstants.ENTITY_INACTIVE, request.getSource());
         //todo -> create lot detail
     }
@@ -289,8 +301,7 @@ public class LotService {
     private void createLotDetail(RequestContext context, Long lotMasterId, String type,
                                  Double quality, String note, String unit) {
         LotDetail lotDetail = LotDetail.builder()
-                .id(
-                        com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .lotMasterId(lotMasterId)
                 .action(type)
@@ -321,6 +332,21 @@ public class LotService {
         // Validate invHeader tồn tại
         invHeaderService.findById(context, invHeaderId);
         return lotMasterRepo.countByInvHeader(context.getCompanyId(), invHeaderId);
+    }
+
+    /**
+     * Lấy toàn bộ lịch sử LotDetail theo lotMasterId (từ tạo đến đóng)
+     */
+    @Transactional(readOnly = true)
+    public Page<LotDetail> getLotHistory(RequestContext context, Long lotMasterId, org.springframework.data.domain.Pageable pageable) {
+        Pageable effectivePageable = pageable;
+        if (effectivePageable.getSort().isUnsorted()) {
+            effectivePageable = org.springframework.data.domain.PageRequest.of(
+                    pageable.getPageNumber(), pageable.getPageSize(),
+                    org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "createDate")
+            );
+        }
+        return lotDetailRepo.findByCompanyIdAndLotMasterId(context.getCompanyId(), lotMasterId, effectivePageable);
     }
 
 }
