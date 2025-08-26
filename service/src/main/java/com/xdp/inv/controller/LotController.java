@@ -5,7 +5,6 @@ import com.xdp.inv.dto.request.LotAdjustRequest;
 import com.xdp.inv.dto.request.LotMergeRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.response.LotAdjustResponse;
-import com.xdp.inv.dto.response.LotMergeResponse;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.TaskPermission;
@@ -118,18 +117,16 @@ public class LotController {
      * @param invHeaderId ID của invHeader
      * @return Response chi tiết về danh sách lot
      */
-    @GetMapping("/inv-header/{invHeaderId}")
+    @PostMapping("/inv-header/{invHeaderId}")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> findLotsByInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestParam(value = "status", defaultValue = "-1") Integer status,
             @RequestBody LotSearch search,
-
             @PathVariable Long invHeaderId,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId,search, pageable));
+            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
