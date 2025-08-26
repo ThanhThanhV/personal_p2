@@ -76,7 +76,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
             "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available, lot.status as status) " +
+            "   lot.available as available,lot.totalAmount, lot.status as status) " +
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
             "WHERE lot.companyId = :companyId " +
@@ -102,7 +102,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
             "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available, lot.status as status) " +
+            "   lot.available as available,lot.totalAmount, lot.status as status) " +
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
             "WHERE lot.companyId = :companyId " +
