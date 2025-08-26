@@ -170,8 +170,14 @@ public class InvTransactionService {
     @Transactional
     public InvTransaction create(RequestContext context, InvTransactionRequest request) {
         valid(context, request);
+
+
         // Validate InvHeader exists
-        invHeaderService.findById(context, request.getInvHeader());
+        InvHeader invHeader= invHeaderService.findById(context, request.getInvHeader());
+        if (request.getCode() == null) {
+            String code = generateCode(context, invHeader);
+            request.setCode(code);
+        }
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
         return repo.save(InvTransaction.of(context, request, item));
