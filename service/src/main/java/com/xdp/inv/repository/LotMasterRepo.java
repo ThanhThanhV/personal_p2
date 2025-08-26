@@ -43,11 +43,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Tìm tất cả lot theo invHeader
      */
     @Query("SELECT " +
-           "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
+           "   new com.xdp.inv.dto.response.LotMasterResponse(lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
            "   item.name as itemName, lot.itemId as itemId, " +
            "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
-           "   lot.expiredDate as expiredDate, lot.quantity as originQuantity, " +
-           "   lot.available as available, lot.status as status " +
+           "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
+           "   lot.available as available, lot.status as status) " +
            "FROM LotMaster lot " +
            "INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId " +
            "LEFT JOIN Item item ON item.id = lot.itemId " +

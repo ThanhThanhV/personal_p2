@@ -47,6 +47,7 @@ public class LotMaster extends PersistableEntity<Long> {
     private Date receiverDate;
     //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     private Date expiredDate;
+
     //tổng số hàng nhập về
     private Double quantity;
     //số lượng còn lại
@@ -57,6 +58,10 @@ public class LotMaster extends PersistableEntity<Long> {
     private Double unitCost;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
+    //quản lý lô gốc
+    private String parentType;
+    private Long parentId;
+
 
     public void setAvailable(Double available) {
         this.available = available;
@@ -77,14 +82,14 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
-        return createLotMaster(context, request, lotCode, 0L);
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, String parentType,Long parentId) {
+        return createLotMaster(context, request, lotCode, 0L,parentType,parentId);
     }
 
     public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
         BigDecimal totalAmount = BigDecimal.valueOf(request.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
         //nếu request không có unit thì lấy từ master
-        String unit=request.getUnit()!=null?request.getUnit():master.getUnit();
+        String unit = request.getUnit() != null ? request.getUnit() : master.getUnit();
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -112,7 +117,7 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index,String parentType,Long parentId) {
         Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -129,8 +134,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .itemCode(request.getItemCode())
                 .itemId(request.getItemId())
                 .receiverDate(request.getTransDate())
-                .siteId(request.getFromSiteId()!=null?request.getFromSiteId():request.getToSiteId() )
-                .warehouseId(request.getFromWarehouseId()!=null?request.getFromWarehouseId():request.getToWarehouseId())
+                .siteId(request.getFromSiteId() != null ? request.getFromSiteId() : request.getToSiteId())
+                .warehouseId(request.getFromWarehouseId() != null ? request.getFromWarehouseId() : request.getToWarehouseId())
                 .expiredDate(expiredDate)
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity

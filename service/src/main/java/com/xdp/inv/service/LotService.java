@@ -55,7 +55,7 @@ public class LotService {
         List<LotDetail> lotDetails = new ArrayList<>();
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
-            LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
+            LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode,"TRANSACTION", transaction.getId());
             LotDetail lotDetail = LotDetail.createFromMaster(context, lotMaster);
             lotMasters.add(lotMaster);
             lotDetails.add(lotDetail);
@@ -118,6 +118,7 @@ public class LotService {
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
             LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
             splitRequest.setQuantity(sourceLot.getQuantity());
+
             splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
                 error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
@@ -139,6 +140,11 @@ public class LotService {
         lotDetailRepo.saveAll(lotDetails);
         return Map.of();
     }
+
+//
+//    public LotMaster createLotDetailFromAction(RequestContext context, LotMaster lotMaster, Long quantity, String action) {
+//        LotDetail.createFromMaster(context,lotMaster,)
+//    }
 
     public List<LotMaster> splitLotMaster(RequestContext context, LotMaster master, LotSplitRequest request) {
         List<LotMaster> lotMasters = new ArrayList<>();
@@ -179,7 +185,7 @@ public class LotService {
         }else{
             LotMasterRequest lotMasterRequest=createLotMasterRequestFromMerge(sourceLots.getFirst());
             String code=generateCode(context,lotMasterRequest);
-            lotTarget=LotMaster.createLotMaster(context,lotMasterRequest,code);
+            lotTarget=LotMaster.createLotMaster(context,lotMasterRequest,code,"MERGE",null);
         }
         lotTarget.setQuantity(totalQuantity);
         LotDetail lotDetail= LotDetail.createFromMaster(context,lotTarget);
@@ -286,7 +292,7 @@ public class LotService {
                 .lotMasterId(lotMasterId)
                 .itemId(null) // Will be set from LotMaster
                 .transDate(new Date())
-                .type(type)
+                .action(type)
                 .quality(quality)
                 .unit(unit)
                 .build();

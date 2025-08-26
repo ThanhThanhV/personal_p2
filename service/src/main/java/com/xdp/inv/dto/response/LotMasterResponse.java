@@ -25,7 +25,7 @@ public class LotMasterResponse {
     private Long siteId;
     private Long warehouseId;
     private Date expiredDate;
-    private Double originQuantity;
+    private Double quantity;
     private Double available;
     private Integer status;
 }

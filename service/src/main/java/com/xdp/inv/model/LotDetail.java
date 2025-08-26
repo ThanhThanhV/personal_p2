@@ -39,7 +39,7 @@ public class LotDetail extends PersistableEntity<Long> {
     //Lấy từ item master
     private String transType;
     //enum ApplicationConstants.TransactionType
-    private String type;
+    private String action;
     //số lượng
     private Double quality;
     private String transactionRef;
@@ -60,7 +60,29 @@ public class LotDetail extends PersistableEntity<Long> {
         BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
         return LotDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .type(type)
+                .action("CREATE")
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(master.getId())
+                .transType(master.getTransType())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .quality(master.getQuantity())
+                .itemId(master.getItemId())
+                .unitCost(master.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(master.getUnit())
+                .build();
+    }
+
+    public static LotDetail createFromMaster(RequestContext context, LotMaster master,Double quantity,String action) {
+        BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
+        return LotDetail.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(action)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
