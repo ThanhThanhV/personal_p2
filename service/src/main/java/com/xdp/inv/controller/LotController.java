@@ -138,7 +138,7 @@ public class LotController {
      * Tìm kiếm tất cả
      * @return Response chi tiết về danh sách lot
      */
-    @PostMapping("/search}")
+    @PostMapping("/search")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> search(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -169,6 +169,23 @@ public class LotController {
         try {
             Long count = lotService.countLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId);
             return ResponseUtils.handlerSuccess(Map.of("count", count));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Lấy toàn bộ lịch sử giao dịch của một lot (LotDetail)
+     */
+    @GetMapping("/{lotMasterId}/history")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getLotHistory(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long lotMasterId,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.getLotHistory(RequestContext.of(companyId, requester), lotMasterId, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
