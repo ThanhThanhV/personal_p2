@@ -88,7 +88,7 @@ public class InvTransactionController {
             @RequestHeader("uid") String requester,
             @PathVariable Long id) {
         try {
-            return ResponseUtils.handlerSuccess(itemTransactionService.findById(RequestContext.of(companyId, requester), id));
+            return ResponseUtils.handlerSuccess(itemTransactionService.getById(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
