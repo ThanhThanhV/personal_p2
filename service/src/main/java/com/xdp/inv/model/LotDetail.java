@@ -60,7 +60,6 @@ public class LotDetail extends PersistableEntity<Long> {
     }
 
     public static LotDetail createFromMaster(RequestContext context, LotMaster master) {
-        
         BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
         return LotDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())

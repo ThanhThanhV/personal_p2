@@ -27,5 +27,6 @@ public class LotMasterResponse {
     private Date expiredDate;
     private Double quantity;
     private Double available;
+    private Double totalAmount;
     private Integer status;
 }
