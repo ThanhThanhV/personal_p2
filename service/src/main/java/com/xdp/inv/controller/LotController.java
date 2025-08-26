@@ -111,6 +111,7 @@ public class LotController {
         }
     }
 
+
     /**
      * Tìm kiếm tất cả lot theo invHeader
      *
@@ -131,6 +132,26 @@ public class LotController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+
+    /**
+     * Tìm kiếm tất cả
+     * @return Response chi tiết về danh sách lot
+     */
+    @PostMapping("/search}")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> search(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.search(RequestContext.of(companyId, requester), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 
     /**
      * Đếm số lượng lot theo invHeader

@@ -20,6 +20,16 @@ public class LotSearch {
     private Integer status = -1;
     private Date fromExpired;
     private Date toExpired;
+    @Builder.Default
+    private Long warehouseId = -1L;
+
+
+    public Long getWarehouseId() {
+        if (warehouseId == null) {
+            return -1L;
+        }
+        return warehouseId;
+    }
 
     public Integer getStatus() {
         if (status == null) {

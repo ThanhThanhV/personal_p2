@@ -23,7 +23,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -68,6 +67,17 @@ public class LotService {
     public void createLotsFromInvHeader(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         createLotsFromInvHeader(context, invHeader);
+    }
+
+    /**
+     * Tìm kiếm lots theo warehouse theo paging với các bộ lọc tùy chọn
+     */
+    @Transactional(readOnly = true)
+    public Page<LotMasterResponse> search(RequestContext context,
+                                                       LotSearch lotSearch,
+                                                       Pageable pageable) {
+        return lotMasterRepo.findByWarehouse(context.getCompanyId(), lotSearch.getWarehouseId(),
+                lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable);
     }
 
 
@@ -140,22 +150,12 @@ public class LotService {
         return Map.of();
     }
 
-//
-//    public LotMaster createLotDetailFromAction(RequestContext context, LotMaster lotMaster, Long quantity, String action) {
-//        LotDetail.createFromMaster(context,lotMaster,)
-//    }
-
     public List<LotMaster> splitLotMaster(RequestContext context, LotMaster master, LotSplitRequest request) {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(master.getIndex());
         request.getItems().forEach(item -> {
-            LotMaster lotSplit = LotMaster.splitLotMaster(context, master, item, index.addAndGet(1L));
-            if (lotSplit.getUnit() == null) {
-                lotSplit.setUnit(master.getUnit());
-            }
-            String code = generateCode(context, master);
-            lotSplit.setCode(code);
-            lotMasters.add(lotSplit);
+            LotMaster lotMaster = LotMaster.splitLotMaster(context, master, item, index.incrementAndGet());
+            lotMasters.add(lotMaster);
         });
         return lotMasters;
     }
@@ -289,32 +289,20 @@ public class LotService {
     private void createLotDetail(RequestContext context, Long lotMasterId, String type,
                                  Double quality, String note, String unit) {
         LotDetail lotDetail = LotDetail.builder()
-                .id(com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
+                .id(
+                        com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .lotMasterId(lotMasterId)
-                .itemId(null) // Will be set from LotMaster
-                .transDate(new Date())
                 .action(type)
                 .quality(quality)
                 .unit(unit)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(new Date())
+                .modifiedDate(new Date())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
-
         lotDetailRepo.save(lotDetail);
-    }
-
-    /**
-     * Helper method để tính tổng amount
-     */
-    private BigDecimal calculateTotalAmount(Double unitCost, Double quantity) {
-        if (unitCost == null || quantity == null) {
-            return BigDecimal.ZERO;
-        }
-        return BigDecimal.valueOf(unitCost * quantity);
     }
 
     /**
@@ -332,26 +320,7 @@ public class LotService {
     public Long countLotsByInvHeader(RequestContext context, Long invHeaderId) {
         // Validate invHeader tồn tại
         invHeaderService.findById(context, invHeaderId);
-
         return lotMasterRepo.countByInvHeader(context.getCompanyId(), invHeaderId);
     }
 
-    /**
-     * Helper method để tính average unit cost
-     */
-    private Double calculateAverageUnitCost(List<LotMaster> lots) {
-        if (lots.isEmpty()) {
-            return 0.0;
-        }
-
-        double totalCost = lots.stream()
-                .mapToDouble(lot -> lot.getUnitCost() != null ? lot.getUnitCost() * lot.getAvailable() : 0.0)
-                .sum();
-
-        double totalQuantity = lots.stream()
-                .mapToDouble(LotMaster::getAvailable)
-                .sum();
-
-        return totalQuantity > 0 ? totalCost / totalQuantity : 0.0;
-    }
 }
