@@ -8,8 +8,8 @@ import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -180,22 +180,22 @@ public class InvTransactionService {
 
 
         // Validate InvHeader exists
-        InvHeader invHeader= invHeaderService.findById(context, request.getInvHeader());
+        InvHeader invHeader = invHeaderService.findById(context, request.getInvHeader());
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
             request.setCode(code);
         }
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
-        InvTransaction invTransaction= repo.save(InvTransaction.of(context, request, item));
-        if(request.getAccount()!=null){
-            invAccountingService.createOrUpdateBatch(context,invTransaction,request.getAccount());
+        InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
+        if (request.getAccount() != null) {
+            invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
         }
         return invTransaction;
     }
 
     @Transactional
-    public InvTransaction update(RequestContext context, Long id, InvTransactionRequest request) {
+    public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
         InvTransaction invTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
@@ -203,11 +203,13 @@ public class InvTransactionService {
         // Validate Item exists
         itemService.findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
-        invTransaction=repo.save(invTransaction);
-        if(request.getAccount()!=null){
-            invAccountingService.createOrUpdateBatch(context,invTransaction,request.getAccount());
+        invTransaction = repo.save(invTransaction);
+        List<InvAccounting> accounts = new ArrayList<>();
+        if (request.getAccount() != null) {
+            accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
         }
-        return invTransaction;
+
+        return InvTransactionResponse.of(invTransaction, accounts);
     }
 
     @Transactional
@@ -234,17 +236,17 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public InvTransaction findById(RequestContext context, Long id) {
-        return  repo.findByCompanyIdAndId(context.getCompanyId(), id)
+        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
     }
 
 
     @Transactional(readOnly = true)
     public InvTransactionResponse getById(RequestContext context, Long id) {
-        InvTransaction invTransaction=  repo.findByCompanyIdAndId(context.getCompanyId(), id)
+        InvTransaction invTransaction = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
-        List<InvAccounting> accounts= invAccountingService.findByItemTransaction(context,invTransaction);
-        return InvTransactionResponse.of(invTransaction,accounts);
+        List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
+        return InvTransactionResponse.of(invTransaction, accounts);
     }
 
 
@@ -284,7 +286,6 @@ public class InvTransactionService {
     public Page<ItemTransactionResponse> getAllByInvHeaderForView(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, keyword, status, pageable);
     }
-
 
 
     @Transactional(readOnly = true)
