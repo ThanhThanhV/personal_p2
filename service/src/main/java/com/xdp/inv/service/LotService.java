@@ -313,9 +313,9 @@ public class LotService {
     /**
      * Tìm kiếm tất cả lot theo invHeader
      */
-    public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId, Pageable pageable) {
+    public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId,Integer status, Pageable pageable) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(), pageable);
+        return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(),status, pageable);
     }
 
     /**

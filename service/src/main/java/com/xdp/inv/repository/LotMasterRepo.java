@@ -48,12 +48,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
            "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
            "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
            "   lot.available as available, lot.status as status) " +
+
            "FROM LotMaster lot " +
            "INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId " +
            "LEFT JOIN Item item ON item.id = lot.itemId " +
            "WHERE lot.companyId = :companyId AND tran.invHeader = :invHeaderId " +
+            " AND (-1 = :status OR lot.status = :status)" +
            "ORDER BY lot.createDate DESC")
-    Page<LotMasterResponse> findAllByInvHeader(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId, Pageable pageable);
+    Page<LotMasterResponse> findAllByInvHeader(@Param("companyId") Long companyId,
+                                               @Param("invHeaderId") Long invHeaderId,
+                                               @Param("status") Integer status,
+                                               Pageable pageable);
 
     /**
      * Tìm tất cả lot theo invHeader với status

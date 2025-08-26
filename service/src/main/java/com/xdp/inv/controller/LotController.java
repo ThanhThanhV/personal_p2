@@ -122,10 +122,11 @@ public class LotController {
     public ResponseEntity<?> findLotsByInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
+            @RequestParam(value = "status", defaultValue = "-1") Integer status,
             @PathVariable Long invHeaderId,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId, pageable));
+            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId,status, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
