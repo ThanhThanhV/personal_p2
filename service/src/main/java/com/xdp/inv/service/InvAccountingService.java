@@ -14,8 +14,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -36,6 +36,38 @@ public class InvAccountingService {
         InvAccounting invAccounting = InvAccounting.of(context, request);
         return invAccountingRepo.save(invAccounting);
     }
+
+
+    /**
+     * Tạo nhiều InvAccounting cùng lúc
+     */
+    @Transactional
+    public List<InvAccounting> createOrUpdateBatch(RequestContext context, InvTransaction invTransaction, List<InvAccountingRequest> requests) {
+        Map<String,InvAccounting> mapper=  invAccountingRepo.findByHash(context.getCompanyId(),invTransaction.getId()).collect(Collectors.toMap(InvAccounting::getHash,item -> item ));
+        List<InvAccounting> accounts=new ArrayList<>();
+        Set<String> hashInUse=new HashSet<>();
+        requests.forEach(request->{
+            //update
+            if(mapper.containsKey(request.getHash(context))){
+                InvAccounting exits= mapper.get(request.getHash(context));
+                exits.updateFrom(context,request);
+                hashInUse.add(exits.getHash());
+                accounts.add(exits);
+            // create
+            }else {
+                validateRequest(request);
+                request.setItemTransactionId(invTransaction.getId());
+                InvAccounting insert= InvAccounting.of(context, request);
+                accounts.add(insert);
+                hashInUse.add(insert.getHash());
+            }
+        });
+        List<InvAccounting> saved= invAccountingRepo.saveAll(accounts);
+        mapper.keySet().removeAll(hashInUse);
+        invAccountingRepo.deleteAll(mapper.values());
+        return saved;
+    }
+
 
     /**
      * Tạo nhiều InvAccounting cùng lúc
@@ -87,6 +119,14 @@ public class InvAccountingService {
         validateItemTransaction(context, itemTransactionId);
         return invAccountingRepo.findByCompanyIdAndItemTransactionId(context.getCompanyId(), itemTransactionId);
     }
+
+
+    @Transactional(readOnly = true)
+    public List<InvAccounting> findByItemTransaction(RequestContext context, InvTransaction invTransaction) {
+        return invAccountingRepo.findByCompanyIdAndItemTransactionId(context.getCompanyId(), invTransaction.getId());
+    }
+
+
 
     /**
      * Xóa InvAccounting theo ID

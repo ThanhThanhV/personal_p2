@@ -36,6 +36,8 @@ public class InvTransactionRequest {
     private BigDecimal totalAmount;
     private String state;
 
+    List<InvAccountingRequest> account;
+
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 

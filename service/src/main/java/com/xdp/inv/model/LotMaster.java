@@ -83,6 +83,8 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
         BigDecimal totalAmount = BigDecimal.valueOf(request.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
+        //nếu request không có unit thì lấy từ master
+        String unit=request.getUnit()!=null?request.getUnit():master.getUnit();
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -94,6 +96,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .code(request.getCode())
                 .invTransactionId(master.getInvTransactionId())
                 .index(index)
+                .transType(master.getTransType())
                 .itemCode(master.getItemCode())
                 .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
@@ -102,7 +105,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .expiredDate(master.getExpiredDate())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
-                .unit(request.getUnit())
+                .unit(unit)
                 .unitCost(master.getUnitCost())
                 .totalAmount(totalAmount)
                 .build();
@@ -120,6 +123,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
+                .transType(request.getTransType())
                 .invTransactionId(request.getId())
                 .index(index)
                 .itemCode(request.getItemCode())

@@ -2,12 +2,15 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionRequest;
+import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -42,6 +45,10 @@ public class InvTransactionService {
 
     @Autowired
     private CodeGeneratorService codeGeneratorService;
+    @Autowired
+    private InvAccountingService invAccountingService;
+    @Autowired
+    private InvAccountingRepo invAccountingRepo;
 
 
     private void valid(RequestContext context, InvTransactionRequest request) {
@@ -180,19 +187,27 @@ public class InvTransactionService {
         }
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
-        return repo.save(InvTransaction.of(context, request, item));
+        InvTransaction invTransaction= repo.save(InvTransaction.of(context, request, item));
+        if(request.getAccount()!=null){
+            invAccountingService.createOrUpdateBatch(context,invTransaction,request.getAccount());
+        }
+        return invTransaction;
     }
 
     @Transactional
     public InvTransaction update(RequestContext context, Long id, InvTransactionRequest request) {
-        InvTransaction itemTransaction = findById(context, id);
+        InvTransaction invTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
         invHeaderService.findById(context, request.getInvHeader());
         // Validate Item exists
         itemService.findById(context, request.getItemId());
-        itemTransaction.updateFrom(context, request);
-        return repo.save(itemTransaction);
+        invTransaction.updateFrom(context, request);
+        invTransaction=repo.save(invTransaction);
+        if(request.getAccount()!=null){
+            invAccountingService.createOrUpdateBatch(context,invTransaction,request.getAccount());
+        }
+        return invTransaction;
     }
 
     @Transactional
@@ -219,9 +234,19 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public InvTransaction findById(RequestContext context, Long id) {
-        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
+        return  repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
     }
+
+
+    @Transactional(readOnly = true)
+    public InvTransactionResponse getById(RequestContext context, Long id) {
+        InvTransaction invTransaction=  repo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
+        List<InvAccounting> accounts= invAccountingService.findByItemTransaction(context,invTransaction);
+        return InvTransactionResponse.of(invTransaction,accounts);
+    }
+
 
     @Transactional(readOnly = true)
     public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {

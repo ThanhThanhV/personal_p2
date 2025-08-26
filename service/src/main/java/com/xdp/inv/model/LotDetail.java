@@ -29,8 +29,6 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LotDetail extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private Long lotMasterId;
     private Long itemId;
@@ -38,6 +36,8 @@ public class LotDetail extends PersistableEntity<Long> {
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date transDate;
+    //Lấy từ item master
+    private String transType;
     //enum ApplicationConstants.TransactionType
     private String type;
     //số lượng
@@ -65,6 +65,9 @@ public class LotDetail extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
+                .lotMasterId(master.getId())
+                .transType(master.getTransType())
+                .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quality(master.getQuantity())

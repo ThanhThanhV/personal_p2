@@ -15,7 +15,8 @@ public class LotSplitItem {
     private Double quantity;
     private String unit;
     //percent, unit
-    private String type; // UNIT hoặc PERCENT
+    @Builder.Default
+    private String type="UNIT"; // UNIT hoặc PERCENT
     private Double percentage;
 }
 

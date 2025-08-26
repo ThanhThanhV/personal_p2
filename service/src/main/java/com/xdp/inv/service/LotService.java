@@ -112,23 +112,25 @@ public class LotService {
         if (requests == null || requests.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_split_sources_required);
         }
+
         Map<Long, Object> error = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
         List<LotDetail> lotDetails = new ArrayList<>();
-        lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(lotMaster -> {
-            LotSplitRequest splitRequest = splitRequestMap.get(lotMaster.getId());
-            splitRequest.setQuantity(lotMaster.getQuantity());
+        lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
+            LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
+            splitRequest.setQuantity(sourceLot.getQuantity());
+            splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
-                error.put(lotMaster.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
+                error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
             } else if (splitRequest.getRemainder() > 0) {
-                lotMaster.setAvailable(splitRequest.getRemainder());
-                lotMasters.add(lotMaster);
+                sourceLot.setAvailable(splitRequest.getRemainder());
+                lotMasters.add(sourceLot);
             } else if (splitRequest.getRemainder() == 0) {
-                lotMaster.setAvailable(splitRequest.getRemainder());
-                lotMaster.setStatus(ApplicationConstants.ENTITY_INACTIVE);
+                sourceLot.setAvailable(splitRequest.getRemainder());
+                sourceLot.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
-            List<LotMaster> splitLots = splitLotMaster(context, lotMaster, splitRequest);
+            List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest);
             lotDetails.addAll(LotDetail.createFromMaster(context, splitLots));
             lotMasters.addAll(splitLots);
         });
@@ -142,11 +144,13 @@ public class LotService {
 
     public List<LotMaster> splitLotMaster(RequestContext context, LotMaster master, LotSplitRequest request) {
         List<LotMaster> lotMasters = new ArrayList<>();
-        request.calculateQuantities();
         AtomicLong index = new AtomicLong(master.getIndex());
         request.getItems().forEach(item -> {
             LotMaster lotSplit = LotMaster.splitLotMaster(context, master, item, index.addAndGet(1L));
-            String code = generateCode(context, lotSplit);
+            if(lotSplit.getUnit()==null){
+                lotSplit.setUnit(master.getUnit());
+            }
+            String code = generateCode(context, master);
             lotSplit.setCode(code);
             lotMasters.add(lotSplit);
         });

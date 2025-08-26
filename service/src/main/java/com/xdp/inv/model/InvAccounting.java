@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvAccountingRequest;
@@ -16,7 +17,6 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
 import java.util.List;
 
 @Entity
@@ -44,8 +44,11 @@ public class InvAccounting extends PersistableEntity<Long> {
     //bản tệ
     private Double amount;
 
-    public static List<InvAccounting> of(RequestContext context, List<InvAccountingRequest> requests){
-        return requests.stream().map(item->InvAccounting.of(context,item)).toList();
+    @JsonIgnore
+    private String hash;
+
+    public static List<InvAccounting> of(RequestContext context, List<InvAccountingRequest> requests) {
+        return requests.stream().map(item -> InvAccounting.of(context, item)).toList();
     }
 
     public static InvAccounting of(RequestContext context, InvAccountingRequest request) {
@@ -59,6 +62,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .itemTransactionId(request.getItemTransactionId())
                 .accounting(request.getAccounting())
+                .hash(createHash(context, request))
                 .segmentId(request.getSegmentId())
                 .type(request.getType())
                 .amount(request.getAmount())
@@ -83,6 +87,10 @@ public class InvAccounting extends PersistableEntity<Long> {
         if (request.getAmount() != null) {
             this.amount = request.getAmount();
         }
+    }
+
+    public static String createHash(RequestContext context, InvAccountingRequest request) {
+        return context.getCompanyId() + "#" + request.getItemTransactionId() + "#" + request.getType() + "#" + request.getAccounting() + "#" + request.getSegmentId();
     }
 
 }
