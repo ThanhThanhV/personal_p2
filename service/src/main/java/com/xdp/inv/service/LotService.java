@@ -166,22 +166,21 @@ public class LotService {
         return lotMasterRepo.getById(context.getCompanyId(), id).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
     }
 
+
     /**
      * Merge nhiều lot thành một lot duy nhất
      */
     @Transactional
     public void mergeLots(RequestContext context, LotMergeRequest request) {
-        if (request.getSourceLotIds().size() < 2) {
+        if (request.getSource().size() < 2) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
         // Validate và lấy thông tin các source lots
-        List<LotMaster> sourceLots = lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSourceLotIds()).toList();
-        // Calculate total quantity
+        List<LotMaster> sourceLots = lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSource()).toList();
         Double totalQuantity = sourceLots.parallelStream().mapToDouble(LotMaster::getAvailable).sum();
-        //
         LotMaster lotTarget;
-        if (request.getTargetLotId() != null) {
-            lotTarget = getLotById(context, request.getTargetLotId());
+        if (request.getTarget() != null) {
+            lotTarget = getLotById(context, request.getTarget());
         } else {
             LotMasterRequest lotMasterRequest = createLotMasterRequestFromMerge(sourceLots.getFirst());
             String code = generateCode(context, lotMasterRequest);
@@ -191,7 +190,7 @@ public class LotService {
         LotDetail lotDetail = LotDetail.createFromMaster(context, lotTarget);
         lotMasterRepo.save(lotTarget);
         lotDetailRepo.save(lotDetail);
-        lotMasterRepo.updateQuantity(context.getCompanyId(), 0L, ApplicationConstants.ENTITY_INACTIVE, request.getSourceLotIds());
+        lotMasterRepo.updateAvailable(context.getCompanyId(), 0L, ApplicationConstants.ENTITY_INACTIVE, request.getSource());
         //todo -> create lot detail
     }
 

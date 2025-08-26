@@ -115,13 +115,6 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
-    public InvHeader viewById(RequestContext context, Long id) {
-        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
-    }
-
-
-    @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch searchRequest, Pageable pageable) {
         // Validate search parameters
         if (searchRequest == null) {

@@ -34,9 +34,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
 
     @Modifying
-    @Query("update LotMaster  lot set lot.quantity= :quantity, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
-    public void updateQuantity(@Param("companyId") Long companyId,
-                               @Param("quantity") Long quantity,
+    @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
+    public void updateAvailable(@Param("companyId") Long companyId,
+                               @Param("available") Long available,
                                @Param("status") Integer status,
                                @Param("ids") Set<Long> ids);
 

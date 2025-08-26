@@ -18,6 +18,6 @@ import java.util.Set;
 @AllArgsConstructor
 public class LotMergeRequest {
     
-    private Set<Long> sourceLotIds;
-    private Long targetLotId;
+    private Set<Long> source;
+    private Long target;
 }

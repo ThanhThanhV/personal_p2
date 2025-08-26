@@ -81,7 +81,7 @@ public class LotController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @RequestBody LotMergeRequest request) {
-        log.info("Nhận yêu cầu merge lot: {}", request.getSourceLotIds());
+        log.info("Nhận yêu cầu merge lot: {}", request.getSource());
         try {
             lotService.mergeLots(RequestContext.of(companyId, requester), request);
             return ResponseUtils.handlerSuccess();
