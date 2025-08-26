@@ -2,7 +2,10 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -11,7 +14,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
 
+import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 @Entity
 @Data
@@ -31,15 +36,52 @@ public class LotDetail extends PersistableEntity<Long> {
     private Long itemId;
     //ngày giao dịch
     @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape=JsonFormat.Shape.STRING, pattern="yyyy-MM-dd'T'HH:mm:ssZ", timezone="Asia/Ho_Chi_Minh")
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date transDate;
-    //enum ApplicationConstants.InventoryType
+    //enum ApplicationConstants.TransactionType
     private String type;
     //số lượng
     private Double quality;
-    private String invoiceNo;
+    private String transactionRef;
     //đơn vị tính
     private String unit;
+    //giá
+    private Double unitCost;
+    //total amount = unitCost * quantity
+    private BigDecimal totalAmount;
 
+
+    public static List<LotDetail> createFromMaster(RequestContext context, List<LotMaster> masters) {
+        return masters.stream().map(item -> createFromMaster(context, item)).toList();
+    }
+
+    public static LotDetail createFromMaster(RequestContext context, LotMaster master) {
+        String type = getTypeFromTransType(master.getTransType());
+        BigDecimal totalAmount = BigDecimal.valueOf(master.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
+        return LotDetail.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .type(type)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .quality(master.getQuantity())
+                .itemId(master.getItemId())
+                .unitCost(master.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(master.getUnit())
+                .build();
+    }
+
+    protected static String getTypeFromTransType(String transType) {
+        if (transType.toUpperCase().startsWith(ApplicationConstants.InventoryType.GRN.name())) {
+            return ApplicationConstants.TransactionType.IN.name();
+        } else if (transType.toUpperCase().startsWith(ApplicationConstants.InventoryType.GI.name())) {
+            return ApplicationConstants.TransactionType.OUT.name();
+        }
+        return null;
+    }
 
 }

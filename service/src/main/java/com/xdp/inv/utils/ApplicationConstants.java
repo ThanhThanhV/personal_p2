@@ -23,7 +23,7 @@ public class ApplicationConstants extends Constants {
 
 
     /**
-     * GR - Goods Receipt Nhập kho
+     * GRN - Goods Receipt Note Phiếu nhập kho
      * GI - Goods Issue Xuất kho
      * ADJUSTMENT - Điều chỉnh tồn kho
      * TRANSFER - Điều chuyển
@@ -32,8 +32,17 @@ public class ApplicationConstants extends Constants {
      * CREATE - Tạo lot mới
      */
     public enum InventoryType {
-        GR, GI, ADJUSTMENT, TRANSFER, SPLIT, MERGE, CREATE
+        GRN, GI, ADJUSTMENT, TRANSFER, SPLIT, MERGE, CREATE
     }
+
+    /**
+     * IN  - Nhập
+     * OUT - Xuất
+     */
+    public enum TransactionType {
+        IN, OUT, MERGE, SPLIT
+    }
+
 
     /**
      * common - quy tắc sinh mã chung

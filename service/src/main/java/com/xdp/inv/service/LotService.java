@@ -27,6 +27,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -52,11 +53,16 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_item_not_found);
         }
         List<LotMaster> lotMasters = new ArrayList<>();
+        List<LotDetail> lotDetails = new ArrayList<>();
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
-            lotMasters.add(LotMaster.createLotMaster(context, transaction, lotCode));
+            LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
+            LotDetail lotDetail = LotDetail.createFromMaster(context, lotMaster);
+            lotMasters.add(lotMaster);
+            lotDetails.add(lotDetail);
         });
         lotMasterRepo.saveAll(lotMasters);
+        lotDetailRepo.saveAll(lotDetails);
     }
 
     @Transactional
@@ -109,6 +115,7 @@ public class LotService {
         Map<Long, Object> error = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
+        List<LotDetail> lotDetails = new ArrayList<>();
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(lotMaster -> {
             LotSplitRequest splitRequest = splitRequestMap.get(lotMaster.getId());
             splitRequest.setQuantity(lotMaster.getQuantity());
@@ -121,12 +128,15 @@ public class LotService {
                 lotMaster.setAvailable(splitRequest.getRemainder());
                 lotMaster.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
-            lotMasters.addAll(splitLotMaster(context, lotMaster, splitRequest));
+            List<LotMaster> splitLots = splitLotMaster(context, lotMaster, splitRequest);
+            lotDetails.addAll(LotDetail.createFromMaster(context, splitLots));
+            lotMasters.addAll(splitLots);
         });
         if (!error.isEmpty()) {
             return Map.of("errors", error);
         }
         lotMasterRepo.saveAll(lotMasters);
+        lotDetailRepo.saveAll(lotDetails);
         return Map.of();
     }
 
@@ -143,111 +153,38 @@ public class LotService {
         return lotMasters;
     }
 
+    @Transactional(readOnly = true)
+    public LotMaster getLotById(RequestContext context,Long id) throws BusinessException{
+        return lotMasterRepo.getById(context.getCompanyId(),id).orElseThrow(()-> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
+    }
+
     /**
      * Merge nhiều lot thành một lot duy nhất
      */
     @Transactional
-    public LotMergeResponse mergeLots(RequestContext context, LotMergeRequest request) {
+    public void mergeLots(RequestContext context, LotMergeRequest request) {
         if (request.getSourceLotIds().size() < 2) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
         // Validate và lấy thông tin các source lots
-        List<LotMaster> sourceLots = lotMasterRepo.findAllById(request.getSourceLotIds());
-        if (sourceLots.size() != request.getSourceLotIds().size()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
-        }
-
-        // Validate company ID
-        sourceLots.forEach(lot -> {
-            if (!lot.getCompanyId().equals(context.getCompanyId())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
-            }
-        });
-
-        // Validate compatibility (same item, unit, site, warehouse)
-        LotMaster firstLot = sourceLots.get(0);
-        for (LotMaster lot : sourceLots) {
-            if (!lot.getItemId().equals(firstLot.getItemId()) ||
-                    !lot.getUnit().equals(firstLot.getUnit()) ||
-                    !lot.getSiteId().equals(firstLot.getSiteId()) ||
-                    !lot.getWarehouseId().equals(firstLot.getWarehouseId())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
-            }
-        }
-
+        List<LotMaster> sourceLots = lotMasterRepo.getAllLotBy(context.getCompanyId(),request.getSourceLotIds()).toList();
         // Calculate total quantity
-        Double totalQuantity = sourceLots.stream()
-                .mapToDouble(LotMaster::getAvailable)
-                .sum();
-
-        // Generate target lot code
-        String targetLotCode = request.getTargetLotCode() != null ?
-                request.getTargetLotCode() :
-                generateCode(context, createLotMasterRequestFromMerge(firstLot));
-
-        // Create target lot
-        LotMaster targetLot = LotMaster.builder()
-                .id(com.xdp.lib.utils.SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
-                .code(targetLotCode)
-                .invTransactionId(firstLot.getInvTransactionId())
-                .index(firstLot.getIndex())
-                .itemCode(firstLot.getItemCode())
-                .itemId(firstLot.getItemId())
-                .receiverDate(request.getMergeDate() != null ? request.getMergeDate() : new Date())
-                .siteId(request.getTargetSiteId() != null ? request.getTargetSiteId() : firstLot.getSiteId())
-                .warehouseId(request.getTargetWarehouseId() != null ? request.getTargetWarehouseId() : firstLot.getWarehouseId())
-                .expiredDate(firstLot.getExpiredDate())
-                .quantity(totalQuantity)
-                .available(totalQuantity)
-                .unit(firstLot.getUnit())
-                .unitCost(calculateAverageUnitCost(sourceLots))
-                .totalAmount(calculateTotalAmount(calculateAverageUnitCost(sourceLots), totalQuantity))
-                .build();
-
-        LotMaster savedTargetLot = lotMasterRepo.save(targetLot);
-
-        // Create lot detail for merge transaction
-        createLotDetail(context, savedTargetLot.getId(), "MERGE", totalQuantity,
-                "Merge from multiple lots", firstLot.getUnit());
-
-        // Update source lots and create lot details
-        List<LotMergeResponse.MergedLotInfo> mergedLotInfos = new ArrayList<>();
-        for (LotMaster sourceLot : sourceLots) {
-            // Create lot detail for source lot
-            createLotDetail(context, sourceLot.getId(), "MERGE_OUT", -sourceLot.getAvailable(),
-                    "Merged into lot " + targetLotCode, sourceLot.getUnit());
-
-            // Update source lot status to inactive
-            sourceLot.setStatus(ApplicationConstants.ENTITY_INACTIVE);
-            sourceLot.setAvailable(0.0);
-            sourceLot.setModifiedDate(context.getRequestTime());
-            sourceLot.setUpdateBy(context.getRequester());
-            lotMasterRepo.save(sourceLot);
-
-            mergedLotInfos.add(LotMergeResponse.MergedLotInfo.builder()
-                    .lotId(sourceLot.getId())
-                    .lotCode(sourceLot.getCode())
-                    .quantity(sourceLot.getQuantity())
-                    .note(request.getNote())
-                    .build());
+        Double totalQuantity = sourceLots.parallelStream().mapToDouble(LotMaster::getAvailable).sum();
+        //
+        LotMaster lotTarget;
+        if(request.getTargetLotId()!=null){
+            lotTarget=getLotById(context, request.getTargetLotId());
+        }else{
+            LotMasterRequest lotMasterRequest=createLotMasterRequestFromMerge(sourceLots.getFirst());
+            String code=generateCode(context,lotMasterRequest);
+            lotTarget=LotMaster.createLotMaster(context,lotMasterRequest,code);
         }
-
-        return LotMergeResponse.builder()
-                .targetLotId(savedTargetLot.getId())
-                .targetLotCode(savedTargetLot.getCode())
-                .totalQuantity(savedTargetLot.getQuantity())
-                .unit(savedTargetLot.getUnit())
-                .siteId(savedTargetLot.getSiteId())
-                .warehouseId(savedTargetLot.getWarehouseId())
-                .mergeDate(request.getMergeDate() != null ? request.getMergeDate() : new Date())
-                .sourceLots(mergedLotInfos)
-                .build();
+        lotTarget.setQuantity(totalQuantity);
+        LotDetail lotDetail= LotDetail.createFromMaster(context,lotTarget);
+        lotMasterRepo.save(lotTarget);
+        lotDetailRepo.save(lotDetail);
+        lotMasterRepo.updateQuantity(context.getCompanyId(),0L,ApplicationConstants.ENTITY_INACTIVE,request.getSourceLotIds());
+        //todo -> create lot detail
     }
 
     /**
@@ -349,7 +286,6 @@ public class LotService {
                 .transDate(new Date())
                 .type(type)
                 .quality(quality)
-                .invoiceNo(note)
                 .unit(unit)
                 .build();
 

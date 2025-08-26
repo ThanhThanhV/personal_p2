@@ -34,6 +34,7 @@ public class LotMaster extends PersistableEntity<Long> {
     @Id
     private Long id;
     private String code;
+    private String transType;
     private Long invTransactionId;
     private Long index;
     private String itemCode;

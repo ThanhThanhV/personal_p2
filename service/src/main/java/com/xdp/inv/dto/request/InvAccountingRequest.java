@@ -24,7 +24,6 @@ public class InvAccountingRequest {
     //bản tệ
     private Double amount;
     private String period;
-
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 

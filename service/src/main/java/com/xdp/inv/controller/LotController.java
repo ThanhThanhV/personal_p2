@@ -83,8 +83,8 @@ public class LotController {
             @RequestBody LotMergeRequest request) {
         log.info("Nhận yêu cầu merge lot: {}", request.getSourceLotIds());
         try {
-            LotMergeResponse response = lotService.mergeLots(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess(response);
+            lotService.mergeLots(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

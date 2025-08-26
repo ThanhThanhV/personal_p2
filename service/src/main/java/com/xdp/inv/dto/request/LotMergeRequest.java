@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Request DTO cho việc merge lot
@@ -17,11 +18,6 @@ import java.util.List;
 @AllArgsConstructor
 public class LotMergeRequest {
     
-    private List<Long> sourceLotIds;
-    private String reason;
-    private Date mergeDate;
-    private String targetLotCode;
-    private Long targetSiteId;
-    private Long targetWarehouseId;
-    private String note;
+    private Set<Long> sourceLotIds;
+    private Long targetLotId;
 }

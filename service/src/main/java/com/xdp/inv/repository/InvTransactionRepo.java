@@ -100,7 +100,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
     @Query("SELECT new com.xdp.inv.dto.response.LotMasterRequest(" +
-            "   trans.id,trans.code, trans.invHeader, trans.itemId,item.code, " +
+            "   trans.id,trans.code, trans.invHeader,header.transType, trans.itemId,item.code, " +
             "   trans.toSite, trans.toWarehouse, " +
             "   trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, " +
             "   item.name, item.description, item.shelfLife, item.unit, " +

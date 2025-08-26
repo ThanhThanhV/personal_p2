@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -23,6 +24,18 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
+
+
+    @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
+    Optional<LotMaster> getById(@Param("companyId") Long companyId, @Param("id") Long id);
+
+
+    @Modifying
+    @Query("update LotMaster  lot set lot.quantity= :quantity, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
+    public void updateQuantity(@Param("companyId")Long companyId,
+                               @Param("quantity") Long quantity,
+                               @Param("status") Integer status,
+                               @Param("ids") Set<Long> ids);
 
     /**
      * Tìm tất cả lot theo invHeader

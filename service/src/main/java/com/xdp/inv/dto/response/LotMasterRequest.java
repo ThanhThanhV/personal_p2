@@ -22,6 +22,7 @@ public class LotMasterRequest {
     private Long id;
     private String code;
     private Long invHeader;
+    private String transType;
     private Long itemId;
     private String itemCode;
     private Long siteId;
