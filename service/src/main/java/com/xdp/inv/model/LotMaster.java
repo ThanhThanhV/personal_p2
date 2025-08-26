@@ -58,10 +58,6 @@ public class LotMaster extends PersistableEntity<Long> {
     private Double unitCost;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
-    //quản lý lô gốc
-    private String parentType;
-    private Long parentId;
-
 
     public void setAvailable(Double available) {
         this.available = available;
@@ -82,8 +78,8 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, String parentType,Long parentId) {
-        return createLotMaster(context, request, lotCode, 0L,parentType,parentId);
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, String parentType, Long parentId) {
+        return createLotMaster(context, request, lotCode, 0L, parentType, parentId);
     }
 
     public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
@@ -117,7 +113,7 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index,String parentType,Long parentId) {
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index, String parentType, Long parentId) {
         Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())

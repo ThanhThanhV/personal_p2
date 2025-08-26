@@ -50,6 +50,10 @@ public class LotDetail extends PersistableEntity<Long> {
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
 
+    //quản lý lô gốc
+    private String parentType;
+    private Long parentId;
+
 
     public static List<LotDetail> createFromMaster(RequestContext context, List<LotMaster> masters) {
         return masters.stream().map(item -> createFromMaster(context, item)).toList();

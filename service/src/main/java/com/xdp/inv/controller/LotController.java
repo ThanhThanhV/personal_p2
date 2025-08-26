@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.LotMergeRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.response.LotAdjustResponse;
 import com.xdp.inv.dto.response.LotMergeResponse;
+import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -123,10 +124,12 @@ public class LotController {
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @RequestParam(value = "status", defaultValue = "-1") Integer status,
+            @RequestBody LotSearch search,
+
             @PathVariable Long invHeaderId,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId,status, pageable));
+            return ResponseUtils.handlerSuccess(lotService.findLotsByInvHeader(RequestContext.of(companyId, requester), invHeaderId,search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
