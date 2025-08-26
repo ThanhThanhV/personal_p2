@@ -80,6 +80,7 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
+
                 .leadTime(dto.getLeadTime())
                 .safetyStock(dto.getSafetyStock())
                 .shelfLife(dto.getShelfLife())
@@ -104,6 +105,7 @@ public class Item extends PersistableEntity<Long> {
         this.setMinOnHand(request.getMinOnHand());
         this.setMaxOnHand(request.getMaxOnHand());
         this.setSku(request.getCode());
+        this.setAccountId(request.getAccountId());
         this.setGoodsOriginId(request.getGoodsOriginId());
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setGoodsGroupId(request.getGoodsGroupId());
