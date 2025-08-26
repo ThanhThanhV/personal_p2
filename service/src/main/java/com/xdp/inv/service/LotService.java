@@ -117,8 +117,7 @@ public class LotService {
         List<LotDetail> lotDetails = new ArrayList<>();
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
             LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
-            splitRequest.setQuantity(sourceLot.getQuantity());
-
+            splitRequest.setQuantity(sourceLot.getAvailable());
             splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
                 error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
@@ -176,15 +175,15 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
         // Validate và lấy thông tin các source lots
-        List<LotMaster> sourceLots =new ArrayList<>();
-        AtomicLong totalQuantity=new AtomicLong();
-        Set<String> codes=new HashSet<>();
-        lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSource()).forEach(lot->{
-            totalQuantity.getAndAdd( lot.getAvailable().longValue());
+        List<LotMaster> sourceLots = new ArrayList<>();
+        AtomicLong totalQuantity = new AtomicLong();
+        Set<String> codes = new HashSet<>();
+        lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSource()).forEach(lot -> {
+            totalQuantity.getAndAdd(lot.getAvailable().longValue());
             codes.add(lot.getItemCode());
             sourceLots.add(lot);
         });
-        if(codes.size()>1){
+        if (codes.size() > 1) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
         }
         LotMaster lotTarget;
