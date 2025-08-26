@@ -140,14 +140,7 @@ public class LotService {
                 sourceLot.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
             List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest);
-            // Record SPLIT_OUT from source and SPLIT_IN to each target
-            double totalSplitQuantity = splitRequest.getItems().stream().mapToDouble(item -> item.getQuantity()).sum();
-            if (totalSplitQuantity > 0) {
-                lotDetails.add(LotDetail.createFromMaster(context, sourceLot, -totalSplitQuantity, "SPLIT_OUT"));
-            }
-            splitLots.forEach(newLot -> {
-                lotDetails.add(LotDetail.createFromMaster(context, newLot, newLot.getQuantity(), "SPLIT_IN"));
-            });
+            lotDetails.addAll(LotDetail.createFromMaster(context, splitLots));
             lotMasters.addAll(splitLots);
         });
         if (!error.isEmpty()) {
@@ -163,6 +156,8 @@ public class LotService {
         AtomicLong index = new AtomicLong(master.getIndex());
         request.getItems().forEach(item -> {
             LotMaster lotMaster = LotMaster.splitLotMaster(context, master, item, index.incrementAndGet());
+            String code= generateCode(context, lotMaster);
+            lotMaster.setCode(code);
             lotMasters.add(lotMaster);
         });
         return lotMasters;
