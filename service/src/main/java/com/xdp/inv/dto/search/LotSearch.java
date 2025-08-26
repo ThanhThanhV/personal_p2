@@ -18,7 +18,8 @@ public class LotSearch {
     private String itemCode = "#";
     @Builder.Default
     private Integer status = -1;
-    private Date expiredDate;
+    private Date fromExpired;
+    private Date toExpired;
 
     public Integer getStatus() {
         if (status == null) {

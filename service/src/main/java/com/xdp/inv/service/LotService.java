@@ -323,7 +323,7 @@ public class LotService {
     public Page<LotMasterResponse> findLotsByInvHeader(RequestContext context, Long invHeaderId, LotSearch search, Pageable pageable) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         return lotMasterRepo.findAllByInvHeader(context.getCompanyId(), invHeader.getId(), search.getCode(),
-                search.getItemCode(), search.getExpiredDate(), search.getStatus(), pageable);
+                search.getItemCode(), search.getFromExpired(), search.getToExpired(), search.getStatus(), pageable);
     }
 
     /**

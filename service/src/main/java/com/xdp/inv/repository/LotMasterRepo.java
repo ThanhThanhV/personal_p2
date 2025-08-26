@@ -55,14 +55,16 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "WHERE lot.companyId = :companyId AND tran.invHeader = :invHeaderId " +
             " AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))" +
             " AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))" +
-            " AND (cast(:expiredDate as timestamp) is null OR lot.expiredDate < :expiredDate)" +
+            " and  (cast(:fromExpired as timestamp) is null  or lot.expiredDate >= :fromExpired ) " +
+            " and  (cast(:toExpired as timestamp) is null or lot.expiredDate <= :toExpired)" +
             " AND (-1 = :status OR lot.status = :status)" +
             "ORDER BY lot.createDate DESC")
     Page<LotMasterResponse> findAllByInvHeader(@Param("companyId") Long companyId,
                                                @Param("invHeaderId") Long invHeaderId,
                                                @Param("code") String code,
                                                @Param("itemCode") String itemCode,
-                                               @Param("expiredDate") Date expiredDate,
+                                               @Param("fromExpired") Date fromExpired,
+                                               @Param("toExpired") Date toExpired,
                                                @Param("status") Integer status,
                                                Pageable pageable);
 
