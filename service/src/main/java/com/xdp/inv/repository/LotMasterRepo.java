@@ -44,11 +44,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Tìm tất cả lot theo invHeader
      */
     @Query("SELECT " +
-            "   new com.xdp.inv.dto.response.LotMasterResponse(lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
+            "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
             "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount as totalAmount, lot.status as status) " +
+            "   lot.available as available,lot.totalAmount as totalAmount,lot.unit as unit, lot.unitCost as unitCost, lot.status as status " +
             "FROM LotMaster lot " +
             "INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
@@ -69,40 +69,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                Pageable pageable);
 
     /**
-     * Lấy toàn bộ lot theo paging với bộ lọc tùy chọn
-     */
-    @Query("SELECT " +
-            "   new com.xdp.inv.dto.response.LotMasterResponse(lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
-            "   item.name as itemName, lot.itemId as itemId, " +
-            "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
-            "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount, lot.status as status) " +
-            "FROM LotMaster lot " +
-            "LEFT JOIN Item item ON item.id = lot.itemId " +
-            "WHERE lot.companyId = :companyId " +
-            " AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))" +
-            " AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))" +
-            " and  (cast(:fromExpired as timestamp) is null  or lot.expiredDate >= :fromExpired ) " +
-            " and  (cast(:toExpired as timestamp) is null or lot.expiredDate <= :toExpired)" +
-            " AND (-1 = :status OR lot.status = :status)" +
-            "ORDER BY lot.createDate DESC")
-    Page<LotMasterResponse> findAllLots(@Param("companyId") Long companyId,
-                                        @Param("code") String code,
-                                        @Param("itemCode") String itemCode,
-                                        @Param("fromExpired") Date fromExpired,
-                                        @Param("toExpired") Date toExpired,
-                                        @Param("status") Integer status,
-                                        Pageable pageable);
-
-    /**
      * Tìm kiếm lot theo warehouse theo paging với bộ lọc tùy chọn
      */
     @Query("SELECT " +
-            "   new com.xdp.inv.dto.response.LotMasterResponse(lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
+            "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
             "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount, lot.status as status) " +
+            "   lot.available as available,lot.totalAmount, lot.status as status " +
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
             "WHERE lot.companyId = :companyId " +

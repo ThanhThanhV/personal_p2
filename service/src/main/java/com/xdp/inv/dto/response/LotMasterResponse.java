@@ -1,32 +1,25 @@
 package com.xdp.inv.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.util.Date;
 
 /**
- * Response DTO cho LotMaster
+ * Response DTO cho LotMaster - Spring Data JPA Projection Interface
  */
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class LotMasterResponse {
+public interface LotMasterResponse {
     
-    private Long id;
-    private String code;
-    private String itemCode;
-    private String itemName;
-    private Long itemId;
-    private Date receiverDate;
-    private Long siteId;
-    private Long warehouseId;
-    private Date expiredDate;
-    private Double quantity;
-    private Double available;
-    private Double totalAmount;
-    private Integer status;
+    Long getId();
+    String getCode();
+    String getItemCode();
+    String getItemName();
+    Long getItemId();
+    Date getReceiverDate();
+    Long getSiteId();
+    Long getWarehouseId();
+    Date getExpiredDate();
+    Double getQuantity();
+    Double getAvailable();
+    Double getTotalAmount();
+    Integer getStatus();
+    String getUnit();
+    Double getUnitCost();
 }
