@@ -9,7 +9,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
 import java.util.List;
 
 /**
@@ -27,18 +26,19 @@ public class LotSplitRequest {
     @JsonIgnore
     private Double remainder;
 
+    private Double totalSplit = 0.0;
+
     public void calculateQuantities() {
         this.remainder = this.quantity;
         if (this.items != null && this.quantity != null) {
-            Double calculatedTotal = 0.0;
             for (LotSplitItem item : this.items) {
                 if (item.getType() != null && item.getType().equals(ApplicationConstants.LotSplitType.PERCENT.name())) {
                     Double calculatedQuantity = Math.floor(this.quantity * item.getPercentage());
                     item.setQuantity(calculatedQuantity);
                 }
-                calculatedTotal += item.getQuantity();
+                totalSplit += item.getQuantity();
             }
-            remainder = this.quantity - calculatedTotal;
+            remainder = this.quantity - totalSplit;
             if (remainder < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
             }

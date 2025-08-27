@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.models.BaseEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -20,7 +21,7 @@ import java.util.*;
 @Data
 @RequiredArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@JsonIgnoreProperties(allowSetters = true, value = {"id", "taskId"})
+@JsonIgnoreProperties(allowSetters = true, value = {"companyId", "entityId"})
 @Table(indexes = {
 })
 @SuperBuilder
@@ -38,23 +39,24 @@ public class Involve extends BaseEntity<Long> {
     private String involveId;
     //follower, direct, manager
     private String role;
+    private Long entityId;
 
     /**
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
-    public static List<Involve> of(Long companyId, Map<String, Set<String>> request) {
+    public static List<Involve> of(RequestContext context, InvStatistic statistic, Map<String, Set<String>> request) {
         List<Involve> involves = new ArrayList<>();
         request.forEach((role, roleInvolves) -> {
             roleInvolves.forEach(involve -> {
-                involves.add(Involve.builder().createDate(new Date()).companyId(companyId).role(role).involveId(involve).build());
+                involves.add(Involve.builder().createDate(new Date()).companyId(context.getCompanyId()).
+                        entityId(statistic.getId()).role(role).involveId(involve).build());
             });
         });
         return involves;
     }
 
-
-    public static Map<String, Set<String>> toMap(List<Involve> involves) {
+    public static Map<String, Set<String>> toMap(Set<Involve> involves) {
         Map<String, Set<String>> result = new HashMap<>();
         involves.forEach(involve -> {
             Set<String> involveRole = result.getOrDefault(involve.getRole(), Set.of());
@@ -68,6 +70,7 @@ public class Involve extends BaseEntity<Long> {
     public String getHashKey() {
         StringBuilder buffer = new StringBuilder();
         buffer.append(getCompanyId()).append("#");
+        buffer.append(getEntityId()).append("#");
         buffer.append(getInvolveType()).append("#");
         buffer.append(getInvolveId()).append("#");
         buffer.append(getRole());

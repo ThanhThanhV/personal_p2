@@ -10,7 +10,6 @@ import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
-import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -47,9 +46,6 @@ public class InvTransactionService {
     private CodeGeneratorService codeGeneratorService;
     @Autowired
     private InvAccountingService invAccountingService;
-    @Autowired
-    private InvAccountingRepo invAccountingRepo;
-
 
     private void valid(RequestContext context, InvTransactionRequest request) {
         if (request.getInvHeader() == null) {
@@ -67,7 +63,6 @@ public class InvTransactionService {
         if (request.getUnitCost() == null || request.getUnitCost() < 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
         }
-
     }
 
     @Transactional

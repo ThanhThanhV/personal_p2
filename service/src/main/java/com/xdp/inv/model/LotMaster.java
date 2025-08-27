@@ -78,11 +78,11 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, String parentType, Long parentId) {
-        return createLotMaster(context, request, lotCode, 0L, parentType, parentId);
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
+        return createLotMaster(context, request, lotCode, 0L);
     }
 
-    public static LotMaster createLotMaster(RequestContext context, LotMaster request, String lotCode, String parentType, Long parentId) {
+    public static LotMaster createLotMaster(RequestContext context, LotMaster request, String lotCode) {
         return createLotMaster(context, request, lotCode, 0L);
     }
 
@@ -118,7 +118,7 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index, String parentType, Long parentId) {
+    public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
         Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())

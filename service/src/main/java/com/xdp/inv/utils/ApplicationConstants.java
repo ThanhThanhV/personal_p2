@@ -89,7 +89,9 @@ public class ApplicationConstants extends Constants {
     public enum ValidationCode implements BusinessState {
 
         import_error("3000", "import_error", "import_error"),
-        total_amount_required("3001", "total_amount_required", "total_amount_required"),
+        not_found("3001", "not_found", "not_found"),
+        code_not_update("3002", "code_not_update", "code_not_update"),
+        total_amount_required("3003", "total_amount_required", "total_amount_required"),
         event_not_found("4001", "event_not_found", "event_not_found"),
         calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
         category_type_required("4003", "category_type_required", "category_type_required"),
