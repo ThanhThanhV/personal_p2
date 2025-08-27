@@ -45,7 +45,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("SELECT i FROM InvHeader i " +
             "WHERE i.companyId = :companyId " +
             "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
-            "  AND (:tranType = '#' OR i.type = :tranType) " +
+            "  AND (:tranType = '#' OR i.transType = :tranType) " +
             "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
             "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
             "  AND (:status = -1 OR i.status = :status) " +
