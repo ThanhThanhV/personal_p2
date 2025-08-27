@@ -31,7 +31,7 @@ public class InvHeaderSearch {
 
     public String getTransType() {
         if (transType != null && !transType.isEmpty()) {
-            return transType.toLowerCase();
+            return transType.toUpperCase();
         } else {
             return "#";
         }
