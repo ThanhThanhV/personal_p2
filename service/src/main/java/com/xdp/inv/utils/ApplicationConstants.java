@@ -36,11 +36,24 @@ public class ApplicationConstants extends Constants {
     }
 
     /**
-     * IN  - Nhập
-     * OUT - Xuất
+     * LOT
      */
     public enum TransactionType {
-        IN, OUT, MERGE, SPLIT
+        LOT,ADJUSTMENT
+    }
+
+    public enum Command{
+        INCREASE, DECREASE
+    }
+
+    /**
+     * CREATE - Tạo lô mới
+     * MERGE - Gộp lô
+     * SPLIT - Tách lô
+     * TRANSFER - Điều chuyển từ lô tới lô
+     */
+    public enum LotAction {
+        CREATE, MERGE, SPLIT, TRANSFER
     }
 
 
@@ -55,7 +68,6 @@ public class ApplicationConstants extends Constants {
     public enum SequenceReset {
         daily, none, over_max_sequence
     }
-
 
 
     @Getter
