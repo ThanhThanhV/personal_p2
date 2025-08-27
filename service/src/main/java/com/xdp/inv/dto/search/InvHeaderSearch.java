@@ -18,7 +18,7 @@ public class InvHeaderSearch {
     private String keyword = "#";
     //loại giao dịch
     @Builder.Default
-    private String tranType = "#";
+    private String transType = "#";
     //ngày giao dịch
     private Date tranDate;
     //ngày hóa đơn
@@ -26,6 +26,16 @@ public class InvHeaderSearch {
     //status
     @Builder.Default
     private Integer status = -1;
+    private Set<Long> ids;
+
+
+    public String getTransType() {
+        if (transType != null && !transType.isEmpty()) {
+            return transType.toLowerCase();
+        } else {
+            return "#";
+        }
+    }
 
     public String getKeyword() {
         if (keyword != null && !keyword.isEmpty()) {
@@ -35,5 +45,5 @@ public class InvHeaderSearch {
         }
     }
 
-    Set<Long> ids;
+
 }
