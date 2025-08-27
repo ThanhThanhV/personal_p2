@@ -193,9 +193,9 @@ public class LotService {
         if (request.getTarget() != null) {
             lotTarget = getLotById(context, request.getTarget());
         } else {
-            LotMasterRequest lotMasterRequest = createLotMasterRequestFromMerge(sourceLots.getFirst());
-            String code = generateCode(context, lotMasterRequest);
-            lotTarget = LotMaster.createLotMaster(context, lotMasterRequest, code, "MERGE", null);
+            LotMaster lotMaster=sourceLots.getFirst();
+            String code = generateCode(context, lotMaster);
+            lotTarget = LotMaster.createLotMaster(context, lotMaster, code, "MERGE", null);
         }
         lotTarget.setQuantity(totalQuantity.doubleValue());
         LotDetail lotDetailCreateOrIn = LotDetail.createFromMaster(context, lotTarget, lotTarget.getQuantity(), request.getTarget() != null ? "MERGE_IN" : "CREATE");

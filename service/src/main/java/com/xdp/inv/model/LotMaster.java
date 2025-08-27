@@ -82,6 +82,11 @@ public class LotMaster extends PersistableEntity<Long> {
         return createLotMaster(context, request, lotCode, 0L, parentType, parentId);
     }
 
+    public static LotMaster createLotMaster(RequestContext context, LotMaster request, String lotCode, String parentType, Long parentId) {
+        return createLotMaster(context, request, lotCode, 0L);
+    }
+
+
     public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
         BigDecimal totalAmount = BigDecimal.valueOf(request.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
         //nếu request không có unit thì lấy từ master
@@ -137,6 +142,33 @@ public class LotMaster extends PersistableEntity<Long> {
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
                 .unitCost(request.getCost())
+                .totalAmount(request.getTotalAmount())
+                .build();
+    }
+
+    public static LotMaster createLotMaster(RequestContext context, LotMaster request, String lotCode, Long index) {
+        return LotMaster.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .code(lotCode)
+                .transType(request.getTransType())
+                .invTransactionId(request.getId())
+                .index(index)
+                .itemCode(request.getItemCode())
+                .itemId(request.getItemId())
+                .receiverDate(request.getReceiverDate())
+                .siteId(request.getSiteId())
+                .warehouseId(request.getWarehouseId())
+                .expiredDate(request.getExpiredDate())
+                .quantity(request.getQuantity())
+                .available(request.getQuantity()) // Ban đầu available = quantity
+                .unit(request.getUnit())
+                .unitCost(request.getUnitCost())
                 .totalAmount(request.getTotalAmount())
                 .build();
     }
