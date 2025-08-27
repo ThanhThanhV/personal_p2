@@ -80,6 +80,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
             "WHERE lot.companyId = :companyId " +
+            " AND (-1 = :siteId OR lot.siteId = :siteId)" +
             " AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)" +
             " AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))" +
             " AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))" +
@@ -89,6 +90,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "ORDER BY lot.createDate DESC")
     Page<LotMasterResponse> findByWarehouse(@Param("companyId") Long companyId,
                                             @Param("warehouseId") Long warehouseId,
+                                            @Param("siteId") Long siteId,
                                             @Param("code") String code,
                                             @Param("itemCode") String itemCode,
                                             @Param("fromExpired") Date fromExpired,

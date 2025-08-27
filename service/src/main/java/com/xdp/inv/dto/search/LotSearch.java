@@ -21,7 +21,17 @@ public class LotSearch {
     private Date fromExpired;
     private Date toExpired;
     @Builder.Default
+    private Long siteId=-1L;
+    @Builder.Default
     private Long warehouseId = -1L;
+
+
+    public Long getSiteId() {
+        if (siteId == null) {
+            return -1L;
+        }
+        return siteId;
+    }
 
 
     public Long getWarehouseId() {
