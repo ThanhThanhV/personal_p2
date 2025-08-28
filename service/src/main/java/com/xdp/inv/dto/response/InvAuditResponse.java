@@ -5,7 +5,7 @@ import java.util.Date;
 /**
  * Response DTO cho InvStatistic - Spring Data JPA Projection Interface
  */
-public interface InvStatisticResponse {
+public interface InvAuditResponse {
     
     Long getId();
     String getCode();

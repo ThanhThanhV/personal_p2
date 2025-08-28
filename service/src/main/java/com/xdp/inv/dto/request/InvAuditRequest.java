@@ -17,7 +17,7 @@ import java.util.Set;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class InvStatisticRequest {
+public class InvAuditRequest {
     
     private Long id;
     private String code;

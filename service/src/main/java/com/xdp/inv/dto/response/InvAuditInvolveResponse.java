@@ -9,13 +9,13 @@ import java.util.Date;
 import java.util.Map;
 import java.util.Set;
 
-import com.xdp.inv.model.InvStatistic;
+import com.xdp.inv.model.InvAudit;
 
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class InvStatisticInvolveResponse {
+public class InvAuditInvolveResponse {
     private Long id;
     private String code;
     private String name;
@@ -33,8 +33,8 @@ public class InvStatisticInvolveResponse {
 
     private Map<String,Set<String >> involves;
 
-    public static InvStatisticInvolveResponse of(InvStatistic inv,Map<String,Set<String>> involves) {
-        return InvStatisticInvolveResponse.builder()
+    public static InvAuditInvolveResponse of(InvAudit inv, Map<String,Set<String>> involves) {
+        return InvAuditInvolveResponse.builder()
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())

@@ -14,7 +14,7 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class InvStatisticSearch {
+public class InvAuditSearch {
 
     @Builder.Default
     private String code = "#";

@@ -18,17 +18,17 @@ import org.hibernate.annotations.GenericGenerator;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_statistic_detail_idx", columnList = "companyId, statisticId"),
-        @Index(name = "inv_statistic_detail_idx", columnList = "companyId, itemId")
+        @Index(name = "inv_audit_detail_idx", columnList = "companyId, auditId"),
+        @Index(name = "inv_audit_detail_idx", columnList = "companyId, itemId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class InvStatisticDetail extends PersistableEntity<Long> {
+public class InvAuditDetail extends PersistableEntity<Long> {
     @Id
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
     private Long id;
 
-    private Long statisticId;
+    private Long auditId;
 
     private Long itemId;
 

@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.response.InvStatisticResponse;
-import com.xdp.inv.model.InvStatistic;
+import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.model.InvAudit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,7 +13,7 @@ import java.util.Date;
 import java.util.Optional;
 
 @Repository
-public interface InvStatisticRepo extends JpaRepository<InvStatistic, Long> {
+public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
 
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
@@ -25,7 +25,7 @@ public interface InvStatisticRepo extends JpaRepository<InvStatistic, Long> {
             "   stat.status as status, stat.createBy as createBy, " +
             "   stat.createDate as createDate, stat.updateBy as updateBy, " +
             "   stat.modifiedDate as modifiedDate " +
-            "FROM InvStatistic stat " +
+            "FROM InvAudit stat " +
             "WHERE stat.companyId = :companyId " +
             " AND ('#' = :code OR stat.code LIKE CONCAT('%', :code, '%'))" +
             " AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))" +
@@ -33,13 +33,13 @@ public interface InvStatisticRepo extends JpaRepository<InvStatistic, Long> {
             " AND (cast(:toDate as timestamp) is null OR stat.toDate <= :toDate)" +
             " AND (-1 = :status OR stat.status = :status)" +
             "ORDER BY stat.createDate DESC")
-    Page<InvStatisticResponse> search(@Param("companyId") Long companyId,
-                                      @Param("code") String code,
-                                      @Param("period") String period,
-                                      @Param("fromDate") Date fromDate,
-                                      @Param("toDate") Date toDate,
-                                      @Param("status") Integer status,
-                                      Pageable pageable);
+    Page<InvAuditResponse> search(@Param("companyId") Long companyId,
+                                  @Param("code") String code,
+                                  @Param("period") String period,
+                                  @Param("fromDate") Date fromDate,
+                                  @Param("toDate") Date toDate,
+                                  @Param("status") Integer status,
+                                  Pageable pageable);
 
     /**
      * Kiểm tra code đã tồn tại chưa
@@ -49,8 +49,8 @@ public interface InvStatisticRepo extends JpaRepository<InvStatistic, Long> {
     /**
      * Tìm InvStatistic theo ID và trả về projection
      */
-    @Query("SELECT s FROM InvStatistic s " +
+    @Query("SELECT s FROM InvAudit s " +
             "WHERE s.id = :id AND s.companyId = :companyId")
-    Optional<InvStatistic> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
+    Optional<InvAudit> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
 
 }

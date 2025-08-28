@@ -3,17 +3,19 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvStatisticRequest;
+import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 import java.util.Date;
 
@@ -24,12 +26,12 @@ import java.util.Date;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_statistic_company_code_idx", columnList = "companyId, code"),
-        @Index(name = "inv_statistic_company_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_statistic_company_period_idx", columnList = "companyId, period")
+        @Index(name = "inv_audit_company_code_idx", columnList = "companyId, code"),
+        @Index(name = "inv_audit_company_status_idx", columnList = "companyId, status"),
+        @Index(name = "inv_audit_company_period_idx", columnList = "companyId, period")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class InvStatistic extends PersistableEntity<Long> {
+public class InvAudit extends PersistableEntity<Long> {
     @Id
     private Long id;
     private String code;
@@ -44,8 +46,8 @@ public class InvStatistic extends PersistableEntity<Long> {
     /**
      * Tạo mới InvStatistic từ RequestContext và InvStatisticRequest
      */
-    public static InvStatistic of(RequestContext context, InvStatisticRequest request) {
-        return InvStatistic.builder()
+    public static InvAudit of(RequestContext context, InvAuditRequest request) {
+        return InvAudit.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .code(request.getCode())
                 .name(request.getName())
@@ -65,7 +67,7 @@ public class InvStatistic extends PersistableEntity<Long> {
     /**
      * Cập nhật InvStatistic từ RequestContext và InvStatisticRequest
      */
-    public void updateFromRequest(RequestContext context, InvStatisticRequest request) {
+    public void updateFromRequest(RequestContext context, InvAuditRequest request) {
         setName(request.getName());
         setPeriod(request.getPeriod());
         setFromDate(request.getFromDate());
