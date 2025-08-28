@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.inv.dto.request.LotAdjustRequest;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotMergeRequest;
@@ -10,7 +9,6 @@ import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.response.LotAdjustResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.search.LotSearch;
-import com.xdp.inv.intergration.MasterDataService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotDetail;
@@ -43,11 +41,6 @@ public class LotService {
     private final LotDetailRepo lotDetailRepo;
     private final CodeGeneratorService codeGeneratorService;
 
-    private final MasterDataService masterDataService;
-
-
-
-
     @Transactional
     public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
 //        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
@@ -61,11 +54,11 @@ public class LotService {
         }
         List<LotMaster> lotMasters = new ArrayList<>();
         List<LotDetail> lotDetails = new ArrayList<>();
-        LotActionInfo lotActionInfo=LotActionInfo.of(ApplicationConstants.TransactionType.LOT,ApplicationConstants.LotAction.CREATE,ApplicationConstants.Command.INCREASE);
+        LotActionInfo lotActionInfo = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.CREATE, ApplicationConstants.Command.INCREASE);
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
-            LotDetail lotDetail = LotDetail.createFromMaster(context, lotActionInfo,InvTransaction.class.getSimpleName(),transaction.getId(), lotMaster);
+            LotDetail lotDetail = LotDetail.createFromMaster(context, lotActionInfo, InvTransaction.class.getSimpleName(), transaction.getId(), lotMaster);
             lotMasters.add(lotMaster);
             lotDetails.add(lotDetail);
         });
@@ -84,9 +77,9 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context,
-                                                       LotSearch lotSearch,
-                                                       Pageable pageable) {
-        return lotMasterRepo.findByWarehouse(context.getCompanyId(),lotSearch.getSiteId(), lotSearch.getWarehouseId(),
+                                          LotSearch lotSearch,
+                                          Pageable pageable) {
+        return lotMasterRepo.findByWarehouse(context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
                 lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable);
     }
 
@@ -135,8 +128,8 @@ public class LotService {
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
         List<LotDetail> lotDetails = new ArrayList<>();
-        LotActionInfo lotActionInc=LotActionInfo.of(ApplicationConstants.TransactionType.LOT,ApplicationConstants.LotAction.SPLIT,ApplicationConstants.Command.INCREASE);
-        LotActionInfo lotActionDec=LotActionInfo.of(ApplicationConstants.TransactionType.LOT,ApplicationConstants.LotAction.SPLIT,ApplicationConstants.Command.DECREASE);
+        LotActionInfo lotActionInc = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.SPLIT, ApplicationConstants.Command.INCREASE);
+        LotActionInfo lotActionDec = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.SPLIT, ApplicationConstants.Command.DECREASE);
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
             LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
             splitRequest.setQuantity(sourceLot.getAvailable());
@@ -150,13 +143,13 @@ public class LotService {
                 sourceLot.setAvailable(splitRequest.getRemainder());
                 sourceLot.setStatus(ApplicationConstants.ENTITY_INACTIVE);
             }
-            LotDetail lotSourceDetail= LotDetail.createFromMaster(context,lotActionDec,sourceLot);
+            LotDetail lotSourceDetail = LotDetail.createFromMaster(context, lotActionDec, sourceLot);
             lotDetails.add(lotSourceDetail);
             //create lot master
             List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest);
             lotMasters.addAll(splitLots);
             //log split lot
-            lotDetails.addAll(LotDetail.createFromMaster(context,lotActionInc,sourceLot, splitLots));
+            lotDetails.addAll(LotDetail.createFromMaster(context, lotActionInc, sourceLot, splitLots));
         });
         if (!error.isEmpty()) {
             return Map.of("errors", error);
@@ -171,7 +164,7 @@ public class LotService {
         AtomicLong index = new AtomicLong(master.getIndex());
         request.getItems().forEach(item -> {
             LotMaster lotMaster = LotMaster.splitLotMaster(context, master, item, index.incrementAndGet());
-            String code= generateCode(context, lotMaster);
+            String code = generateCode(context, lotMaster);
             lotMaster.setCode(code);
             lotMasters.add(lotMaster);
         });
@@ -196,8 +189,8 @@ public class LotService {
         List<LotMaster> sourceLots = new ArrayList<>();
         AtomicLong totalQuantity = new AtomicLong();
         Set<String> codes = new HashSet<>();
-        LotActionInfo lotActionInc=LotActionInfo.of(ApplicationConstants.TransactionType.LOT,ApplicationConstants.LotAction.MERGE,ApplicationConstants.Command.INCREASE);
-        LotActionInfo lotActionDec=LotActionInfo.of(ApplicationConstants.TransactionType.LOT,ApplicationConstants.LotAction.MERGE,ApplicationConstants.Command.DECREASE);
+        LotActionInfo lotActionInc = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, ApplicationConstants.Command.INCREASE);
+        LotActionInfo lotActionDec = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, ApplicationConstants.Command.DECREASE);
 
         lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSource()).forEach(lot -> {
             totalQuantity.getAndAdd(lot.getAvailable().longValue());
@@ -211,7 +204,7 @@ public class LotService {
         if (request.getTarget() != null) {
             lotTarget = getLotById(context, request.getTarget());
         } else {
-            LotMaster lotMaster=sourceLots.getFirst();
+            LotMaster lotMaster = sourceLots.getFirst();
             String code = generateCode(context, lotMaster);
             lotTarget = LotMaster.createLotMaster(context, lotMaster, code);
         }

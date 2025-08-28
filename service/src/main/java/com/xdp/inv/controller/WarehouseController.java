@@ -125,7 +125,7 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/list/search")
+    @PostMapping("/list/search")
     @Operation(summary = "Get all warehouses with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getList(
