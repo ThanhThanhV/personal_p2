@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.InvTransactionRequest;
@@ -136,18 +137,17 @@ public class InvTransactionController {
         }
     }
 
-    @GetMapping("/inv-header/{invHeader}/search")
+    @PostMapping("/inv-header/{invHeader}/search")
     @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getAllByInvHeader(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable Long invHeader,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+           @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemTransactionService.getAllByInvHeader(RequestContext.of(companyId, requester), invHeader, keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(itemTransactionService.getAllByInvHeader(RequestContext.of(companyId, requester), invHeader, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

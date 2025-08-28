@@ -98,7 +98,7 @@ public class ItemController {
     }
 
 
-    @GetMapping("/list/search")
+    @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getList(

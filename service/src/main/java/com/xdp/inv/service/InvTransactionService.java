@@ -6,6 +6,7 @@ import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -273,8 +274,8 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransactionResponse> getAllByInvHeader(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, keyword, status, pageable);
+    public Page<ItemTransactionResponse> getAllByInvHeader(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
+        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(),search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)

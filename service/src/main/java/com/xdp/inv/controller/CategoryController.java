@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -50,7 +51,7 @@ public class CategoryController {
             @RequestParam(value = "force", defaultValue = "0") boolean forceUpdate,
             @Valid @RequestBody List<CategoryRequest> requests) {
         try {
-            return ResponseUtils.handlerSuccess(categoryService.importList(RequestContext.of(companyId, requester),forceUpdate, type,requests));
+            return ResponseUtils.handlerSuccess(categoryService.importList(RequestContext.of(companyId, requester), forceUpdate, type, requests));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -130,17 +131,16 @@ public class CategoryController {
         }
     }
 
-    @GetMapping("/list/search")
+    @PostMapping("/list/search")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+            @RequestBody BasicSearch searchRequest,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(categoryService.getAll(RequestContext.of(companyId, requester), keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(categoryService.getAll(RequestContext.of(companyId, requester), searchRequest, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

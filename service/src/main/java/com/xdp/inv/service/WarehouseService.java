@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -25,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -56,7 +56,6 @@ public class WarehouseService {
         if (StringUtils.isEmpty(request.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
-
 
 
         // Validate dimensions if provided
@@ -129,7 +128,7 @@ public class WarehouseService {
         }
         checkExists(context, request);
         Warehouse warehouse = repo.save(Warehouse.of(context, request));
-        updateHierarchyFields(context,warehouse);
+        updateHierarchyFields(context, warehouse);
         // Send event notification
         warehouse = repo.save(warehouse);
         sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_CREATE);
@@ -148,7 +147,7 @@ public class WarehouseService {
 
         // If parent changed, update hierarchy
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
-            updateHierarchyFields(context,warehouse);
+            updateHierarchyFields(context, warehouse);
         }
         warehouse = repo.save(warehouse);
         // Send event notification
@@ -190,8 +189,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Warehouse> getAllBySiteId(RequestContext context, Long siteId, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId, keyword, status, pageable);
+    public Page<Warehouse> getAllBySiteId(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
+        return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId, search.getKeyword(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -216,7 +215,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
-        return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"),ApplicationConstants.ENTITY_ACTIVE);
+        return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
     }
 
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
@@ -245,9 +244,10 @@ public class WarehouseService {
             // Don't throw exception - event publishing should not break main flow
         }
     }
+
     @Transactional(readOnly = true)
-    public Map<Long,WarehouseSiteResponse> getWareHouseActive(RequestContext context, Set<Long> ids) {
-        return repo.getAllWarehouseByIds(context.getCompanyId(), ids,ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId,item ->item));
+    public Map<Long, WarehouseSiteResponse> getWareHouseActive(RequestContext context, Set<Long> ids) {
+        return repo.getAllWarehouseByIds(context.getCompanyId(), ids, ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId, item -> item));
     }
 
 

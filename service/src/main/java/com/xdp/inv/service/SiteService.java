@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.SiteRequest;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -90,8 +91,8 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Site> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    public Page<Site> getAll(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.findByCompanyId(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {

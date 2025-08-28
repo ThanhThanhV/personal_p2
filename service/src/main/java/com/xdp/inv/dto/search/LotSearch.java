@@ -48,7 +48,6 @@ public class LotSearch {
         return status;
     }
 
-
     public String getCode() {
         if (code == null || code.isEmpty()) {
             return "#";

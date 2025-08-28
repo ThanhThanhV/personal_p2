@@ -1,13 +1,14 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.lib.annotation.ActionMapping;
-import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.WarehouseRequest;
+import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.WareHouseSearch;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.TaskPermission;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -108,18 +109,17 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/site/{siteId}/search")
+    @PostMapping("/site/{siteId}/search")
     @Operation(summary = "Get all warehouses by site ID with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getAllBySiteId(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable Long siteId,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
+            @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), siteId, keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), siteId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -131,12 +131,10 @@ public class WarehouseController {
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
-            @Parameter(description = "Site Id ") @RequestParam(name = "siteId", defaultValue = "-1") Long siteId,
+            @RequestBody WareHouseSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), siteId,keyword, status, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), search.getSiteId(), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

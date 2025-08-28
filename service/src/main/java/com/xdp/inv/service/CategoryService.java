@@ -4,6 +4,7 @@ import com.xdp.inv.cache.CategoryCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.response.BaseCategory;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.repository.ItemRepo;
@@ -135,8 +136,8 @@ public class CategoryService {
 
 
     @Transactional(readOnly = true)
-    public Page<Category> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
-        return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    public Page<Category> getAll(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.findByCompanyId(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
     private void sendMd(RequestContext context, Category category, String action) {

@@ -1,0 +1,37 @@
+package com.xdp.inv.dto.search;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@SuperBuilder
+public class BasicSearch {
+
+    //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
+    @Builder.Default
+    private String keyword = "#";
+    @Builder.Default
+    private Integer status = -1;
+
+    public String getKeyword() {
+        if (keyword != null && !keyword.isEmpty()) {
+            return keyword.toLowerCase();
+        } else {
+            return "#";
+        }
+    }
+
+
+    public Integer getStatus() {
+        if (status == null) {
+            return -1;
+        }
+        return status;
+    }
+
+}
