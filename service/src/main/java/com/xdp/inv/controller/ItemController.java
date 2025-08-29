@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.TaskPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -122,15 +123,16 @@ public class ItemController {
         }
     }
 
-    @GetMapping("/list/suggest")
+    @PostMapping("/list/suggest")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getSuggest(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @Parameter(description = "Param Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword, Pageable pageable) {
+            @RequestBody BasicSearch search,
+             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), keyword, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

@@ -6,6 +6,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
@@ -131,8 +132,8 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> getSuggest(RequestContext context, String keyword, Pageable pageable) {
-        return getSuggestions(context, keyword, pageable);
+    public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
+        return getSuggestions(context, search.getKeyword(), pageable);
     }
 
 
