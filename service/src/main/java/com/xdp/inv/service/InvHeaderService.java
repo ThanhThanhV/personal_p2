@@ -56,9 +56,10 @@ public class InvHeaderService {
     }
 
     private void valid(RequestContext context, InvHeaderRequest request) {
-        if (StringUtils.isEmpty(request.getCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_required);
+        if (StringUtils.isEmpty(request.getTransType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_trans_type_required);
         }
+
     }
 
     @Transactional
