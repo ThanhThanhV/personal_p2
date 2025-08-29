@@ -91,7 +91,11 @@ public class ApplicationConstants extends Constants {
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
         code_not_update("3002", "code_not_update", "code_not_update"),
+
         total_amount_required("3003", "total_amount_required", "total_amount_required"),
+        lot_transfer_not_enough("3100", "lot_transfer_not_enough", "lot_transfer_not_enough"),
+
+
         event_not_found("4001", "event_not_found", "event_not_found"),
         calculator_method_not_found("4002", "calculator_method_not_found", "calculator_method_not_found"),
         category_type_required("4003", "category_type_required", "category_type_required"),
@@ -140,6 +144,7 @@ public class ApplicationConstants extends Constants {
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
+
         inv_header_code_required("4051", "inv_header_code_required", "inv_header_code_required"),
         inv_header_trans_date_required("4052", "inv_header_trans_date_required", "inv_header_trans_date_required"),
         inv_header_from_site_required("4053", "inv_header_from_site_required", "inv_header_from_site_required"),
@@ -180,6 +185,8 @@ public class ApplicationConstants extends Constants {
         lot_split_sources_required("4085", "lot_split_sources_required", "lot_split_sources_required"),
         lot_split_items_required("4086", "lot_split_items_required", "lot_split_items_required"),
 
+
+
         // InvAccounting validation codes
         inv_accounting_item_transaction_required("4087", "inv_accounting_item_transaction_required", "inv_accounting_item_transaction_required"),
         inv_accounting_accounting_required("4088", "inv_accounting_accounting_required", "inv_accounting_accounting_required"),
@@ -203,6 +210,10 @@ public class ApplicationConstants extends Constants {
         inv_header_not_init("4097", "inv_header_not_init", "inv_header_not_init"),
         invalid_request("4098", "inv_header_not_init", "invalid_request"),
         inv_header_not_pending("4099", "inv_header_not_pending", "inv_header_not_pending"),
+
+
+        inv_header_trans_type_required("4100", "inv_header_trans_type_required", "inv_header_trans_type_required"),
+
         ;
 
 
