@@ -123,13 +123,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
     @Query("SELECT " +
-            "   new com.xdp.inv.dto.request.LotMasterRequest(trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType, " +
+            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType, " +
             "   trans.itemId as itemId, item.code as itemCode, trans.toSite as toSiteId, trans.toWarehouse as toWarehouseId," +
             "   trans.fromSite as fromSiteId,trans.fromWarehouse as fromWarehouseId,null as siteId, null as warehouseId, " +
             "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +
             "   trans.state as state, item.name as itemName, item.description as itemDescription, " +
             "   item.shelfLife as shelfLife, item.unit as itemUnit, header.transDate as transDate, " +
-            "   header.invoiceNo as invoiceNo, header.code as invHeaderCode) " +
+            "   header.invoiceNo as invoiceNo, header.code as invHeaderCode " +
             "FROM InvTransaction trans " +
             "INNER JOIN Item item ON item.id = trans.itemId " +
             "INNER JOIN InvHeader header ON header.id = trans.invHeader " +

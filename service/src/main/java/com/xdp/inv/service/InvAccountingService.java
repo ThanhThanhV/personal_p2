@@ -47,6 +47,7 @@ public class InvAccountingService {
         List<InvAccounting> accounts=new ArrayList<>();
         Set<String> hashInUse=new HashSet<>();
         requests.forEach(request->{
+            request.setItemTransactionId(invTransaction.getId());
             //update
             if(mapper.containsKey(request.getHash(context))){
                 InvAccounting exits= mapper.get(request.getHash(context));

@@ -1,10 +1,9 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.LotAdjustRequest;
 import com.xdp.inv.dto.request.LotMergeRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
-import com.xdp.inv.dto.response.LotAdjustResponse;
+import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.TaskPermission;
@@ -91,26 +90,47 @@ public class LotController {
     }
 
     /**
-     * Điều chỉnh số lượng của lot
+     * Merge nhiều lot thành một lot duy nhất
      *
-     * @param request Thông tin điều chỉnh lot
-     * @return Response chi tiết về việc điều chỉnh lot
+     * @param request Thông tin merge lot
+     * @return Response chi tiết về việc merge lot
      */
-    @PostMapping("/adjust")
+    @PostMapping("/transfer")
     @ActionMapping(action = TaskPermission.UPDATE)
-    public ResponseEntity<?> adjustLot(
+    public ResponseEntity<?> mergeLots(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestBody LotAdjustRequest request) {
-        log.info("Nhận yêu cầu điều chỉnh lot: {}", request.getLotId());
+            @RequestBody LotTransferRequest request) {
         try {
-            LotAdjustResponse response = lotService.adjustLot(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess(response);
+            lotService.transferLots(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
+
+//    /**
+//     * Điều chỉnh số lượng của lot
+//     *
+//     * @param request Thông tin điều chỉnh lot
+//     * @return Response chi tiết về việc điều chỉnh lot
+//     */
+//    @PostMapping("/adjust")
+//    @ActionMapping(action = TaskPermission.UPDATE)
+//    public ResponseEntity<?> adjustLot(
+//            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+//            @RequestHeader("uid") String requester,
+//            @RequestBody LotAdjustRequest request) {
+//        log.info("Nhận yêu cầu điều chỉnh lot: {}", request.getLotId());
+//        try {
+//            LotAdjustResponse response = lotService.adjustLot(RequestContext.of(companyId, requester), request);
+//            return ResponseUtils.handlerSuccess(response);
+//        } catch (Exception e) {
+//            return ResponseUtils.handlerException(e);
+//        }
+//    }
+//
 
     /**
      * Tìm kiếm tất cả lot theo invHeader
@@ -136,6 +156,7 @@ public class LotController {
 
     /**
      * Tìm kiếm tất cả
+     *
      * @return Response chi tiết về danh sách lot
      */
     @PostMapping("/search")

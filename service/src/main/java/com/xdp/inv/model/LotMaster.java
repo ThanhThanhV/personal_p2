@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
@@ -116,6 +117,14 @@ public class LotMaster extends PersistableEntity<Long> {
                 .totalAmount(totalAmount)
                 .build();
     }
+
+    public void transferQuantity(Double quantity, LotActionInfo lotActionInfo) {
+        if(this.getAvailable()>=quantity){
+
+        }
+
+    }
+
 
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
