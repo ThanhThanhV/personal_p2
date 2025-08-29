@@ -1,6 +1,5 @@
 package com.xdp.inv.model;
 
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
@@ -19,7 +18,7 @@ import org.hibernate.annotations.GenericGenerator;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "inv_audit_detail_idx", columnList = "companyId, auditId"),
-        @Index(name = "inv_audit_detail_idx", columnList = "companyId, itemId")
+        @Index(name = "inv_audit_item_idx", columnList = "companyId, itemId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvAuditDetail extends PersistableEntity<Long> {
@@ -33,5 +32,9 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     private Long itemId;
 
     private Long quantity;
+
+    private String reason;
+    
+    private String state;
 
 }

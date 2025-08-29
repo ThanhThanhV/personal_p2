@@ -18,10 +18,12 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InvAuditRequest {
-    
+
     private Long id;
     private String code;
     private String name;
+    private Long warehouseId;
+    private Long siteId;
     //kỳ kiểm kê
     private String period;
     //ngày kiểm kê

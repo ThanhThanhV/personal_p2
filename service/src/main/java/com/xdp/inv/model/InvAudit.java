@@ -38,6 +38,8 @@ public class InvAudit extends PersistableEntity<Long> {
     private String name;
     //kỳ kiểm kê
     private String period;
+    private Long warehouseId;
+    private Long siteId;
     //ngày kiểm kê
     private Date fromDate;
     private Date toDate;

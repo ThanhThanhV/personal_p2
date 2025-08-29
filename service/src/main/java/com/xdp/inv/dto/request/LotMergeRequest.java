@@ -20,4 +20,9 @@ public class LotMergeRequest {
     
     private Set<Long> source;
     private Long target;
+    /**
+     * AVG - Tính trung bình giá
+     * TARGET - Lấy giá lô đích
+     */
+    private String priceMethod;
 }
