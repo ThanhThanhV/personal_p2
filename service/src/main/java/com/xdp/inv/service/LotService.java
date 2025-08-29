@@ -26,6 +26,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -185,41 +186,74 @@ public class LotService {
         if (request.getSource().size() < 2) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
+        
         // Validate và lấy thông tin các source lots
         List<LotMaster> sourceLots = new ArrayList<>();
         AtomicLong totalQuantity = new AtomicLong();
         Set<String> codes = new HashSet<>();
-        LotActionInfo lotActionInc = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, ApplicationConstants.Command.INCREASE);
-        LotActionInfo lotActionDec = LotActionInfo.of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, ApplicationConstants.Command.DECREASE);
-
+        Set<Double> unitCosts = new HashSet<>();
+        AtomicLong totalAmount = new AtomicLong();
+        
         lotMasterRepo.getAllLotBy(context.getCompanyId(), request.getSource()).forEach(lot -> {
             totalQuantity.getAndAdd(lot.getAvailable().longValue());
             codes.add(lot.getItemCode());
+            unitCosts.add(lot.getUnitCost());
+            totalAmount.getAndAdd(lot.getTotalAmount().longValue());
             sourceLots.add(lot);
         });
+        
         if (codes.size() > 1) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
         }
+        // Tính toán giá mới theo priceMethod
+        Double newUnitCost = calculateNewUnitCost(sourceLots, request.getPriceMethod());
         LotMaster lotTarget;
         if (request.getTarget() != null) {
             lotTarget = getLotById(context, request.getTarget());
+            // Cập nhật giá cho lot đích nếu cần
+            if (newUnitCost != null && !newUnitCost.equals(lotTarget.getUnitCost())) {
+                lotTarget.setUnitCost(newUnitCost);
+                lotTarget.setTotalAmount(BigDecimal.valueOf(lotTarget.getQuantity()).multiply(BigDecimal.valueOf(newUnitCost)));
+            }
         } else {
             LotMaster lotMaster = sourceLots.getFirst();
             String code = generateCode(context, lotMaster);
             lotTarget = LotMaster.createLotMaster(context, lotMaster, code);
+            // Cập nhật giá cho lot mới
+            if (newUnitCost != null) {
+                lotTarget.setUnitCost(newUnitCost);
+                lotTarget.setTotalAmount(BigDecimal.valueOf(lotTarget.getQuantity()).multiply(BigDecimal.valueOf(newUnitCost)));
+            }
         }
+        
         lotTarget.setQuantity(totalQuantity.doubleValue());
-        LotDetail lotDetailCreateOrIn = LotDetail.createFromMaster(context, lotTarget, lotTarget.getQuantity(), request.getTarget() != null ? "MERGE_IN" : "CREATE");
+        lotTarget.setAvailable(totalQuantity.doubleValue());
+        
+        // Lưu lot đích
         lotMasterRepo.save(lotTarget);
+        
+        // Tạo LotDetail cho lot đích (MERGE_IN hoặc CREATE)
+        LotDetail lotDetailCreateOrIn;
+        if (request.getTarget() != null) {
+            // Merge vào lot đích có sẵn
+            lotDetailCreateOrIn = LotDetail.createFromMaster(context, lotTarget, lotTarget.getQuantity(), "MERGE_IN");
+        } else {
+            // Tạo lot mới
+            lotDetailCreateOrIn = LotDetail.createFromMaster(context, lotTarget, lotTarget.getQuantity(), "CREATE");
+        }
         lotDetailRepo.save(lotDetailCreateOrIn);
-        // record MERGE_OUT for each source
+        
+        // Tạo LotDetail cho từng lot nguồn (MERGE_OUT)
+        List<LotDetail> mergeOutDetails = new ArrayList<>();
         sourceLots.forEach(src -> {
-            lotDetailRepo.save(LotDetail.createFromMaster(context, src, -src.getAvailable(), "MERGE_OUT"));
+            LotDetail mergeOutDetail = LotDetail.createFromMaster(context, src, -src.getAvailable(), "MERGE_OUT");
+            mergeOutDetails.add(mergeOutDetail);
         });
+        lotDetailRepo.saveAll(mergeOutDetails);
+        
+        // Cập nhật trạng thái các lot nguồn
         lotMasterRepo.updateAvailable(context.getCompanyId(), 0L, ApplicationConstants.ENTITY_INACTIVE, request.getSource());
-        //todo -> create lot detail
     }
-
     /**
      * Điều chỉnh số lượng của lot
      */
@@ -355,4 +389,46 @@ public class LotService {
         return lotDetailRepo.findByCompanyIdAndLotMasterId(context.getCompanyId(), lotMasterId, effectivePageable);
     }
 
+    /**
+     * Tính toán giá mới khi merge lot theo priceMethod
+     */
+    private Double calculateNewUnitCost(List<LotMaster> sourceLots, String priceMethod) {
+        if (priceMethod == null) {
+            priceMethod = "AVG"; // Default to AVG if not specified
+        }
+        
+        // Kiểm tra xem tất cả các lot có cùng giá không
+        Set<Double> uniqueUnitCosts = sourceLots.stream()
+                .map(LotMaster::getUnitCost)
+                .collect(Collectors.toSet());
+        
+        // Nếu tất cả cùng giá thì không cần tính toán lại
+        if (uniqueUnitCosts.size() == 1) {
+            return null; // Return null để không thay đổi giá
+        }
+        
+        switch (priceMethod.toUpperCase()) {
+            case "AVG":
+                // Tính giá trung bình theo trọng số (quantity)
+                double totalWeightedCost = 0.0;
+                double totalWeight = 0.0;
+                
+                for (LotMaster lot : sourceLots) {
+                    double weight = lot.getAvailable();
+                    totalWeightedCost += lot.getUnitCost() * weight;
+                    totalWeight += weight;
+                }
+                
+                return totalWeight > 0 ? totalWeightedCost / totalWeight : null;
+                
+            case "TARGET":
+                // Lấy giá của lot đích (nếu có)
+                // Trong trường hợp này, giá sẽ được giữ nguyên từ lot đích
+                return null;
+                
+            default:
+                // Default to AVG
+                return calculateNewUnitCost(sourceLots, "AVG");
+        }
+    }
 }

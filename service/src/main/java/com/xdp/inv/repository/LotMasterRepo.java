@@ -76,7 +76,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
             "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount, lot.status as status " +
+            "   lot.available as available,lot.totalAmount as totalAmount,lot.unitCost as unitCost, lot.status as status " +
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
             "WHERE lot.companyId = :companyId " +
@@ -89,8 +89,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             " AND (-1 = :status OR lot.status = :status)" +
             "ORDER BY lot.createDate DESC")
     Page<LotMasterResponse> findByWarehouse(@Param("companyId") Long companyId,
-                                            @Param("warehouseId") Long warehouseId,
                                             @Param("siteId") Long siteId,
+                                            @Param("warehouseId") Long warehouseId,
                                             @Param("code") String code,
                                             @Param("itemCode") String itemCode,
                                             @Param("fromExpired") Date fromExpired,
