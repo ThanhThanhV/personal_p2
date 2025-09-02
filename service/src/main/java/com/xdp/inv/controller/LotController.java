@@ -74,27 +74,6 @@ public class LotController {
      * @param request Thông tin merge lot
      * @return Response chi tiết về việc merge lot
      */
-    @PostMapping("/merge")
-    @ActionMapping(action = TaskPermission.UPDATE)
-    public ResponseEntity<?> mergeLots(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotMergeRequest request) {
-        log.info("Nhận yêu cầu merge lot: {}", request.getSource());
-        try {
-            lotService.mergeLots(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    /**
-     * Merge nhiều lot thành một lot duy nhất
-     *
-     * @param request Thông tin merge lot
-     * @return Response chi tiết về việc merge lot
-     */
     @PostMapping("/transfer")
     @ActionMapping(action = TaskPermission.UPDATE)
     public ResponseEntity<?> mergeLots(
@@ -110,27 +89,53 @@ public class LotController {
     }
 
 
-//    /**
-//     * Điều chỉnh số lượng của lot
-//     *
-//     * @param request Thông tin điều chỉnh lot
-//     * @return Response chi tiết về việc điều chỉnh lot
-//     */
-//    @PostMapping("/adjust")
-//    @ActionMapping(action = TaskPermission.UPDATE)
-//    public ResponseEntity<?> adjustLot(
-//            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-//            @RequestHeader("uid") String requester,
-//            @RequestBody LotAdjustRequest request) {
-//        log.info("Nhận yêu cầu điều chỉnh lot: {}", request.getLotId());
-//        try {
-//            LotAdjustResponse response = lotService.adjustLot(RequestContext.of(companyId, requester), request);
-//            return ResponseUtils.handlerSuccess(response);
-//        } catch (Exception e) {
-//            return ResponseUtils.handlerException(e);
-//        }
-//    }
-//
+    /**
+     * Điều chỉnh số lượng của lot
+     *
+     * @param lotId    ID của lot cần điều chỉnh
+     * @param quantity Số lượng điều chỉnh (dương = tăng, âm = giảm)
+     * @param reason   Lý do điều chỉnh
+     * @return Response thành công hoặc lỗi
+     */
+    @PostMapping("/{lotId}/adjust")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> adjustLotQuantity(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long lotId,
+            @RequestParam Double quantity,
+            @RequestParam String reason) {
+        log.info("Nhận yêu cầu điều chỉnh lot: {} với số lượng: {}, lý do: {}", lotId, quantity, reason);
+        try {
+            lotService.adjustLotQuantity(RequestContext.of(companyId, requester), lotId, quantity, reason);
+            return ResponseUtils.handlerSuccess("Đã điều chỉnh lot thành công");
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Đóng lot
+     *
+     * @param lotId  ID của lot cần đóng
+     * @param reason Lý do đóng lot
+     * @return Response thành công hoặc lỗi
+     */
+    @PostMapping("/{lotId}/close")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> closeLot(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long lotId,
+            @RequestParam String reason) {
+        log.info("Nhận yêu cầu đóng lot: {} với lý do: {}", lotId, reason);
+        try {
+            lotService.closeLot(RequestContext.of(companyId, requester), lotId, reason);
+            return ResponseUtils.handlerSuccess("Đã đóng lot thành công");
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     /**
      * Tìm kiếm tất cả lot theo invHeader
@@ -196,17 +201,20 @@ public class LotController {
     }
 
     /**
-     * Lấy toàn bộ lịch sử giao dịch của một lot (LotDetail)
+     * Lấy lịch sử đầy đủ của một lot
+     *
+     * @param lotId ID của lot
+     * @return Danh sách LotDetail theo thứ tự thời gian
      */
-    @GetMapping("/{lotMasterId}/history")
+    @GetMapping("/{lotId}/history")
     @ActionMapping(action = TaskPermission.VIEW)
     public ResponseEntity<?> getLotHistory(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @PathVariable Long lotMasterId,
+            @PathVariable Long lotId,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.getLotHistory(RequestContext.of(companyId, requester), lotMasterId, pageable));
+            return ResponseUtils.handlerSuccess(lotService.getLotFullHistory(RequestContext.of(companyId, requester), lotId, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

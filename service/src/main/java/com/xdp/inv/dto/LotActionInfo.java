@@ -23,6 +23,32 @@ public class LotActionInfo {
         return LotActionInfo.builder().type(type.name()).action(action.name()).command(command.name()).build();
     }
 
+
+    public static LotActionInfo createLotTransfer(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.TRANSFER, command);
+    }
+
+    public static LotActionInfo createNewLot(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.CREATE, command);
+    }
+
+    public static LotActionInfo createSplit(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.SPLIT, command);
+    }
+
+    public static LotActionInfo createClose(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.CLOSE, command);
+    }
+
+    public static LotActionInfo createAdjustment(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.ADJUSTMENT, command);
+    }
+
+    public static LotActionInfo createMerge(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, command);
+    }
+
+
     public static LotActionInfo of(String type, String action, String command) {
         return LotActionInfo.builder().type(type).action(action).command(command).build();
     }

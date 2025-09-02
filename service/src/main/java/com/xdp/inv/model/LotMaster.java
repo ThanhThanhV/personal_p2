@@ -8,6 +8,7 @@ import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.DateUtils;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
@@ -18,9 +19,12 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 
 @Entity
 @Data
@@ -31,6 +35,7 @@ import java.util.Date;
 @Table(indexes = {
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Slf4j
 public class LotMaster extends PersistableEntity<Long> {
     @Id
     private Long id;
@@ -62,7 +67,7 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public void setAvailable(Double available) {
         this.available = available;
-        setTotalAmount(BigDecimal.valueOf(getQuantity()).multiply(BigDecimal.valueOf(getUnitCost())));
+        setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
         if (this.available == 0) {
             setStatus(ApplicationConstants.ENTITY_INACTIVE);
         }
@@ -75,7 +80,7 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public void setUnitCost(Double unitCost) {
         this.unitCost = unitCost;
-        setTotalAmount(BigDecimal.valueOf(getQuantity()).multiply(BigDecimal.valueOf(getUnitCost())));
+        setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
     }
 
 
@@ -118,13 +123,110 @@ public class LotMaster extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void transferQuantity(Double quantity, LotActionInfo lotActionInfo) {
-        if(this.getAvailable()>=quantity){
-
+    public LotDetail split(RequestContext context, Double quantity, LotActionInfo lotActionInfo, LotMaster source) {
+        if (lotActionInfo.getCommand().equals(ApplicationConstants.Command.DECREASE.name())) {
+            if (this.getAvailable() >= quantity) {
+                setAvailable(getAvailable() - quantity);
+            }
+        } else {
+            setAvailable(getAvailable() + quantity);
         }
-
+        setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
+        return LotDetail.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
+
+    public List<LotDetail> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
+        if (this.getAvailable() <= quantity) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
+        }
+        List<LotDetail> results = new ArrayList<>();
+        setAvailable(getAvailable() - quantity);
+        setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
+
+        target.setAvailable(target.getAvailable() + quantity);
+        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
+        // Tạo LotDetail cho lot nguồn (DECREASE command)
+        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE), this, target, quantity, getUnitCost()));
+        // Tạo LotDetail cho lot đích (INCREASE command)
+        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE), target, this, quantity, unitCost));
+        if (getAvailable().equals(0.0)) {
+            results.add(close(context, "Available is zero"));
+        }
+        return results;
+    }
+
+
+
+    public List<LotDetail> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
+        if (this.getAvailable() < splitItem.getQuantity()) {
+            throw new BusinessException("Số lượng lot không đủ để tách");
+        }
+        this.setAvailable(this.getAvailable() - splitItem.getQuantity());
+        List<LotDetail> lotDetails = new ArrayList<>();
+        // Tạo LotActionInfo cho split operation
+        LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
+        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        lotDetails.add(LotDetail.createSplitDetail(context, lotActionDec, this, this, splitItem.getQuantity()));
+        lotDetails.add(LotDetail.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+        if (getAvailable().equals(0.0)) {
+            lotDetails.add(close(context, "Available is zero"));
+        }
+        return lotDetails;
+    }
+
+
+    /**
+     * Điều chỉnh số lượng của lot này và tự động tạo lịch sử
+     *
+     * @param context           RequestContext
+     * @param quantity          Số lượng điều chỉnh (dương = tăng, âm = giảm)
+     * @param reason            Lý do điều chỉnh
+     */
+    public LotDetail adjustQuantity(RequestContext context, Double quantity, String reason) {
+        Double newAvailable = this.getAvailable() + quantity;
+        if (newAvailable < 0) {
+            throw new BusinessException("Số lượng sau điều chỉnh không thể âm");
+        }
+        // Cập nhật số lượng
+        this.setAvailable(newAvailable);
+        this.setQuantity(this.getQuantity() + quantity);
+        this.setTotalAmount(BigDecimal.valueOf(this.getAvailable()).multiply(BigDecimal.valueOf(this.getUnitCost())));
+
+        // Cập nhật trạng thái nếu available = 0
+        if (newAvailable == 0) {
+            this.setStatus(ApplicationConstants.ENTITY_INACTIVE);
+        }
+
+        LotActionInfo lotActionInfo = LotActionInfo.createAdjustment(
+                quantity > 0 ? ApplicationConstants.Command.INCREASE : ApplicationConstants.Command.DECREASE
+        );
+
+        return LotDetail.createAdjustmentDetail(context, lotActionInfo, this, quantity, reason);
+    }
+
+    /**
+     * Đóng lot này và tự động tạo lịch sử
+     *
+     * @param context RequestContext
+     * @param reason  Lý do đóng lot
+     */
+    public LotDetail close(RequestContext context, String reason) {
+        if (this.getAvailable() <= 0) {
+            throw new BusinessException("Lot đã được đóng hoặc không có số lượng khả dụng");
+        }
+        this.setAvailable(0.0);
+        this.setStatus(ApplicationConstants.ENTITY_INACTIVE);
+        this.setTotalAmount(BigDecimal.ZERO);
+        LotActionInfo lotActionInfo = LotActionInfo.createClose(ApplicationConstants.Command.DECREASE);
+        return LotDetail.createCloseDetail(context, lotActionInfo, this, reason);
+    }
+
+
+    public LotDetail createHistory(RequestContext context, String parentType, Long parentId) {
+        LotActionInfo lotActionInfo = LotActionInfo.createNewLot(ApplicationConstants.Command.INCREASE);
+        return LotDetail.createFromMaster(context, lotActionInfo, parentType, parentId, this);
+    }
 
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {

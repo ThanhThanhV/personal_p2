@@ -15,7 +15,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Stream;
 
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
@@ -26,7 +25,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     public void deleteByHeaderId(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
-    Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
+    List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
@@ -36,9 +35,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
     public void updateAvailable(@Param("companyId") Long companyId,
-                               @Param("available") Long available,
-                               @Param("status") Integer status,
-                               @Param("ids") Set<Long> ids);
+                                @Param("available") Long available,
+                                @Param("status") Integer status,
+                                @Param("ids") Set<Long> ids);
 
     /**
      * Tìm tất cả lot theo invHeader
@@ -107,8 +106,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "and lot.status = :status " +
             "order by lot.createDate desc")
     List<LotMaster> findAllByInvHeaderAndStatus(@Param("companyId") Long companyId,
-                                               @Param("invHeaderId") Long invHeaderId,
-                                               @Param("status") String status);
+                                                @Param("invHeaderId") Long invHeaderId,
+                                                @Param("status") String status);
 
     /**
      * Đếm số lượng lot theo invHeader

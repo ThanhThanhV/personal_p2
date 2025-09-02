@@ -51,9 +51,11 @@ public class ApplicationConstants extends Constants {
      * MERGE - Gộp lô
      * SPLIT - Tách lô
      * TRANSFER - Điều chuyển từ lô tới lô
+     * CLOSE - Đóng lô
+     * ADJUSTMENT - Điều chỉnh lô
      */
     public enum LotAction {
-        CREATE, MERGE, SPLIT, TRANSFER
+        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT
     }
 
 
