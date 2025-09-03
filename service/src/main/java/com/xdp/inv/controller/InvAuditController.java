@@ -118,7 +118,7 @@ public class InvAuditController {
     /**
      * Lấy danh sách InvAuditDetail theo auditId
      */
-    @GetMapping("/details/{id}")
+    @PostMapping("/details/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAuditDetails(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
