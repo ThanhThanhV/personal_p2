@@ -24,8 +24,9 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "inv_audit_detail_idx", columnList = "companyId, auditId"),
-        @Index(name = "inv_audit_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "inv_audit_lot_idx", columnList = "companyId, lotId")
+        @Index(name = "inv_audit_item_code_idx", columnList = "companyId, itemCode"),
+        @Index(name = "inv_audit_lot_code_idx", columnList = "companyId, lotCode"),
+        @Index(name = "inv_audit_state_idx", columnList = "companyId,state")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvAuditDetail extends PersistableEntity<Long> {

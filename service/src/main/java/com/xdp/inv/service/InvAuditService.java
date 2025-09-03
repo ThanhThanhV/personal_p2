@@ -127,7 +127,6 @@ public class InvAuditService {
     @Transactional(readOnly = true)
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
-
         return invAuditRepo.search(
                 context.getCompanyId(),
                 search.getCode(), search.getPeriod(),
