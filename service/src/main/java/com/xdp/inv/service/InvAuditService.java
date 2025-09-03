@@ -98,7 +98,7 @@ public class InvAuditService {
     public InvAudit update(RequestContext context, Long id, InvAuditRequest request) {
         log.info("Cập nhật invAudit với id: {}", id);
         InvAudit existing = findByIdEntity(context, id);
-        if (existing.getCode().equals(request.getCode())) {
+        if (!existing.getCode().equals(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_not_update);
         }
         // Validate dữ liệu
