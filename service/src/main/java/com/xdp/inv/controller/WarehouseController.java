@@ -5,7 +5,7 @@ import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WareHouseSearch;
 import com.xdp.inv.service.WarehouseService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,7 +26,7 @@ public class WarehouseController {
 
     @PostMapping
     @Operation(summary = "Create new warehouse")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -40,7 +40,7 @@ public class WarehouseController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing warehouse")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -55,7 +55,7 @@ public class WarehouseController {
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable warehouse")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -69,7 +69,7 @@ public class WarehouseController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable warehouse")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -83,7 +83,7 @@ public class WarehouseController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get warehouse by ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -97,7 +97,7 @@ public class WarehouseController {
 
     @GetMapping("/site/{siteId}")
     @Operation(summary = "Get all warehouses by site ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findBySiteId(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -111,7 +111,7 @@ public class WarehouseController {
 
     @PostMapping("/site/{siteId}/search")
     @Operation(summary = "Get all warehouses by site ID with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAllBySiteId(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
@@ -127,7 +127,7 @@ public class WarehouseController {
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all warehouses with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
@@ -142,7 +142,7 @@ public class WarehouseController {
 
     @GetMapping("/{id}/children")
     @Operation(summary = "Get direct children of a warehouse")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getChildren(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -156,7 +156,7 @@ public class WarehouseController {
 
     @GetMapping("/roots")
     @Operation(summary = "Get all root warehouses (warehouses without parent)")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getRootWarehouses(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester) {
@@ -169,7 +169,7 @@ public class WarehouseController {
 
     @GetMapping("/leaves")
     @Operation(summary = "Get all leaf warehouses (warehouses without children)")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getLeafWarehouses(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester) {
@@ -182,7 +182,7 @@ public class WarehouseController {
 
     @GetMapping("/type/{type}")
     @Operation(summary = "Get warehouses by type")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByType(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -196,7 +196,7 @@ public class WarehouseController {
 
     @GetMapping("/all/warehouse")
     @Operation(summary = "Get warehouses by type")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouse(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester) {

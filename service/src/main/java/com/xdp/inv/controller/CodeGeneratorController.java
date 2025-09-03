@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,7 +25,7 @@ public class CodeGeneratorController {
 
     @PostMapping
     @Operation(summary = "Create new code generator")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -39,7 +39,7 @@ public class CodeGeneratorController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing code generator")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -54,7 +54,7 @@ public class CodeGeneratorController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get code generator by id")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -68,7 +68,7 @@ public class CodeGeneratorController {
 
     @GetMapping("/list/search")
     @Operation(summary = "Search code generators")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -84,7 +84,7 @@ public class CodeGeneratorController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete code generator")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> delete(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -99,7 +99,7 @@ public class CodeGeneratorController {
 
     @PutMapping("/{id}/reset")
     @Operation(summary = "Reset sequence")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> resetSequence(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -114,7 +114,7 @@ public class CodeGeneratorController {
 
     @PostMapping("/sync-sequences")
     @Operation(summary = "Manually sync all sequences from Redis to Database")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> syncSequences(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester) {

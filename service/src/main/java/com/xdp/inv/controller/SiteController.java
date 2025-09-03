@@ -6,9 +6,8 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.SiteRequest;
 import com.xdp.inv.service.SiteService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +25,7 @@ public class SiteController {
 
     @PostMapping
     @Operation(summary = "Create new site")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -40,7 +39,7 @@ public class SiteController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing site")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -55,7 +54,7 @@ public class SiteController {
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable site")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -69,7 +68,7 @@ public class SiteController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable site")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -83,7 +82,7 @@ public class SiteController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get site by ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -97,7 +96,7 @@ public class SiteController {
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all sites with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,

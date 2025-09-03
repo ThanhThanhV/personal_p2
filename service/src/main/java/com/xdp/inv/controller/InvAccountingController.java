@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvAccountingRequest;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,7 @@ public class InvAccountingController {
      * Tạo mới InvAccounting
      */
     @PostMapping("/{invTranId}")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -42,7 +42,7 @@ public class InvAccountingController {
      * Cập nhật InvAccounting
      */
     @PutMapping("/{id}")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -61,7 +61,7 @@ public class InvAccountingController {
      * Tìm InvAccounting theo ID
      */
     @GetMapping("/{id}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -79,7 +79,7 @@ public class InvAccountingController {
      * Tìm tất cả InvAccounting theo ItemTransaction
      */
     @GetMapping("/transaction/{itemTransactionId}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItemTransaction(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -97,7 +97,7 @@ public class InvAccountingController {
      * Xóa InvAccounting theo ID
      */
     @DeleteMapping("/{id}")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> deleteById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,

@@ -6,7 +6,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -26,7 +26,7 @@ public class InvTransactionController {
 
     @PostMapping
     @Operation(summary = "Create new item transaction")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -40,7 +40,7 @@ public class InvTransactionController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing item transaction")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -55,7 +55,7 @@ public class InvTransactionController {
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item transaction")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -69,7 +69,7 @@ public class InvTransactionController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable item transaction")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -83,7 +83,7 @@ public class InvTransactionController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get item transaction by ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -97,7 +97,7 @@ public class InvTransactionController {
 
     @GetMapping("/inv-header/{invHeader}")
     @Operation(summary = "Get all item transactions by invoice header")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -111,7 +111,7 @@ public class InvTransactionController {
 
     @GetMapping("/item/{itemId}")
     @Operation(summary = "Get all item transactions by item ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItemId(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -125,7 +125,7 @@ public class InvTransactionController {
 
     @GetMapping("/state/{state}")
     @Operation(summary = "Get all item transactions by state")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByState(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -139,7 +139,7 @@ public class InvTransactionController {
 
     @PostMapping("/inv-header/{invHeader}/search")
     @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAllByInvHeader(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
@@ -156,7 +156,7 @@ public class InvTransactionController {
 
     @GetMapping("/item/{itemId}/search")
     @Operation(summary = "Get all item transactions by item ID with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAllByItemId(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
@@ -173,7 +173,7 @@ public class InvTransactionController {
 
     @GetMapping("/list/search")
     @Operation(summary = "Get all item transactions with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,

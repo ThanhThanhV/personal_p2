@@ -6,7 +6,7 @@ import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.service.InvAuditService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +30,7 @@ public class InvAuditController {
      * Tạo mới InvStatistic
      */
     @PostMapping
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -47,7 +47,7 @@ public class InvAuditController {
      * Cập nhật InvStatistic
      */
     @PutMapping("/{id}")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -65,7 +65,7 @@ public class InvAuditController {
      * Lấy InvStatistic theo ID
      */
     @GetMapping("/{id}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -82,7 +82,7 @@ public class InvAuditController {
      * Tìm kiếm InvStatistic với phân trang
      */
     @PostMapping("/search")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -101,7 +101,7 @@ public class InvAuditController {
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
     @PutMapping("/detail/quantity")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> updateAuditQuantity(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -118,7 +118,7 @@ public class InvAuditController {
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @GetMapping("/details/{id}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAuditDetails(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,

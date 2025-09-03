@@ -4,7 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.ItemService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,7 +29,7 @@ public class ItemController {
 
     @PostMapping
     @Operation(summary = "Create new item")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -43,7 +43,7 @@ public class ItemController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing item")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -58,7 +58,7 @@ public class ItemController {
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -72,7 +72,7 @@ public class ItemController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable item")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -86,7 +86,7 @@ public class ItemController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get item by ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -101,7 +101,7 @@ public class ItemController {
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
@@ -125,7 +125,7 @@ public class ItemController {
 
     @PostMapping("/list/suggest")
     @Operation(summary = "Get all items with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getSuggest(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,

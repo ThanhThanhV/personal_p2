@@ -5,7 +5,7 @@ import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
@@ -30,7 +30,7 @@ public class InvHeaderController {
 
     @PostMapping
     @Operation(summary = "Create new invoice header")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -44,7 +44,7 @@ public class InvHeaderController {
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing invoice header")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -59,7 +59,7 @@ public class InvHeaderController {
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable invoice header")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -73,7 +73,7 @@ public class InvHeaderController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Disable invoice header")
-    @ActionMapping(action = TaskPermission.DELETE)
+    @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -87,7 +87,7 @@ public class InvHeaderController {
 
     @GetMapping("/{id}")
     @Operation(summary = "Get invoice header by ID")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -103,7 +103,7 @@ public class InvHeaderController {
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all invoice headers with paging and status filter")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,

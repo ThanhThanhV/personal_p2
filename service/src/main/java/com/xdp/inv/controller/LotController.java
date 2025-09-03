@@ -1,12 +1,11 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.LotMergeRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
-import com.xdp.inv.utils.TaskPermission;
+import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +32,7 @@ public class LotController {
      * @return Response chi tiết về lot đã tạo hoặc error
      */
     @PostMapping("/create/{invHeaderId}")
-    @ActionMapping(action = TaskPermission.CREATE)
+    @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createLotsFromInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -54,7 +53,7 @@ public class LotController {
      * @return Response chi tiết về việc tách lot
      */
     @PostMapping("/split")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> splitLot(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -75,7 +74,7 @@ public class LotController {
      * @return Response chi tiết về việc merge lot
      */
     @PostMapping("/transfer")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> mergeLots(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -98,7 +97,7 @@ public class LotController {
      * @return Response thành công hoặc lỗi
      */
     @PostMapping("/{lotId}/adjust")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> adjustLotQuantity(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -122,7 +121,7 @@ public class LotController {
      * @return Response thành công hoặc lỗi
      */
     @PostMapping("/{lotId}/close")
-    @ActionMapping(action = TaskPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> closeLot(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -144,7 +143,7 @@ public class LotController {
      * @return Response chi tiết về danh sách lot
      */
     @PostMapping("/inv-header/{invHeaderId}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findLotsByInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -165,7 +164,7 @@ public class LotController {
      * @return Response chi tiết về danh sách lot
      */
     @PostMapping("/search")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -186,7 +185,7 @@ public class LotController {
      * @return Response chứa số lượng lot
      */
     @GetMapping("/count/by-inv-header/{invHeaderId}")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> countLotsByInvHeader(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
@@ -207,7 +206,7 @@ public class LotController {
      * @return Danh sách LotDetail theo thứ tự thời gian
      */
     @GetMapping("/{lotId}/history")
-    @ActionMapping(action = TaskPermission.VIEW)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getLotHistory(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
