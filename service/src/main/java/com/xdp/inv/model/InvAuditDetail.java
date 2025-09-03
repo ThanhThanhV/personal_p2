@@ -6,13 +6,15 @@ import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 @Entity
 @Data
@@ -43,9 +45,11 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     private Double auditQuantity;
 
     private Double available;
+    private Double discrepancy;
 
     private String reason;
 
+    //INIT, PENDING, Uncounted,Counted , Audited ,Missing,Canceled
     private String state;
 
     private String unit;
@@ -67,13 +71,13 @@ public class InvAuditDetail extends PersistableEntity<Long> {
                 .available(lotMaster.getAvailable()) // Số lượng có sẵn từ lot
                 .unit(lotMaster.getUnit())
                 .unitCost(lotMaster.getUnitCost())
-                .state("PENDING") // Trạng thái chờ kiểm kê
+                .state(ApplicationConstants.AuditState.PENDDING.name()) // Trạng thái chờ kiểm kê
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .status(ApplicationConstants.ENTITY_DRAFT)
                 .build();
     }
 
@@ -83,7 +87,14 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     public void updateAuditQuantity(RequestContext context, AuditQuantityRequest request) {
         this.auditQuantity = request.getQuantity();
         this.reason = request.getReason();
-        this.state = "COMPLETED";
+        this.discrepancy = getAuditQuantity() - request.getQuantity();
+        if (discrepancy < 0) {
+            setState(ApplicationConstants.AuditState.MISSING.name());
+        } else if (discrepancy > 0) {
+            setState(ApplicationConstants.AuditState.EXCESS.name());
+        } else {
+            setState(ApplicationConstants.AuditState.MATCH.name());
+        }
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
     }

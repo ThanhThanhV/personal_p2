@@ -22,7 +22,22 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum AuditRole {
-        admin,member
+        admin, member
+    }
+
+    /**
+     * INIT: khởi tạo ,
+     * PENDDING: chờ,
+     * MISSING: thiếu ,
+     * MATCH: Đủ ,
+     * EXCESS: Thừa
+     */
+    public enum AuditState {
+        INIT,
+        PENDDING,
+        MISSING,
+        MATCH,
+        EXCESS
     }
 
     /**
@@ -42,10 +57,10 @@ public class ApplicationConstants extends Constants {
      * LOT
      */
     public enum TransactionType {
-        LOT,ADJUSTMENT
+        LOT, ADJUSTMENT
     }
 
-    public enum Command{
+    public enum Command {
         INCREASE, DECREASE
     }
 
@@ -189,7 +204,6 @@ public class ApplicationConstants extends Constants {
         lot_invalid_adjustment_type("4084", "lot_invalid_adjustment_type", "lot_invalid_adjustment_type"),
         lot_split_sources_required("4085", "lot_split_sources_required", "lot_split_sources_required"),
         lot_split_items_required("4086", "lot_split_items_required", "lot_split_items_required"),
-
 
 
         // InvAccounting validation codes
