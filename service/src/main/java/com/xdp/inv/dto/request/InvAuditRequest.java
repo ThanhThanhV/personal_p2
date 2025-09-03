@@ -33,6 +33,6 @@ public class InvAuditRequest {
     private Date toDate;
     private String description;
     private Integer status;
-
-    private Map<String, Set<String>> involves;
+    //Structure : {role: ["uid":{"title":"","org":""}]
+    private Map<String, Map<String,Map<String,Object>>> involves;
 }

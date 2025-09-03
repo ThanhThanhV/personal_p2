@@ -26,7 +26,7 @@ public class InvolveService {
     private final InvolveRepo involveRepo;
 
 
-    public void createInvolve(RequestContext context,Long entityId,Map<String, Set<String>> involves ){
+    public void createInvolve(RequestContext context,Long entityId,Map<String, Map<String,Map<String,Object>>> involves ){
         if (involves != null && !involves.isEmpty()) {
             List<Involve> involveList = Involve.of(context, entityId, involves);
             involveRepo.saveAll(involveList);
@@ -34,7 +34,7 @@ public class InvolveService {
     }
 
 
-    public void updateInvolve(RequestContext context, Long entityId,Map<String, Set<String>> involves ){
+    public void updateInvolve(RequestContext context, Long entityId,Map<String, Map<String,Map<String,Object>>> involves ){
         if (involves != null && !involves.isEmpty()) {
             Set<Involve> exitsInvolves = involveRepo.findByEntityId(entityId);
             List<Involve> newInvolves = Involve.of(context, entityId, involves);

@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.BaseEntity;
 import jakarta.persistence.*;
 import lombok.Builder;
@@ -39,26 +40,37 @@ public class Involve extends BaseEntity<Long> {
     private String role;
     private Long entityId;
 
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    private Map<String, Object> info;
+
+
     /**
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
-    public static List<Involve> of(RequestContext context, Long entityId, Map<String, Set<String>> request) {
+    public static List<Involve> of(RequestContext context, Long entityId, Map<String, Map<String, Map<String, Object>>> request) {
         List<Involve> involves = new ArrayList<>();
-        request.forEach((role, roleInvolves) -> {
-            roleInvolves.forEach(involve -> {
-                involves.add(Involve.builder().createDate(new Date()).companyId(context.getCompanyId()).
-                        entityId(entityId).role(role).involveId(involve).build());
-            });
+        request.forEach((role, users) -> {
+            involves.addAll(of(context, entityId, role, users));
         });
         return involves;
     }
 
-    public static Map<String, Set<String>> toMap(Set<Involve> involves) {
-        Map<String, Set<String>> result = new HashMap<>();
+    public static List<Involve> of(RequestContext context, Long entityId, String role, Map<String, Map<String, Object>> users) {
+        List<Involve> involves = new ArrayList<>();
+        users.forEach((user, info) -> {
+            involves.add(Involve.builder().createDate(context.getRequestTime()).
+                    companyId(context.getCompanyId()).entityId(entityId).role(role).info(info).involveId(user).build());
+        });
+        return involves;
+    }
+
+    public static Map<String, Map<String,Object>> toMap(Set<Involve> involves) {
+        Map<String, Map<String,Object>> result = new HashMap<>();
         involves.forEach(involve -> {
-            Set<String> involveRole = result.getOrDefault(involve.getRole(), Set.of());
-            involveRole.add(involve.getInvolveId());
+            Map<String,Object> involveRole = result.getOrDefault(involve.getRole(), new HashMap<>());
+            involveRole.put(involve.getInvolveId(),involve.getInfo());
             result.put(involve.getRole(), involveRole);
         });
         return result;

@@ -21,6 +21,9 @@ public class ApplicationConstants extends Constants {
         PERCENT    // Tách theo tỷ lệ phần trăm
     }
 
+    public enum AuditRole {
+        admin,member
+    }
 
     /**
      * GRN - Goods Receipt Note Phiếu nhập kho

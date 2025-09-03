@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.inv.model.InvAudit;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -7,9 +8,6 @@ import lombok.NoArgsConstructor;
 
 import java.util.Date;
 import java.util.Map;
-import java.util.Set;
-
-import com.xdp.inv.model.InvAudit;
 
 @Data
 @Builder
@@ -30,10 +28,10 @@ public class InvAuditInvolveResponse {
     private Date createDate;
     private String updateBy;
     private Date modifiedDate;
+    //Structure: {"role":{uid:{"title":"","org":""}}}
+    private Map<String, Map<String, Object>> involves;
 
-    private Map<String,Set<String >> involves;
-
-    public static InvAuditInvolveResponse of(InvAudit inv, Map<String,Set<String>> involves) {
+    public static InvAuditInvolveResponse of(InvAudit inv, Map<String, Map<String, Object>> involves) {
         return InvAuditInvolveResponse.builder()
                 .id(inv.getId())
                 .code(inv.getCode())
