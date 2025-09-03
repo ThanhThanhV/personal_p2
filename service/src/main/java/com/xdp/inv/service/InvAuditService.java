@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -172,20 +173,14 @@ public class InvAuditService {
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
     @Transactional
-    public InvAuditDetail updateAuditQuantity(RequestContext context, Long auditDetailId, AuditQuantityRequest request) {
-        log.info("Cập nhật số lượng kiểm kê cho auditDetailId: {} với số lượng: {}", auditDetailId, request.getQuantity());
-        InvAuditDetail auditDetail = invAuditDetailRepo.findById(auditDetailId)
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-
-        if (!auditDetail.getCompanyId().equals(context.getCompanyId())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
-        }
-
-        auditDetail.updateAuditQuantity(request.getQuantity(), request.getReason());
-        auditDetail.setUpdateBy(context.getRequester());
-        auditDetail.setModifiedDate(context.getRequestTime());
-
-        return invAuditDetailRepo.save(auditDetail);
+    public List<InvAuditDetail> updateAuditQuantity(RequestContext context, List<AuditQuantityRequest> requests) {
+        log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
+        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getAuditId, item -> item));
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditIdIn(context.getCompanyId(), requestMap.keySet()).map(detail -> {
+            detail.updateAuditQuantity(context, requestMap.get(detail.getId()));
+            return detail;
+        }).toList();
+        return invAuditDetailRepo.saveAll(details);
     }
 
     /**
@@ -194,7 +189,6 @@ public class InvAuditService {
     @Transactional(readOnly = true)
     public List<InvAuditDetailResponse> getAuditDetails(RequestContext context, Long auditId) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
-
         // Kiểm tra quyền truy cập audit
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));

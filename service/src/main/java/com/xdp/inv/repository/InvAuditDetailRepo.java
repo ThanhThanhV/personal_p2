@@ -7,6 +7,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> {
@@ -15,6 +17,9 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
      * Tìm tất cả InvAuditDetail theo auditId
      */
     List<InvAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId);
+
+
+    Stream<InvAuditDetail> findByCompanyIdAndAuditIdIn(Long companyId, Set<Long> auditId);
 
     /**
      * Tìm tất cả InvAuditDetail theo itemId

@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -81,9 +82,11 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     /**
      * Cập nhật số lượng kiểm kê
      */
-    public void updateAuditQuantity(Double auditQuantity, String reason) {
-        this.auditQuantity = auditQuantity;
-        this.reason = reason;
+    public void updateAuditQuantity(RequestContext context, AuditQuantityRequest request) {
+        this.auditQuantity = request.getQuantity();
+        this.reason = request.getReason();
         this.state = "COMPLETED";
+        this.setModifiedDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
     }
 }

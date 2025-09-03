@@ -16,6 +16,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/audit")
 @RequiredArgsConstructor
@@ -98,17 +100,15 @@ public class InvAuditController {
     /**
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
-    @PutMapping("/detail/quantity/{id}")
+    @PutMapping("/detail/quantity")
     @ActionMapping(action = TaskPermission.UPDATE)
     public ResponseEntity<?> updateAuditQuantity(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @PathVariable("id") Long auditDetailId,
-            @RequestBody AuditQuantityRequest request) {
+            @RequestBody List<AuditQuantityRequest> requests) {
         try {
             return ResponseUtils.handlerSuccess(invAuditService.updateAuditQuantity(
-                    RequestContext.of(companyId, requester),
-                    auditDetailId, request));
+                    RequestContext.of(companyId, requester),requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -132,5 +132,7 @@ public class InvAuditController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+
 
 }
