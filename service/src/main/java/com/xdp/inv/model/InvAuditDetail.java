@@ -28,8 +28,6 @@ import org.hibernate.annotations.GenericGenerator;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvAuditDetail extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
 
     private Long auditId;
