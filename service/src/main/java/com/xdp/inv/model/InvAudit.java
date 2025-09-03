@@ -56,6 +56,8 @@ public class InvAudit extends PersistableEntity<Long> {
                 .period(request.getPeriod())
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
+                .warehouseId(request.getWarehouseId())
+                .siteId(request.getSiteId())
                 .description(request.getDescription())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -74,6 +76,8 @@ public class InvAudit extends PersistableEntity<Long> {
         setPeriod(request.getPeriod());
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
+        setWarehouseId(request.getWarehouseId());
+        setSiteId(request.getSiteId());
         setDescription(request.getDescription());
         setStatus(request.getStatus());
         setUpdateBy(context.getRequester());

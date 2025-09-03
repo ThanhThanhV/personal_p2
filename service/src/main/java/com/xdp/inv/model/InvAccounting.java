@@ -43,7 +43,6 @@ public class InvAccounting extends PersistableEntity<Long> {
     private String type;
     //bản tệ
     private Double amount;
-
     @JsonIgnore
     private String hash;
 
