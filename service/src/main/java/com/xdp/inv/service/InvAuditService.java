@@ -1,14 +1,19 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
+import com.xdp.inv.dto.response.InvAuditDetailResponse;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.model.InvAudit;
+import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.inv.model.Involve;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
-import com.xdp.inv.repository.InvolveRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -18,9 +23,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -30,34 +33,69 @@ import java.util.stream.Collectors;
 public class InvAuditService {
 
     private final InvAuditRepo invAuditRepo;
-    private final InvolveRepo involveRepo;
+    private final InvAuditDetailRepo invAuditDetailRepo;
+    private final InvolveService involveService;
+    private final LotMasterRepo lotMasterRepo;
 
     /**
-     * Tạo mới InvStatistic
+     * Tạo mới invAudit
      */
     @Transactional
     public InvAudit create(RequestContext context, InvAuditRequest request) {
-        log.info("Tạo mới InvStatistic với code: {}", request.getCode());
+        log.info("Tạo mới invAudit với code: {}", request.getCode());
         // Kiểm tra code đã tồn tại chưa
         if (invAuditRepo.existsByCodeAndCompanyId(request.getCode(), context.getCompanyId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_exists);
         }
         // Validate dữ liệu
         validateRequest(request);
-        InvAudit invStatistic = InvAudit.of(context, request);
-        invStatistic = invAuditRepo.save(invStatistic);
-        if (request.getInvolves() != null && !request.getInvolves().isEmpty()) {
-            involveRepo.saveAll(Involve.of(context, invStatistic, request.getInvolves()));
-        }
-        return invStatistic;
+        InvAudit invAudit = InvAudit.of(context, request);
+        invAudit = invAuditRepo.save(invAudit);
+        // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
+        createAuditDetailsFromLotMasters(context, invAudit);
+        involveService.createInvolve(context, invAudit.getId(), request.getInvolves());
+        return invAudit;
     }
 
     /**
-     * Cập nhật InvStatistic
+     * Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
+     */
+    private void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit) {
+        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
+                invAudit.getSiteId(), invAudit.getWarehouseId());
+
+        // Tìm tất cả LotMaster theo siteId và warehouseId
+        List<LotMaster> lotMasters = lotMasterRepo.findByCompanyIdAndSiteIdAndWarehouseId(
+                context.getCompanyId(),
+                invAudit.getSiteId(),
+                invAudit.getWarehouseId()
+        );
+
+        if (lotMasters.isEmpty()) {
+            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}",
+                    invAudit.getSiteId(), invAudit.getWarehouseId());
+            return;
+        }
+
+        log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
+
+        // Tạo InvAuditDetail cho mỗi LotMaster
+        List<InvAuditDetail> auditDetails = lotMasters.stream()
+                .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
+                .collect(Collectors.toList());
+
+        // Lưu tất cả InvAuditDetail
+        invAuditDetailRepo.saveAll(auditDetails);
+
+        log.info("Đã tạo thành công {} InvAuditDetail", auditDetails.size());
+    }
+
+    /**
+     * Cập nhật invAudit
      */
     @Transactional
     public InvAudit update(RequestContext context, Long id, InvAuditRequest request) {
-        log.info("Cập nhật InvStatistic với id: {}", id);
+        log.info("Cập nhật invAudit với id: {}", id);
         InvAudit existing = findByIdEntity(context, id);
         if (existing.getCode().equals(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_not_update);
@@ -66,67 +104,29 @@ public class InvAuditService {
         validateRequest(request);
         existing.updateFromRequest(context, request);
         existing = invAuditRepo.save(existing);
-        if (request.getInvolves() != null && !request.getInvolves().isEmpty()) {
-            Set<Involve> exitsInvolves = involveRepo.findByEntityId(existing.getId());
-            List<Involve> newInvolves = Involve.of(context, existing, request.getInvolves());
-            Map<String, Involve> existInvolveMapper = exitsInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
-            Map<String, Involve> newInvolveMapper = newInvolves.stream().collect(Collectors.toMap(Involve::getHashKey, involve -> involve));
-            compareInvolves(existInvolveMapper, newInvolveMapper);
-        }
+        involveService.updateInvolve(context, existing.getId(), request.getInvolves());
         return existing;
     }
 
-    private void compareInvolves(Map<String, Involve> exitInvolves, Map<String, Involve> newInvolves) {
-        // new involves
-        Map<String, Involve> added = new HashMap<>(newInvolves);
-        added.keySet().removeAll(exitInvolves.keySet());
-        log.info("Added Involves: {}", added);
-        // remove involves
-        Map<String, Involve> removed = new HashMap<>(exitInvolves);
-        removed.keySet().removeAll(newInvolves.keySet());
-        log.info("Removed Involves: {}", removed);
-        // update involves
-        Map<String, Involve> updated = newInvolves.entrySet().stream()
-                .filter(entry -> exitInvolves.containsKey(entry.getKey()))
-                .filter(entry -> !entry.getValue().equals(exitInvolves.get(entry.getKey())))
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
-        log.info("Updated Involves: {}", updated);
-        if (!removed.isEmpty()) {
-            Map<String, Map<String, List<String>>> collect = removed.values().stream()
-                    .collect(Collectors.groupingBy(Involve::getInvolveType,
-                            Collectors.groupingBy(Involve::getRole,
-                                    Collectors.mapping(Involve::getInvolveId, Collectors.toList())))
-                    );
-            involveRepo.deleteAll(removed.values());
-        }
-        if (!added.isEmpty()) {
-            Map<String, Map<String, List<String>>> collect = added.values().stream()
-                    .collect(Collectors.groupingBy(Involve::getInvolveType,
-                            Collectors.groupingBy(Involve::getRole,
-                                    Collectors.mapping(Involve::getInvolveId, Collectors.toList())))
-                    );
-            involveRepo.saveAll(added.values());
-        }
-    }
 
     /**
-     * Tìm InvStatistic theo ID
+     * Tìm invAudit theo ID
      */
     @Transactional(readOnly = true)
     public InvAuditInvolveResponse findById(RequestContext context, Long id) {
-        log.info("Tìm InvStatistic với id: {}", id);
-        InvAudit invStatistic = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
+        log.info("Tìm invAudit với id: {}", id);
+        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveRepo.findByEntityId(invStatistic.getId());
-        return InvAuditInvolveResponse.of(invStatistic, Involve.toMap(involves));
+        Set<Involve> involves = involveService.findById(context, invAudit.getId());
+        return InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
     }
 
     /**
-     * Tìm kiếm InvStatistic với phân trang
+     * Tìm kiếm invAudit với phân trang
      */
     @Transactional(readOnly = true)
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
-        log.info("Tìm kiếm InvStatistic với điều kiện: {}", search);
+        log.info("Tìm kiếm invAudit với điều kiện: {}", search);
 
         return invAuditRepo.search(
                 context.getCompanyId(),
@@ -137,17 +137,17 @@ public class InvAuditService {
     }
 
     /**
-     * Tìm InvStatistic entity theo ID (dùng nội bộ)
+     * Tìm invAudit entity theo ID (dùng nội bộ)
      */
     private InvAudit findByIdEntity(RequestContext context, Long id) {
-        InvAudit invStatistic = invAuditRepo.findById(id)
+        InvAudit invAudit = invAuditRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
 
-        if (!invStatistic.getCompanyId().equals(context.getCompanyId())) {
+        if (!invAudit.getCompanyId().equals(context.getCompanyId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
 
-        return invStatistic;
+        return invAudit;
     }
 
     /**
@@ -166,6 +166,44 @@ public class InvAuditService {
                 request.getFromDate().after(request.getToDate())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
+    }
+
+    /**
+     * Cập nhật số lượng kiểm kê cho một InvAuditDetail
+     */
+    @Transactional
+    public InvAuditDetail updateAuditQuantity(RequestContext context, Long auditDetailId, AuditQuantityRequest request) {
+        log.info("Cập nhật số lượng kiểm kê cho auditDetailId: {} với số lượng: {}", auditDetailId, request.getQuantity());
+        InvAuditDetail auditDetail = invAuditDetailRepo.findById(auditDetailId)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+
+        if (!auditDetail.getCompanyId().equals(context.getCompanyId())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
+        }
+
+        auditDetail.updateAuditQuantity(request.getQuantity(), request.getReason());
+        auditDetail.setUpdateBy(context.getRequester());
+        auditDetail.setModifiedDate(context.getRequestTime());
+
+        return invAuditDetailRepo.save(auditDetail);
+    }
+
+    /**
+     * Lấy danh sách InvAuditDetail theo auditId
+     */
+    @Transactional(readOnly = true)
+    public List<InvAuditDetailResponse> getAuditDetails(RequestContext context, Long auditId) {
+        log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
+
+        // Kiểm tra quyền truy cập audit
+        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId);
+
+        return details.stream()
+                .map(InvAuditDetailResponse::of)
+                .collect(Collectors.toList());
     }
 
 }

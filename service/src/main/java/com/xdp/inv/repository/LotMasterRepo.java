@@ -3,6 +3,7 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -140,5 +141,27 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     List<LotMasterRequest> findItemTransactionsWithItemForLot(
             @Param("companyId") Long companyId,
             @Param("invHeader") Long invHeader);
+
+    /**
+     * Tìm tất cả lot theo siteId và warehouseId
+     */
+    @Query("SELECT lot FROM LotMaster lot " +
+            "WHERE lot.companyId = :companyId " +
+            "AND lot.siteId = :siteId " +
+            "AND lot.warehouseId = :warehouseId " +
+            "AND lot.status = :status " +
+            "ORDER BY lot.createDate DESC")
+    List<LotMaster> findByCompanyIdAndSiteIdAndWarehouseId(
+            @Param("companyId") Long companyId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả lot theo siteId và warehouseId (chỉ active)
+     */
+    default List<LotMaster> findByCompanyIdAndSiteIdAndWarehouseId(Long companyId, Long siteId, Long warehouseId) {
+        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId, ApplicationConstants.ENTITY_ACTIVE);
+    }
 
 }

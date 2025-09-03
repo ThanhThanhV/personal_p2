@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.search.InvAuditSearch;
@@ -89,6 +90,44 @@ public class InvAuditController {
         try {
             Page<InvAuditResponse> response = invAuditService.search(RequestContext.of(companyId, requester), search, pageable);
             return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Cập nhật số lượng kiểm kê cho một InvAuditDetail
+     */
+    @PutMapping("/detail/quantity/{id}")
+    @ActionMapping(action = TaskPermission.UPDATE)
+    public ResponseEntity<?> updateAuditQuantity(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("id") Long auditDetailId,
+            @RequestBody AuditQuantityRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.updateAuditQuantity(
+                    RequestContext.of(companyId, requester),
+                    auditDetailId, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Lấy danh sách InvAuditDetail theo auditId
+     */
+    @GetMapping("/details/{id}")
+    @ActionMapping(action = TaskPermission.VIEW)
+    public ResponseEntity<?> getAuditDetails(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("id") Long auditId) {
+        log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.getAuditDetails(
+                    RequestContext.of(companyId, requester),
+                    auditId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

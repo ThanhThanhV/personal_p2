@@ -7,7 +7,6 @@ import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
-import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -39,8 +38,6 @@ public class CategoryService {
     private CategoryCacheService cacheService;
     @Autowired
     private CategoryRepo categoryRepo;
-    @Autowired
-    private ItemRepo itemRepo;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {

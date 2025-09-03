@@ -20,7 +20,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -356,9 +355,9 @@ public class LotService {
      * Lấy lịch sử đầy đủ của một lot (sử dụng LotHistoryService)
      */
     @Transactional(readOnly = true)
-    public Page<LotDetail> getLotFullHistory(RequestContext context, Long lotId,Pageable pageable) {
+    public Page<LotDetail> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
-        return lotDetailRepo.findByLotMasterIdOrderByTransDateAsc(lotMaster.getId(),pageable);
+        return lotDetailRepo.findByLotMasterIdOrderByTransDateAsc(lotMaster.getId(), pageable);
     }
 
     /**
@@ -413,7 +412,7 @@ public class LotService {
         }
 
         List<LotMaster> lotsToUpdate = new ArrayList<>();
-        List<LotDetail> lotDetails=new ArrayList<>();
+        List<LotDetail> lotDetails = new ArrayList<>();
 
         for (LotAdjustmentRequest adjustment : adjustments) {
             LotMaster lot = getLotById(context, adjustment.getLotId());
@@ -504,8 +503,6 @@ public class LotService {
             }
         }
     }
-
-
 
     /**
      * Lấy hoặc tạo lot đích cho transfer
