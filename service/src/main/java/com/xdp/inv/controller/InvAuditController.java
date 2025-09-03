@@ -4,6 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -108,7 +109,7 @@ public class InvAuditController {
             @RequestBody List<AuditQuantityRequest> requests) {
         try {
             return ResponseUtils.handlerSuccess(invAuditService.updateAuditQuantity(
-                    RequestContext.of(companyId, requester),requests));
+                    RequestContext.of(companyId, requester), requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -122,17 +123,18 @@ public class InvAuditController {
     public ResponseEntity<?> getAuditDetails(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @PathVariable("id") Long auditId) {
+            @PathVariable("id") Long auditId,
+            @RequestBody InvAuditDetailSearch search,
+            Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         try {
             return ResponseUtils.handlerSuccess(invAuditService.getAuditDetails(
                     RequestContext.of(companyId, requester),
-                    auditId));
+                    auditId, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
-
 
 
 }

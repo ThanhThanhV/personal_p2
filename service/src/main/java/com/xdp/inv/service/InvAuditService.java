@@ -3,9 +3,9 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.inv.dto.response.InvAuditDetailResponse;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvAuditDetail;
@@ -186,17 +186,12 @@ public class InvAuditService {
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @Transactional(readOnly = true)
-    public List<InvAuditDetailResponse> getAuditDetails(RequestContext context, Long auditId) {
+    public Page<InvAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         // Kiểm tra quyền truy cập audit
-        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId())
-                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
 
-        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId);
-
-        return details.stream()
-                .map(InvAuditDetailResponse::of)
-                .collect(Collectors.toList());
+        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId,search.getKeyword(),search.getState(),search.getStatus(), pageable);
     }
 
 }
