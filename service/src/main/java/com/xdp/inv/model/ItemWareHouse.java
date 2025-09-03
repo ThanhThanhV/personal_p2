@@ -26,6 +26,8 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private Long id;
     private Long warehouseId;
     private Long siteId;
+    private Long itemId;
+
     private Long available;
     private Long onHand;
     private Long onPO;

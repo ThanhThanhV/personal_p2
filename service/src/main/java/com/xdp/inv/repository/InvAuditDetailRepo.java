@@ -4,6 +4,7 @@ import com.xdp.inv.model.InvAuditDetail;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -24,6 +25,12 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             " AND (:state = '#' or detail.state= :states) AND (-1 = :status OR detail.status = :status) " +
             " order by detail.itemCode")
     Page<InvAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId, String keyword, String state,Integer status, Pageable pageable);
+
+
+    @Modifying
+    @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
+    void cancelAudit(Long companyId,String state,  Set<Long> ids);
+
 
 
     Stream<InvAuditDetail> findByCompanyIdAndAuditIdIn(Long companyId, Set<Long> auditId);

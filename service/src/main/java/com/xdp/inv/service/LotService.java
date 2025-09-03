@@ -163,6 +163,12 @@ public class LotService {
         return lotMasterRepo.getById(context.getCompanyId(), id).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
     }
 
+    @Transactional(readOnly = true)
+    public List<LotMaster> getLotByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.getByIds(context.getCompanyId(), warehouseId, ids);
+    }
+
+
     /**
      * Transfer nhiều lot với số lượng khác nhau về target lot
      */

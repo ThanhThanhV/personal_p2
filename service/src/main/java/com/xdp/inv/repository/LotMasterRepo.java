@@ -32,6 +32,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
     Optional<LotMaster> getById(@Param("companyId") Long companyId, @Param("id") Long id);
 
+    @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.warehouseId= :warehouseId and lot.id in :ids")
+    List<LotMaster> getByIds(@Param("companyId") Long companyId,@Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
+
+
 
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")

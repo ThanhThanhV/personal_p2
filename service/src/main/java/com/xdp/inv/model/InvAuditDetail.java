@@ -50,7 +50,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     private String reason;
 
-    //INIT, PENDING, Uncounted,Counted , Audited ,Missing,Canceled
+    //INIT, PENDING, Audited ,Missing,Canceled
     private String state;
 
     private String unit;

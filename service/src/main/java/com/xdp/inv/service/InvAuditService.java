@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
@@ -13,6 +14,7 @@ import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
+import com.xdp.inv.repository.LotDetailRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -37,6 +39,8 @@ public class InvAuditService {
     private final InvAuditDetailRepo invAuditDetailRepo;
     private final InvolveService involveService;
     private final LotMasterRepo lotMasterRepo;
+    private final LotDetailRepo lotDetailRepo;
+    private final LotService lotService;
 
     /**
      * Tạo mới invAudit
@@ -53,9 +57,20 @@ public class InvAuditService {
         InvAudit invAudit = InvAudit.of(context, request);
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
-        createAuditDetailsFromLotMasters(context, invAudit);
+//        createAuditDetailsFromLotMasters(context, invAudit);
         involveService.createInvolve(context, invAudit.getId(), request.getInvolves());
         return invAudit;
+    }
+
+    @Transactional
+    public void createAuditDetail(RequestContext context, AuditDetailRequest request) {
+        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(request.getAuditId(), context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        if (request.isAllWarehouse()) {
+            createAuditDetailsFromLotMasters(context, invAudit);
+        } else {
+            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+            createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
+        }
     }
 
     /**
@@ -64,32 +79,37 @@ public class InvAuditService {
     private void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit) {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
                 invAudit.getSiteId(), invAudit.getWarehouseId());
-
         // Tìm tất cả LotMaster theo siteId và warehouseId
         List<LotMaster> lotMasters = lotMasterRepo.findByCompanyIdAndSiteIdAndWarehouseId(
                 context.getCompanyId(),
                 invAudit.getSiteId(),
                 invAudit.getWarehouseId()
         );
+        createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
+    }
+
+    /**
+     * Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
+     */
+    public void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit, List<LotMaster> lotMasters) {
+        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
+
 
         if (lotMasters.isEmpty()) {
             log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}",
                     invAudit.getSiteId(), invAudit.getWarehouseId());
             return;
         }
-
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
-
         // Tạo InvAuditDetail cho mỗi LotMaster
         List<InvAuditDetail> auditDetails = lotMasters.stream()
                 .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
                 .collect(Collectors.toList());
-
         // Lưu tất cả InvAuditDetail
         invAuditDetailRepo.saveAll(auditDetails);
-
         log.info("Đã tạo thành công {} InvAuditDetail", auditDetails.size());
     }
+
 
     /**
      * Cập nhật invAudit
@@ -181,16 +201,22 @@ public class InvAuditService {
         return invAuditDetailRepo.saveAll(details);
     }
 
+    @Transactional
+    public void cancelAuditItem(RequestContext context, List<AuditQuantityRequest> requests) {
+        log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
+        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getAuditId, item -> item));
+        invAuditDetailRepo.cancelAudit(context.getCompanyId(), ApplicationConstants.AuditState.INIT.name(), requestMap.keySet());
+    }
+
     /**
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @Transactional(readOnly = true)
     public Page<InvAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
-        // Kiểm tra quyền truy cập audit
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-
-        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId,search.getKeyword(),search.getState(),search.getStatus(), pageable);
+        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getKeyword(), search.getState(), search.getStatus(), pageable);
     }
+
 
 }

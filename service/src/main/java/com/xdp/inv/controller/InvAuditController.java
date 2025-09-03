@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
@@ -39,6 +40,23 @@ public class InvAuditController {
         log.info("Nhận yêu cầu tạo InvStatistic: {}", request.getCode());
         try {
             return ResponseUtils.handlerSuccess(invAuditService.create(RequestContext.of(companyId, requester), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Tạo mới InvStatistic
+     */
+    @PostMapping("/detail")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> createDetail(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody AuditDetailRequest request) {
+        try {
+            invAuditService.createAuditDetail(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -114,6 +132,24 @@ public class InvAuditController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    /**
+     * Cập nhật số lượng kiểm kê cho một InvAuditDetail
+     */
+    @DeleteMapping("/detail/item")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> cancelAuditItem(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<AuditQuantityRequest> requests) {
+        try {
+            invAuditService.cancelAuditItem(RequestContext.of(companyId, requester), requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 
     /**
      * Lấy danh sách InvAuditDetail theo auditId
