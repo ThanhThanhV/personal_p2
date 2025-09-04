@@ -22,7 +22,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     @Query("select detail from InvAuditDetail detail where detail.companyId= :companyId and detail.auditId= :auditId " +
             " AND (UPPER(CONCAT( COALESCE(detail.itemCode, ''), " +
             "               COALESCE(detail.lotCode, ''))) LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
-            " AND (:state = '#' or detail.state= :states) AND (-1 = :status OR detail.status = :status) " +
+            " AND (:state = '#' or detail.state= :state) AND (-1 = :status OR detail.status = :status) " +
             " order by detail.itemCode")
     Page<InvAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId, String keyword, String state,Integer status, Pageable pageable);
 
