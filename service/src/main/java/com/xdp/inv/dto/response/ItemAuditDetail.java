@@ -7,7 +7,7 @@ public interface ItemAuditDetail {
     Long getAuditId();
 
     Long getItemId();
-    Long getItemName();
+    String getItemName();
 
     Long getLotId();
 
