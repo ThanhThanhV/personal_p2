@@ -16,6 +16,8 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Entity
 @Data
 @SuperBuilder
@@ -57,10 +59,12 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     private Double unitCost;
 
+    private BigDecimal totalAmount;
+
     /**
      * Tạo mới InvAuditDetail từ RequestContext và LotMaster
      */
-    public static InvAuditDetail of(RequestContext context, Long auditId, com.xdp.inv.model.LotMaster lotMaster) {
+    public static InvAuditDetail of(RequestContext context, Long auditId, LotMaster lotMaster) {
         return InvAuditDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .auditId(auditId)
@@ -71,6 +75,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
                 .auditQuantity(0.0) // Số lượng kiểm kê ban đầu = 0
                 .available(lotMaster.getAvailable()) // Số lượng có sẵn từ lot
                 .unit(lotMaster.getUnit())
+                .totalAmount(lotMaster.getTotalAmount())
                 .unitCost(lotMaster.getUnitCost())
                 .state(ApplicationConstants.AuditState.PENDDING.name()) // Trạng thái chờ kiểm kê
                 .companyId(context.getCompanyId())

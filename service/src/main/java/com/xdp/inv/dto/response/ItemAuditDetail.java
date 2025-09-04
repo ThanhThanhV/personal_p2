@@ -26,6 +26,7 @@ public interface ItemAuditDetail {
     String getState();
 
     String getUnit();
+    Double getTotalAmount();
 
     Double getUnitCost();
 }

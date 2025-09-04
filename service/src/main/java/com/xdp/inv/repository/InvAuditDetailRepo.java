@@ -33,6 +33,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             "       detail.reason as reason, " +
             "       detail.state as state, " +
             "       detail.unit as unit, " +
+            "       detail.totalAmount as totalAmount, " +
             "       detail.unitCost as unitCost " +
             "from InvAuditDetail detail inner join Item item on detail.itemId=item.id" +
             " where detail.companyId= :companyId and detail.auditId= :auditId " +
