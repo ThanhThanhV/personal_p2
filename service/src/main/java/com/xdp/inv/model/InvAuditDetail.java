@@ -77,7 +77,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
                 .unit(lotMaster.getUnit())
                 .totalAmount(lotMaster.getTotalAmount())
                 .unitCost(lotMaster.getUnitCost())
-                .state(ApplicationConstants.AuditState.PENDDING.name()) // Trạng thái chờ kiểm kê
+                .state(ApplicationConstants.AuditState.INIT.name()) // Trạng thái chờ kiểm kê
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
