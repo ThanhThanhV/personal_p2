@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.model.InvAuditDetail;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,12 +20,27 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
      * Tìm tất cả InvAuditDetail theo auditId
      */
 
-    @Query("select detail from InvAuditDetail detail where detail.companyId= :companyId and detail.auditId= :auditId " +
+    @Query("select detail.id as id, " +
+            "       detail.auditId as auditId, " +
+            "       detail.itemId as itemId, " +
+            "       item.name as itemName, " +
+            "       detail.lotId as lotId, " +
+            "       detail.itemCode as itemCode, " +
+            "       detail.lotCode as lotCode, " +
+            "       detail.auditQuantity as auditQuantity, " +
+            "       detail.available as available, " +
+            "       detail.discrepancy as discrepancy, " +
+            "       detail.reason as reason, " +
+            "       detail.state as state, " +
+            "       detail.unit as unit, " +
+            "       detail.unitCost as unitCost " +
+            "from InvAuditDetail detail inner join Item item on detail.itemId=item.id" +
+            " where detail.companyId= :companyId and detail.auditId= :auditId " +
             " AND (UPPER(CONCAT( COALESCE(detail.itemCode, ''), " +
             "               COALESCE(detail.lotCode, ''))) LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
             " AND (:state = '#' or detail.state= :state) AND (-1 = :status OR detail.status = :status) " +
             " order by detail.itemCode")
-    Page<InvAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId, String keyword, String state,Integer status, Pageable pageable);
+    Page<ItemAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId, String keyword, String state, Integer status, Pageable pageable);
 
 
     @Modifying

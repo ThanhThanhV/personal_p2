@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.model.InvAudit;
@@ -39,7 +40,6 @@ public class InvAuditService {
     private final InvAuditDetailRepo invAuditDetailRepo;
     private final InvolveService involveService;
     private final LotMasterRepo lotMasterRepo;
-    private final LotDetailRepo lotDetailRepo;
     private final LotService lotService;
 
     /**
@@ -212,7 +212,7 @@ public class InvAuditService {
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @Transactional(readOnly = true)
-    public Page<InvAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
+    public Page<ItemAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getKeyword(), search.getState(), search.getStatus(), pageable);

@@ -1,0 +1,31 @@
+package com.xdp.inv.dto.response;
+
+public interface ItemAuditDetail {
+
+    Long getId();
+
+    Long getAuditId();
+
+    Long getItemId();
+    Long getItemName();
+
+    Long getLotId();
+
+    String getItemCode();
+
+    String getLotCode();
+
+    Double getAuditQuantity();
+
+    Double getAvailable();
+    Double getDiscrepancy();
+
+    String getReason();
+
+    //INIT, PENDING, Audited ,Missing,Canceled
+    String getState();
+
+    String getUnit();
+
+    Double getUnitCost();
+}
