@@ -23,6 +23,9 @@ public class InvAuditInvolveResponse {
     private Date fromDate;
     private Date toDate;
     private String description;
+    private Long warehouseId;
+    private Long siteId;
+
     private Integer status;
     private String createBy;
     private Date createDate;
@@ -36,6 +39,8 @@ public class InvAuditInvolveResponse {
                 .id(inv.getId())
                 .code(inv.getCode())
                 .name(inv.getName())
+                .warehouseId(inv.getWarehouseId())
+                .siteId(inv.getSiteId())
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())
