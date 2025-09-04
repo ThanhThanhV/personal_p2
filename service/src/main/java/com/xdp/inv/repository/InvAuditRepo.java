@@ -31,10 +31,14 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             " AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))" +
             " AND (cast(:fromDate as timestamp) is null OR stat.fromDate >= :fromDate)" +
             " AND (cast(:toDate as timestamp) is null OR stat.toDate <= :toDate)" +
+            " AND (-1 = :siteId OR stat.siteId = :siteId)" +
+            " AND (-1 = :warehouseId OR stat.warehouseId = :warehouseId)" +
             " AND (-1 = :status OR stat.status = :status)" +
             "ORDER BY stat.createDate DESC")
     Page<InvAuditResponse> search(@Param("companyId") Long companyId,
                                   @Param("code") String code,
+                                  @Param("siteId") Long siteId,
+                                  @Param("warehouseId") Long warehouseId,
                                   @Param("period") String period,
                                   @Param("fromDate") Date fromDate,
                                   @Param("toDate") Date toDate,

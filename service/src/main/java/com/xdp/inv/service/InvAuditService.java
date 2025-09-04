@@ -148,7 +148,9 @@ public class InvAuditService {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         return invAuditRepo.search(
                 context.getCompanyId(),
-                search.getCode(), search.getPeriod(),
+                search.getCode(),
+                search.getSiteId(), search.getWarehouseId(),
+                search.getPeriod(),
                 search.getFromDate(), search.getToDate(),
                 search.getStatus(), pageable
         );
