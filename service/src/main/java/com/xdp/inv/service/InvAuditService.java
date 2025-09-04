@@ -193,7 +193,7 @@ public class InvAuditService {
     @Transactional
     public List<InvAuditDetail> updateAuditQuantity(RequestContext context, List<AuditQuantityRequest> requests) {
         log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
-        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getAuditId, item -> item));
+        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getId, item -> item));
         List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditIdIn(context.getCompanyId(), requestMap.keySet()).map(detail -> {
             detail.updateAuditQuantity(context, requestMap.get(detail.getId()));
             return detail;
@@ -204,7 +204,7 @@ public class InvAuditService {
     @Transactional
     public void cancelAuditItem(RequestContext context, List<AuditQuantityRequest> requests) {
         log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
-        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getAuditId, item -> item));
+        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getId, item -> item));
         invAuditDetailRepo.cancelAudit(context.getCompanyId(), ApplicationConstants.AuditState.INIT.name(), requestMap.keySet());
     }
 

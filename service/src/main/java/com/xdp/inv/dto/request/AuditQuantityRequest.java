@@ -8,7 +8,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class AuditQuantityRequest {
-    private Long auditId;
+    private Long id;
     private Double quantity;
     private String reason;
 }

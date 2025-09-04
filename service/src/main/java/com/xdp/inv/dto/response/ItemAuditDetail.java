@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import java.math.BigDecimal;
+
 public interface ItemAuditDetail {
 
     Long getId();
@@ -26,7 +28,7 @@ public interface ItemAuditDetail {
     String getState();
 
     String getUnit();
-    Double getTotalAmount();
+    BigDecimal getTotalAmount();
 
     Double getUnitCost();
 }
