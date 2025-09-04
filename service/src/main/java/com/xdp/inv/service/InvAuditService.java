@@ -15,7 +15,6 @@ import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
-import com.xdp.inv.repository.LotDetailRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -202,10 +201,9 @@ public class InvAuditService {
     }
 
     @Transactional
-    public void cancelAuditItem(RequestContext context, List<AuditQuantityRequest> requests) {
-        log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
-        Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getId, item -> item));
-        invAuditDetailRepo.cancelAudit(context.getCompanyId(), ApplicationConstants.AuditState.INIT.name(), requestMap.keySet());
+    public void cancelAuditItem(RequestContext context, Map<String, Set<Long>> payload) {
+        Set<Long> ids = payload.get("ids");
+        invAuditDetailRepo.cancelAudit(context.getCompanyId(), ApplicationConstants.AuditState.INIT.name(), ids);
     }
 
     /**

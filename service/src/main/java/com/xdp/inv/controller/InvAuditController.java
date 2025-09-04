@@ -19,6 +19,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/audit")
@@ -141,9 +143,9 @@ public class InvAuditController {
     public ResponseEntity<?> cancelAuditItem(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestBody List<AuditQuantityRequest> requests) {
+            @RequestBody Map<String, Set<Long>> payload) {
         try {
-            invAuditService.cancelAuditItem(RequestContext.of(companyId, requester), requests);
+            invAuditService.cancelAuditItem(RequestContext.of(companyId, requester), payload);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
