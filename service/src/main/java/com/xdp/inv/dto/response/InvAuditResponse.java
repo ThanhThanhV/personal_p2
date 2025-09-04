@@ -21,4 +21,6 @@ public interface InvAuditResponse {
     Date getCreateDate();
     String getUpdateBy();
     Date getModifiedDate();
+
+
 }

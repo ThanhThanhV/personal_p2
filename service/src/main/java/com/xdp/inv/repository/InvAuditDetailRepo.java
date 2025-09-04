@@ -37,11 +37,15 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             "       detail.unitCost as unitCost " +
             "from InvAuditDetail detail inner join Item item on detail.itemId=item.id" +
             " where detail.companyId= :companyId and detail.auditId= :auditId " +
-            " AND (UPPER(CONCAT( COALESCE(detail.itemCode, ''), " +
-            "               COALESCE(detail.lotCode, ''))) LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +
+            " AND (:lotCode='#' or detail.lotCode LIKE CONCAT('%', :lotCode, '%')) " +
+            " AND (:itemCode='#' or detail.itemCode LIKE CONCAT('%', :itemCode, '%')) " +
             " AND (:state = '#' or detail.state= :state) AND (-1 = :status OR detail.status = :status) " +
             " order by detail.itemCode")
-    Page<ItemAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId, String keyword, String state, Integer status, Pageable pageable);
+    Page<ItemAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId,
+                                                    String lotCode,
+                                                    String itemCode,
+                                                    String state,
+                                                    Integer status, Pageable pageable);
 
 
     @Modifying

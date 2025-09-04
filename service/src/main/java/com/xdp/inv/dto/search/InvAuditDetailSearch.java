@@ -15,9 +15,29 @@ public class InvAuditDetailSearch {
 
     @Builder.Default
     String state = "#";
+    @Builder.Default
+    String lotCode="#";
+    @Builder.Default
+    String itemCode="#";
 
     @Builder.Default
     private Integer status = -1;
+
+
+    public String getLotCode () {
+        if (lotCode == null || lotCode.isEmpty()) {
+            return "#";
+        }
+        return lotCode.toUpperCase();
+    }
+
+    public String getItemCode () {
+        if (itemCode == null || itemCode.isEmpty()) {
+            return "#";
+        }
+        return itemCode.toUpperCase();
+    }
+
 
 
     public String getKeyword() {

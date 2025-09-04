@@ -215,7 +215,7 @@ public class InvAuditService {
     public Page<ItemAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getKeyword(), search.getState(), search.getStatus(), pageable);
+        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getLotCode(),search.getItemCode(), search.getState(), search.getStatus(), pageable);
     }
 
 
