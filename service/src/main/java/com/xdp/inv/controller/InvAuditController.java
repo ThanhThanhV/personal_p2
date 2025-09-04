@@ -136,7 +136,7 @@ public class InvAuditController {
     /**
      * Cập nhật số lượng kiểm kê cho một InvAuditDetail
      */
-    @DeleteMapping("/detail/item")
+    @PostMapping("/detail/cancel")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> cancelAuditItem(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
