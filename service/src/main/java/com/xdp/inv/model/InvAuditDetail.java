@@ -93,7 +93,7 @@ public class InvAuditDetail extends PersistableEntity<Long> {
     public void updateAuditQuantity(RequestContext context, AuditQuantityRequest request) {
         this.auditQuantity = request.getQuantity();
         this.reason = request.getReason();
-        this.discrepancy = getAuditQuantity() - request.getQuantity();
+        this.discrepancy = getAuditQuantity() - getAvailable();
         if (discrepancy < 0) {
             setState(ApplicationConstants.AuditState.MISSING.name());
         } else if (discrepancy > 0) {
