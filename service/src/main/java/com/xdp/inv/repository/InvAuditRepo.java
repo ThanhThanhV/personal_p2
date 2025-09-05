@@ -57,4 +57,32 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             "WHERE s.id = :id AND s.companyId = :companyId")
     Optional<InvAudit> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
 
+    @Query("""
+            SELECT ia
+            FROM InvAudit ia
+            WHERE ia.companyId = :cid
+              AND (ia.processInstanceId = :processInstanceId
+                   OR (:processInstanceId = 0L AND ia.id = :id))
+              AND (ia.id = :id
+                   OR (:id = 0 AND ia.processInstanceId = :processInstanceId))
+            """)
+    Optional<InvAudit> findByCompanyIdAndIdOrProcessInstanceId(Long cid, Long id, Long processInstanceId);
+
+    @Query("""
+            SELECT COUNT(ia.id)
+            FROM InvAudit ia
+            WHERE ia.companyId = :cid
+              AND ia.status = 2
+              AND ia.processInstanceId IN (
+                    SELECT wa.workflowProcessInstanceId
+                    FROM WorkflowActivity wa
+                         INNER JOIN WorkflowTask wt
+                                ON wt.workflowActivityId = wa.id
+                               AND wt.responsibleId = :createBy
+                               AND wt.status = 0
+                    WHERE wa.companyId = :cid
+              )
+            """)
+    long countPending(Long cid, String createBy);
+
 }

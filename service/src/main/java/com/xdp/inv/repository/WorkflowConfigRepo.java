@@ -11,9 +11,14 @@ import java.util.Optional;
 
 @Repository
 public interface WorkflowConfigRepo extends BaseRepo<WorkflowConfig, Long> {
+
     Optional<WorkflowConfig> findByCompanyIdAndEntityAndType(Long companyId, String entity, String type);
 
     Optional<WorkflowConfig> findByCompanyIdAndId(Long companyId, Long id);
+
+    Optional<WorkflowConfig> findByCompanyIdAndEntityAndTypeAndStatus(
+            Long cid, String entity, String type, Integer status
+    );
 
     @Query("select w" +
             " from WorkflowConfig w " +

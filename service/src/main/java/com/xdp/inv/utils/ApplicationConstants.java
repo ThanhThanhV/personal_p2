@@ -4,7 +4,29 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
 
+import java.util.Set;
+
 public class ApplicationConstants extends Constants {
+
+    // Status Workflow
+    public static final int STATUS_APPROVED = 1;
+    public static final int STATUS_PENDING = 2;
+    public static final int STATUS_REJECTED = 3;
+    public static final int STATUS_CANCELLED = 4;
+    public static final int STATUS_NEW = 5;
+    public static final int STATUS_RE_OPEN = 6;
+    public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
+            STATUS_APPROVED,
+            STATUS_PENDING,
+            STATUS_REJECTED,
+            STATUS_CANCELLED,
+            STATUS_NEW,
+            STATUS_RE_OPEN
+    );
+    // Status Business
+    public static final int STATUS_ACTIVE = 1;
+    public static final int STATUS_INACTIVE = 0;
+    public static final int STATUS_DELETE = 0;
 
     public static final Integer APPROVED = 1;
     public static final Integer PENDING = 2;
@@ -107,6 +129,83 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum ValidationCode implements BusinessState {
+        // Common Data
+        data_not_found("0001", "common.data.not_found", "common.data.not_found"),
+        data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
+        data_save_error("0003", "common.data.save.error", "common.data.save.error"),
+        data_save_error_when_delete("0004", "common.data.error.when_delete", "common.data.error.when_delete"),
+        data_refresh_table_view("0005", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
+        data_approved("0006", "common.data.approved", "common.data.approved"),
+        data_has_closed("0007", "common.data.has_closed", "common.data.has_closed"),
+        // Not Change
+        not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
+        not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),
+        not_change_code("1003", "common.validate.not_change.code", "common.validate.not_change.code"),
+        not_change_type("1004", "common.validate.not_change.type", "common.validate.not_change.type"),
+        not_change_category_type("1005", "common.validate.not_change.category_type", "common.validate.not_change.category_type"),
+        not_change_record("1006", "common.validate.not_change.record", "common.validate.not_change.record"),
+        not_change_task_type("1007", "common.validate.not_change.task_type", "common.validate.not_change.task_type"),
+        not_change_data("1008", "common.validate.not_change.data", "common.validate.not_change.data"),
+        not_change_status("1009", "common.validate.not_change.status", "common.validate.not_change.status"),
+        not_change_transaction_type("1010", "common.validate.not_change.transaction_type", "common.validate.not_change.transaction_type"),
+        not_change_document_code("1011", "common.validate.not_change.document_code", "common.validate.not_change.document_code"),
+        // Not Bank
+        not_blank_application("1101", "common.validate.not_blank.application", "common.validate.not_blank.application"),
+        not_blank_module("1102", "common.validate.not_blank.module", "common.validate.not_blank.module"),
+        not_blank_code("1103", "common.validate.not_blank.code", "common.validate.not_blank.code"),
+        not_blank_name("1104", "common.validate.not_blank.name", "common.validate.not_blank.name"),
+        not_blank_type("1105", "common.validate.not_blank.type", "common.validate.not_blank.type"),
+        not_blank_source("1106", "common.validate.not_blank.source", "common.validate.not_blank.source"),
+        not_blank_description("1107", "common.validate.not_blank.description", "common.validate.not_blank.description"),
+        not_blank_category_type("1108", "common.validate.not_blank.category_type", "common.validate.not_blank.category_type"),
+        not_blank_entity("1109", "common.validate.not_blank.entity", "common.validate.not_blank.entity"),
+        not_blank_entity_type("1110", "common.validate.not_blank.entity_type", "common.validate.not_blank.entity_type"),
+        not_blank_company_id("1111", "common.validate.not_blank.company_id", "common.validate.not_blank.company_id"),
+        not_blank_org_id("1112", "common.validate.not_blank.org_id", "common.validate.not_blank.org_id"),
+        not_blank_emp_id("1113", "common.validate.not_blank.emp_id", "common.validate.not_blank.emp_id"),
+        not_blank_ref_id("1114", "common.validate.not_blank.ref_id", "common.validate.not_blank.ref_id"),
+        not_blank_ref_type("1115", "common.validate.not_blank.ref_type", "common.validate.not_blank.ref_type"),
+        not_blank_group_id("1116", "common.validate.not_blank.group_id", "common.validate.not_blank.group_id"),
+        not_blank_request_id("1117", "common.validate.not_blank.request_id", "common.validate.not_blank.request_id"),
+        not_blank_observer_id("1118", "common.validate.not_blank.observer_id", "common.validate.not_blank.observer_id"),
+        not_blank_responsible_id("1119", "common.validate.not_blank.responsible_id", "common.validate.not_blank.responsible_id"),
+        not_blank_date("1120", "common.validate.not_blank.date", "common.validate.not_blank.date"),
+        not_blank_start_date("1121", "common.validate.not_blank.start_date", "common.validate.not_blank.start_date"),
+        not_blank_end_date("1122", "common.validate.not_blank.end_date", "common.validate.not_blank.end_date"),
+        not_blank_deadline("1123", "common.validate.not_blank.deadline", "common.validate.not_blank.deadline"),
+        // Not Found
+        not_found_type("1201", "common.validate.not_found.type", "common.validate.not_found.type"),
+        not_found_type_category("1202", "common.validate.not_found.type.category", "common.validate.not_found.type.category"),
+        not_found_entity_type("1203", "common.validate.not_found.entity_type", "common.validate.not_found.entity_type"),
+        not_found_ref_type("1204", "common.validate.not_found.ref_type", "common.validate.not_found.ref_type"),
+        not_found_task_type("1205", "common.validate.not_found.task_type", "common.validate.not_found.task_type"),
+        not_found_data("1206", "common.validate.not_found.data", "common.validate.not_found.data"),
+        not_found_company("1207", "common.validate.not_found.company", "common.validate.not_found.company"),
+        not_found_org("1208", "common.validate.not_found.org", "common.validate.not_found.org"),
+        not_found_employee("1209", "common.validate.not_found.employee", "common.validate.not_found.employee"),
+        not_found_status("1210", "common.validate.not_found.status", "common.validate.not_found.status"),
+        not_found_state("1211", "common.validate.not_found.state", "common.validate.not_found.state"),
+        not_found_application("1212", "common.validate.not_found.application", "common.validate.not_found.application"),
+        not_found_config_generate_code("1213", "common.validate.not_found.config.generate_code", "common.validate.not_found.config.generate_code"),
+        not_found_data_save("1214", "common.validate.not_found.data.save", "common.validate.not_found.data.save"),
+        not_found_data_delete("1215", "common.validate.not_found.data.delete", "common.validate.not_found.data.delete"),
+        not_found_data_parent("1216", "common.validate.not_found.data.parent", "common.validate.not_found.data.parent"),
+        // Not Support
+        not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
+        not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
+        not_support_state_alike("1303", "common.validate.not_support.state_alike", "common.validate.not_support.state_alike"),
+        // Exists
+        exists_code("1601", "common.validate.exists.code", "common.validate.exists.code"),
+        exists_data("1602", "common.validate.exists.data", "common.validate.exists.data"),
+        exists_data_detail("1602", "common.validate.exists.data_detail", "common.validate.exists.data_detail"),
+        // Request
+        request_invalid("1701", "common.validate.request.invalid", "common.validate.request.invalid"),
+        request_required("1702", "common.validate.request.required", "common.validate.request.required"),
+        request_in_workflow_or_finish("1703", "common.validate.request.workflow_or_finish", "common.validate.request.workflow_or_finish"),
+        // Workflow
+        workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
+        workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
+        workflow_config_not_blank_type("2103", "workflow_config.validate.not_blank.type", "workflow_config.validate.not_blank.type"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

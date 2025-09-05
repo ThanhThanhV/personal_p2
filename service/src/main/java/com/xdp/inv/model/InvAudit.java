@@ -7,10 +7,8 @@ import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import com.xdp.workflow.sdk.model.WorkflowProcess;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -18,6 +16,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.Optional;
 
 @Entity
 @Data
@@ -31,19 +30,32 @@ import java.util.Date;
         @Index(name = "inv_audit_company_period_idx", columnList = "companyId, period")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class InvAudit extends PersistableEntity<Long> {
+public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
+
     @Id
     private Long id;
     private String code;
     private String name;
-    //kỳ kiểm kê
+
+    // Kỳ kiểm kê
     private String period;
     private Long warehouseId;
     private Long siteId;
-    //ngày kiểm kê
+
+    // Ngày kiểm kê
     private Date fromDate;
     private Date toDate;
     private String description;
+
+    // Nguoi phu trach
+    @Column(name = "responsible_id")
+    String responsibleId;
+
+    @Column(name = "process_instance_id")
+    Long processInstanceId;
+
+    @Column(name = "state")
+    String state;
 
     /**
      * Tạo mới InvStatistic từ RequestContext và InvStatisticRequest
@@ -59,6 +71,9 @@ public class InvAudit extends PersistableEntity<Long> {
                 .warehouseId(request.getWarehouseId())
                 .siteId(request.getSiteId())
                 .description(request.getDescription())
+                .processInstanceId(request.getProcessInstanceId())
+                .responsibleId(Optional.ofNullable(request.getResponsibleId()).orElse(context.getRequester()))
+                .state(request.getState())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -83,6 +98,5 @@ public class InvAudit extends PersistableEntity<Long> {
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
     }
-
 
 }

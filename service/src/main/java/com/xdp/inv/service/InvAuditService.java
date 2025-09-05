@@ -4,30 +4,32 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
+import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
-import com.xdp.inv.model.InvAudit;
-import com.xdp.inv.model.InvAuditDetail;
-import com.xdp.inv.model.Involve;
-import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.WorkflowConfigRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,7 +41,10 @@ public class InvAuditService {
     private final InvAuditDetailRepo invAuditDetailRepo;
     private final InvolveService involveService;
     private final LotMasterRepo lotMasterRepo;
+    private final WorkflowConfigRepo workflowConfigRepo;
     private final LotService lotService;
+
+    final WorkflowService<InvAudit> workflowService;
 
     /**
      * Tạo mới invAudit
@@ -215,8 +220,105 @@ public class InvAuditService {
     public Page<ItemAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getLotCode(),search.getItemCode(), search.getState(), search.getStatus(), pageable);
+        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
     }
 
+    @Transactional
+    public InvAudit sendRequest(Long cid, String uid, Long id, String locate) {
+        InvAudit entity = invAuditRepo
+                .findByIdAndCompanyId(id, cid)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, id));
+
+        Set<Integer> statusAllows = Set.of(
+                ApplicationConstants.STATUS_NEW,
+                ApplicationConstants.STATUS_RE_OPEN
+        );
+        if (!statusAllows.contains(entity.getStatus())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
+        }
+
+        String entityName = Pattern
+                .compile("(?=\\p{Upper})")
+                .splitAsStream(InvAudit.class.getSimpleName())
+                .map(String::toLowerCase)
+                .collect(Collectors.joining("_"));
+
+        WorkflowConfig workflowConfig = workflowConfigRepo
+                .findByCompanyIdAndEntityAndTypeAndStatus(
+                        cid, entityName, null, ApplicationConstants.STATUS_ACTIVE
+                )
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.workflow_config_not_found));
+
+        log.info("---> InvAuditService.sendRequest() ---> workflowCode: {}, entityName: {}",
+                workflowConfig.getWorkflowCode(), entityName);
+
+        InvAudit result = workflowService.startRequest(
+                entity, cid, uid, entityName, null, workflowConfig.getWorkflowCode(), entity.getName(), locate
+        );
+
+        result.setStatus(ApplicationConstants.STATUS_PENDING);
+        invAuditRepo.save(result);
+
+        return result;
+    }
+
+    @Transactional
+    public InvAudit cancelRequest(Long cid, String uid, WorkflowRequest request) {
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+
+        InvAudit rootEntity = invAuditRepo
+                .findByIdAndCompanyId(rootId, cid)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
+
+        if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            rootEntity.setStatus(ApplicationConstants.STATUS_CANCELLED);
+            invAuditRepo.save(rootEntity);
+            return rootEntity;
+        }
+
+        InvAudit result = workflowService.cancelRequest(rootEntity, cid, uid);
+        result.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        invAuditRepo.save(result);
+
+        return result;
+    }
+
+    @Transactional
+    public void finishRequest(Long cid, String uid, Integer status, WorkflowRequest request) {
+        String state = Optional.ofNullable(request.getState()).orElse(StringUtils.EMPTY);
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Long processInstanceId = Optional.ofNullable(request.getProcessInstanceId()).orElse(0L);
+
+        if (Objects.equals(rootId, 0L) && Objects.equals(processInstanceId, 0L)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+
+        InvAudit rootEntity = invAuditRepo
+                .findByCompanyIdAndIdOrProcessInstanceId(cid, rootId, processInstanceId)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
+
+        rootEntity.setStatus(status);
+        if (ObjectUtils.isEmpty(state)) {
+            rootEntity.setState(state);
+        }
+        invAuditRepo.save(rootEntity);
+    }
+
+    @Transactional(readOnly = true)
+    public Long countPending(Long cid, String uid) {
+        return invAuditRepo.countPending(cid, uid);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getByProcessInstanceId(Long cid, Long processId) {
+        InvAudit entity = invAuditRepo
+                .findByCompanyIdAndIdOrProcessInstanceId(cid, 0L, processId)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, processId));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", entity.getId());
+
+        return result;
+    }
 
 }
