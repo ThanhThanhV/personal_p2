@@ -1,14 +1,21 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.md.TransactionTypeDto;
+import com.xdp.inv.dto.response.LotWarehouseStatistic;
+import com.xdp.inv.intergration.MasterDataService;
 import com.xdp.lib.models.PersistableEntity;
-import jakarta.persistence.*;
+import com.xdp.lib.utils.StaticContextAccessor;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 @Entity
 @Data
@@ -21,18 +28,31 @@ import org.hibernate.annotations.GenericGenerator;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemWareHouse extends PersistableEntity<Long> {
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     private Long id;
     private Long warehouseId;
     private Long siteId;
     private Long itemId;
 
-    private Long available;
-    private Long onHand;
-    private Long onPO;
-    private Long onSO;
+    private Double available;
+    private Double onHand;
+    private Double onPO;
+    private Double onSO;
 
     @Column(columnDefinition = "text")
     private String description;
+
+    public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
+        TransactionTypeDto transactionType = StaticContextAccessor.getBean(MasterDataService.class).getTransactionType(context, statistic.getTransType());
+        Double onSO = 0.0;
+        //Nhập
+        if (transactionType.getType().equalsIgnoreCase("out")) {
+            onSO = statistic.getAvailable();
+        }
+        return ItemWareHouse.builder()
+                .itemId(statistic.getItemId())
+                .siteId(statistic.getSiteId())
+                .warehouseId(statistic.getWarehouseId())
+                .available(statistic.getAvailable())
+                .build();
+    }
 }

@@ -41,6 +41,7 @@ public class LotMaster extends PersistableEntity<Long> {
     private Long id;
     private String code;
     private String transType;
+    private String type;
     private Long invTransactionId;
     private Long index;
     private String itemCode;
@@ -108,6 +109,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .code(request.getCode())
                 .invTransactionId(master.getInvTransactionId())
                 .index(index)
+                .type(master.getType())
                 .transType(master.getTransType())
                 .itemCode(master.getItemCode())
                 .itemId(master.getItemId())
@@ -157,7 +159,6 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-
     public List<LotDetail> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
             throw new BusinessException("Số lượng lot không đủ để tách");
@@ -179,9 +180,9 @@ public class LotMaster extends PersistableEntity<Long> {
     /**
      * Điều chỉnh số lượng của lot này và tự động tạo lịch sử
      *
-     * @param context           RequestContext
-     * @param quantity          Số lượng điều chỉnh (dương = tăng, âm = giảm)
-     * @param reason            Lý do điều chỉnh
+     * @param context  RequestContext
+     * @param quantity Số lượng điều chỉnh (dương = tăng, âm = giảm)
+     * @param reason   Lý do điều chỉnh
      */
     public LotDetail adjustQuantity(RequestContext context, Double quantity, String reason) {
         Double newAvailable = this.getAvailable() + quantity;

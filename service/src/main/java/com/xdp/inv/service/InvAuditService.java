@@ -72,7 +72,8 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+//            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+            List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
     }
@@ -84,10 +85,10 @@ public class InvAuditService {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
                 invAudit.getSiteId(), invAudit.getWarehouseId());
         // Tìm tất cả LotMaster theo siteId và warehouseId
-        List<LotMaster> lotMasters = lotMasterRepo.findByCompanyIdAndSiteIdAndWarehouseId(
+        List<LotMaster> lotMasters = lotMasterRepo.findLotByAudit(
                 context.getCompanyId(),
                 invAudit.getSiteId(),
-                invAudit.getWarehouseId()
+                invAudit.getWarehouseId(), invAudit.getId()
         );
         createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
@@ -97,16 +98,14 @@ public class InvAuditService {
      */
     public void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit, List<LotMaster> lotMasters) {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
-
-
         if (lotMasters.isEmpty()) {
-            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}",
-                    invAudit.getSiteId(), invAudit.getWarehouseId());
+            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
             return;
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
         // Tạo InvAuditDetail cho mỗi LotMaster
-        List<InvAuditDetail> auditDetails = lotMasters.stream()
+        List<InvAuditDetail> auditDetails = new ArrayList<>();
+        lotMasters.stream()
                 .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
                 .collect(Collectors.toList());
         // Lưu tất cả InvAuditDetail
