@@ -1,5 +1,5 @@
-APP_NAME: inventory-service
-DB_SCHEMA: inventory_service
+APP_NAME: scm-inv-service
+DB_SCHEMA: scm_inv_service
 DB_HOST: 172.16.101.43
 DB_PORT: 5432
 DB_USERNAME: xdp
