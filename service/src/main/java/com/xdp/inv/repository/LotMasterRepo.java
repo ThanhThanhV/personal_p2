@@ -2,6 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.repo.BaseRepo;
@@ -16,6 +17,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
@@ -28,13 +30,20 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
+    @Query("select lot.itemId as itemId, lot.itemCode as itemCode, sum(lot.available) as available,lot.warehouseId as warehouseId,lot.siteId as siteId,lot.transType as transType " +
+            " from LotMaster lot " +
+            " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
+            " group by lot.itemId,lot.itemCode,lot.warehouseId,lot.siteId,lot.transType")
+    Stream<LotWarehouseStatistic> getAllLotActive(@Param("companyId") Long companyId,
+                                                  @Param("siteId") Long siteId,
+                                                  @Param("warehouseId") Long warehouseId);
+
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
     Optional<LotMaster> getById(@Param("companyId") Long companyId, @Param("id") Long id);
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.warehouseId= :warehouseId and lot.id in :ids")
-    List<LotMaster> getByIds(@Param("companyId") Long companyId,@Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
-
+    List<LotMaster> getByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
 
     @Modifying
@@ -150,22 +159,29 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Tìm tất cả lot theo siteId và warehouseId
      */
     @Query("SELECT lot FROM LotMaster lot " +
-            "WHERE lot.companyId = :companyId " +
-            "AND lot.siteId = :siteId " +
-            "AND lot.warehouseId = :warehouseId " +
-            "AND lot.status = :status " +
-            "ORDER BY lot.createDate DESC")
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.siteId = :siteId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND lot.status = :status " +
+            " AND lot.id not in (select audit.lotId from InvAuditDetail audit where audit.auditId = :auditId) " +
+            " ORDER BY lot.createDate DESC")
     List<LotMaster> findByCompanyIdAndSiteIdAndWarehouseId(
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("auditId") Long auditId,
             @Param("status") Integer status);
 
+
+
+
+
     /**
-     * Tìm tất cả lot theo siteId và warehouseId (chỉ active)
+     * Tìm tất cả lot audit
      */
-    default List<LotMaster> findByCompanyIdAndSiteIdAndWarehouseId(Long companyId, Long siteId, Long warehouseId) {
-        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId, ApplicationConstants.ENTITY_ACTIVE);
+
+    default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId,Long auditId) {
+        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId,auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
 
 }

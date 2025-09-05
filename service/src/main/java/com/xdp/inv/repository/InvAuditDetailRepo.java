@@ -2,11 +2,13 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemAuditDetail;
 import com.xdp.inv.model.InvAuditDetail;
+import com.xdp.inv.model.LotMaster;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -50,24 +52,14 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     @Modifying
     @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
-    void cancelAudit(Long companyId,String state,  Set<Long> ids);
-
+    void cancelAudit(Long companyId, String state, Set<Long> ids);
 
 
     Stream<InvAuditDetail> findByCompanyIdAndIdIn(Long companyId, Set<Long> auditId);
 
-    /**
-     * Tìm tất cả InvAuditDetail theo itemId
-     */
-    List<InvAuditDetail> findByCompanyIdAndItemId(Long companyId, Long itemId);
-
-    /**
-     * Xóa tất cả InvAuditDetail theo auditId
-     */
-    void deleteByCompanyIdAndAuditId(Long companyId, Long auditId);
-
-    /**
-     * Đếm số lượng InvAuditDetail theo auditId
-     */
-    Long countByCompanyIdAndAuditId(Long companyId, Long auditId);
+    @Query("select lot from LotMaster lot left join InvAuditDetail audit on lot.id = audit.lotId  where  " +
+            "lot.companyId= :companyId and  audit.auditId = :auditId and lot.id in :lots ")
+    List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
+                                   @Param("auditId") Long auditId,
+                                   @Param("lots") Set<Long> lots);
 }

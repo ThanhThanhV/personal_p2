@@ -205,7 +205,7 @@ public class LotController {
      * @param lotId ID của lot
      * @return Danh sách LotDetail theo thứ tự thời gian
      */
-    @GetMapping("/{lotId}/history")
+    @GetMapping("/history/{lotId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getLotHistory(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
