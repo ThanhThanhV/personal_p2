@@ -16,5 +16,5 @@ public interface LotDetailRepo extends BaseRepo<LotDetail, Long> {
      * @param lotMasterId ID của lot master
      * @return Danh sách LotDetail theo thứ tự thời gian
      */
-    Page<LotDetail> findByLotMasterIdOrderByTransDateAsc(Long lotMasterId, Pageable pageable);
+    Page<LotDetail> findByLotMasterIdOrderByTransDateDesc(Long lotMasterId, Pageable pageable);
 }
