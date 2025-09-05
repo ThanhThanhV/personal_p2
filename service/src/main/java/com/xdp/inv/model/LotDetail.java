@@ -42,7 +42,7 @@ public class LotDetail extends PersistableEntity<Long> {
     private String type;
     private String description;
     //số lượng
-    private Double quality;
+    private Double quantity;
     private String transactionRef;
     //đơn vị tính
     private String unit;
@@ -80,7 +80,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(master.getAvailable())
+                .quantity(master.getAvailable())
                 .itemId(master.getItemId())
                 .unitCost(master.getUnitCost())
                 .unit(master.getUnit())
@@ -102,7 +102,7 @@ public class LotDetail extends PersistableEntity<Long> {
     public static LotDetail transfer(RequestContext context, Double quantity, Double unitCost, LotActionInfo info, LotMaster source) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
         LotDetail lotDetail = createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), source);
-        lotDetail.setQuality(quantity);
+        lotDetail.setQuantity(quantity);
         lotDetail.setUnitCost(unitCost);
         lotDetail.setTotalAmount(totalAmount);
         return lotDetail;
@@ -134,7 +134,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(quantity)
+                .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
                 .totalAmount(totalAmount)
@@ -171,7 +171,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(quantity)
+                .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
                 .totalAmount(totalAmount)
@@ -210,7 +210,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(quantity)
+                .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(unitCost)
                 .totalAmount(totalAmount)
@@ -247,7 +247,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(Math.abs(quantity))
+                .quantity(Math.abs(quantity))
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(totalAmount)
@@ -282,7 +282,7 @@ public class LotDetail extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .quality(lot.getAvailable())
+                .quantity(lot.getAvailable())
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(lot.getTotalAmount())
