@@ -195,7 +195,7 @@ public class InvAuditService {
     public List<InvAuditDetail> updateAuditQuantity(RequestContext context, List<AuditQuantityRequest> requests) {
         log.info("Cập nhật số lượng kiểm kê cho auditDetailIds với số lượng: {}", requests.size());
         Map<Long, AuditQuantityRequest> requestMap = requests.stream().collect(Collectors.toMap(AuditQuantityRequest::getId, item -> item));
-        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndAuditIdIn(context.getCompanyId(), requestMap.keySet()).map(detail -> {
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), requestMap.keySet()).map(detail -> {
             detail.updateAuditQuantity(context, requestMap.get(detail.getId()));
             return detail;
         }).toList();

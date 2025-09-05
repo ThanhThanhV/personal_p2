@@ -54,7 +54,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
 
 
-    Stream<InvAuditDetail> findByCompanyIdAndAuditIdIn(Long companyId, Set<Long> auditId);
+    Stream<InvAuditDetail> findByCompanyIdAndIdIn(Long companyId, Set<Long> auditId);
 
     /**
      * Tìm tất cả InvAuditDetail theo itemId
