@@ -177,16 +177,16 @@ public class InvAuditController {
         }
     }
 
-    @PutMapping("/send-request/{id}")
+    @PutMapping("/start-request/{id}")
     @ActionMapping(action = {Permission.CREATE, Permission.UPDATE, Permission.ADMIN})
-    ResponseEntity<?> sendRequest(
+    ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
             @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.sendRequest(cid, uid, id, locale));
+            return ResponseUtils.handlerSuccess(invAuditService.startRequest(RequestContext.of(cid, uid), id, locale));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -200,7 +200,7 @@ public class InvAuditController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(cid, uid, request));
+            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -215,7 +215,7 @@ public class InvAuditController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            invAuditService.finishRequest(cid, uid, status, request);
+            invAuditService.finishRequest(RequestContext.of(cid, uid), status, request);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -229,7 +229,7 @@ public class InvAuditController {
             @Parameter(description = "Id of User") @RequestHeader String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.countPending(cid, uid));
+            return ResponseUtils.handlerSuccess(invAuditService.countPending(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -243,7 +243,7 @@ public class InvAuditController {
             @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.getByProcessInstanceId(cid, id));
+            return ResponseUtils.handlerSuccess(invAuditService.getByProcessInstanceId(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
