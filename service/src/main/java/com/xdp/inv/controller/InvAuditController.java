@@ -186,7 +186,7 @@ public class InvAuditController {
             @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.startRequest(RequestContext.of(cid, uid), id, locale));
+            return ResponseUtils.handlerSuccess(invAuditService.startRequest(RequestContext.of(cid, uid, locale), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

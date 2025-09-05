@@ -223,7 +223,7 @@ public class InvAuditService {
     }
 
     @Transactional
-    public InvAudit startRequest(RequestContext context, Long id, String locate) {
+    public InvAudit startRequest(RequestContext context, Long id) {
         InvAudit entity = invAuditRepo
                 .findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, id));
@@ -248,7 +248,8 @@ public class InvAuditService {
                 workflowConfig.getWorkflowCode(), entityName);
 
         InvAudit result = workflowService.startRequest(
-                entity, context.getCompanyId(), context.getRequester(), entityName, null, workflowConfig.getWorkflowCode(), entity.getName(), locate
+                entity, context.getCompanyId(), context.getRequester(), entityName, null,
+                workflowConfig.getWorkflowCode(), entity.getName(), context.getLocale()
         );
 
         result.setStatus(ApplicationConstants.STATUS_PENDING);
