@@ -24,15 +24,25 @@ public class InvAuditRequest {
     private String name;
     private Long warehouseId;
     private Long siteId;
-    //kỳ kiểm kê
+
+    // Kỳ kiểm kê
     private String period;
-    //ngày kiểm kê
+
+    // Ngày kiểm kê
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date fromDate;
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date toDate;
     private String description;
     private Integer status;
-    //Structure : {role: ["uid":{"title":"","org":""}]
+
+    // Nguoi phu trach
+    String responsibleId;
+
+    Long processInstanceId;
+
+    String state;
+
+    // Structure : {role: ["uid":{"title":"","org":""}]
     private Map<String, Map<String,Map<String,Object>>> involves;
 }

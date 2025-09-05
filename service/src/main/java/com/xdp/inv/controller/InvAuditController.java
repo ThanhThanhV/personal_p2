@@ -4,6 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
+import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
@@ -11,6 +12,8 @@ import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -174,5 +177,76 @@ public class InvAuditController {
         }
     }
 
+    @PutMapping("/send-request/{id}")
+    @ActionMapping(action = {Permission.CREATE, Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> sendRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
+            @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.sendRequest(cid, uid, id, locale));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/cancel-request")
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
+    ResponseEntity<?> cancelRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(cid, uid, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/finish-request")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> finishRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Status") @RequestParam(value = "status") Integer status,
+            @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            invAuditService.finishRequest(cid, uid, status, request);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/count-pending")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> countPending(
+            @Parameter(description = "Id of Company") @RequestHeader Long cid,
+            @Parameter(description = "Id of User") @RequestHeader String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.countPending(cid, uid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/process-instance/{id}")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getByProcessInstanceId(
+            @Parameter(description = "Id of Company") @RequestHeader Long cid,
+            @Parameter(description = "Id of User") @RequestHeader String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.getByProcessInstanceId(cid, id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
 }

@@ -1,48 +1,50 @@
-dbschema: taskcenter_service
-applicationName: taskcenter-service
-API_KEY: qas
-DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
-DB_USERNAME: xdp
-DATE_FORMAT: yyyy-MM-dd'T'HH:mm:ssZ
+APP_NAME: inventory-service
+DB_SCHEMA: inventory_service
 DB_HOST: 172.16.101.43
+DB_PORT: 5432
+DB_USERNAME: xdp
+DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
 DB_NAME: pvcollege
 DB_URL: jdbc:postgresql://${DB_HOST:172.16.101.43}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified&characterEncoding=UTF-8
+DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssZ"
+TZ: "Asia/Ho_Chi_Minh"
+API_KEY: qas
+ZOOKEEPER_URL: 172.16.101.37:2181
 KAFKA_URL: 172.16.101.37:9092
-REDIS_CONFIG: '{"singleServerConfig":{"tcpNoDelay":true,"idleConnectionTimeout":10000,"connectTimeout":10000,"timeout":3000,"retryAttempts":3,"retryInterval":1500,"password":null,"subscriptionsPerConnection":100,"clientName":${applicationName},"address":${REDIS_URL},"subscriptionConnectionMinimumIdleSize":1,"subscriptionConnectionPoolSize":50,"connectionMinimumIdleSize":10,"connectionPoolSize":64,"database":2,"dnsMonitoringInterval":5000},"threads":2,"nettyThreads":2,"codec":{"class":"org.redisson.codec.JsonJacksonCodec"},"transportMode":"NIO"}'
+ROUTE_CONTEXT: https://qas-api.xdp.vn/xdp
 REDIS_HOST: 172.16.101.37
 REDIS_PORT: 6379
 REDIS_URL: redis://172.16.101.37:6379
-ROUTE_CONTEXT: https://qas-api.xdp.vn/xdp
-SPRING_CONFIG_LOCATION: /ngs/config/
-TZ: Asia/Ho_Chi_Minh
-ZOOKEEPER_URL: 172.16.101.37:2181
-MONGO_URL: mongodb://172.16.101.43:27017/workflow?authSource=admin
-DATA_LAKE_ADMIN_USERNAME: admin
-DATA_LAKE_ADMIN_PASSWORD: admin
+REDIS_CONFIG: '{"singleServerConfig":{"tcpNoDelay":true,"idleConnectionTimeout":10000,"connectTimeout":10000,"timeout":3000,"retryAttempts":3,"retryInterval":1500,"password":null,"subscriptionsPerConnection":100,"clientName":${APP_NAME},"address":${REDIS_URL},"subscriptionConnectionMinimumIdleSize":1,"subscriptionConnectionPoolSize":50,"connectionMinimumIdleSize":10,"connectionPoolSize":64,"database":2,"dnsMonitoringInterval":5000},"threads":2,"nettyThreads":2}'
 
 server:
-  port: 8093
-  error:
-    include-message: always
-    include-binding-errors: always
-    include-stacktrace: on_param
-    include-exception: false
+  port: 8097
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
+  shutdown: graceful
 
 spring:
+  threads:
+    virtual:
+      enabled: true
+  data:
+    elasticsearch:
+      repositories:
+        enabled: false
+  elasticsearch.uris: ${ES_URI:localhost}:9200
   main:
     allow-bean-definition-overriding: true
+    banner-mode: off
   jackson:
-    serialization:
-      write-dates-as-timestamps: false
-    date-format: "yyyy-MM-dd'T'HH:mm:ssZ"
-    time-zone: "Asia/Ho_Chi_Minh"
+    date-format: ${DATE_FORMAT}
+    time-zone: ${TZ}
     default-property-inclusion: non_null
+  application:
+    name: ${APP_NAME}
   output:
     ansi:
-      enabled: always
+      enabled: never
   messages:
     basename: language/message
     encoding: UTF-8
@@ -50,38 +52,54 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        default_schema: ${dbschema}
-        jdbc:
-          lob.non_contextual_creation: true
-          fetch_size: 50
+        default_schema: ${DB_SCHEMA}
   datasource:
     driver-class-name: org.postgresql.Driver
-    url: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified
-    username: xdp
-    password: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     hikari:
-      pool-name: BusinessHikariPool
-      minimum-idle: 5
-      maximum-pool-size: 20
-
+      connectionTimeout: 300000 #1 minutes
+      maximumPoolSize: 16
+      cachePrepStmts: true
+      prepStmtCacheSize: 500
+      prepStmtCacheSqlLimit: 4096
   flyway:
     schemas:
-      - ${dbschema}
+      - ${DB_SCHEMA}
     enabled: false
-
+  servlet:
+    multipart:
+      # Enable multipart uploads
+      enabled: true
+      # Threshold after which files are written to disk.
+      file-size-threshold: 2KB
+      # Total file size cannot exceed 20MB
+      max-file-size: 500MB
+      # Total request size for a multipart/form-data cannot exceed 200MB
+      max-request-size: 510MB
   kafka:
-    bootstrap-servers: 172.16.101.37:9092
-    group: ${dbschema}
-  management:
-    endpoints:
-      enabled-by-default: false
-      web:
-        exposure:
-          include: prometheus, health
+    bootstrap-servers: ${KAFKA_URL}
+    group: ${APP_NAME}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+
+eventuatelocal:
+  zookeeper:
+    connection:
+      string: ${ZOOKEEPER_URL}
+
+management:
+  endpoints:
+    enabled-by-default: false
+    web:
+      exposure:
+        include: prometheus, health
   health:
     livenessstate:
       enabled: true
@@ -93,179 +111,127 @@ spring:
       show-components: always
     prometheus:
       enabled: true
+  metrics:
+    tags:
+      application: bpc-service-v2
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: 'true'
 
-  logging:
-    level:
-      io.eventuate: debug
-      io.eventuate.tram: trace
-      org.springframework.orm.jpa: trace
-      org.hibernate.SQL: debug
-      org.springframework.jdbc.core: debug
-      org.hibernate.type.descriptor.sql.BasicBinder: trace
+logging:
+  level:
+    io.eventuate: info
+    io.eventuate.tram: info
+    org.springframework.orm.jpa: trace
+    org.hibernate.SQL: debug
+    org.springframework.jdbc.core: debug
+    org.hibernate.type.descriptor.sql.BasicBinder: trace
+    org.springframework.boot.actuate: off
+    logging.level.org.springframework.boot.actuate: off
+    c.x.l.l.filter.SpringLoggingFilter: debug
 
-eventuatelocal:
-  kafka:
-    bootstrap:
-      servers: ${DOCKER_HOST_IP:172.16.101.37}:9092
-  zookeeper:
-    connection:
-      string: ${DOCKER_HOST_IP:172.16.101.37}:2181
+cache:
+  expires: 5
+  expireAfter: write
 
 nspace:
-  worklog:
-    validation:
-      enable: false
+  error:
+    prefix: FM
+  zip-expiry:
+    max-download-size: 104857600
+    path-delete: zipExpire
+    expiry-time: 86400
+  http:
+    allow:
+      header: domain,authorization,Accept-Encoding,Content-Transfer-Encoding, key, provider, cid, uid, Content-Type, Accept, X-Requested-With, remember-me, TZ
   tenant:
-    default: false
-  sync-handle: taskcenter-service-local
+    default: true
+  token: 1
   policy: false
   cache:
-    config: '{"singleServerConfig":{"tcpNoDelay":true,"idleConnectionTimeout":10000,"connectTimeout":10000,"timeout":3000,"retryAttempts":3,"retryInterval":1500,"password":null,"subscriptionsPerConnection":100,"clientName":${nspace.application},"address":"redis://172.16.101.37:6379","subscriptionConnectionMinimumIdleSize":1,"subscriptionConnectionPoolSize":50,"connectionMinimumIdleSize":10,"connectionPoolSize":64,"database":0,"dnsMonitoringInterval":5000},"threads":2,"nettyThreads":2}'
-  application: ${applicationName}
-
+    config: ${REDIS_CONFIG}
+    expires: 0
+    expireAfter: write
+  application: ${APP_NAME}
+  security:
+    config: '{"policy":["routes"],"routes":{"allow":["/file/preview","/document/activity","/file/download","/attachment/upload","/openkm_file/download","/openkm_file/preview"]}}'
   service:
     storage:
-      key: qas
-      URL: https://qas-api.xdp.vn/xdp/storage
-      #URL: http://localhost:8080
-      #URL: http://api.gateway.svc.cluster.local:8082/nspace/storage
-      #URL: https://api.ngdox.vn/nspace/storage
-    signature:
-      key: qas
-      URL: https://qas-api.xdp.vn/xdp/signature
-      #URL: http://localhost:8091
-      #URL: http://api.gateway.svc.cluster.local:8082/nspace/signature
-      #URL: https://api.ngdox.vn/nspace/signature
-    user:
-      headers: '{"key":"qas","cid":0,"uid":"system"}'
-      URL: https://qas-api.xdp.vn/xdp/account
-      cache:
-        expires: 5
-        expiresAfter: write
-      #URL: http://localhost:8082/
-      #URL: http://api.gateway.svc.cluster.local:8082/nspace/account
-      #URL: https://api.ngdox.vn/nspace/account
-    event:
-      key: qas
-      URL: https://qas-api.xdp.vn/xdp/event
-      #URL: http://localhost:8082/
-      #URL: http://api.gateway.svc.cluster.local:8082/nspace/event
-      #URL: https://api.ngdox.vn/nspace/event
-    config:
-      headers: '{"key":"qas","cid":0,"uid":"0"}'
-      url: https://qas-api.xdp.vn/xdp/config
-      cache:
-        expires: 5
-        expiresAfter: write
-      #URL: https://qas-api.xdp.vn/xdp/config
-    workflow:
-      key: qas
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      URL: https://qas-api.xdp.vn/xdp/workflow
-      #URL: https://qas-api.xdp.vn/xdp/config
-    task:
-      key: qas
-      #URL: http://localhost:8093/
-      URL: https://qas-api.xdp.vn/xdp/task
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/v3/storage
+    signature:
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/signature
+    notice:
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/notice
+    config:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/config
       cache:
         expires: 5
         expiresAfter: write
-    project:
-      key: qas
-#      URL: http://localhost:8092
-#      URL: https://qas-api.xdp.vn/xdp/project
-      URL: http://api.gateway.svc.cluster.local:8082/nspace/project
-    ticket:
-      key: qas
-#      URL: http://localhost:8092
-#      URL: https://qas-api.xdp.vn/xdp/ticket
-      URL: http://api.gateway.svc.cluster.local:8082/nspace/ticket
-    person:
-      headers: '{"key":"qas","cid":0,"uid":"system"}'
-      url: https://qas-api.xdp.vn/xdp/person
-      #URL: http://localhost:8088/
+    user:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/account
       cache:
         expires: 5
         expiresAfter: write
-
+    event:
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/event
+    request:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      url: ${ROUTE_CONTEXT}/wf/request
     system:
-      headers: '{"key":"qas","cid":0,"uid":"system"}'
-      key: qas
-      url: https://qas-api.xdp.vn/xdp/system
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/system
       cache:
         expires: 1
         expiresAfter: write
+    workflow:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/workflow
     md:
-      headers: '{"key":"qas","cid":0,"uid":"0"}'
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/md
-    hcm:
-      headers: '{"key":"qas","cid":0,"uid":"1","application":"${applicationName}"}'
-      url: https://qas-api.xdp.vn/xdp/v2/hcm
-template.export.person.task: '{
-   "header":{
-     "A":{
-        "label":{
-             "vi":"Tên",
-             "en":"Name"
-        }
-     },
-     "B":{
-        "label":{
-           "vi":"Người tạo",
-           "en":"RequestedBy"
-        }
-     },
-     "C":{
-        "label":{
-           "vi":"Người Chịu Trách Nhiệm",
-           "en":"Responsible"
-        }
-     },
-     "D":{
-        "label":{
-           "vi":"Ngày Tạo",
-           "en":"Create Date"
-        }
+      cache:
+        expires: 5
+        expiresAfter: write
+    bpc-md:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/bpc-md
+      cache:
+        expires: 5
+        expiresAfter: write
+    bpc:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/v2/bpc
+      cache:
+        expires: 5
+        expiresAfter: write
 
-     },
-     "E":{
-        "label":{
-            "vi":"Hạn Hoàn Thành",
-            "en":"Deadline"
-        }
-     },
-     "F":{
-        "label":{
-            "vi":"Trạng Thái",
-            "en":"STATE"
-        }
-     }
-   },
-   "content":{
-        "A":{
-            "type":"text",
-            "value":"name"
-        },
-        "B":{
-            "type":"text",
-            "value":"requestedBy"
-        },
-        "C":{
-            "type":"text",
-            "value":"responsibleId"
-        },
-        "D":{
-            "type":"date",
-            "value":"createDate"
-        },
-        "E":{
-            "type":"date",
-            "value":"deadline"
-        },
-        "F":{
-            "type":"text",
-            "value":"state"
-        }
-   }
-}'
+otel:
+  service:
+    name: ${APP_NAME}
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      metrics:
+        enabled: false
+    jaeger:
+      endpoint: http://jaeger:14250
+
+springdoc:
+  api-docs:
+    enabled: ${SPRING_DOC_ENABLE:false}
