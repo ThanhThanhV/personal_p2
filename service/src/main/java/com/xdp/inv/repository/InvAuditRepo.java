@@ -22,6 +22,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             "   stat.id as id, stat.code as code, stat.name as name, " +
             "   stat.period as period, stat.fromDate as fromDate, " +
             "   stat.toDate as toDate, stat.description as description, " +
+            "   stat.responsibleId AS responsibleId, stat.processInstanceId AS processInstanceId, stat.state AS state, " +
             "   stat.status as status, stat.createBy as createBy, " +
             "   stat.createDate as createDate, stat.updateBy as updateBy, " +
             "   stat.modifiedDate as modifiedDate " +
