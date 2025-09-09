@@ -64,17 +64,6 @@ public class ApplicationConstants extends Constants {
     }
 
     /**
-     * GR - Goods Receipt Note Phiếu nhập kho
-     * GI - Goods Issue Xuất kho
-     * ADJUSTMENT - Điều chỉnh tồn kho
-     * TRANSFER - Điều chuyển
-     * SPLIT - Tách lot
-     * MERGE - Gộp lot
-     * CREATE - Tạo lot mới
-     */
-
-
-    /**
      * GR - Goods Receipt Phiếu nhập kho
      * GR-DIRECT - Nhập kho trực tiếp không tham chiếu chứng từ
      * GR-PO - Nhập kho từ đơn mua hàng
