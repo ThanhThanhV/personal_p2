@@ -224,9 +224,11 @@ public class ApplicationConstants extends Constants {
         category_not_exist_required("4007", "category_not_exist_required", "category_not_exist_required"),
 
         // Site validation codes
-        site_code_exists("4010", "site_code_exists", "site_code_exists"),
-        site_code_required("4011", "site_code_required", "site_code_required"),
-        site_name_required("4012", "site_name_required", "site_name_required"),
+        site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),
+        site_validate_required_code("4011", "site_validate_required_code", "site_validate_required_code"),
+        site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
+        site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
+        site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
 
         // Warehouse validation codes
         warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
