@@ -43,7 +43,7 @@ public class SiteService {
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_required_code));
 
         Optional.of(request.getCode())
-                .filter(code -> code.length() <= 255)
+                .filter(code -> code.length() <= 20)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_max_length_code));
 
         Optional.ofNullable(request.getName())
