@@ -47,6 +47,7 @@ public class ApplicationConstants extends Constants {
         admin, member
     }
 
+
     /**
      * INIT: khởi tạo ,
      * PENDDING: chờ,
@@ -63,7 +64,7 @@ public class ApplicationConstants extends Constants {
     }
 
     /**
-     * GRN - Goods Receipt Note Phiếu nhập kho
+     * GR - Goods Receipt Note Phiếu nhập kho
      * GI - Goods Issue Xuất kho
      * ADJUSTMENT - Điều chỉnh tồn kho
      * TRANSFER - Điều chuyển
@@ -71,8 +72,55 @@ public class ApplicationConstants extends Constants {
      * MERGE - Gộp lot
      * CREATE - Tạo lot mới
      */
-    public enum InventoryType {
-        GRN, GI, ADJUSTMENT, TRANSFER, SPLIT, MERGE, CREATE
+
+
+    /**
+     * GR - Goods Receipt Phiếu nhập kho
+     * GR-DIRECT - Nhập kho trực tiếp không tham chiếu chứng từ
+     * GR-PO - Nhập kho từ đơn mua hàng
+     * GR-PROD - Nhập kho thành phẩm/BTP từ sản xuất
+     * GR-RETURN Nhập kho từ khách hàng trả lại
+     * GR-SUB  Nhập kho TP/BTP/Vật tư sau gia công
+     * GR-ICR Nhập kho từ mua nội bộ
+     */
+    public enum GR {
+        DIRECT, PO, PROD, RETURN, SUB, ICR
+    }
+
+    /**
+     * TRN      - Điều chuyển
+     * TRN-IN   - Điều chuyển kho trong nhà máy
+     */
+    public enum TRN {
+        IN
+    }
+
+    /**
+     * ADJ - Điều chỉnh
+     * ADJ-IN  - Nhập kho điều chỉnh (Điều chỉnh tăng)
+     * ADJ-OUT - Xuất  kho điều chỉnh (Điều chỉnh giảm)
+     */
+    public enum ADJ {
+        IN, OUT
+    }
+
+    /**
+     * GI - Goods Issues Phiếu xuất kho
+     * GI-CHANGE    - Xuất đổi mã vật tư
+     * GI-COST      - Xuất kho chi phí nội bộ
+     * GI-DIS       - Xuất hàng hủy
+     * GI-FA        - Xuất sửa chữa tài sản cố định (tăng nguyên giá)
+     * GI-ICR       - Xuất kho từ bán hàng nội bộ
+     * GI-PROD      - Xuất NVL sản xuất
+     * GI-PROJ      - Xuất kho hạng mục dự án
+     * GI-RETURN    - Xuất kho trả hàng cho NCC
+     * GI-SFG       - Xuất bán thành phẩm sản xuất
+     * GI-SO        - Xuất kho từ đơn bán hàng (SO)
+     * GI-SUB       - Xuất NVL đi gia công
+     * GI-TOOL      - Xuất CCDC đi sử dụng
+     */
+    public enum GI {
+        DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
     }
 
     /**
