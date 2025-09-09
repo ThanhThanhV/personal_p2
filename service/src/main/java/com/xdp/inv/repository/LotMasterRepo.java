@@ -136,7 +136,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
     @Query("SELECT " +
-            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType, " +
+            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType,header.type as type, " +
             "   trans.itemId as itemId, item.code as itemCode, trans.toSite as toSiteId, trans.toWarehouse as toWarehouseId," +
             "   trans.fromSite as fromSiteId,trans.fromWarehouse as fromWarehouseId,null as siteId, null as warehouseId, " +
             "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +
