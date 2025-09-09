@@ -14,7 +14,6 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WorkflowConfigRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -104,8 +103,7 @@ public class InvAuditService {
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
         // Tạo InvAuditDetail cho mỗi LotMaster
-        List<InvAuditDetail> auditDetails = new ArrayList<>();
-        lotMasters.stream()
+        List<InvAuditDetail> auditDetails = lotMasters.stream()
                 .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
                 .collect(Collectors.toList());
         // Lưu tất cả InvAuditDetail
