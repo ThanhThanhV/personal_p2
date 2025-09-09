@@ -79,7 +79,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .status(ApplicationConstants.ENTITY_DRAFT)
                 .build();
     }
 
