@@ -1,0 +1,323 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.response.LotWarehouseStatistic;
+import com.xdp.inv.model.ItemSite;
+import com.xdp.inv.model.ItemWareHouse;
+import com.xdp.inv.repository.ItemSiteRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.utils.ApplicationConstants;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@Slf4j
+public class StatisticService {
+    @Autowired
+    private LotMasterRepo lotMasterRepo;
+    @Autowired
+    private ItemWarehouseRepo itemWarehouseRepo;
+    @Autowired
+    private ItemSiteRepo itemSiteRepo;
+
+
+    @Transactional
+    public void createStatisticWarehouse(RequestContext context, Long siteId, Long warehouseId) {
+        log.info("Starting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
+        // Lấy tất cả lot active và group theo itemId
+        Map<Long, List<LotWarehouseStatistic>> lotGroupedByItem = lotMasterRepo
+                .getAllLotActive(context.getCompanyId(), siteId, warehouseId)
+                .collect(Collectors.groupingBy(LotWarehouseStatistic::getItemId));
+
+        List<ItemWareHouse> itemWareHouses = new ArrayList<>();
+        List<ItemSite> itemSites = new ArrayList<>();
+
+        // Xử lý từng item
+        lotGroupedByItem.forEach((itemId, lots) -> {
+            try {
+                // Tạo ItemWareHouse cho từng lot với type từ lot
+                lots.forEach(lot -> {
+                    if (lot.getAvailable() > 0) { // Chỉ tạo cho lot có available > 0
+                        itemWareHouses.add(ItemWareHouse.of(context, lot));
+                    }
+                });
+                // Tạo ItemWareHouse tổng hợp theo loại
+                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, lots, itemWareHouses);
+                // Tính toán và tạo/cập nhật ItemSite
+                ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, lots);
+                if (itemSite != null) {
+                    itemSites.add(itemSite);
+                }
+            } catch (Exception e) {
+                log.error("Error processing item {}: {}", itemId, e.getMessage(), e);
+            }
+        });
+        // Lưu dữ liệu
+        if (!itemWareHouses.isEmpty()) {
+            itemWarehouseRepo.saveAll(itemWareHouses);
+            log.info("Saved {} ItemWareHouse records", itemWareHouses.size());
+        }
+
+        if (!itemSites.isEmpty()) {
+            itemSiteRepo.saveAll(itemSites);
+            log.info("Saved {} ItemSite records", itemSites.size());
+        }
+
+        log.info("Completed warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
+    }
+
+    /**
+     * Tính toán và cập nhật ItemSite dựa trên các lot của item
+     */
+    private ItemSite calculateAndUpdateItemSite(RequestContext context, Long siteId, Long itemId, List<LotWarehouseStatistic> lots) {
+        if (lots.isEmpty()) {
+            return null;
+        }
+        // Lấy ItemSite hiện tại hoặc tạo mới
+        ItemSite itemSite = itemSiteRepo.findByCompanyIdAndSiteIdAndItemId(context.getCompanyId(), siteId, itemId).orElse(ItemSite.of(context, siteId, itemId));
+
+        // Tính toán số lượng tổng hợp
+        calculateQuantities(itemSite, lots);
+        // Tính toán giá dựa trên pricing method
+        String pricingMethodStr = lots.get(0).getPricingMethod();
+        ApplicationConstants.PricingMethod pricingMethod = ApplicationConstants.PricingMethod.valueOf(pricingMethodStr.toUpperCase());
+        calculateCosts(itemSite, lots, pricingMethod);
+
+        // Tính standard cost (có thể là giá trung bình hoặc giá cuối cùng)
+        calculateStandardCost(itemSite, lots, pricingMethodStr);
+
+        // Cập nhật thông tin audit
+        itemSite.setUpdateBy(context.getRequester());
+        itemSite.setModifiedDate(context.getRequestTime());
+
+        return itemSite;
+    }
+
+    /**
+     * Tính toán số lượng tổng hợp cho ItemSite dựa trên type của lot
+     */
+    private void calculateQuantities(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Tính tổng available (onHand) - tất cả lot có available > 0
+        double totalAvailable = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .mapToDouble(LotWarehouseStatistic::getAvailable)
+                .sum();
+
+        // Tính tổng onPO - các lot có type = "po"
+        double totalOnPO = lots.stream()
+                .filter(lot -> "po".equalsIgnoreCase(lot.getType()) && lot.getAvailable() > 0)
+                .mapToDouble(LotWarehouseStatistic::getAvailable)
+                .sum();
+
+        // Tính tổng onSO - các lot có type = "so"
+        double totalOnSO = lots.stream()
+                .filter(lot -> "so".equalsIgnoreCase(lot.getType()) && lot.getAvailable() > 0)
+                .mapToDouble(LotWarehouseStatistic::getAvailable)
+                .sum();
+
+        // Tính tổng cho các type khác (nếu có)
+        Map<String, Double> otherTypes = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .filter(lot -> !"po".equalsIgnoreCase(lot.getType()) && !"so".equalsIgnoreCase(lot.getType()))
+                .collect(Collectors.groupingBy(
+                        LotWarehouseStatistic::getType,
+                        Collectors.summingDouble(LotWarehouseStatistic::getAvailable)
+                ));
+
+        itemSite.setAvailable((long) totalAvailable);
+
+        // Set type dựa trên type phổ biến nhất trong lots
+        String mostCommonType = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .collect(Collectors.groupingBy(LotWarehouseStatistic::getType, Collectors.counting()))
+                .entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .map(Map.Entry::getKey)
+                .orElse("available");
+        itemSite.setType(mostCommonType);
+        
+        // Log các type khác để debug
+        if (!otherTypes.isEmpty()) {
+            log.debug("Found other types for item {}: {}", itemSite.getItemId(), otherTypes);
+        }
+    }
+
+    /**
+     * Tính toán các loại giá cho ItemSite dựa trên pricing method
+     */
+    private void calculateCosts(ItemSite itemSite, List<LotWarehouseStatistic> lots, ApplicationConstants.PricingMethod pricingMethod) {
+        switch (pricingMethod) {
+            case ApplicationConstants.PricingMethod.AVERAGE:
+                calculateAverageCost(itemSite, lots);
+                break;
+            case ApplicationConstants.PricingMethod.FIFO:
+                calculateFIFOCost(itemSite, lots);
+                break;
+            case ApplicationConstants.PricingMethod.LIFO:
+                calculateLIFOCost(itemSite, lots);
+                break;
+            case ApplicationConstants.PricingMethod.DATE:
+                calculateDateCost(itemSite, lots);
+                break;
+            case ApplicationConstants.PricingMethod.LOT:
+                calculateLotCost(itemSite, lots);
+                break;
+            default:
+                log.warn("Unknown pricing method: {}, using AVERAGE", pricingMethod);
+                calculateAverageCost(itemSite, lots);
+                break;
+        }
+    }
+
+    /**
+     * Tính giá trung bình (AVERAGE)
+     */
+    private void calculateAverageCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Lọc các lot có available > 0
+        List<LotWarehouseStatistic> availableLots = lots.stream().filter(lot -> lot.getAvailable() > 0).toList();
+
+        if (availableLots.isEmpty()) {
+            return;
+        }
+        // Tính tổng giá trị và tổng số lượng
+        double totalValue = 0.0;
+        double totalQuantity = 0.0;
+
+        for (LotWarehouseStatistic lot : availableLots) {
+            double unitCost = getUnitCostFromLot(lot);
+            double quantity = lot.getAvailable();
+            totalValue += unitCost * quantity;
+            totalQuantity += quantity;
+        }
+
+        if (totalQuantity > 0) {
+            double averageCost = totalValue / totalQuantity;
+            itemSite.setAverageCost(roundTo2Decimals(averageCost));
+            itemSite.setLastCost(roundTo2Decimals(averageCost));
+        }
+    }
+
+    /**
+     * Tính giá FIFO (First In, First Out)
+     */
+    private void calculateFIFOCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Lọc các lot có available > 0 và sắp xếp theo thứ tự (đã được sắp xếp trong query)
+        List<LotWarehouseStatistic> availableLots = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .collect(Collectors.toList());
+
+        if (!availableLots.isEmpty()) {
+            // Lấy lot đầu tiên (FIFO) - đã được sắp xếp theo createDate asc
+            double unitCost = getUnitCostFromLot(availableLots.get(0));
+            itemSite.setLastCost(roundTo2Decimals(unitCost));
+        }
+    }
+
+    /**
+     * Tính giá LIFO (Last In, First Out)
+     */
+    private void calculateLIFOCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Lọc các lot có available > 0 (đã được sắp xếp theo createDate asc trong query)
+        List<LotWarehouseStatistic> availableLots = lots.stream().filter(lot -> lot.getAvailable() > 0).toList();
+        if (!availableLots.isEmpty()) {
+            // Lấy lot cuối cùng (LIFO) - lot mới nhất
+            double unitCost = getUnitCostFromLot(availableLots.get(availableLots.size() - 1));
+            itemSite.setLastCost(roundTo2Decimals(unitCost));
+        }
+    }
+
+    /**
+     * Tính giá theo ngày (DATE)
+     */
+    private void calculateDateCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Tương tự FIFO nhưng sắp xếp theo ngày
+        calculateFIFOCost(itemSite, lots);
+    }
+
+    /**
+     * Tính giá theo lot (LOT)
+     */
+    private void calculateLotCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Sử dụng giá trung bình của tất cả lot
+        calculateAverageCost(itemSite, lots);
+    }
+
+    /**
+     * Lấy unit cost từ lot
+     */
+    private double getUnitCostFromLot(LotWarehouseStatistic lot) {
+        return lot.getUnitCost() != null ? lot.getUnitCost() : 0.0;
+    }
+
+    /**
+     * Tạo ItemWareHouse tổng hợp theo loại từ type của lot
+     */
+    private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
+                                                Long itemId, List<LotWarehouseStatistic> lots,
+                                                List<ItemWareHouse> itemWareHouses) {
+        // Group lots theo type
+        Map<String, List<LotWarehouseStatistic>> lotsByType = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .collect(Collectors.groupingBy(LotWarehouseStatistic::getType));
+
+        // Tạo ItemWareHouse cho từng type
+        lotsByType.forEach((type, typeLots) -> {
+            double totalAvailable = typeLots.stream()
+                    .mapToDouble(LotWarehouseStatistic::getAvailable)
+                    .sum();
+
+            if (totalAvailable > 0) {
+                // Sử dụng method helper với type từ lot
+                itemWareHouses.add(ItemWareHouse.of(context, siteId, warehouseId, itemId, type, totalAvailable));
+            }
+        });
+    }
+
+    /**
+     * Tính standard cost cho ItemSite
+     */
+    private void calculateStandardCost(ItemSite itemSite, List<LotWarehouseStatistic> lots, String pricingMethodStr) {
+        // Standard cost thường là giá trung bình hoặc giá cuối cùng tùy theo policy
+        // Ở đây sử dụng giá trung bình làm standard cost
+        List<LotWarehouseStatistic> availableLots = lots.stream()
+                .filter(lot -> lot.getAvailable() > 0)
+                .collect(Collectors.toList());
+
+        if (!availableLots.isEmpty()) {
+            double totalValue = 0.0;
+            double totalQuantity = 0.0;
+
+            for (LotWarehouseStatistic lot : availableLots) {
+                double unitCost = getUnitCostFromLot(lot);
+                double quantity = lot.getAvailable();
+
+                totalValue += unitCost * quantity;
+                totalQuantity += quantity;
+            }
+
+            if (totalQuantity > 0) {
+                double standardCost = totalValue / totalQuantity;
+                itemSite.setStandardCost(roundTo2Decimals(standardCost));
+            }
+        }
+    }
+
+    /**
+     * Làm tròn số đến 2 chữ số thập phân
+     */
+    private double roundTo2Decimals(double value) {
+        return BigDecimal.valueOf(value)
+                .setScale(2, RoundingMode.HALF_UP)
+                .doubleValue();
+    }
+}
