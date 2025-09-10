@@ -540,7 +540,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findActiveLotsByItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getWarehouseId());
+        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getWarehouseId(), ApplicationConstants.ENTITY_ACTIVE);
     }
 
 }
