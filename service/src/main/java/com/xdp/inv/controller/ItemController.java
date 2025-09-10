@@ -143,7 +143,7 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/cost/item/{warehouseId}")
+    @PostMapping("/cost/{warehouseId}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getStatisticItem(
