@@ -32,6 +32,6 @@ public interface ItemAuditDetail {
 
     Double getUnitCost();
 
-    Integer getInteger();
+    Integer getStatus();
 
 }
