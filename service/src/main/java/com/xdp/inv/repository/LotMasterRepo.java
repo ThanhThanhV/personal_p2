@@ -48,6 +48,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.warehouseId= :warehouseId and lot.id in :ids")
     List<LotMaster> getByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
+    @Query("SELECT lot FROM LotMaster lot " +
+            "   WHERE lot.companyId = :companyId " +
+            "       AND (-1 = :warehouseId OR lot.warehouseId= :warehouseId) " +
+            "       AND (lot.id IN :ids) ")
+    List<LotMaster> findByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
@@ -176,15 +181,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status);
 
 
-
-
-
     /**
      * Tìm tất cả lot audit
      */
 
-    default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId,Long auditId) {
-        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId,auditId, ApplicationConstants.ENTITY_ACTIVE);
+    default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId, Long auditId) {
+        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId, auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
 
     /**
@@ -200,7 +202,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                   @Param("itemId") Long itemId,
                                                                   @Param("warehouseId") Long warehouseId,
                                                                   @Param("status") Integer status);
-
 
 
 }

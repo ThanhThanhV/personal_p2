@@ -7,10 +7,7 @@ import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.inv.model.InvAccounting;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -40,6 +37,9 @@ public class InvTransactionService {
 
     @Autowired
     private ItemService itemService;
+
+    @Autowired
+    private LotService lotService;
 
     @Autowired
     private WarehouseService warehouseService;
@@ -200,11 +200,22 @@ public class InvTransactionService {
             return;
         }
 
-        Set<Long> itemIds = transactionRequests
-                .stream()
-                .map(InvTransactionRequest::getItemId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
+        Set<Long> lotIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        for (InvTransactionRequest request : transactionRequests) {
+            if (ObjectUtils.isNotEmpty(request)) {
+                lotIds.add(request.getLotId());
+            }
+            if (ObjectUtils.isNotEmpty(request)) {
+                itemIds.add(request.getItemId());
+            }
+        }
+
+        // Xu ly lay du lieu Item
+        List<LotMaster> lotMasters = lotService.findByIds(context, -1L, lotIds);
+        Map<Long, LotMaster> lotMasterByMap = lotMasters.stream()
+                .collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
 
         // Xu ly lay du lieu Item
         List<Item> items = itemService.findByIds(context, itemIds);
@@ -219,6 +230,13 @@ public class InvTransactionService {
             if (ObjectUtils.isEmpty(request)) {
                 String code = generateCode(context, invHeader);
                 request.setCode(code);
+            }
+
+            if (ObjectUtils.isNotEmpty(request.getLotId())) {
+                LotMaster lotMaster = lotMasterByMap.get(request.getLotId());
+                if (ObjectUtils.isEmpty(lotMaster)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_inv_header_not_found);
+                }
             }
 
             Item item = itemByMap.get(request.getItemId());
