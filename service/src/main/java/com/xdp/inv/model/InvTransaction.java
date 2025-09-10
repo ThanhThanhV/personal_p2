@@ -50,6 +50,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     //state
     private String state;
 
+    private Long lotId;
+
     public static InvTransaction of(RequestContext context, InvTransactionRequest dto, Item item) {
         return InvTransaction.builder()
                 .companyId(context.getCompanyId())

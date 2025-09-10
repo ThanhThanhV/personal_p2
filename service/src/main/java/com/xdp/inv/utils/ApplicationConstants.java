@@ -34,6 +34,10 @@ public class ApplicationConstants extends Constants {
     public static final Integer CANCELED = 4;
     public static final Integer INIT = 5;
 
+    public enum PricingMethod {
+        AVERAGE, FIFO, LIFO, DATE, LOT
+    }
+
     public enum ReaderType {
         excel, rest, list
     }

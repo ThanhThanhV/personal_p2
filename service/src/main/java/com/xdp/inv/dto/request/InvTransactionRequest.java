@@ -35,6 +35,7 @@ public class InvTransactionRequest {
     //thành tiền  = unitCost * quantity
     private BigDecimal totalAmount;
     private String state;
+    private Long lotId;
 
     List<InvAccountingRequest> account;
 

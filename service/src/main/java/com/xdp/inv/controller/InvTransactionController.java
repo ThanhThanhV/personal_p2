@@ -2,7 +2,9 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.model.Item;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.service.InvTransactionService;
@@ -14,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -37,6 +40,7 @@ public class InvTransactionController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
 
     @PutMapping("/{id}")
     @Operation(summary = "Update existing item transaction")

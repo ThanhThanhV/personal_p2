@@ -98,6 +98,20 @@ public class ItemController {
         }
     }
 
+    @GetMapping("/gi/{id}")
+    @Operation(summary = "Get item by ID")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemGoodsIssue(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findItemGoodsIssues(RequestContext.of(companyId, requester), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")

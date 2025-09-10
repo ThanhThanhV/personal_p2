@@ -112,6 +112,13 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Item findItemGoodsIssues(RequestContext context, Long id) {
+        //todo xử lý join lot và item site để ra giá cho item, check available trong item warehouse
+        return itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, ItemSuggestResponse> getIdActiveByIds(RequestContext context, Set<Long> ids) {
         return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
     }
@@ -356,7 +363,6 @@ public class ItemService {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             Map<String, Object> payload = new HashMap<>();
-
             // Convert item to map
             Map<String, Object> itemInfo = MapUtils.toMap(item);
             payload.put("item", itemInfo);

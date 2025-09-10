@@ -172,11 +172,11 @@ public class InvTransactionService {
 
     @Transactional
     public InvTransaction create(RequestContext context, InvTransactionRequest request) {
+
         valid(context, request);
-
-
         // Validate InvHeader exists
         InvHeader invHeader = invHeaderService.findById(context, request.getInvHeader());
+        //todo xử lý loại giao dịch GI,GR
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
             request.setCode(code);
