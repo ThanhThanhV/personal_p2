@@ -194,7 +194,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +
-            " AND lot.status = 1 " +
+            " AND lot.status = :status " +
             " ORDER BY lot.createDate DESC")
     List<LotBasicResponse> findByCompanyIdAndItemIdAndWarehouseId(@Param("companyId") Long companyId,
                                                                   @Param("itemId") Long itemId,
@@ -202,8 +202,5 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                   @Param("status") Integer status);
 
 
-    default List<LotBasicResponse> findActiveLotsByItemIdAndWarehouseId(Long companyId, Long itemId, Long warehouseId) {
-        return findByCompanyIdAndItemIdAndWarehouseId(companyId, itemId, warehouseId, ApplicationConstants.ENTITY_ACTIVE);
-    }
 
 }
