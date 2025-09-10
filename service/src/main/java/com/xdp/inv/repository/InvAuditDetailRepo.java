@@ -36,7 +36,8 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             "       detail.state as state, " +
             "       detail.unit as unit, " +
             "       detail.totalAmount as totalAmount, " +
-            "       detail.unitCost as unitCost " +
+            "       detail.unitCost as unitCost, " +
+            "       detail.status AS status " +
             "from InvAuditDetail detail inner join Item item on detail.itemId=item.id" +
             " where detail.companyId= :companyId and detail.auditId= :auditId " +
             " AND (:lotCode='#' or detail.lotCode LIKE CONCAT('%', :lotCode, '%')) " +
