@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 @Data
 @Builder
@@ -43,6 +44,9 @@ public class InvHeaderRequest {
     private String documentNo;
     private Double totalAmount;
     private String description;
+
+    // Danh sach du lieu giao dich
+    List<InvTransactionRequest> transactionRequests;
 
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;

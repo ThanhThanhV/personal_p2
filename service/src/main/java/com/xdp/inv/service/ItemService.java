@@ -114,6 +114,12 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public List<Item> findByIds(RequestContext context, Set<Long> ids) {
+        return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids)
+                .orElse(Collections.emptyList());
+    }
+
+    @Transactional(readOnly = true)
     public Item findItemGoodsIssues(RequestContext context, Long id) {
         //todo xử lý join lot và item site để ra giá cho item, check available trong item warehouse
         return itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)

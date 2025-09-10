@@ -170,6 +170,10 @@ public class LotService {
         return lotMasterRepo.getByIds(context.getCompanyId(), warehouseId, ids);
     }
 
+    @Transactional(readOnly = true)
+    public List<LotMaster> findByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
+        return lotMasterRepo.findByIds(context.getCompanyId(), warehouseId, ids);
+    }
 
     /**
      * Transfer nhiều lot với số lượng khác nhau về target lot

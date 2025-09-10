@@ -7,10 +7,7 @@ import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.inv.model.InvAccounting;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -18,6 +15,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,6 +37,9 @@ public class InvTransactionService {
 
     @Autowired
     private ItemService itemService;
+
+    @Autowired
+    private LotService lotService;
 
     @Autowired
     private WarehouseService warehouseService;
@@ -191,6 +192,69 @@ public class InvTransactionService {
     }
 
     @Transactional
+    public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionRequest> transactionRequests) {
+        if (ObjectUtils.isEmpty(invHeader)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_inv_header_required);
+        }
+        if (ObjectUtils.isEmpty(transactionRequests)) {
+            return;
+        }
+
+        Set<Long> lotIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        for (InvTransactionRequest request : transactionRequests) {
+            if (ObjectUtils.isNotEmpty(request)) {
+                lotIds.add(request.getLotId());
+            }
+            if (ObjectUtils.isNotEmpty(request)) {
+                itemIds.add(request.getItemId());
+            }
+        }
+
+        // Xu ly lay du lieu Item
+        List<LotMaster> lotMasters = lotService.findByIds(context, -1L, lotIds);
+        Map<Long, LotMaster> lotMasterByMap = lotMasters.stream()
+                .collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
+
+        // Xu ly lay du lieu Item
+        List<Item> items = itemService.findByIds(context, itemIds);
+        Map<Long, Item> itemByMap = items.stream()
+                .collect(Collectors.toMap(Item::getId, item -> item));
+
+        List<InvTransaction> invTransactions = new ArrayList<>();
+
+        transactionRequests.forEach(request -> {
+            valid(context, request);
+
+            if (ObjectUtils.isEmpty(request)) {
+                String code = generateCode(context, invHeader);
+                request.setCode(code);
+            }
+
+            if (ObjectUtils.isNotEmpty(request.getLotId())) {
+                LotMaster lotMaster = lotMasterByMap.get(request.getLotId());
+                if (ObjectUtils.isEmpty(lotMaster)) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_inv_header_not_found);
+                }
+            }
+
+            Item item = itemByMap.get(request.getItemId());
+            if (ObjectUtils.isEmpty(item)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+
+            invTransactions.add(InvTransaction.of(context, request, item));
+        });
+
+        if (ObjectUtils.isNotEmpty(invTransactions)) {
+            repo.saveAll(invTransactions);
+        }
+
+        // Chua co xu ly tai khoan...
+    }
+
+    @Transactional
     public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
         InvTransaction invTransaction = findById(context, id);
         valid(context, request);
@@ -275,7 +339,7 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public Page<ItemTransactionResponse> getAllByInvHeader(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
-        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(),search.getStatus(), pageable);
+        return repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)
