@@ -6,7 +6,6 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
@@ -15,7 +14,6 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 import java.util.Date;
 
@@ -29,7 +27,7 @@ import java.util.Date;
 @Table(indexes = {
         @Index(name = "inv_header_ref_type_idx", columnList = "companyId, refType"),
         @Index(name = "inv_header_application_idx", columnList = "companyId, application"),
-        @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate")
+        @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
@@ -42,6 +40,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     private String code;
     //Loại giao dịch lấy từ MD transaction type
     private String transType;
+    private String transaction;
     //in/out/transfer
     private String type;
     //kỳ hoạch toán
@@ -84,6 +83,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
                 .transType(dto.getTransType())
+                .transaction(dto.getType().toUpperCase().split("-")[0])
                 .type(dto.getType())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
@@ -102,8 +102,8 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
-        this.transType=dto.getTransType();
-        this.type= dto.getType();
+        this.transType = dto.getTransType();
+        this.type = dto.getType();
         this.code = dto.getCode();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();

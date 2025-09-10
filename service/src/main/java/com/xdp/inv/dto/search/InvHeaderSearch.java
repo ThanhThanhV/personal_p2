@@ -16,9 +16,13 @@ public class InvHeaderSearch {
     //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
     private String keyword = "#";
+
+    private String transaction;
+
     //loại giao dịch
     @Builder.Default
     private String transType = "#";
+
     //ngày giao dịch
     private Date tranDate;
     //ngày hóa đơn

@@ -122,7 +122,7 @@ public class InvHeaderService {
             searchRequest = InvHeaderSearch.builder().build();
         }
         return repo.search(context.getCompanyId(), searchRequest.getKeyword(),
-                searchRequest.getTransType(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
+                searchRequest.getTransType(),searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
     }
 
     @Transactional
