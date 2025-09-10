@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -98,26 +99,16 @@ public class ItemController {
         }
     }
 
-
     @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Parameter(description = "Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Type") @RequestParam(value = "goodsTypeId", defaultValue = "-1") Long goodsTypeId,
-            @Parameter(description = "Group") @RequestParam(value = "goodsGroupId", defaultValue = "-1") Long goodsGroupId,
-            @Parameter(description = "Origin") @RequestParam(value = "goodsOriginId", defaultValue = "-1") Long goodsOriginId,
-            @Parameter(description = "Properties") @RequestParam(value = "goodsPropertyId", defaultValue = "-1") Long goodsPropertyId,
-            @Parameter(description = "Price method") @RequestParam(value = "pricingMethod", defaultValue = "#") String pricingMethod,
-            @Parameter(description = "AccountId") @RequestParam(value = "accountId", defaultValue = "#") String accountId,
-            @Parameter(description = "Unit") @RequestParam(value = "unit", defaultValue = "#") String unit,
-            @Parameter(description = "Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
-            Pageable pageable) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
+            @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,
-                    goodsTypeId, goodsGroupId,goodsOriginId,goodsPropertyId,pricingMethod,unit,accountId, status, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -130,7 +121,7 @@ public class ItemController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @RequestBody BasicSearch search,
-             Pageable pageable) {
+            Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), search, pageable));
         } catch (Exception ex) {
@@ -153,6 +144,5 @@ public class ItemController {
             return ResponseUtils.handlerException(e);
         }
     }
-
 
 }
