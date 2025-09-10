@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.request.LotMasterRequest;
+import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
@@ -184,6 +185,25 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId,Long auditId) {
         return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId,auditId, ApplicationConstants.ENTITY_ACTIVE);
+    }
+
+    /**
+     * Tìm tất cả lot theo itemId và warehouseId
+     */
+    @Query("SELECT lot.id as id, lot.code as code, lot.available as available FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND lot.status = 1 " +
+            " ORDER BY lot.createDate DESC")
+    List<LotBasicResponse> findByCompanyIdAndItemIdAndWarehouseId(@Param("companyId") Long companyId,
+                                                                  @Param("itemId") Long itemId,
+                                                                  @Param("warehouseId") Long warehouseId,
+                                                                  @Param("status") Integer status);
+
+
+    default List<LotBasicResponse> findActiveLotsByItemIdAndWarehouseId(Long companyId, Long itemId, Long warehouseId) {
+        return findByCompanyIdAndItemIdAndWarehouseId(companyId, itemId, warehouseId, ApplicationConstants.ENTITY_ACTIVE);
     }
 
 }

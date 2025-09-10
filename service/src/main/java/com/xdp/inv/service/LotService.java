@@ -2,7 +2,9 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
+import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -528,6 +530,17 @@ public class LotService {
             String code = generateCode(context, lotMaster);
             return LotMaster.createLotMaster(context, lotMaster, code);
         }
+    }
+
+    /**
+     * Lấy toàn bộ lot theo itemId và warehouseId
+     *
+     * @param context RequestContext
+     * @return Danh sách lot
+     */
+    @Transactional(readOnly = true)
+    public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
+        return lotMasterRepo.findActiveLotsByItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getWarehouseId());
     }
 
 }

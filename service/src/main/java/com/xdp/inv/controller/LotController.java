@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
+import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -214,6 +215,24 @@ public class LotController {
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(lotService.getLotFullHistory(RequestContext.of(companyId, requester), lotId, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Lấy toàn bộ lot theo itemId và warehouseId
+     *
+     * @return Danh sách lot
+     */
+    @PostMapping("/item/search")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getLotsByItemIdAndWarehouseId(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotItemSearch search) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.getLotsByItemIdAndWarehouseId(RequestContext.of(companyId, requester), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
