@@ -1,8 +1,13 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -26,12 +31,24 @@ public class ItemSite extends PersistableEntity<Long> {
     private Long id;
     private Long siteId;
     private Long itemId;
+    private Double lastCost;
+    private Double averageCost;
+    private Double standardCost;
 
     private Long available;
-    private Long onHand;
-    private Long onPO;
-    private Long onSO;
+    private String type; // Type từ lot (available, po, so, etc.)
 
-    @Column(columnDefinition = "text")
-    private String description;
+    public static ItemSite of(RequestContext context,Long siteId,Long itemId) {
+        return ItemSite.builder()
+                .companyId(context.getCompanyId())
+                .siteId(siteId)
+                .itemId(itemId)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+    }
+
 }

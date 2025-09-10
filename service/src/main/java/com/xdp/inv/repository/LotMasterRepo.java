@@ -30,10 +30,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
-    @Query("select lot.itemId as itemId, lot.itemCode as itemCode, sum(lot.available) as available,lot.warehouseId as warehouseId,lot.siteId as siteId,lot.transType as transType " +
-            " from LotMaster lot " +
+    @Query("select lot.itemId as itemId,item.pricingMethod as pricingMethod, lot.itemCode as itemCode," +
+            " lot.available as available,lot.warehouseId as warehouseId," +
+            "  lot.siteId as siteId,lot.transType as transType,lot.type as type, lot.unitCost as unitCost " +
+            " from LotMaster lot inner join Item item on lot.itemId=item.id " +
             " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
-            " group by lot.itemId,lot.itemCode,lot.warehouseId,lot.siteId,lot.transType")
+            " order by lot.createDate asc")
     Stream<LotWarehouseStatistic> getAllLotActive(@Param("companyId") Long companyId,
                                                   @Param("siteId") Long siteId,
                                                   @Param("warehouseId") Long warehouseId);

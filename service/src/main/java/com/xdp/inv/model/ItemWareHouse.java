@@ -2,11 +2,9 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
-import com.xdp.inv.intergration.MasterDataService;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -34,25 +32,57 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private Long itemId;
 
     private Double available;
-    private Double onHand;
-    private Double onPO;
-    private Double onSO;
-
-    @Column(columnDefinition = "text")
-    private String description;
+    //available, po, so, hand
+    private String type;
 
     public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
-        TransactionTypeDto transactionType = StaticContextAccessor.getBean(MasterDataService.class).getTransactionType(context, statistic.getTransType());
-        Double onSO = 0.0;
-        //Nhập
-        if (transactionType.getType().equalsIgnoreCase("out")) {
-            onSO = statistic.getAvailable();
-        }
         return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(1) // Active status
                 .itemId(statistic.getItemId())
                 .siteId(statistic.getSiteId())
+                .type(statistic.getType()) // Sử dụng type từ lot
                 .warehouseId(statistic.getWarehouseId())
                 .available(statistic.getAvailable())
                 .build();
     }
+
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, Double available) {
+        return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(1)
+                .itemId(itemId)
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .available(available)
+                .build();
+    }
+
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String type, Double available) {
+        return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(1)
+                .itemId(itemId)
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .type(type) // Sử dụng type từ lot
+                .available(available)
+                .build();
+    }
+
 }

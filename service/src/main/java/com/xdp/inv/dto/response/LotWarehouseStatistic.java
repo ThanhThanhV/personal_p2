@@ -5,9 +5,20 @@ package com.xdp.inv.dto.response;
  */
 public interface LotWarehouseStatistic {
     Long getItemId();
+
+    String getPricingMethod();
+
+    String getType();
+
     Long getItemCode();
+
     Long getSiteId();
+
     Long getWarehouseId();
+
     Double getAvailable();
-    String  getTransType();
+
+    String getTransType();
+    
+    Double getUnitCost();
 }
