@@ -60,8 +60,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 END as unitCost
             FROM Item i
                 INNER JOIN ItemWareHouse wh ON i.id = wh.itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-                LEFT JOIN ItemSite site ON i.id = site.itemId AND site.siteId = wh.siteId
-            WHERE i.companyId = :companyId
+                LEFT JOIN ItemSite site ON i.id = site.itemId AND site.siteId = wh.siteId 
+            WHERE i.companyId = :companyId and i.status =1
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.unit, i.pricingMethod
             ORDER BY i.createDate DESC
