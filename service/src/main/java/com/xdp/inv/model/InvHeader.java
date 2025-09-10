@@ -65,6 +65,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     private Double totalAmount;
     @Column(columnDefinition = "text")
     private String description;
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    private Date expiredDate;
 
     private Long processInstanceId;
     private String state;
@@ -90,6 +93,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .currency(dto.getCurrency())
                 .exchangeRate(dto.getExchangeRate())
                 .exchangeEffectDate(dto.getExchangeEffectDate())
+                .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
                 .invoiceDate(dto.getInvoiceDate())
                 .documentNo(dto.getDocumentNo())

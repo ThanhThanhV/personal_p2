@@ -70,7 +70,7 @@ public class ApplicationConstants extends Constants {
     /**
      * GR - Goods Receipt Phiếu nhập kho
      * GR-DIRECT - Nhập kho trực tiếp không tham chiếu chứng từ
-     * GR-PO - Nhập kho từ đơn mua hàng
+     * GR-PO - Nhập kho từ đơn mua hàng -> lấy giá từ PO
      * GR-PROD - Nhập kho thành phẩm/BTP từ sản xuất
      * GR-RETURN Nhập kho từ khách hàng trả lại
      * GR-SUB  Nhập kho TP/BTP/Vật tư sau gia công
@@ -98,6 +98,8 @@ public class ApplicationConstants extends Constants {
     }
 
     /**
+     * Luồng phê duyệt khi phê duyệt thì tính toán lại item warehouse quantity so = quantity so - quantity trên item transaction
+     * tính toán lại SO khi Phiếu bị hủy hoặc expired date
      * GI - Goods Issues Phiếu xuất kho
      * GI-CHANGE    - Xuất đổi mã vật tư
      * GI-COST      - Xuất kho chi phí nội bộ

@@ -41,7 +41,6 @@ public class StatisticService {
 
         List<ItemWareHouse> itemWareHouses = new ArrayList<>();
         List<ItemSite> itemSites = new ArrayList<>();
-
         // Xử lý từng item
         lotGroupedByItem.forEach((itemId, lots) -> {
             try {
@@ -74,6 +73,67 @@ public class StatisticService {
         }
 
         log.info("Completed warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
+    }
+
+    /**
+     * Tạo thống kê kho lưu trữ cho tất cả warehouse trong site
+     */
+    @Transactional
+    public void createStatisticWarehouseForSite(RequestContext context, Long siteId) {
+        log.info("Starting warehouse statistics for entire site: {}", siteId);
+        
+        // TODO: Implement logic để lấy tất cả warehouse trong site
+        // Có thể sử dụng WarehouseService hoặc WarehouseRepo để lấy danh sách warehouse
+        // Sau đó gọi createStatisticWarehouse cho từng warehouse
+        
+        log.info("Completed warehouse statistics for site: {}", siteId);
+    }
+
+    /**
+     * Tạo thống kê kho lưu trữ cho toàn bộ hệ thống
+     */
+    @Transactional
+    public void createStatisticWarehouseForAll(RequestContext context) {
+        log.info("Starting warehouse statistics for entire system");
+        
+        // TODO: Implement logic để lấy tất cả site và warehouse
+        // Có thể sử dụng SiteService và WarehouseService để lấy danh sách
+        // Sau đó gọi createStatisticWarehouse cho từng cặp site-warehouse
+        
+        log.info("Completed warehouse statistics for entire system");
+    }
+
+    /**
+     * Lấy thông tin thống kê kho lưu trữ cho site và warehouse cụ thể
+     */
+    public Map<String, Object> getWarehouseStatistic(RequestContext context, Long siteId, Long warehouseId) {
+        log.info("Getting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
+        
+        // TODO: Implement logic để lấy thông tin thống kê từ ItemWareHouse và ItemSite
+        // Có thể tạo DTO response để trả về thông tin tổng hợp
+        
+        return Map.of(
+            "siteId", siteId,
+            "warehouseId", warehouseId,
+            "message", "Thống kê kho lưu trữ",
+            "timestamp", System.currentTimeMillis()
+        );
+    }
+
+    /**
+     * Lấy thông tin thống kê kho lưu trữ cho toàn bộ site
+     */
+    public Map<String, Object> getWarehouseStatisticForSite(RequestContext context, Long siteId) {
+        log.info("Getting warehouse statistics for site: {}", siteId);
+        
+        // TODO: Implement logic để lấy thông tin thống kê cho toàn bộ site
+        // Có thể group theo warehouse và trả về tổng hợp
+        
+        return Map.of(
+            "siteId", siteId,
+            "message", "Thống kê kho lưu trữ cho site",
+            "timestamp", System.currentTimeMillis()
+        );
     }
 
     /**
@@ -124,6 +184,10 @@ public class StatisticService {
                 .filter(lot -> "so".equalsIgnoreCase(lot.getType()) && lot.getAvailable() > 0)
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
+
+        // Log thông tin để debug
+        log.debug("Item {} - Available: {}, OnPO: {}, OnSO: {}", 
+                itemSite.getItemId(), totalAvailable, totalOnPO, totalOnSO);
 
         // Tính tổng cho các type khác (nếu có)
         Map<String, Double> otherTypes = lots.stream()

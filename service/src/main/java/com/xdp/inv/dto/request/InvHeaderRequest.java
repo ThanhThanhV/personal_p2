@@ -46,6 +46,8 @@ public class InvHeaderRequest {
 
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+    //Ngày hết hạn đơn hàng
+    private Date expiredDate;
 
     public Date getTransDate() {
         if (transDate == null) {
