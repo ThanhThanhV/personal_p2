@@ -193,6 +193,9 @@ public class InvTransactionService {
 
     @Transactional
     public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionRequest> transactionRequests) {
+        if (ObjectUtils.isEmpty(invHeader)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_inv_header_required);
+        }
         if (ObjectUtils.isEmpty(transactionRequests)) {
             return;
         }
