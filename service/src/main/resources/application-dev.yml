@@ -28,11 +28,6 @@ spring:
   threads:
     virtual:
       enabled: true
-  data:
-    elasticsearch:
-      repositories:
-        enabled: false
-  elasticsearch.uris: ${ES_URI:localhost}:9200
   main:
     allow-bean-definition-overriding: true
     banner-mode: off
@@ -52,7 +47,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
