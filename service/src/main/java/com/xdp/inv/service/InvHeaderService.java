@@ -19,6 +19,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,16 +35,17 @@ import java.util.stream.Stream;
 @Service
 @Slf4j
 public class InvHeaderService {
+
     @Autowired
     private InvHeaderRepo repo;
     @Autowired
     private WorkflowConfigService workflowConfigService;
     @Autowired
     private WorkflowService<InvHeader> workflowService;
-
     @Autowired
     private CodeGeneratorService codeGeneratorService;
-
+    @Autowired
+    private InvTransactionService invTransactionService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -68,7 +70,15 @@ public class InvHeaderService {
         String code = generateCode(context, request);
         request.setCode(code);
         checkExists(context, request);
-        return repo.save(InvHeader.of(context, request));
+
+        InvHeader invHeader = repo.save(InvHeader.of(context, request));
+
+        // Xu ly tao cac danh sach transaction neu co
+        if (ObjectUtils.isNotEmpty(request.getTransactionRequests())) {
+            invTransactionService.createList(context, invHeader, request.getTransactionRequests());
+        }
+
+        return invHeader;
     }
 
     /**
@@ -122,7 +132,7 @@ public class InvHeaderService {
             searchRequest = InvHeaderSearch.builder().build();
         }
         return repo.search(context.getCompanyId(), searchRequest.getKeyword(),
-                searchRequest.getTransType(),searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
+                searchRequest.getTransType(), searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
     }
 
     @Transactional
