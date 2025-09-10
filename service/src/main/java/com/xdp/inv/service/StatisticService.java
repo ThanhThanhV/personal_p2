@@ -44,13 +44,7 @@ public class StatisticService {
         // Xử lý từng item
         lotGroupedByItem.forEach((itemId, lots) -> {
             try {
-                // Tạo ItemWareHouse cho từng lot với type từ lot
-                lots.forEach(lot -> {
-                    if (lot.getAvailable() > 0) { // Chỉ tạo cho lot có available > 0
-                        itemWareHouses.add(ItemWareHouse.of(context, lot));
-                    }
-                });
-                // Tạo ItemWareHouse tổng hợp theo loại
+                // Tạo ItemWareHouse tổng hợp cho item (group theo type)
                 createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, lots, itemWareHouses);
                 // Tính toán và tạo/cập nhật ItemSite
                 ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, lots);
@@ -325,24 +319,26 @@ public class StatisticService {
 
     /**
      * Tạo ItemWareHouse tổng hợp theo loại từ type của lot
+     * Mỗi item sẽ có 1 record ItemWareHouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type
      */
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
                                                 Long itemId, List<LotWarehouseStatistic> lots,
                                                 List<ItemWareHouse> itemWareHouses) {
-        // Group lots theo type
-        Map<String, List<LotWarehouseStatistic>> lotsByType = lots.stream()
+        // Group lots theo type và tổng hợp số lượng
+        Map<String, Double> totalByType = lots.stream()
                 .filter(lot -> lot.getAvailable() > 0)
-                .collect(Collectors.groupingBy(LotWarehouseStatistic::getType));
+                .collect(Collectors.groupingBy(
+                        LotWarehouseStatistic::getType,
+                        Collectors.summingDouble(LotWarehouseStatistic::getAvailable)
+                ));
 
-        // Tạo ItemWareHouse cho từng type
-        lotsByType.forEach((type, typeLots) -> {
-            double totalAvailable = typeLots.stream()
-                    .mapToDouble(LotWarehouseStatistic::getAvailable)
-                    .sum();
-
+        // Tạo ItemWareHouse cho từng type với số lượng đã tổng hợp
+        totalByType.forEach((type, totalAvailable) -> {
             if (totalAvailable > 0) {
-                // Sử dụng method helper với type từ lot
+                // Sử dụng method helper với type từ lot và số lượng đã tổng hợp
                 itemWareHouses.add(ItemWareHouse.of(context, siteId, warehouseId, itemId, type, totalAvailable));
+                log.debug("Created ItemWareHouse for item {} type {} with total available: {}", 
+                         itemId, type, totalAvailable);
             }
         });
     }

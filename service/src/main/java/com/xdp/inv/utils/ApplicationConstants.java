@@ -23,6 +23,14 @@ public class ApplicationConstants extends Constants {
             STATUS_NEW,
             STATUS_RE_OPEN
     );
+
+    public static Integer REQUEST_STATUS = 0;
+    public static Integer NEW_STATUS = 1;
+    public static Integer PENDDNG_STATUS = 2;
+    public static Integer APPROVE_STATUS = 3;
+    public static Integer REJECT_STATUS = 4;
+    public static Integer CANCEL_STATUS = 5;
+
     // Status Business
     public static final int STATUS_ACTIVE = 1;
     public static final int STATUS_INACTIVE = 0;

@@ -143,6 +143,25 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/cost/item/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getStatisticItem(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody BasicSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester),warehouseId, search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+
+
+
     @PostMapping("/import")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(

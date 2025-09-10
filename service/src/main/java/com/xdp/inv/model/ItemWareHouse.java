@@ -5,7 +5,6 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -48,7 +47,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .siteId(statistic.getSiteId())
                 .type(statistic.getType()) // Sử dụng type từ lot
                 .warehouseId(statistic.getWarehouseId())
-                .available(statistic.getAvailable())
+                .available(statistic.getAvailable()) // Số lượng từ 1 lot riêng lẻ
                 .build();
     }
 
@@ -81,7 +80,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .siteId(siteId)
                 .warehouseId(warehouseId)
                 .type(type) // Sử dụng type từ lot
-                .available(available)
+                .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
                 .build();
     }
 

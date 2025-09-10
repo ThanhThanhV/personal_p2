@@ -5,6 +5,7 @@ import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.BaseCategory;
+import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.ItemSearch;
@@ -143,6 +144,16 @@ public class ItemService {
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         return getSuggestions(context, search.getKeyword(), pageable);
     }
+
+
+
+    @Transactional(readOnly = true)
+    public Page<ItemStatisticResponse> getItemStatistic(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
+        // For now pass no ids (null) and warehouseId = -1 to search across all warehouses
+        // Extend BasicSearch later to include warehouse filter if needed
+        return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
+    }
+
 
 
     // =============== Code Generation ===============

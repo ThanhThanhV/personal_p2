@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
@@ -29,6 +30,45 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("SELECT i FROM Item i where i.companyId= :companyId and i.code in :codes")
     Stream<Item> findItemByCodes(@Param("companyId") Long cid,
                                  @Param("codes") Set<String> codes);
+
+
+    @Query("""
+            SELECT 
+                i.id as id,
+                i.code as code,
+                i.name as name,
+                i.unit as unit,
+                SUM(wh.available) as available,
+                CASE
+                    WHEN UPPER(COALESCE(i.pricingMethod,'AVERAGE')) = 'FIFO' THEN (
+                        SELECT lm.unitCost
+                        FROM LotMaster lm
+                        WHERE lm.companyId = i.companyId
+                          AND lm.itemId = i.id
+                          AND (:warehouseId = -1 OR lm.warehouseId = :warehouseId)
+                          AND lm.status = 1
+                          AND lm.receiverDate = (
+                              SELECT MIN(lm2.receiverDate)
+                              FROM LotMaster lm2
+                              WHERE lm2.companyId = i.companyId 
+                                AND lm2.itemId = i.id 
+                                AND (:warehouseId = -1 OR lm2.warehouseId = :warehouseId)
+                                AND lm2.status = 1
+                          )
+                    )
+                    ELSE COALESCE(MAX(site.averageCost), 0)
+                END as unitCost
+            FROM Item i
+                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
+                LEFT JOIN ItemSite site ON i.id = site.itemId AND site.siteId = wh.siteId
+            WHERE i.companyId = :companyId
+              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+            GROUP BY i.id, i.code, i.name, i.unit, i.pricingMethod
+            ORDER BY i.createDate DESC
+            """)
+    Page<ItemStatisticResponse> getItemStatistic(@Param("companyId") Long cid,
+                                                   @Param("warehouseId") Long warehouseId,
+                                                   @Param("keyword") String keyword,Pageable pageable);
 
 
     @Query("""
