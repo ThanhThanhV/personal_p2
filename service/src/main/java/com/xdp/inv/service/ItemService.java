@@ -7,6 +7,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.ItemRepo;
@@ -131,11 +132,11 @@ public class ItemService {
 
 
     @Transactional(readOnly = true)
-    public Page<Item> findSearch(RequestContext context, String keyword, Long goodsTypeId, Long goodsGroupId,
-                                 Long goodsOriginId, Long goodsPropertyId, String pricingMethod, String unit,
-                                 String accountId, Integer status, Pageable pageable) {
-        return itemRepo.findSearch(context.getCompanyId(), keyword, goodsTypeId, goodsGroupId,
-                goodsOriginId, goodsPropertyId, pricingMethod, unit, accountId, status, pageable);
+    public Page<Item> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
+        return itemRepo.findSearch(
+                context.getCompanyId(), search.getKeyword(), search.getGoodsTypeIds(),
+                search.getGoodsGroupIds(), search.getGoodsOriginIds(), search.getGoodsPropertyIds(),
+                search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)

@@ -1,27 +1,65 @@
 package com.xdp.inv.dto.search;
 
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.util.Set;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSearch extends BasicSearch {
+
     @Builder.Default
-    private Long goodsTypeId = -1L;
+    String keyword = "#";
+
     @Builder.Default
-    private Long goodsGroupId = -1L;
+    Integer status = -1;
+
     @Builder.Default
-    private Long goodsOriginId = -1L;
+    Long goodsTypeId = -1L;
+
     @Builder.Default
-    private Long goodsPropertyId = -1L;
+    Long goodsGroupId = -1L;
+
     @Builder.Default
-    private String pricingMethod = "#";
+    Long goodsOriginId = -1L;
+
     @Builder.Default
-    private String accountId = "#";
+    Long goodsPropertyId = -1L;
+
     @Builder.Default
-    private String unit = "#";
+    String pricingMethod = "#";
+
+    @Builder.Default
+    String accountId = "#";
+
+    @Builder.Default
+    String unit = "#";
+
+    @Builder.Default
+    Set<Long> goodsTypeIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> goodsGroupIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> goodsOriginIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> goodsPropertyIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<String> pricingMethods = Set.of("#");
+
+    @Builder.Default
+    Set<String> accountIds = Set.of("#");
+
+    @Builder.Default
+    Set<String> units = Set.of("#");
 
 }
