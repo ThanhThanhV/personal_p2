@@ -25,7 +25,8 @@ public class ItemRequest implements Serializable {
     private Long goodsOriginId;
     private Long goodsGroupId;
     private Long goodsPropertyId;
-    private String pricingMethod;
+    @Builder.Default
+    private String pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
 
 
     //Số ngày mua tối thiểu của hàng hoá
@@ -51,5 +52,12 @@ public class ItemRequest implements Serializable {
             return this.code.toUpperCase();
         }
         return null;
+    }
+
+    public String getPricingMethod() {
+        if (this.pricingMethod == null) {
+            this.pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
+        }
+        return this.pricingMethod;
     }
 }
