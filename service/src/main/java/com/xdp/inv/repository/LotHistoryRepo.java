@@ -1,14 +1,14 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.model.LotDetail;
+import com.xdp.inv.model.LotHistory;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public interface LotDetailRepo extends BaseRepo<LotDetail, Long> {
-    Page<LotDetail> findByCompanyIdAndLotMasterId(Long companyId, Long lotMasterId, org.springframework.data.domain.Pageable pageable);
+public interface LotHistoryRepo extends BaseRepo<LotHistory, Long> {
+    Page<LotHistory> findByCompanyIdAndLotMasterId(Long companyId, Long lotMasterId, org.springframework.data.domain.Pageable pageable);
 
     /**
      * Tìm tất cả LotDetail theo lotMasterId, sắp xếp theo ngày giao dịch tăng dần
@@ -16,5 +16,5 @@ public interface LotDetailRepo extends BaseRepo<LotDetail, Long> {
      * @param lotMasterId ID của lot master
      * @return Danh sách LotDetail theo thứ tự thời gian
      */
-    Page<LotDetail> findByLotMasterIdOrderByTransDateDesc(Long lotMasterId, Pageable pageable);
+    Page<LotHistory> findByLotMasterIdOrderByTransDateDesc(Long lotMasterId, Pageable pageable);
 }

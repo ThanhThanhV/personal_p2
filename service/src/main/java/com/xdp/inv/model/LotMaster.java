@@ -136,7 +136,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .build();
     }
 
-    public LotDetail split(RequestContext context, Double quantity, LotActionInfo lotActionInfo, LotMaster source) {
+    public LotHistory split(RequestContext context, Double quantity, LotActionInfo lotActionInfo, LotMaster source) {
         if (lotActionInfo.getCommand().equals(ApplicationConstants.Command.DECREASE.name())) {
             if (this.getAvailable() >= quantity) {
                 setAvailable(getAvailable() - quantity);
@@ -145,24 +145,24 @@ public class LotMaster extends PersistableEntity<Long> {
             setAvailable(getAvailable() + quantity);
         }
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
-        return LotDetail.transfer(context, quantity, unitCost, lotActionInfo, source);
+        return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
 
-    public List<LotDetail> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
+    public List<LotHistory> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
         if (this.getAvailable() <= quantity) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
         }
-        List<LotDetail> results = new ArrayList<>();
+        List<LotHistory> results = new ArrayList<>();
         setAvailable(getAvailable() - quantity);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
         target.setAvailable(target.getAvailable() + quantity);
         target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
         // Tạo LotDetail cho lot nguồn (DECREASE command)
-        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE), this, target, quantity, getUnitCost()));
+        results.add(LotHistory.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE), this, target, quantity, getUnitCost()));
         // Tạo LotDetail cho lot đích (INCREASE command)
-        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE), target, this, quantity, unitCost));
+        results.add(LotHistory.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE), target, this, quantity, unitCost));
         if (getAvailable().equals(0.0)) {
             results.add(close(context, "Available is zero"));
         }
@@ -170,17 +170,17 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public List<LotDetail> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
+    public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
             throw new BusinessException("Số lượng lot không đủ để tách");
         }
         this.setAvailable(this.getAvailable() - splitItem.getQuantity());
-        List<LotDetail> lotDetails = new ArrayList<>();
+        List<LotHistory> lotDetails = new ArrayList<>();
         // Tạo LotActionInfo cho split operation
         LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
         LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotDetails.add(LotDetail.createSplitDetail(context, lotActionDec, this, this, splitItem.getQuantity()));
-        lotDetails.add(LotDetail.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+        lotDetails.add(LotHistory.createSplitDetail(context, lotActionDec, this, this, splitItem.getQuantity()));
+        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
         if (getAvailable().equals(0.0)) {
             lotDetails.add(close(context, "Available is zero"));
         }
@@ -195,7 +195,7 @@ public class LotMaster extends PersistableEntity<Long> {
      * @param quantity Số lượng điều chỉnh (dương = tăng, âm = giảm)
      * @param reason   Lý do điều chỉnh
      */
-    public LotDetail adjustQuantity(RequestContext context, Double quantity, String reason) {
+    public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
         Double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
             throw new BusinessException("Số lượng sau điều chỉnh không thể âm");
@@ -214,7 +214,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 quantity > 0 ? ApplicationConstants.Command.INCREASE : ApplicationConstants.Command.DECREASE
         );
 
-        return LotDetail.createAdjustmentDetail(context, lotActionInfo, this, quantity, reason);
+        return LotHistory.createAdjustmentDetail(context, lotActionInfo, this, quantity, reason);
     }
 
     /**
@@ -223,7 +223,7 @@ public class LotMaster extends PersistableEntity<Long> {
      * @param context RequestContext
      * @param reason  Lý do đóng lot
      */
-    public LotDetail close(RequestContext context, String reason) {
+    public LotHistory close(RequestContext context, String reason) {
         if (this.getAvailable() <= 0) {
             throw new BusinessException("Lot đã được đóng hoặc không có số lượng khả dụng");
         }
@@ -231,13 +231,13 @@ public class LotMaster extends PersistableEntity<Long> {
         this.setStatus(ApplicationConstants.ENTITY_INACTIVE);
         this.setTotalAmount(BigDecimal.ZERO);
         LotActionInfo lotActionInfo = LotActionInfo.createClose(ApplicationConstants.Command.DECREASE);
-        return LotDetail.createCloseDetail(context, lotActionInfo, this, reason);
+        return LotHistory.createCloseDetail(context, lotActionInfo, this, reason);
     }
 
 
-    public LotDetail createHistory(RequestContext context, String parentType, Long parentId) {
+    public LotHistory createHistory(RequestContext context, String parentType, Long parentId) {
         LotActionInfo lotActionInfo = LotActionInfo.createNewLot(ApplicationConstants.Command.INCREASE);
-        return LotDetail.createFromMaster(context, lotActionInfo, parentType, parentId, this);
+        return LotHistory.createFromMaster(context, lotActionInfo, parentType, parentId, this);
     }
 
 

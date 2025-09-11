@@ -8,9 +8,9 @@ import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotDetail;
+import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.LotDetailRepo;
+import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -34,7 +34,7 @@ public class LotService {
     private final InvHeaderService invHeaderService;
 
     private final LotMasterRepo lotMasterRepo;
-    private final LotDetailRepo lotDetailRepo;
+    private final LotHistoryRepo lotDetailRepo;
     private final CodeGeneratorService codeGeneratorService;
 
     @Transactional
@@ -45,7 +45,7 @@ public class LotService {
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
-        List<LotDetail> histories = new ArrayList<>();
+        List<LotHistory> histories = new ArrayList<>();
         if (itemTransactions.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_item_not_found);
         }
@@ -123,7 +123,7 @@ public class LotService {
         Map<Long, Object> error = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
-        List<LotDetail> histories = new ArrayList<>();
+        List<LotHistory> histories = new ArrayList<>();
 
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
             LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
@@ -147,7 +147,7 @@ public class LotService {
         return Map.of();
     }
 
-    public List<LotMaster> splitLotMaster(RequestContext context, LotMaster sourceLot, LotSplitRequest request, List<LotDetail> histories) {
+    public List<LotMaster> splitLotMaster(RequestContext context, LotMaster sourceLot, LotSplitRequest request, List<LotHistory> histories) {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
         request.getItems().forEach(item -> {
@@ -184,7 +184,7 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
         Set<String> codes = new HashSet<>();
-        List<LotDetail> lotDetails = new ArrayList<>();
+        List<LotHistory> lotDetails = new ArrayList<>();
 
         Map<Long, TransferItem> sourceMapping = request.getSources().stream().collect(Collectors.toMap(TransferItem::getId, item -> item));
         //nếu source là target thì bỏ qua
@@ -367,7 +367,7 @@ public class LotService {
      * Lấy lịch sử đầy đủ của một lot (sử dụng LotHistoryService)
      */
     @Transactional(readOnly = true)
-    public Page<LotDetail> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
+    public Page<LotHistory> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
         return lotDetailRepo.findByLotMasterIdOrderByTransDateDesc(lotMaster.getId(), pageable);
     }
@@ -403,7 +403,7 @@ public class LotService {
         LotMaster lot = getLotById(context, lotId);
 
         // Sử dụng method tự động tạo lịch sử từ LotMaster
-        LotDetail lotDetail = lot.close(context, reason);
+        LotHistory lotDetail = lot.close(context, reason);
 
 
         // Lưu thay đổi
@@ -424,7 +424,7 @@ public class LotService {
         }
 
         List<LotMaster> lotsToUpdate = new ArrayList<>();
-        List<LotDetail> lotDetails = new ArrayList<>();
+        List<LotHistory> lotDetails = new ArrayList<>();
 
         for (LotAdjustmentRequest adjustment : adjustments) {
             LotMaster lot = getLotById(context, adjustment.getLotId());

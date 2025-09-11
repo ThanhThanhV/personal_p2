@@ -36,7 +36,7 @@ import java.util.List;
         @Index(name = "lot_detail_parent_idx", columnList = "companyId, parentType, parentId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class LotDetail extends PersistableEntity<Long> {
+public class LotHistory extends PersistableEntity<Long> {
     @Id
     private Long id;
     private Long lotMasterId;
@@ -66,15 +66,15 @@ public class LotDetail extends PersistableEntity<Long> {
     /**
      * Tạo LotDetail từ LotActionInfo và LotMaster
      */
-    public static LotDetail createFromMaster(RequestContext context, LotActionInfo info, LotMaster master) {
+    public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, LotMaster master) {
         return createFromMaster(context, info, null, null, master);
     }
 
     /**
      * Tạo LotDetail từ LotActionInfo, parent info và LotMaster
      */
-    public static LotDetail createFromMaster(RequestContext context, LotActionInfo info, String parentType, Long parentId, LotMaster master) {
-        return LotDetail.builder()
+    public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, String parentType, Long parentId, LotMaster master) {
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(info.getCommand())
@@ -101,16 +101,16 @@ public class LotDetail extends PersistableEntity<Long> {
     /**
      * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
      */
-    public static List<LotDetail> createFromMaster(RequestContext context, LotActionInfo info, LotMaster source, List<LotMaster> masters) {
+    public static List<LotHistory> createFromMaster(RequestContext context, LotActionInfo info, LotMaster source, List<LotMaster> masters) {
         return masters.stream().map(item -> createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), item)).toList();
     }
 
     /**
      * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
      */
-    public static LotDetail transfer(RequestContext context, Double quantity, Double unitCost, LotActionInfo info, LotMaster source) {
+    public static LotHistory transfer(RequestContext context, Double quantity, Double unitCost, LotActionInfo info, LotMaster source) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
-        LotDetail lotDetail = createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), source);
+        LotHistory lotDetail = createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), source);
         lotDetail.setQuantity(quantity);
         lotDetail.setUnitCost(unitCost);
         lotDetail.setTotalAmount(totalAmount);
@@ -127,9 +127,9 @@ public class LotDetail extends PersistableEntity<Long> {
      * @param quantity  Số lượng được gộp
      * @return LotDetail cho thao tác gộp
      */
-    public static LotDetail createMergeDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+    public static LotHistory createMergeDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
-        return LotDetail.builder()
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(info.getCommand())
@@ -164,9 +164,9 @@ public class LotDetail extends PersistableEntity<Long> {
      * @param quantity  Số lượng được tách
      * @return LotDetail cho thao tác tách
      */
-    public static LotDetail createSplitDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+    public static LotHistory createSplitDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
-        return LotDetail.builder()
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(info.getCommand())
@@ -202,10 +202,10 @@ public class LotDetail extends PersistableEntity<Long> {
      * @param newUnitCost Giá đơn vị mới (nếu có)
      * @return LotDetail cho thao tác điều chuyển
      */
-    public static LotDetail createTransferDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity, Double newUnitCost) {
+    public static LotHistory createTransferDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity, Double newUnitCost) {
         Double unitCost = newUnitCost != null ? newUnitCost : sourceLot.getUnitCost();
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
-        return LotDetail.builder()
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(info.getCommand())
@@ -240,9 +240,9 @@ public class LotDetail extends PersistableEntity<Long> {
      * @param reason   Lý do điều chỉnh
      * @return LotDetail cho thao tác điều chỉnh
      */
-    public static LotDetail createAdjustmentDetail(RequestContext context, LotActionInfo info, LotMaster lot, Double quantity, String reason) {
+    public static LotHistory createAdjustmentDetail(RequestContext context, LotActionInfo info, LotMaster lot, Double quantity, String reason) {
         BigDecimal totalAmount = BigDecimal.valueOf(Math.abs(quantity)).multiply(BigDecimal.valueOf(lot.getUnitCost()));
-        return LotDetail.builder()
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(quantity > 0 ? ApplicationConstants.Command.INCREASE.name() : ApplicationConstants.Command.DECREASE.name())
@@ -276,8 +276,8 @@ public class LotDetail extends PersistableEntity<Long> {
      * @param reason  Lý do đóng lot
      * @return LotDetail cho thao tác đóng lot
      */
-    public static LotDetail createCloseDetail(RequestContext context, LotActionInfo info, LotMaster lot, String reason) {
-        return LotDetail.builder()
+    public static LotHistory createCloseDetail(RequestContext context, LotActionInfo info, LotMaster lot, String reason) {
+        return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
                 .command(ApplicationConstants.Command.DECREASE.name())
