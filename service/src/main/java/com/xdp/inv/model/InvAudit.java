@@ -33,7 +33,7 @@ import java.util.Optional;
         @Index(name = "inv_audit_from_date_idx", columnList = "companyId, fromDate"),
         @Index(name = "inv_audit_to_date_idx", columnList = "companyId, toDate"),
         @Index(name = "inv_audit_responsible_idx", columnList = "companyId, responsibleId"),
-        @Index(name = "inv_audit_state_idx", columnList = "companyId, state"),
+        @Index(name = "inv_audit_cid_state_idx", columnList = "companyId, state"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {

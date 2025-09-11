@@ -41,7 +41,6 @@ public class InvAuditService {
     private final InvolveService involveService;
     private final LotMasterRepo lotMasterRepo;
     private final WorkflowConfigService workflowConfigService;
-    private final LotService lotService;
 
     final WorkflowService<InvAudit> workflowService;
 

@@ -44,8 +44,7 @@ public class InvHeaderService {
     private WorkflowService<InvHeader> workflowService;
     @Autowired
     private CodeGeneratorService codeGeneratorService;
-    @Autowired
-    private InvTransactionService invTransactionService;
+
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -75,10 +74,13 @@ public class InvHeaderService {
 
         // Xu ly tao cac danh sach transaction neu co
         if (ObjectUtils.isNotEmpty(request.getTransactionRequests())) {
-            invTransactionService.createList(context, invHeader, request.getTransactionRequests());
+            getInvTransactionService().createList(context, invHeader, request.getTransactionRequests());
         }
-
         return invHeader;
+    }
+
+    private InvTransactionService getInvTransactionService() {
+        return StaticContextAccessor.getBean(InvTransactionService.class);
     }
 
     /**

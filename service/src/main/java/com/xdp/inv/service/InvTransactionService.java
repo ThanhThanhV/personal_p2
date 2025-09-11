@@ -33,7 +33,6 @@ public class InvTransactionService {
     @Autowired
     private InvTransactionRepo repo;
 
-
     @Autowired
     private ItemService itemService;
 
