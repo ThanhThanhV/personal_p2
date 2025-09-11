@@ -43,6 +43,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code as code,
                 i.name as name,
                 i.unit as unit,
+                i.pricingMethod as pricingMethod,
                 i.companyId as companyId,wh.warehouseId as warehouseId,
                 SUM(wh.available) as available,
                 CASE
