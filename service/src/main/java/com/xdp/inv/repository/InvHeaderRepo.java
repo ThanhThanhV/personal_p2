@@ -26,7 +26,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("SELECT i FROM InvHeader i " +
             "WHERE i.companyId = :companyId " +
             "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
-            "  AND (:tranType = '#' OR  i.transType = :tranType) " +
+            "  AND (:transCode = '#' OR  i.transCode = :transCode) " +
             "  AND (:transaction = '#' OR  i.transaction = :transaction) " +
             "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
             "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
@@ -35,7 +35,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     Page<InvHeader> search(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
-            @Param("tranType") String tranType,
+            @Param("transCode") String transCode,
             @Param("transaction") String transaction,
             @Param("tranDate") Date tranDate,
             @Param("invoiceDate") Date invoiceDate,
@@ -47,7 +47,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("SELECT i FROM InvHeader i " +
             "WHERE i.companyId = :companyId " +
             "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
-            "  AND (:tranType = '#' OR i.transType = :tranType) " +
+            "  AND (:transCode = '#' OR i.transCode = :transCode) " +
             "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
             "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
             "  AND (:status = -1 OR i.status = :status) " +
@@ -55,7 +55,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeader> search(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
-            @Param("tranType") String tranType,
+            @Param("transCode") String transCode,
             @Param("tranDate") Date tranDate,
             @Param("invoiceDate") Date invoiceDate,
             @Param("status") Integer status

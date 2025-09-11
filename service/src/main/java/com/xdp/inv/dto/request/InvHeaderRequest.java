@@ -22,8 +22,8 @@ public class InvHeaderRequest {
     private String refCode;
     //Mã giao dịch 
     private String code;
-    //Loại giao dịch lấy từ MD transaction type
-    private String transType;
+    //Mã loại giao dịch lấy từ MD transaction type
+    private String transCode;
     //in/out/transfer
     private String type;
     //kỳ hoạch toán

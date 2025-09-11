@@ -51,8 +51,9 @@ public class LotMaster extends PersistableEntity<Long> {
     @Id
     private Long id;
     private String code;
-    private String transType;
+    private String transCode;
     private String type;
+    private Long invHeader;
     private Long invTransactionId;
     private Long index;
     private String itemCode;
@@ -121,7 +122,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .invTransactionId(master.getInvTransactionId())
                 .index(index)
                 .type(master.getType())
-                .transType(master.getTransType())
+                .transCode(master.getTransCode())
                 .itemCode(master.getItemCode())
                 .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
@@ -252,7 +253,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
-                .transType(request.getTransType())
+                .transCode(request.getTransCode())
                 .type(request.getType())
                 .invTransactionId(request.getId())
                 .index(index)
@@ -280,7 +281,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
-                .transType(request.getTransType())
+                .transCode(request.getTransCode())
                 .type(request.getType())
                 .invTransactionId(request.getId())
                 .index(index)

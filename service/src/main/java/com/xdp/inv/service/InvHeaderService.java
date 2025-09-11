@@ -57,7 +57,7 @@ public class InvHeaderService {
     }
 
     private void valid(RequestContext context, InvHeaderRequest request) {
-        if (StringUtils.isEmpty(request.getTransType())) {
+        if (StringUtils.isEmpty(request.getTransCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_trans_type_required);
         }
 
@@ -88,9 +88,9 @@ public class InvHeaderService {
      */
     public String generateCode(RequestContext context, InvHeaderRequest request) {
         try {
-            return codeGeneratorService.generateCode(context, "Header", null, Map.of("transType", request.getTransType()));
+            return codeGeneratorService.generateCode(context, "Header", null, Map.of("transCode", request.getTransCode()));
         } catch (Exception e) {
-            log.error("Failed to generate item code for: {}", request.getTransType(), e);
+            log.error("Failed to generate item code for: {}", request.getTransCode(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
         }
     }
@@ -134,7 +134,7 @@ public class InvHeaderService {
             searchRequest = InvHeaderSearch.builder().build();
         }
         return repo.search(context.getCompanyId(), searchRequest.getKeyword(),
-                searchRequest.getTransType(), searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
+                searchRequest.getTransCode(), searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
     }
 
     @Transactional
@@ -144,11 +144,11 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
-        WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
+        WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransCode());
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_workflow);
         }
-        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransType(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
+        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
         invHeader.setStatus(ApplicationConstants.PENDING);
         invHeader.setModifiedDate(new Date());
         return repo.save(invHeader);
@@ -238,8 +238,8 @@ public class InvHeaderService {
         if (request.getCurrency() == null) {
             errors.put("currency", MessageContext.getMessage(ApplicationConstants.ValidationCode.inv_header_currency_required.getMsg()));
         }
-        if (request.getTransType() == null) {
-            errors.put("transType", MessageContext.getMessage(ApplicationConstants.ValidationCode.inv_header_currency_required.getMsg()));
+        if (request.getTransCode() == null) {
+            errors.put("transCode", MessageContext.getMessage(ApplicationConstants.ValidationCode.inv_header_currency_required.getMsg()));
         }
         if (request.getPeriod() == null) {
             errors.put("period", MessageContext.getMessage(ApplicationConstants.ValidationCode.period_required.getMsg()));
@@ -256,7 +256,7 @@ public class InvHeaderService {
         if (search.getIds() != null && !search.getIds().isEmpty()) {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
         } else {
-            invHeaders = repo.search(context.getCompanyId(), search.getKeyword(), search.getTransType(), search.getTranDate(), search.getInvoiceDate(), search.getStatus());
+            invHeaders = repo.search(context.getCompanyId(), search.getKeyword(), search.getTransCode(), search.getTranDate(), search.getInvoiceDate(), search.getStatus());
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<Long>(invHeaders.stream().map(InvHeader::getId).toList());
             }

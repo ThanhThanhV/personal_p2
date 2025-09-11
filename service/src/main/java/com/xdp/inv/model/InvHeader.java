@@ -30,7 +30,7 @@ import java.util.Date;
         @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
         @Index(name = "inv_header_code_idx", columnList = "companyId, code"),
         @Index(name = "inv_header_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_header_trans_type_idx", columnList = "companyId, transType"),
+        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "inv_header_transaction_idx", columnList = "companyId, transaction"),
         @Index(name = "inv_header_invoice_date_idx", columnList = "companyId, invoiceDate"),
 })
@@ -43,8 +43,8 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     private String refCode;
     //Mã giao dịch
     private String code;
-    //Loại giao dịch lấy từ MD transaction type
-    private String transType;
+    //Mã loại giao dịch lấy từ MD transaction type
+    private String transCode;
     private String transaction;
     //in/out/transfer
     private String type;
@@ -90,7 +90,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
-                .transType(dto.getTransType())
+                .transCode(dto.getTransCode())
                 .transaction(dto.getType().toUpperCase().split("-")[0])
                 .type(dto.getType())
                 .period(dto.getPeriod())
@@ -111,7 +111,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
-        this.transType = dto.getTransType();
+        this.transCode = dto.getTransCode();
         this.type = dto.getType();
         this.code = dto.getCode();
         this.period = dto.getPeriod();

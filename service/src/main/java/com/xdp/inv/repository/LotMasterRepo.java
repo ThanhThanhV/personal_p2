@@ -33,7 +33,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("select lot.itemId as itemId,item.pricingMethod as pricingMethod, lot.itemCode as itemCode," +
             " lot.available as available,lot.warehouseId as warehouseId," +
-            "  lot.siteId as siteId,lot.transType as transType,lot.type as type, lot.unitCost as unitCost " +
+            "  lot.siteId as siteId,lot.transCode as transCode,lot.type as type, lot.unitCost as unitCost " +
             " from LotMaster lot inner join Item item on lot.itemId=item.id " +
             " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
             " order by lot.createDate asc")
@@ -144,7 +144,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
     @Query("SELECT " +
-            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType,header.type as type, " +
+            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transCode as transCode,header.type as type, " +
             "   trans.itemId as itemId, item.code as itemCode, trans.toSite as toSiteId, trans.toWarehouse as toWarehouseId," +
             "   trans.fromSite as fromSiteId,trans.fromWarehouse as fromWarehouseId,null as siteId, null as warehouseId, " +
             "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +

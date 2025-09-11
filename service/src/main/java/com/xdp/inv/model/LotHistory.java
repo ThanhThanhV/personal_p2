@@ -28,7 +28,7 @@ import java.util.List;
         @Index(name = "lot_detail_lot_master_idx", columnList = "companyId, lotMasterId"),
         @Index(name = "lot_detail_item_idx", columnList = "companyId, itemId"),
         @Index(name = "lot_detail_trans_date_idx", columnList = "companyId, transDate"),
-        @Index(name = "lot_detail_trans_type_idx", columnList = "companyId, transType"),
+        @Index(name = "lot_detail_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "lot_detail_action_idx", columnList = "companyId, action"),
         @Index(name = "lot_detail_command_idx", columnList = "companyId, command"),
         @Index(name = "lot_detail_type_idx", columnList = "companyId, type"),
@@ -45,7 +45,7 @@ public class LotHistory extends PersistableEntity<Long> {
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date transDate;
-    private String transType;
+    private String transCode;
     private String action;
     private String command;
     private String type;
@@ -79,7 +79,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
-                .transType(master.getTransType())
+                .transCode(master.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -134,7 +134,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
-                .transType(sourceLot.getTransType())
+                .transCode(sourceLot.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -171,7 +171,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
-                .transType(sourceLot.getTransType())
+                .transCode(sourceLot.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -210,7 +210,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
-                .transType(sourceLot.getTransType())
+                .transCode(sourceLot.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -247,7 +247,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(quantity > 0 ? ApplicationConstants.Command.INCREASE.name() : ApplicationConstants.Command.DECREASE.name())
                 .type(info.getType())
-                .transType(lot.getTransType())
+                .transCode(lot.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -282,7 +282,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .action(info.getAction())
                 .command(ApplicationConstants.Command.DECREASE.name())
                 .type(info.getType())
-                .transType(lot.getTransType())
+                .transCode(lot.getTransCode())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

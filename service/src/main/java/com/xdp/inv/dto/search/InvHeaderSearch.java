@@ -19,9 +19,9 @@ public class InvHeaderSearch {
 
     private String transaction;
 
-    //loại giao dịch
+    //mã loại giao dịch
     @Builder.Default
-    private String transType = "#";
+    private String transCode = "#";
 
     //ngày giao dịch
     private Date tranDate;
@@ -33,9 +33,9 @@ public class InvHeaderSearch {
     private Set<Long> ids;
 
 
-    public String getTransType() {
-        if (transType != null && !transType.isEmpty()) {
-            return transType.toUpperCase();
+    public String getTransCode() {
+        if (transCode != null && !transCode.isEmpty()) {
+            return transCode.toUpperCase();
         } else {
             return "#";
         }

@@ -21,7 +21,7 @@ import java.util.Map;
 public class InvHeaderBatch implements Serializable {
     private Long id;
     private String code;
-    private String transType;
+    private String transCode;
     //in/out/transfer
     private String type;
     //kỳ hoạch toán
@@ -45,7 +45,7 @@ public class InvHeaderBatch implements Serializable {
     List<InvTransactionRequest> goods;
 
     public InvHeaderRequest toHeaderRequest() {
-        return InvHeaderRequest.builder().id(id).code(code).transType(transType).type(type).
+        return InvHeaderRequest.builder().id(id).code(code).transCode(transCode).type(type).
                 period(period).transDate(transDate).currency(currency).exchangeRate(exchangeRate).
                 exchangeEffectDate(exchangeEffectDate).invoiceNo(invoiceNo).invoiceDate(invoiceDate).documentNo(documentNo).
                 totalAmount(totalAmount).description(description).build();
@@ -71,7 +71,7 @@ public class InvHeaderBatch implements Serializable {
         return InvHeaderBatch.builder()
                 .id(invHeader.getId())
                 .code(invHeader.getCode())
-                .transType(invHeader.getTransType())
+                .transCode(invHeader.getTransCode())
                 .type(invHeader.getType())
                 .period(invHeader.getPeriod())
                 .transDate(invHeader.getTransDate())
