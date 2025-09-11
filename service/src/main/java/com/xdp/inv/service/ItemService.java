@@ -114,9 +114,8 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public List<Item> findByIds(RequestContext context, Set<Long> ids) {
-        return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids)
-                .orElse(Collections.emptyList());
+    public Stream<Item> findByIds(RequestContext context, Set<Long> ids) {
+        return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids);
     }
 
     @Transactional(readOnly = true)

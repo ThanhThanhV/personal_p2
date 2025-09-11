@@ -52,7 +52,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   WHERE lot.companyId = :companyId " +
             "       AND (-1 = :warehouseId OR lot.warehouseId= :warehouseId) " +
             "       AND (lot.id IN :ids) ")
-    List<LotMaster> findByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
+    Stream<LotMaster> findByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
@@ -202,6 +202,23 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                   @Param("itemId") Long itemId,
                                                                   @Param("warehouseId") Long warehouseId,
                                                                   @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả lot khả dụng cho phân bổ
+     */
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND (-1 = :siteId OR lot.siteId = :siteId) " +
+            " AND lot.status = :status " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.receiverDate ASC")
+    List<LotMaster> findAvailableLotsForAllocation(@Param("companyId") Long companyId,
+                                                   @Param("itemId") Long itemId,
+                                                   @Param("warehouseId") Long warehouseId,
+                                                   @Param("siteId") Long siteId,
+                                                   @Param("status") Integer status);
 
 
 }

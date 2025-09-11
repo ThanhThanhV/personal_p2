@@ -208,19 +208,11 @@ public class InvTransactionService {
                 itemIds.add(request.getItemId());
             }
         }
-
         // Xu ly lay du lieu Item
-        List<LotMaster> lotMasters = lotService.findByIds(context, -1L, lotIds);
-        Map<Long, LotMaster> lotMasterByMap = lotMasters.stream()
-                .collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
-
+        Map<Long, LotMaster> lotMasterByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
         // Xu ly lay du lieu Item
-        List<Item> items = itemService.findByIds(context, itemIds);
-        Map<Long, Item> itemByMap = items.stream()
-                .collect(Collectors.toMap(Item::getId, item -> item));
-
+        Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
         List<InvTransaction> invTransactions = new ArrayList<>();
-
         transactionRequests.forEach(request -> {
             valid(context, request);
 

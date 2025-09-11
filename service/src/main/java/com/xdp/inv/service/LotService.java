@@ -1,9 +1,12 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
+import com.xdp.inv.dto.response.LotAllocationResponse;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.InvHeader;
@@ -25,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import java.util.Comparator;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -171,7 +176,7 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public List<LotMaster> findByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
+    public Stream<LotMaster> findByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
         return lotMasterRepo.findByIds(context.getCompanyId(), warehouseId, ids);
     }
 
@@ -428,13 +433,11 @@ public class LotService {
 
         for (LotAdjustmentRequest adjustment : adjustments) {
             LotMaster lot = getLotById(context, adjustment.getLotId());
-
             // Sử dụng method tự động tạo lịch sử từ LotMaster
             lotDetails.add(lot.adjustQuantity(context, adjustment.getQuantity(), adjustment.getReason()));
 
             lotsToUpdate.add(lot);
         }
-
         // Lưu tất cả thay đổi
         lotMasterRepo.saveAll(lotsToUpdate);
 
@@ -524,7 +527,8 @@ public class LotService {
      * @param sources  Danh sách lot nguồn
      * @return Lot đích
      */
-    private LotMaster getOrCreateTargetLotForTransfer(RequestContext context, Long targetId,
+    @Transactional(readOnly = true)
+    protected LotMaster getOrCreateTargetLotForTransfer(RequestContext context, Long targetId,
                                                       List<LotMaster> sources) {
         if (targetId != null) {
             return getLotById(context, targetId);
@@ -545,6 +549,386 @@ public class LotService {
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
         return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getWarehouseId(), ApplicationConstants.ENTITY_ACTIVE);
+    }
+
+    /**
+     * Tính toán phân bổ lot cho giao dịch xuất hàng
+     * 
+     * @param context RequestContext
+     * @param request LotAllocationRequest
+     * @return LotAllocationResponse
+     */
+    @Transactional(readOnly = true)
+    public LotAllocationResponse calculateLotAllocation(RequestContext context, LotAllocationRequest request) {
+        // Validate input
+        validateAllocationRequest(request);
+        
+        // Lấy danh sách lot khả dụng cho item và warehouse
+        List<LotMaster> availableLots = getAvailableLotsForAllocation(context, request);
+        
+        if (availableLots.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+        
+        // Sắp xếp lot theo phương thức phân bổ
+        List<LotMaster> sortedLots = sortLotsByAllocationMethod(availableLots, request.getAllocationMethod());
+        
+        // Tính toán phân bổ
+        return performLotAllocation(request, sortedLots);
+    }
+
+    /**
+     * Thực hiện phân bổ lot và cập nhật số lượng
+     * 
+     * @param context RequestContext
+     * @param request LotAllocationRequest
+     * @return LotAllocationResponse
+     */
+    @Transactional
+    public LotAllocationResponse executeLotAllocation(RequestContext context, LotAllocationRequest request) {
+        // Tính toán phân bổ
+        LotAllocationResponse allocationResponse = calculateLotAllocation(context, request);
+        
+        if (!"SUCCESS".equals(allocationResponse.getStatus()) && !"PARTIAL".equals(allocationResponse.getStatus())) {
+            return allocationResponse;
+        }
+        // Thực hiện cập nhật số lượng lot
+        List<LotHistory> lotHistories = new ArrayList<>();
+        
+        for (LotAllocationItem allocation : allocationResponse.getAllocations()) {
+            if (allocation.getAllocatedQuantity() > 0) {
+                LotMaster lot = getLotById(context, allocation.getLotId());
+                
+                // Tạo LotActionInfo cho việc xuất hàng
+                LotActionInfo lotActionInfo = LotActionInfo.createIssue(
+                    ApplicationConstants.Command.DECREASE,
+                    request.getTransType(),
+                    request.getReason()
+                );
+                
+                // Cập nhật số lượng lot
+                LotHistory history = lot.split(context, allocation.getAllocatedQuantity(), lotActionInfo, lot);
+                lotHistories.add(history);
+            }
+        }
+        
+        // Lưu lịch sử
+        if (!lotHistories.isEmpty()) {
+            lotDetailRepo.saveAll(lotHistories);
+        }
+        
+        return allocationResponse;
+    }
+
+    /**
+     * Validate yêu cầu phân bổ lot
+     */
+    private void validateAllocationRequest(LotAllocationRequest request) {
+        if (request.getItemId() == null) {
+            throw new BusinessException("ItemId không được để trống");
+        }
+        if (request.getWarehouseId() == null) {
+            throw new BusinessException("WarehouseId không được để trống");
+        }
+        if (request.getRequiredQuantity() == null || request.getRequiredQuantity() <= 0) {
+            throw new BusinessException("Số lượng yêu cầu phải lớn hơn 0");
+        }
+        if (request.getAllocationMethod() == null) {
+            request.setAllocationMethod("FIFO"); // Default to FIFO
+        }
+    }
+
+    /**
+     * Lấy danh sách lot khả dụng cho phân bổ
+     */
+    private List<LotMaster> getAvailableLotsForAllocation(RequestContext context, LotAllocationRequest request) {
+        return lotMasterRepo.findAvailableLotsForAllocation(
+            context.getCompanyId(),
+            request.getItemId(),
+            request.getWarehouseId(),
+            request.getSiteId(),
+            ApplicationConstants.ENTITY_ACTIVE
+        );
+    }
+
+    /**
+     * Sắp xếp lot theo phương thức phân bổ
+     */
+    private List<LotMaster> sortLotsByAllocationMethod(List<LotMaster> lots, String allocationMethod) {
+        if (allocationMethod == null) {
+            allocationMethod = "FIFO";
+        }
+        
+        switch (allocationMethod.toUpperCase()) {
+            case "FIFO":
+                // First In First Out - sắp xếp theo receiverDate tăng dần
+                return lots.stream()
+                    .sorted(Comparator.comparing(LotMaster::getReceiverDate))
+                    .collect(Collectors.toList());
+                    
+            case "LIFO":
+                // Last In First Out - sắp xếp theo receiverDate giảm dần
+                return lots.stream()
+                    .sorted(Comparator.comparing(LotMaster::getReceiverDate).reversed())
+                    .collect(Collectors.toList());
+                    
+            case "FEFO":
+                // First Expired First Out - sắp xếp theo expiredDate tăng dần
+                return lots.stream()
+                    .sorted(Comparator.comparing(LotMaster::getExpiredDate))
+                    .collect(Collectors.toList());
+                    
+            case "AVERAGE":
+                // Không cần sắp xếp đặc biệt, giữ nguyên thứ tự
+                return lots;
+                
+            default:
+                // Default to FIFO
+                return sortLotsByAllocationMethod(lots, "FIFO");
+        }
+    }
+
+    /**
+     * Thực hiện tính toán phân bổ lot
+     */
+    private LotAllocationResponse performLotAllocation(LotAllocationRequest request, List<LotMaster> sortedLots) {
+        List<LotAllocationItem> allocations = new ArrayList<>();
+        double remainingQuantity = request.getRequiredQuantity();
+        double totalAllocated = 0.0;
+        List<String> warnings = new ArrayList<>();
+        
+        for (LotMaster lot : sortedLots) {
+            if (remainingQuantity <= 0) {
+                break;
+            }
+            
+            double availableQuantity = lot.getAvailable();
+            if (availableQuantity <= 0) {
+                continue;
+            }
+            
+            double allocatedQuantity = Math.min(remainingQuantity, availableQuantity);
+            
+            LotAllocationItem allocation = new LotAllocationItem();
+            allocation.setLotId(lot.getId());
+            allocation.setLotCode(lot.getCode());
+            allocation.setAvailableQuantity(availableQuantity);
+            allocation.setAllocatedQuantity(allocatedQuantity);
+            allocation.setUnitCost(lot.getUnitCost());
+            allocation.setExpiredDate(lot.getExpiredDate() != null ? lot.getExpiredDate().toString() : null);
+            allocation.setReceiverDate(lot.getReceiverDate() != null ? lot.getReceiverDate().toString() : null);
+            allocation.setPriority(1); // Có thể cải thiện logic priority sau
+            
+            allocations.add(allocation);
+            totalAllocated += allocatedQuantity;
+            remainingQuantity -= allocatedQuantity;
+        }
+        
+        // Xác định trạng thái phân bổ
+        String status;
+        if (remainingQuantity <= 0) {
+            status = "SUCCESS";
+        } else if (totalAllocated > 0) {
+            status = "PARTIAL";
+            warnings.add("Chỉ phân bổ được " + totalAllocated + " / " + request.getRequiredQuantity());
+        } else {
+            status = "FAILED";
+        }
+        
+        // Tạo response
+        LotAllocationResponse response = new LotAllocationResponse();
+        response.setItemId(request.getItemId());
+        response.setItemCode(request.getItemCode());
+        response.setRequiredQuantity(request.getRequiredQuantity());
+        response.setAllocatedQuantity(totalAllocated);
+        response.setRemainingQuantity(remainingQuantity);
+        response.setAllocationMethod(request.getAllocationMethod());
+        response.setStatus(status);
+        response.setAllocations(allocations);
+        response.setWarnings(warnings);
+        
+        // Tạo summary
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("totalLotsUsed", allocations.size());
+        summary.put("totalLotsAvailable", sortedLots.size());
+        summary.put("allocationEfficiency", request.getRequiredQuantity() > 0 ? 
+            (totalAllocated / request.getRequiredQuantity()) * 100 : 0);
+        response.setSummary(summary);
+        
+        return response;
+    }
+
+    /**
+     * Tính toán và thực hiện PICK lot cho đơn mua hàng
+     * 
+     * @param context RequestContext
+     * @param request LotPickRequest
+     * @return LotPickResponse
+     */
+    @Transactional(readOnly = true)
+    public LotPickResponse calculateLotPick(RequestContext context, LotPickRequest request) {
+        // Validate input
+        validatePickRequest(request);
+        
+        // Lấy danh sách lot khả dụng cho item và warehouse
+        List<LotMaster> availableLots = getAvailableLotsForPick(context, request);
+        
+        if (availableLots.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+        
+        // Sắp xếp lot theo phương thức phân bổ
+        List<LotMaster> sortedLots = sortLotsByAllocationMethod(availableLots, request.getAllocationMethod());
+        
+        // Tính toán PICK
+        return performLotPick(request, sortedLots);
+    }
+
+    /**
+     * Thực hiện PICK lot và cập nhật số lượng
+     * 
+     * @param context RequestContext
+     * @param request LotPickRequest
+     * @return LotPickResponse
+     */
+    @Transactional
+    public LotPickResponse executeLotPick(RequestContext context, LotPickRequest request) {
+        // Tính toán PICK
+        LotPickResponse pickResponse = calculateLotPick(context, request);
+        
+        if (!"SUCCESS".equals(pickResponse.getStatus()) && !"PARTIAL".equals(pickResponse.getStatus())) {
+            return pickResponse;
+        }
+        
+        // Thực hiện cập nhật số lượng lot
+        List<LotHistory> lotHistories = new ArrayList<>();
+        
+        for (LotPickItem pickItem : pickResponse.getPickItems()) {
+            if (pickItem.getPickQuantity() > 0) {
+                LotMaster lot = getLotById(context, pickItem.getLotId());
+                
+                // Tạo LotActionInfo cho việc PICK
+                LotActionInfo lotActionInfo = LotActionInfo.createPick(ApplicationConstants.Command.DECREASE);
+                lotActionInfo.setEntity(request.getTransType());
+                
+                // Cập nhật số lượng lot
+                LotHistory history = lot.split(context, pickItem.getPickQuantity(), lotActionInfo, lot);
+                lotHistories.add(history);
+            }
+        }
+        
+        // Lưu lịch sử
+        if (!lotHistories.isEmpty()) {
+            lotDetailRepo.saveAll(lotHistories);
+        }
+        
+        return pickResponse;
+    }
+
+    /**
+     * Validate yêu cầu PICK lot
+     */
+    private void validatePickRequest(LotPickRequest request) {
+        if (request.getItemId() == null) {
+            throw new BusinessException("ItemId không được để trống");
+        }
+        if (request.getWarehouseId() == null) {
+            throw new BusinessException("WarehouseId không được để trống");
+        }
+        if (request.getRequiredQuantity() == null || request.getRequiredQuantity() <= 0) {
+            throw new BusinessException("Số lượng yêu cầu phải lớn hơn 0");
+        }
+        if (request.getTransType() == null) {
+            throw new BusinessException("TransType không được để trống");
+        }
+        if (request.getAllocationMethod() == null) {
+            request.setAllocationMethod("FIFO"); // Default to FIFO
+        }
+    }
+
+    /**
+     * Lấy danh sách lot khả dụng cho PICK
+     */
+    private List<LotMaster> getAvailableLotsForPick(RequestContext context, LotPickRequest request) {
+        return lotMasterRepo.findAvailableLotsForAllocation(
+            context.getCompanyId(),
+            request.getItemId(),
+            request.getWarehouseId(),
+            request.getSiteId(),
+            ApplicationConstants.ENTITY_ACTIVE
+        );
+    }
+
+    /**
+     * Thực hiện tính toán PICK lot
+     */
+    private LotPickResponse performLotPick(LotPickRequest request, List<LotMaster> sortedLots) {
+        List<LotPickItem> pickItems = new ArrayList<>();
+        double remainingQuantity = request.getRequiredQuantity();
+        double totalPicked = 0.0;
+        List<String> warnings = new ArrayList<>();
+        
+        for (LotMaster lot : sortedLots) {
+            if (remainingQuantity <= 0) {
+                break;
+            }
+            
+            double availableQuantity = lot.getAvailable();
+            if (availableQuantity <= 0) {
+                continue;
+            }
+            
+            double pickQuantity = Math.min(remainingQuantity, availableQuantity);
+            
+            LotPickItem pickItem = new LotPickItem();
+            pickItem.setLotId(lot.getId());
+            pickItem.setLotCode(lot.getCode());
+            pickItem.setAvailableQuantity(availableQuantity);
+            pickItem.setPickQuantity(pickQuantity);
+            pickItem.setUnitCost(lot.getUnitCost());
+            pickItem.setExpiredDate(lot.getExpiredDate() != null ? lot.getExpiredDate().toString() : null);
+            pickItem.setReceiverDate(lot.getReceiverDate() != null ? lot.getReceiverDate().toString() : null);
+            pickItem.setPriority(1); // Có thể cải thiện logic priority sau
+            
+            pickItems.add(pickItem);
+            totalPicked += pickQuantity;
+            remainingQuantity -= pickQuantity;
+        }
+        
+        // Xác định trạng thái PICK
+        String status;
+        if (remainingQuantity <= 0) {
+            status = "SUCCESS";
+        } else if (totalPicked > 0) {
+            status = "PARTIAL";
+            warnings.add("Chỉ PICK được " + totalPicked + " / " + request.getRequiredQuantity());
+        } else {
+            status = "FAILED";
+        }
+        
+        // Tạo response
+        LotPickResponse response = new LotPickResponse();
+        response.setInvHeaderId(request.getInvHeaderId());
+        response.setInvTransactionId(request.getInvTransactionId());
+        response.setItemId(request.getItemId());
+        response.setItemCode(request.getItemCode());
+        response.setRequiredQuantity(request.getRequiredQuantity());
+        response.setPickedQuantity(totalPicked);
+        response.setRemainingQuantity(remainingQuantity);
+        response.setAllocationMethod(request.getAllocationMethod());
+        response.setStatus(status);
+        response.setPickItems(pickItems);
+        response.setWarnings(warnings);
+        
+        // Tạo summary
+        Map<String, Object> summary = new HashMap<>();
+        summary.put("totalLotsUsed", pickItems.size());
+        summary.put("totalLotsAvailable", sortedLots.size());
+        summary.put("pickEfficiency", request.getRequiredQuantity() > 0 ? 
+            (totalPicked / request.getRequiredQuantity()) * 100 : 0);
+        response.setSummary(summary);
+        
+        return response;
     }
 
 }

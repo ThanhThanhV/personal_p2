@@ -144,9 +144,10 @@ public class ApplicationConstants extends Constants {
      * TRANSFER - Điều chuyển từ lô tới lô
      * CLOSE - Đóng lô
      * ADJUSTMENT - Điều chỉnh lô
+     * PICK - Lấy hàng từ lô (xuất kho)
      */
     public enum LotAction {
-        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT
+        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT, PICK
     }
 
 
