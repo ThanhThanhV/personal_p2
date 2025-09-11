@@ -13,6 +13,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.apache.commons.lang3.ObjectUtils;
@@ -32,8 +33,6 @@ public class InvTransactionService {
     @Autowired
     private InvTransactionRepo repo;
 
-    @Autowired
-    private InvHeaderService invHeaderService;
 
     @Autowired
     private ItemService itemService;
@@ -173,10 +172,9 @@ public class InvTransactionService {
 
     @Transactional
     public InvTransaction create(RequestContext context, InvTransactionRequest request) {
-
         valid(context, request);
         // Validate InvHeader exists
-        InvHeader invHeader = invHeaderService.findById(context, request.getInvHeader());
+        InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
         //todo xử lý loại giao dịch GI,GR
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
@@ -259,7 +257,7 @@ public class InvTransactionService {
         InvTransaction invTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
-        invHeaderService.findById(context, request.getInvHeader());
+        getInvHeaderService().findById(context, request.getInvHeader());
         // Validate Item exists
         itemService.findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
@@ -271,6 +269,8 @@ public class InvTransactionService {
 
         return InvTransactionResponse.of(invTransaction, accounts);
     }
+
+
 
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
@@ -351,5 +351,9 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
+    }
+
+    private InvHeaderService getInvHeaderService(){
+        return StaticContextAccessor.getBean(InvHeaderService.class);
     }
 }
