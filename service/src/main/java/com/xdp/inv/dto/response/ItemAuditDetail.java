@@ -31,4 +31,7 @@ public interface ItemAuditDetail {
     BigDecimal getTotalAmount();
 
     Double getUnitCost();
+
+    Integer getStatus();
+
 }
