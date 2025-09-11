@@ -73,7 +73,7 @@ public class CodeGeneratorService {
     @Transactional(readOnly = true)
     public CodeGenerator getById(RequestContext context, Long id) {
         return generatorRepo.findById(id)
-                .orElseThrow(() -> new BusinessException("Generator not found: " + id));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
     }
 
     /**
@@ -142,7 +142,7 @@ public class CodeGeneratorService {
         // Check if DYNAMIC generator already exists
         if (generatorRepo.existsDynamicGenerator(context.getCompanyId(), entity, code)) {
             return generatorRepo.findDynamicGenerator(context.getCompanyId(), entity, code)
-                    .orElseThrow(() -> new BusinessException("Dynamic generator exists but not found"));
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
         }
 
         // Create DYNAMIC generator from BASE
@@ -168,7 +168,7 @@ public class CodeGeneratorService {
     @Transactional
     public CodeGenerator updateGenerator(RequestContext context, Long id, CodeGeneratorRequest request) {
         CodeGenerator generator = generatorRepo.findById(id)
-                .orElseThrow(() -> new BusinessException("Generator not found: " + id));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
 
         // Validate pattern if changed
         if (request.getPattern() != null && !request.getPattern().equals(generator.getPattern())) {
@@ -196,7 +196,7 @@ public class CodeGeneratorService {
     @Transactional
     public void deleteGenerator(RequestContext context, Long id) {
         CodeGenerator generator = generatorRepo.findById(id)
-                .orElseThrow(() -> new BusinessException("Generator not found: " + id));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
 
         generator.setStatus(ApplicationConstants.ENTITY_INACTIVE);
         generator.setUpdateBy(context.getRequester());
@@ -542,7 +542,7 @@ public class CodeGeneratorService {
     @Transactional
     public void resetSequence(RequestContext context, Long id) {
         CodeGenerator generator = generatorRepo.findById(id)
-                .orElseThrow(() -> new BusinessException("Generator not found: " + id));
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found));
 
         generator.resetSequence();
         generatorRepo.save(generator);

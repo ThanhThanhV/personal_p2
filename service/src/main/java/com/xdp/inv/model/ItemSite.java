@@ -53,7 +53,7 @@ public class ItemSite extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_ACTIVE)
+                .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
     }
 

@@ -173,7 +173,7 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
-            throw new BusinessException("Số lượng lot không đủ để tách");
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
         }
         this.setAvailable(this.getAvailable() - splitItem.getQuantity());
         List<LotHistory> lotDetails = new ArrayList<>();
@@ -199,7 +199,7 @@ public class LotMaster extends PersistableEntity<Long> {
     public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
         Double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
-            throw new BusinessException("Số lượng sau điều chỉnh không thể âm");
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
         // Cập nhật số lượng
         this.setAvailable(newAvailable);
@@ -226,7 +226,7 @@ public class LotMaster extends PersistableEntity<Long> {
      */
     public LotHistory close(RequestContext context, String reason) {
         if (this.getAvailable() <= 0) {
-            throw new BusinessException("Lot đã được đóng hoặc không có số lượng khả dụng");
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed);
         }
         this.setAvailable(0.0);
         this.setStatus(ApplicationConstants.ENTITY_INACTIVE);

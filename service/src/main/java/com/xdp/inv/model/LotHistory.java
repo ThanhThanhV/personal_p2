@@ -25,15 +25,15 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_detail_lot_master_idx", columnList = "companyId, lotMasterId"),
-        @Index(name = "lot_detail_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "lot_detail_trans_date_idx", columnList = "companyId, transDate"),
-        @Index(name = "lot_detail_trans_code_idx", columnList = "companyId, transCode"),
-        @Index(name = "lot_detail_action_idx", columnList = "companyId, action"),
-        @Index(name = "lot_detail_command_idx", columnList = "companyId, command"),
-        @Index(name = "lot_detail_type_idx", columnList = "companyId, type"),
-        @Index(name = "lot_detail_status_idx", columnList = "companyId, status"),
-        @Index(name = "lot_detail_parent_idx", columnList = "companyId, parentType, parentId"),
+        @Index(name = "lot_his_lot_master_idx", columnList = "companyId, lotMasterId"),
+        @Index(name = "lot_his_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "lot_his_trans_date_idx", columnList = "companyId, transDate"),
+        @Index(name = "lot_his_trans_code_idx", columnList = "companyId, transCode"),
+        @Index(name = "lot_his_action_idx", columnList = "companyId, action"),
+        @Index(name = "lot_his_command_idx", columnList = "companyId, command"),
+        @Index(name = "lot_his_type_idx", columnList = "companyId, type"),
+        @Index(name = "lot_his_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_his_parent_idx", columnList = "companyId, parentType, parentId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LotHistory extends PersistableEntity<Long> {

@@ -140,7 +140,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader onStart(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
-        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.INIT)) {
+        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
@@ -149,7 +149,7 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_workflow);
         }
         workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
-        invHeader.setStatus(ApplicationConstants.PENDING);
+        invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(new Date());
         return repo.save(invHeader);
     }
@@ -161,14 +161,14 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
         InvHeader invHeader = findById(context, id);
-        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.PENDING)) {
+        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
         }
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
         repo.save(invHeader);
         //khi approved thì tạo lot master
-        if (status.equals(ApplicationConstants.APPROVED)) {
+        if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             getLotService().createLotsFromInvHeader(context, invHeader);
         }
     }

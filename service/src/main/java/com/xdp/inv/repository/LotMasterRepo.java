@@ -220,5 +220,22 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                    @Param("siteId") Long siteId,
                                                    @Param("status") Integer status);
 
+    /**
+     * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
+     */
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND (-1 = :siteId OR lot.siteId = :siteId) " +
+            " AND lot.status = :status " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.expiredDate ASC")
+    List<LotMaster> findAvailableLotsForAllocationFefo(@Param("companyId") Long companyId,
+                                                       @Param("itemId") Long itemId,
+                                                       @Param("warehouseId") Long warehouseId,
+                                                       @Param("siteId") Long siteId,
+                                                       @Param("status") Integer status);
+
 
 }

@@ -1,8 +1,12 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotAllocationRequest;
+import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
+import com.xdp.inv.dto.response.LotAllocationResponse;
+import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.service.LotService;
@@ -233,6 +237,172 @@ public class LotController {
             @RequestBody LotItemSearch search) {
         try {
             return ResponseUtils.handlerSuccess(lotService.getLotsByItemIdAndWarehouseId(RequestContext.of(companyId, requester), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Tính toán phân bổ lot cho giao dịch xuất hàng
+     *
+     * @param request Thông tin yêu cầu phân bổ lot
+     * @return Response chứa kết quả phân bổ lot
+     */
+    @PostMapping("/allocation/calculate")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> calculateLotAllocation(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotAllocationRequest request) {
+        log.info("Nhận yêu cầu tính toán phân bổ lot cho item: {}, warehouse: {}, số lượng: {}",
+                request.getItemId(), request.getWarehouseId(), request.getRequiredQuantity());
+        try {
+            LotAllocationResponse response = lotService.calculateLotAllocation(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Thực hiện phân bổ lot và cập nhật số lượng
+     *
+     * @param request Thông tin yêu cầu phân bổ lot
+     * @return Response chứa kết quả thực hiện phân bổ lot
+     */
+    @PostMapping("/allocation/execute")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> executeLotAllocation(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotAllocationRequest request) {
+        log.info("Nhận yêu cầu thực hiện phân bổ lot cho item: {}, warehouse: {}, số lượng: {}",
+                request.getItemId(), request.getWarehouseId(), request.getRequiredQuantity());
+        try {
+            LotAllocationResponse response = lotService.executeLotAllocation(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Tính toán PICK lot cho đơn mua hàng
+     *
+     * @param request Thông tin yêu cầu PICK lot
+     * @return Response chứa kết quả tính toán PICK lot
+     */
+    @PostMapping("/pick/calculate")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> calculateLotPick(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotPickRequest request) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.calculateLotPick(RequestContext.of(companyId, requester), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Thực hiện PICK lot cho đơn mua hàng
+     *
+     * @param request Thông tin yêu cầu PICK lot
+     * @return Response chứa kết quả thực hiện PICK lot
+     */
+    @PostMapping("/pick/execute")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> executeLotPick(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotPickRequest request) {
+        try {
+
+            return ResponseUtils.handlerSuccess(lotService.executeLotPick(RequestContext.of(companyId, requester), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Reserve lot (giữ lot để xuất nhưng chưa trừ thực tế)
+     *
+     * @param request Thông tin yêu cầu reserve lot
+     * @return Response chứa kết quả reserve lot
+     */
+    @PostMapping("/pick/reserve")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> reserveLotPick(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody LotPickRequest request) {
+        try {
+            LotPickResponse response = lotService.reserveLotPick(RequestContext.of(companyId, requester), request);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Phê duyệt PICK - trừ thực tế số lượng lot
+     *
+     * @param invHeaderId ID của invHeader
+     * @return Response chứa kết quả phê duyệt
+     */
+    @PostMapping("/pick/approve/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> approveLotPick(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long invHeaderId) {
+        log.info("Nhận yêu cầu phê duyệt PICK cho invHeader: {}", invHeaderId);
+        try {
+            Map<String, Object> response = lotService.approveLotPick(RequestContext.of(companyId, requester), invHeaderId);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Hủy PICK - giải phóng lot đã reserve
+     *
+     * @param invHeaderId ID của invHeader
+     * @param reason      Lý do hủy
+     * @return Response chứa kết quả hủy
+     */
+    @PostMapping("/pick/cancel/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> cancelLotPick(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long invHeaderId,
+            @RequestParam String reason) {
+        log.info("Nhận yêu cầu hủy PICK cho invHeader: {}, lý do: {}", invHeaderId, reason);
+        try {
+            Map<String, Object> response = lotService.cancelLotPick(RequestContext.of(companyId, requester), invHeaderId, reason);
+            return ResponseUtils.handlerSuccess(response);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    /**
+     * Xử lý PICK hết hạn - tự động hủy các PICK đã hết hạn
+     *
+     * @return Response chứa kết quả xử lý
+     */
+    @PostMapping("/pick/process-expired")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> processExpiredPicks(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester) {
+        log.info("Nhận yêu cầu xử lý PICK hết hạn");
+        try {
+            Map<String, Object> response = lotService.processExpiredPicks(RequestContext.of(companyId, requester));
+            return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

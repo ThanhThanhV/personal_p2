@@ -1,0 +1,24 @@
+package com.xdp.inv.dto.request;
+
+import com.xdp.inv.model.LotMaster;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.util.Date;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class LotPickItem {
+    private Long lotId;
+    private Double quantity;
+    private Double unitCost;
+    private Date expiredDate;
+
+    public static LotPickItem of(LotMaster lot,Double quantity) {
+        return LotPickItem.builder().lotId(lot.getId()).quantity(quantity).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
+    }
+}

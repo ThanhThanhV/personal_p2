@@ -154,8 +154,6 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemStatisticResponse> getItemStatistic(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
-        // For now pass no ids (null) and warehouseId = -1 to search across all warehouses
-        // Extend BasicSearch later to include warehouse filter if needed
         return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 

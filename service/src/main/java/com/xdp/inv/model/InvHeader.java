@@ -85,7 +85,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.INIT)
+                .status(ApplicationConstants.STATUS_NEW)
                 .application(dto.getApplication())
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())

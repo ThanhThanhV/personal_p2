@@ -9,12 +9,13 @@ import java.util.Set;
 public class ApplicationConstants extends Constants {
 
     // Status Workflow
-    public static final int STATUS_APPROVED = 1;
-    public static final int STATUS_PENDING = 2;
-    public static final int STATUS_REJECTED = 3;
-    public static final int STATUS_CANCELLED = 4;
-    public static final int STATUS_NEW = 5;
-    public static final int STATUS_RE_OPEN = 6;
+    public static final Integer STATUS_APPROVED = 1;
+    public static final Integer STATUS_PENDING = 2;
+    public static final Integer STATUS_REJECTED = 3;
+    public static final Integer STATUS_CANCELLED = 4;
+    public static final Integer STATUS_NEW = 5;
+    public static final Integer STATUS_RE_OPEN = 6;
+    public static final Integer STATUS_EXPIRED = 7;
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
@@ -24,23 +25,6 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
-    public static Integer REQUEST_STATUS = 0;
-    public static Integer NEW_STATUS = 1;
-    public static Integer PENDDNG_STATUS = 2;
-    public static Integer APPROVE_STATUS = 3;
-    public static Integer REJECT_STATUS = 4;
-    public static Integer CANCEL_STATUS = 5;
-
-    // Status Business
-    public static final int STATUS_ACTIVE = 1;
-    public static final int STATUS_INACTIVE = 0;
-    public static final int STATUS_DELETE = 0;
-
-    public static final Integer APPROVED = 1;
-    public static final Integer PENDING = 2;
-    public static final Integer REJECTED = 3;
-    public static final Integer CANCELED = 4;
-    public static final Integer INIT = 5;
 
     public enum PricingMethod {
         AVERAGE, FIFO, LIFO, DATE, LOT

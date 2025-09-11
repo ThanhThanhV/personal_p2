@@ -1,0 +1,58 @@
+package com.xdp.inv.repository;
+
+import com.xdp.inv.model.LotAction;
+import com.xdp.lib.repo.BaseRepo;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+
+@Repository
+public interface LotActionRepo extends BaseRepo<LotAction, Long> {
+
+    /**
+     * Tìm tất cả LotAction theo invHeader và trạng thái PICK
+     */
+    @Query("SELECT la FROM LotAction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.status = :status")
+    List<LotAction> findByInvHeaderAndPickStatus(@Param("companyId") Long companyId, 
+                                                @Param("invHeaderId") Long invHeaderId, 
+                                                @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả LotAction theo lotId và trạng thái PICK
+     */
+    @Query("SELECT la FROM LotAction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = :status")
+    List<LotAction> findByLotIdAndPickStatus(@Param("companyId") Long companyId, 
+                                           @Param("lotId") Long lotId, 
+                                           @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả LotAction đã hết hạn (pickExpiredDate < now)
+     */
+    @Query("SELECT la FROM LotAction la WHERE la.companyId = :companyId AND la.status = 0  AND la.expiredDate < :now")
+    List<LotAction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Date now);
+
+    /**
+     * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED
+     */
+    @Query("SELECT la FROM LotAction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
+    List<LotAction> findReservedByItemAndWarehouse(@Param("companyId") Long companyId, 
+                                                  @Param("itemId") Long itemId, 
+                                                  @Param("warehouseId") Long warehouseId);
+
+    /**
+     * Tính tổng số lượng đã reserve cho lot
+     */
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotAction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 0")
+    Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
+
+    /**
+     * Tính tổng số lượng đã reserve cho item và warehouse
+     */
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotAction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
+    Double getTotalReservedQuantityByItemAndWarehouse(@Param("companyId") Long companyId, 
+                                                     @Param("itemId") Long itemId, 
+                                                     @Param("warehouseId") Long warehouseId);
+}

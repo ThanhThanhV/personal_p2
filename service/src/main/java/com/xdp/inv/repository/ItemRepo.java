@@ -112,7 +112,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit FROM Item i" +
+    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit,i.accountId as accountId FROM Item i" +
             "    WHERE i.companyId = :companyId " +
             "       AND (LOWER(CONCAT( " +
             "               COALESCE(i.code, ''), " +
