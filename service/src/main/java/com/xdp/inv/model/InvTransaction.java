@@ -25,7 +25,12 @@ import java.math.BigDecimal;
 @Table(indexes = {
         @Index(name = "inv_transaction_inv_header_idx", columnList = "companyId, invHeader"),
         @Index(name = "inv_transaction_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "inv_transaction_state_idx", columnList = "companyId,invHeader, state")
+        @Index(name = "inv_transaction_state_idx", columnList = "companyId,invHeader, state"),
+        @Index(name = "inv_transaction_status_idx", columnList = "companyId, status"),
+        @Index(name = "inv_transaction_item_code_idx", columnList = "companyId, itemCode"),
+        @Index(name = "inv_transaction_code_idx", columnList = "companyId, code"),
+        @Index(name = "inv_transaction_from_warehouse_idx", columnList = "companyId, fromWarehouse"),
+        @Index(name = "inv_transaction_to_warehouse_idx", columnList = "companyId, toWarehouse"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvTransaction extends PersistableEntity<Long> {

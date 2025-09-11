@@ -23,8 +23,11 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(name = "code_generator", indexes = {
-    @Index(name = "idx_company_entity_type_key", 
-           columnList = "companyId,entity,type,code")
+    @Index(name = "idx_company_entity_type_key", columnList = "companyId,entity,type,code"),
+    @Index(name = "idx_company_entity_type", columnList = "companyId,entity,type"),
+    @Index(name = "idx_company_entity", columnList = "companyId,entity"),
+    @Index(name = "idx_company_status", columnList = "companyId,status"),
+    @Index(name = "idx_company_type", columnList = "companyId,type"),
 })
 public class CodeGenerator extends PersistableEntity<Long> {
     

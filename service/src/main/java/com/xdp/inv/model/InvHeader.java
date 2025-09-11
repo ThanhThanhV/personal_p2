@@ -28,6 +28,11 @@ import java.util.Date;
         @Index(name = "inv_header_ref_type_idx", columnList = "companyId, refType"),
         @Index(name = "inv_header_application_idx", columnList = "companyId, application"),
         @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
+        @Index(name = "inv_header_code_idx", columnList = "companyId, code"),
+        @Index(name = "inv_header_status_idx", columnList = "companyId, status"),
+        @Index(name = "inv_header_trans_type_idx", columnList = "companyId, transType"),
+        @Index(name = "inv_header_transaction_idx", columnList = "companyId, transaction"),
+        @Index(name = "inv_header_invoice_date_idx", columnList = "companyId, invoiceDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {

@@ -7,6 +7,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -21,6 +22,14 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "item_warehouse_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "item_warehouse_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "item_warehouse_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "item_warehouse_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
+        @Index(name = "item_warehouse_item_site_idx", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "item_warehouse_type_idx", columnList = "companyId, type"),
+        @Index(name = "item_warehouse_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemWareHouse extends PersistableEntity<Long> {

@@ -21,7 +21,11 @@ import java.util.Map;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "attr_item", columnList = "companyId, itemId")
+        @Index(name = "attr_item", columnList = "companyId, itemId"),
+        @Index(name = "attr_code", columnList = "companyId, code"),
+        @Index(name = "attr_name", columnList = "companyId, name"),
+        @Index(name = "attr_type", columnList = "companyId, type"),
+        @Index(name = "attr_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemAttribute extends PersistableEntity<Long> {

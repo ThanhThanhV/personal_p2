@@ -22,7 +22,11 @@ import org.hibernate.annotations.GenericGenerator;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "warehouse_code_idx", columnList = "companyId, code"),
-        @Index(name = "warehouse_site_idx", columnList = "companyId, siteId")
+        @Index(name = "warehouse_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "warehouse_status_idx", columnList = "companyId, status"),
+        @Index(name = "warehouse_type_idx", columnList = "companyId, type"),
+        @Index(name = "warehouse_parent_idx", columnList = "companyId, parentId"),
+        @Index(name = "warehouse_name_idx", columnList = "companyId, name"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Warehouse extends PersistableEntity<Long> {

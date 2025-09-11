@@ -22,6 +22,11 @@ import java.util.*;
 @JsonIgnoreProperties(allowSetters = true, value = {"companyId", "entityId"})
 @Table(indexes = {
         @Index(name = "involve_idx", columnList = "companyId, entityId"),
+        @Index(name = "involve_type_idx", columnList = "companyId, involveType"),
+        @Index(name = "involve_role_idx", columnList = "companyId, role"),
+        @Index(name = "involve_involve_id_idx", columnList = "companyId, involveId"),
+        @Index(name = "involve_entity_type_idx", columnList = "companyId, entityId, involveType"),
+        @Index(name = "involve_entity_role_idx", columnList = "companyId, entityId, role"),
 })
 @SuperBuilder
 public class Involve extends BaseEntity<Long> {

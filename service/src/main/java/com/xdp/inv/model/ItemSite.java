@@ -7,6 +7,7 @@ import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -22,6 +23,11 @@ import org.hibernate.annotations.GenericGenerator;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "item_site_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "item_site_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "item_site_item_site_idx", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_site_type_idx", columnList = "companyId, type"),
+        @Index(name = "item_site_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemSite extends PersistableEntity<Long> {

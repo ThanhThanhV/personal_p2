@@ -13,6 +13,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -33,6 +34,16 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "lot_master_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "lot_master_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_master_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_inv_transaction_idx", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_master_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_master_expired_date_idx", columnList = "companyId, expiredDate"),
+        @Index(name = "lot_master_receiver_date_idx", columnList = "companyId, receiverDate"),
+        @Index(name = "lot_master_item_code_idx", columnList = "companyId, itemCode"),
+        @Index(name = "lot_master_code_idx", columnList = "companyId, code"),
+        @Index(name = "lot_master_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
