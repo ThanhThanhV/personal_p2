@@ -834,7 +834,7 @@ public class LotService {
         LotPickResponse response = performLotReservation(context,request, availableLots);
 
         // Lưu LotAction records
-        List<LotAction> lotActions = LotAction.createReserve(context, request);
+        List<LotTransaction> lotActions = LotTransaction.createReserve(context, request);
         if (!lotActions.isEmpty()) {
             lotActionRepo.saveAll(lotActions);
         }
@@ -851,7 +851,7 @@ public class LotService {
     @Transactional
     public Map<String, Object> approveLotPick(RequestContext context, Long invHeaderId) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
-        List<LotAction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
+        List<LotTransaction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
@@ -859,9 +859,9 @@ public class LotService {
         }
 
         List<LotHistory> lotHistories = new ArrayList<>();
-        List<LotAction> updatedActions = new ArrayList<>();
+        List<LotTransaction> updatedActions = new ArrayList<>();
 
-        for (LotAction action : reservedActions) {
+        for (LotTransaction action : reservedActions) {
             // Phê duyệt action
             action.approve();
             updatedActions.add(action);
@@ -883,7 +883,7 @@ public class LotService {
 
         Map<String, Object> result = new HashMap<>();
         result.put("approvedCount", updatedActions.size());
-        result.put("totalQuantity", updatedActions.stream().mapToDouble(LotAction::getQuantity).sum());
+        result.put("totalQuantity", updatedActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
 
         return result;
     }
@@ -899,7 +899,7 @@ public class LotService {
     @Transactional
     public Map<String, Object> cancelLotPick(RequestContext context, Long invHeaderId, String reason) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
-        List<LotAction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
+        List<LotTransaction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
@@ -907,7 +907,7 @@ public class LotService {
         }
 
         // Cập nhật trạng thái thành CANCELLED
-        for (LotAction action : reservedActions) {
+        for (LotTransaction action : reservedActions) {
             action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason);
         }
 
@@ -915,7 +915,7 @@ public class LotService {
 
         Map<String, Object> result = new HashMap<>();
         result.put("cancelledCount", reservedActions.size());
-        result.put("totalQuantity", reservedActions.stream().mapToDouble(LotAction::getQuantity).sum());
+        result.put("totalQuantity", reservedActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
 
         return result;
     }
@@ -928,7 +928,7 @@ public class LotService {
      */
     @Transactional
     public Map<String, Object> processExpiredPicks(RequestContext context) {
-        List<LotAction> expiredActions = lotActionRepo.findExpiredReservedActions(
+        List<LotTransaction> expiredActions = lotActionRepo.findExpiredReservedActions(
                 context.getCompanyId(), new java.util.Date());
 
         if (expiredActions.isEmpty()) {
@@ -936,7 +936,7 @@ public class LotService {
         }
 
         // Cập nhật trạng thái thành EXPIRED
-        for (LotAction action : expiredActions) {
+        for (LotTransaction action : expiredActions) {
             action.updateStatus(ApplicationConstants.STATUS_EXPIRED, "Tự động hủy do hết hạn");
         }
 
@@ -944,7 +944,7 @@ public class LotService {
 
         Map<String, Object> result = new HashMap<>();
         result.put("processedCount", expiredActions.size());
-        result.put("totalQuantity", expiredActions.stream().mapToDouble(LotAction::getQuantity).sum());
+        result.put("totalQuantity", expiredActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
 
         return result;
     }

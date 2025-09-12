@@ -37,7 +37,7 @@ import java.util.List;
         @Index(name = "lot_action_pick_expired_idx", columnList = "companyId, pickExpiredDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class LotAction extends PersistableEntity<Long> {
+public class LotTransaction extends PersistableEntity<Long> {
     @Id
     private Long id;
     private Long invHeader;
@@ -55,8 +55,8 @@ public class LotAction extends PersistableEntity<Long> {
     private String reason;
 
 
-    public static List<LotAction> createReserve(RequestContext context, LotPickRequest request) {
-        List<LotAction> actions = new ArrayList<>();
+    public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
+        List<LotTransaction> actions = new ArrayList<>();
         request.getPickItems().forEach(item -> {
             if(item.getQuantity()>0) {
                 actions.add(createReserve(context, request, item));
@@ -65,9 +65,9 @@ public class LotAction extends PersistableEntity<Long> {
         return actions;
     }
 
-    public static LotAction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
+    public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
 
-        return LotAction.builder()
+        return LotTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
