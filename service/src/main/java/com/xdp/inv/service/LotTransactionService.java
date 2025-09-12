@@ -7,7 +7,6 @@ import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.utils.ApplicationConstants;
