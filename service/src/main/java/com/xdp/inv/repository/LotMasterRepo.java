@@ -192,7 +192,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo itemId và warehouseId
      */
-    @Query("SELECT lot.id as id, lot.code as code, lot.available as available FROM LotMaster lot " +
+    @Query("SELECT lot.id as id,lot.unit as unit, lot.unitCost as unitCost, lot.code as code, lot.available as available FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +

@@ -1,11 +1,9 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.LotAllocationRequest;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
-import com.xdp.inv.dto.response.LotAllocationResponse;
 import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;

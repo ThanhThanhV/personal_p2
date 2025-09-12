@@ -5,6 +5,8 @@ package com.xdp.inv.dto.response;
  */
 public interface LotBasicResponse {
     Long getId();
+    String getUnit();
+    Double getUnitCost();
     String getName();
     String getCode();
     Double getAvailable();

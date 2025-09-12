@@ -35,6 +35,14 @@ public interface LotActionRepo extends BaseRepo<LotTransaction, Long> {
     List<LotTransaction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Date now);
 
     /**
+     * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
+     */
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 0")
+    List<LotTransaction> findByInvHeaderAndInvTransactionId(@Param("companyId") Long companyId,
+                                                           @Param("invHeaderId") Long invHeaderId,
+                                                           @Param("invTransactionId") Long invTransactionId);
+
+    /**
      * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED
      */
     @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")

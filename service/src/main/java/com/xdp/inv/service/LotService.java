@@ -825,6 +825,16 @@ public class LotService {
     public LotPickResponse reserveLotPick(RequestContext context, LotPickRequest request) {
         // Validate input
         validatePickRequest(request);
+        
+        // Kiểm tra xem đã có reservation nào cho invHeader và invTransactionId này chưa
+        List<LotTransaction> existingReservations = lotActionRepo.findByInvHeaderAndInvTransactionId(
+                context.getCompanyId(), request.getInvHeaderId(), request.getInvTransactionId());
+        
+        // Nếu đã có reservation, cập nhật thay vì tạo mới
+        if (!existingReservations.isEmpty()) {
+            return updateLotReservation(context, request, existingReservations);
+        }
+        
         // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
         List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, request);
 
@@ -839,6 +849,74 @@ public class LotService {
         if (!lotActions.isEmpty()) {
             lotActionRepo.saveAll(lotActions);
         }
+        return response;
+    }
+
+    /**
+     * Cập nhật reservation đã tồn tại
+     *
+     * @param context RequestContext
+     * @param request LotPickRequest
+     * @param existingReservations Danh sách reservation hiện tại
+     * @return LotPickResponse
+     */
+    @Transactional
+    public LotPickResponse updateLotReservation(RequestContext context, LotPickRequest request, List<LotTransaction> existingReservations) {
+        // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
+        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, request);
+
+        if (availableLots.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+        
+        // Tính toán reserve mới
+        LotPickResponse response = performLotReservation(context, request, availableLots);
+        
+        // Tạo map để so sánh reservation mới với cũ
+        Map<Long, LotPickItem> newReservationsMap = new HashMap<>();
+        for (LotPickItem item : response.getPickItems()) {
+            newReservationsMap.put(item.getLotId(), item);
+        }
+        
+        // Cập nhật hoặc xóa reservation cũ
+        List<LotTransaction> toUpdate = new ArrayList<>();
+        List<LotTransaction> toDelete = new ArrayList<>();
+        
+        for (LotTransaction existing : existingReservations) {
+            LotPickItem newItem = newReservationsMap.get(existing.getLotId());
+            
+            if (newItem != null) {
+                // Cập nhật reservation hiện tại
+                existing.setQuantity(newItem.getQuantity());
+                existing.setUnitCost(newItem.getUnitCost());
+                existing.setExpiredDate(request.getPickExpiredDate());
+                existing.setUpdateBy(context.getRequester());
+                existing.setModifiedDate(context.getRequestTime());
+                toUpdate.add(existing);
+                newReservationsMap.remove(existing.getLotId()); // Đánh dấu đã xử lý
+            } else {
+                // Xóa reservation không còn cần thiết
+                toDelete.add(existing);
+            }
+        }
+        
+        // Tạo reservation mới cho các lot chưa có
+        List<LotTransaction> toCreate = new ArrayList<>();
+        for (LotPickItem newItem : newReservationsMap.values()) {
+            toCreate.add(LotTransaction.createReserve(context, request, newItem));
+        }
+        
+        // Thực hiện cập nhật database
+        if (!toUpdate.isEmpty()) {
+            lotActionRepo.saveAll(toUpdate);
+        }
+        if (!toDelete.isEmpty()) {
+            lotActionRepo.deleteAll(toDelete);
+        }
+        if (!toCreate.isEmpty()) {
+            lotActionRepo.saveAll(toCreate);
+        }
+        
         return response;
     }
 

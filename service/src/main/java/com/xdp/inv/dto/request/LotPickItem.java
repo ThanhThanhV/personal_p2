@@ -14,11 +14,15 @@ import java.util.Date;
 @AllArgsConstructor
 public class LotPickItem {
     private Long lotId;
+    private String lotCode;
     private Double quantity;
+    private Double pick;
+    private String unit;
     private Double unitCost;
     private Date expiredDate;
 
     public static LotPickItem of(LotMaster lot,Double quantity) {
-        return LotPickItem.builder().lotId(lot.getId()).quantity(quantity).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
+        return LotPickItem.builder().lotId(lot.getId()).lotCode(lot.getCode()).unit(lot.getUnit()).
+                quantity(quantity).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
     }
 }

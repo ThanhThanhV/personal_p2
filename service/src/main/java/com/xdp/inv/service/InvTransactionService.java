@@ -175,7 +175,7 @@ public class InvTransactionService {
         valid(context, request);
         // Validate InvHeader exists
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
-        //todo xử lý loại giao dịch GI,GR
+
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
             request.setCode(code);
@@ -185,7 +185,7 @@ public class InvTransactionService {
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
-
+        //todo xử lý loại giao dịch GI,GR
         if(invHeader.getTransaction().equals("GI")){
             lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader,invTransaction,item,request.getPickItems()));
         }
@@ -256,11 +256,16 @@ public class InvTransactionService {
         InvTransaction invTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
-        getInvHeaderService().findById(context, request.getInvHeader());
-        // Validate Item exists
-        itemService.findById(context, request.getItemId());
+        InvHeader invHeader= getInvHeaderService().findById(context, request.getInvHeader());
+        Item item = itemService.findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
         invTransaction = repo.save(invTransaction);
+
+        //todo xử lý loại giao dịch GI,GR
+        if(invHeader.getTransaction().equals("GI")){
+            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader,invTransaction,item,request.getPickItems()));
+        }
+
         List<InvAccounting> accounts = new ArrayList<>();
         if (request.getAccount() != null) {
             accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
