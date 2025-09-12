@@ -46,6 +46,9 @@ public class LotTransactionService {
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
         search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse("#"));
+        search.setItemId(Optional.ofNullable(search.getItemId()).orElse(-1L));
+        search.setLotId(Optional.ofNullable(search.getLotId()).orElse(-1L));
+        search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
 
         return repo.search(
                 context.getCompanyId(), search.getKeyword(),
@@ -98,7 +101,10 @@ public class LotTransactionService {
             if (existKey.contains(key)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
             }
+
             dto.setInvHeader(invHeader.getId());
+            dto.setTransCode(invHeader.getTransCode());
+
             ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
 
