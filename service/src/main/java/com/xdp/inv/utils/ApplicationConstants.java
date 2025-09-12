@@ -155,6 +155,29 @@ public class ApplicationConstants extends Constants {
         daily, none, over_max_sequence
     }
 
+    @Getter
+    public enum Symbol {
+        SLASH("/", "slash"),
+        COLON(":", "colon"),
+        DOT(".", "dot"),
+        COMMA(",", "comma"),
+        HASHTAG("#", "hashtag");
+
+        private final String value;
+        private final String name;
+
+        Symbol(String value, String name) {
+            this.value = value;
+            this.name = name;
+        }
+
+        public static Symbol fromValue(String value) {
+            for (Symbol s : values()) {
+                if (s.value.equals(value)) return s;
+            }
+            throw new IllegalArgumentException("Không tìm thấy Symbol cho giá trị: " + value);
+        }
+    }
 
     @Getter
     public enum KeyMapper {

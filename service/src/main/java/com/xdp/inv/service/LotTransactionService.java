@@ -1,0 +1,145 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.LotTransactionDTO;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotTransactionRequest;
+import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.StringUtils;
+import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.lib.exceptions.BusinessException;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.springframework.stereotype.Service;
+
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+public class LotTransactionService {
+
+    final DataSource dataSource;
+
+    final LotTransactionRepo repo;
+    final LotTransactionCustomRepo customRepo;
+
+    final InvHeaderService invHeaderService;
+    final ItemService itemService;
+    final LotService lotService;
+
+    public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
+        return repo.search(
+                context.getCompanyId(), search.getKeyword(),
+                search.getInvHeaderId(), search.getItemId(),
+                search.getLotId(), search.getStatus(),
+                pageable
+        );
+    }
+
+    public List<LotTransactionDTO> processSave(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        return processSave(context, invHeader, DTOs);
+    }
+
+    public List<LotTransactionDTO> processSave(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+
+        DTOs.forEach(dto -> {
+            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
+        });
+
+        // Du lieu Lot da ton tai trong he thong
+        Set<String> existKey = new HashSet<>();
+        Map<Long, LotTransactionDTO> existingByMap = new HashMap<>();
+        List<LotTransactionDTO> existDTOs = repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+
+        existDTOs.forEach(existDTO -> {
+            String key = StringUtils.buildMultiKey(existDTO.getLotId(), existDTO.getItemId());
+            existKey.add(key);
+
+            existingByMap.put(existDTO.getId(), existDTO);
+        });
+
+        // Lay va xu lu danh sach Item
+        Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+
+        // Lay va xu lu danh sach Lot
+        Map<Long, LotMaster> lotByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
+
+        DTOs.forEach(dto -> {
+            String key = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId());
+            if (existKey.contains(key)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
+            }
+            dto.setInvHeader(invHeader.getId());
+            ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
+
+            // Gan cac gia tri mac dinh
+            LotTransactionDTO existDTO = existingByMap.get(dto.getId());
+            if (ObjectUtils.isEmpty(existDTO)) {
+                dto.setNew(false);
+                dto.setVersion(existDTO.getVersion());
+                dto.setCreateBy(existDTO.getCreateBy());
+                dto.setUpdateBy(existDTO.getUpdateBy());
+            }
+        });
+
+        // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            connection.setAutoCommit(false);
+
+            // Xu ly luu tru du lieu
+            log.info("---> LotTransactionService.processSave() ---> LotTransactionDTO ---> uid: {}, size: {}", context.getRequester(), DTOs.size());
+            customRepo.processSaveAll(connection, context, DTOs);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> LotTransactionService.processSave() ---> Catch 1: {}", e.getMessage(), e);
+            try {
+                connection.rollback();
+                throw new BusinessException("1997", e.getMessage());
+            } catch (SQLException ex) {
+                log.error("---> LotTransactionService.processSave() ---> Catch 2: {}", ex.getMessage(), ex);
+                throw new RuntimeException(ex);
+            }
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        return DTOs;
+    }
+
+    @Transactional
+    public void deleteBy(RequestContext context, LotTransactionRequest request) {
+        if (ObjectUtils.isEmpty(request.getIds())) {
+            return;
+        }
+        customRepo.deleteByIds(context, request.getIds());
+    }
+
+}
