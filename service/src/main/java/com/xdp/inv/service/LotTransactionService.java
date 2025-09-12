@@ -55,6 +55,7 @@ public class LotTransactionService {
         );
     }
 
+    @Transactional
     public List<LotTransactionDTO> processSave(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         return processSave(context, invHeader, DTOs);
@@ -92,6 +93,7 @@ public class LotTransactionService {
         Map<Long, LotMaster> lotByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
 
         DTOs.forEach(dto -> {
+            dto.setNew(true);
             String key = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId());
             if (existKey.contains(key)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
@@ -102,7 +104,7 @@ public class LotTransactionService {
 
             // Gan cac gia tri mac dinh
             LotTransactionDTO existDTO = existingByMap.get(dto.getId());
-            if (ObjectUtils.isEmpty(existDTO)) {
+            if (ObjectUtils.isNotEmpty(existDTO)) {
                 dto.setNew(false);
                 dto.setVersion(existDTO.getVersion());
                 dto.setCreateBy(existDTO.getCreateBy());
