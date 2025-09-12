@@ -48,7 +48,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     private Long warehouseId;
     private Double quantity;
     private Double unitCost;
-    private String transType;
+    private String transCode;
     private Date expiredDate;
     //
     private String action;
@@ -82,7 +82,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .quantity(item.getQuantity())
                 .unitCost(item.getUnitCost())
                 .expiredDate(request.getPickExpiredDate())
-                .transType(request.getTransType()).build();
+                .transCode(request.getTransCode()).build();
     }
 
     /**

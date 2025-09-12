@@ -1,11 +1,20 @@
 package com.xdp.inv.dto.request;
 
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Date;
 import java.util.List;
 
 @Data
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
 public class LotPickRequest {
     private Long invHeaderId;
     private Long invTransactionId;
@@ -13,10 +22,20 @@ public class LotPickRequest {
     private Long warehouseId;
     private Long siteId;
     private Double quantity;
+    private Double unitCost;
     private String unit;
-    private String transType; // GI-SO, GI-PROD, etc.
+    private String transCode ; // GI-SO, GI-PROD, etc.
     private String reason;
     private List<LotPickItem> pickItems;
     private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
     private Date pickExpiredDate; // Thời hạn pick (cho reserve)
+
+
+
+    public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
+        return LotPickRequest.builder().invHeaderId(header.getId()).invTransactionId(transaction.getId()).pickExpiredDate(header.getExpiredDate()).
+                warehouseId(transaction.getFromWarehouse()).siteId(transaction.getFromSite()).quantity(transaction.getQuantity()).allocationMethod(item.getPricingMethod()).
+                unit(transaction.getUnit()).unitCost(transaction.getUnitCost()).transCode(header.getTransCode()).pickItems(pickItems).build();
+
+    }
 }

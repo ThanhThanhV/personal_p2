@@ -242,49 +242,6 @@ public class LotController {
         }
     }
 
-    /**
-     * Tính toán phân bổ lot cho giao dịch xuất hàng
-     *
-     * @param request Thông tin yêu cầu phân bổ lot
-     * @return Response chứa kết quả phân bổ lot
-     */
-    @PostMapping("/allocation/calculate")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> calculateLotAllocation(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotAllocationRequest request) {
-        log.info("Nhận yêu cầu tính toán phân bổ lot cho item: {}, warehouse: {}, số lượng: {}",
-                request.getItemId(), request.getWarehouseId(), request.getRequiredQuantity());
-        try {
-            LotAllocationResponse response = lotService.calculateLotAllocation(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess(response);
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    /**
-     * Thực hiện phân bổ lot và cập nhật số lượng
-     *
-     * @param request Thông tin yêu cầu phân bổ lot
-     * @return Response chứa kết quả thực hiện phân bổ lot
-     */
-    @PostMapping("/allocation/execute")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> executeLotAllocation(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotAllocationRequest request) {
-        log.info("Nhận yêu cầu thực hiện phân bổ lot cho item: {}, warehouse: {}, số lượng: {}",
-                request.getItemId(), request.getWarehouseId(), request.getRequiredQuantity());
-        try {
-            LotAllocationResponse response = lotService.executeLotAllocation(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess(response);
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 
     /**
      * Tính toán PICK lot cho đơn mua hàng

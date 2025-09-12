@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionRequest;
+import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
@@ -179,9 +180,16 @@ public class InvTransactionService {
             String code = generateCode(context, invHeader);
             request.setCode(code);
         }
+
+
         // Validate Item exists
         Item item = itemService.findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
+
+        if(invHeader.getTransaction().equals("GI")){
+            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader,invTransaction,item,request.getPickItems()));
+        }
+
         if (request.getAccount() != null) {
             invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
         }

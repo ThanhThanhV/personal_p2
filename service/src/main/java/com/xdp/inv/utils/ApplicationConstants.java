@@ -27,7 +27,7 @@ public class ApplicationConstants extends Constants {
 
 
     public enum PricingMethod {
-        AVERAGE, FIFO, LIFO, DATE, LOT
+        AVERAGE, FIFO, LIFO, FEFO, LOT
     }
 
     public enum ReaderType {
@@ -322,6 +322,7 @@ public class ApplicationConstants extends Constants {
 
         inv_header_currency_required("4067", "inv_header_currency_required", "inv_header_currency_required"),
         trans_type_required("4068", "trans_type_required", "trans_type_required"),
+        trans_code_required("4069", "trans_code_required", "trans_code_required"),
         period_required("4069", "period_required", "period_required"),
 
 

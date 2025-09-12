@@ -32,10 +32,13 @@ public class InvTransactionRequest {
     private String unit;
     //đơn gí
     private Double unitCost;
+    private String pricingMethod;
     //thành tiền  = unitCost * quantity
     private BigDecimal totalAmount;
     private String state;
     private Long lotId;
+
+    private List<LotPickItem> pickItems;
 
     List<InvAccountingRequest> account;
 

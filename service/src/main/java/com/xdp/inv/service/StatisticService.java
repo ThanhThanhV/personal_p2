@@ -224,7 +224,7 @@ public class StatisticService {
             case ApplicationConstants.PricingMethod.LIFO:
                 calculateLIFOCost(itemSite, lots);
                 break;
-            case ApplicationConstants.PricingMethod.DATE:
+            case ApplicationConstants.PricingMethod.FEFO:
                 calculateDateCost(itemSite, lots);
                 break;
             case ApplicationConstants.PricingMethod.LOT:

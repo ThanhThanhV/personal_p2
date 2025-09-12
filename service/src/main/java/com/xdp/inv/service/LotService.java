@@ -756,11 +756,11 @@ public class LotService {
         if (request.getQuantity() == null || request.getQuantity() <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_quantity_required);
         }
-        if (request.getTransType() == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.trans_type_required);
+        if (request.getTransCode() == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_required);
         }
         if (request.getAllocationMethod() == null) {
-            request.setAllocationMethod("FIFO"); // Default to FIFO
+            request.setAllocationMethod(ApplicationConstants.PricingMethod.FIFO.name()); // Default to FIFO
         }
     }
 
@@ -769,7 +769,8 @@ public class LotService {
      */
     private List<LotMaster> getAvailableLotsForPick(RequestContext context, LotPickRequest request) {
         String method = request.getAllocationMethod() != null ? request.getAllocationMethod().toUpperCase() : "FIFO";
-        if ("FEFO".equals(method)) {
+
+        if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
             return lotMasterRepo.findAvailableLotsForAllocationFefo(
                     context.getCompanyId(),
                     request.getItemId(),
@@ -869,7 +870,6 @@ public class LotService {
             // Trừ thực tế số lượng lot
             LotMaster lot = getLotById(context, action.getLotId());
             LotActionInfo lotActionInfo = LotActionInfo.createPick(ApplicationConstants.Command.DECREASE);
-            lotActionInfo.setEntity(action.getTransType());
 
             LotHistory history = lot.split(context, action.getQuantity(), lotActionInfo, lot);
             lotHistories.add(history);
