@@ -26,6 +26,14 @@ public class ApplicationConstants extends Constants {
     );
 
 
+    /**
+     * AVERAGE
+     * FIFO: First in first out
+     * LIFO: Last in last out
+     * FEFO: First Expired first out
+     * LOT
+     */
+
     public enum PricingMethod {
         AVERAGE, FIFO, LIFO, FEFO, LOT
     }
