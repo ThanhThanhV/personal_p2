@@ -11,10 +11,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.ArrayList;
@@ -37,28 +35,40 @@ import java.util.List;
         @Index(name = "lot_action_pick_expired_idx", columnList = "companyId, pickExpiredDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotTransaction extends PersistableEntity<Long> {
-    @Id
-    private Long id;
-    private Long invHeader;
-    private Long invTransactionId;
-    private Long lotId;
-    private Long itemId;
-    private Long siteId;
-    private Long warehouseId;
-    private Double quantity;
-    private Double unitCost;
-    private String transCode;
-    private Date expiredDate;
-    //
-    private String action;
-    private String reason;
 
+    @Id
+    Long id;
+
+    Long invHeader;
+
+    Long invTransactionId;
+
+    Long lotId;
+
+    Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
+
+    Double quantity;
+
+    Double unitCost;
+
+    String transCode;
+
+    Date expiredDate;
+
+    String reason;
+
+    String action;
 
     public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
         List<LotTransaction> actions = new ArrayList<>();
         request.getPickItems().forEach(item -> {
-            if(item.getQuantity()>0) {
+            if (item.getQuantity() > 0) {
                 actions.add(createReserve(context, request, item));
             }
         });
@@ -66,7 +76,6 @@ public class LotTransaction extends PersistableEntity<Long> {
     }
 
     public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
-
         return LotTransaction.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -100,6 +109,6 @@ public class LotTransaction extends PersistableEntity<Long> {
      */
     public void approve() {
         this.setStatus(ApplicationConstants.STATUS_APPROVED);
-        ;
     }
+
 }

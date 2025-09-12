@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -47,6 +48,9 @@ public class InvHeaderRequest {
 
     // Danh sach du lieu giao dich
     List<InvTransactionRequest> transactionRequests;
+
+    // Danh sach du lieu giao dich lo
+    List<LotTransactionDTO> lotTransactionDTOs;
 
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;

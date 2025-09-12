@@ -45,6 +45,13 @@ public class InvHeaderService {
     @Autowired
     private CodeGeneratorService codeGeneratorService;
 
+    private InvTransactionService getInvTransactionService() {
+        return StaticContextAccessor.getBean(InvTransactionService.class);
+    }
+
+    private LotTransactionService getLotTransactionService() {
+        return StaticContextAccessor.getBean(LotTransactionService.class);
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderRequest request) {
@@ -76,11 +83,13 @@ public class InvHeaderService {
         if (ObjectUtils.isNotEmpty(request.getTransactionRequests())) {
             getInvTransactionService().createList(context, invHeader, request.getTransactionRequests());
         }
-        return invHeader;
-    }
 
-    private InvTransactionService getInvTransactionService() {
-        return StaticContextAccessor.getBean(InvTransactionService.class);
+        // Xu ly tao cac danh sach lot transaction neu co
+        if (ObjectUtils.isNotEmpty(request.getLotTransactionDTOs())) {
+            getLotTransactionService().processSave(context, invHeader, request.getLotTransactionDTOs());
+        }
+
+        return invHeader;
     }
 
     /**
