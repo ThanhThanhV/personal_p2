@@ -21,8 +21,8 @@ public class LotPickItem {
     private Double unitCost;
     private Date expiredDate;
 
-    public static LotPickItem of(LotMaster lot,Double quantity) {
+    public static LotPickItem of(LotMaster lot,Double quantity,Double pick) {
         return LotPickItem.builder().lotId(lot.getId()).lotCode(lot.getCode()).unit(lot.getUnit()).
-                quantity(quantity).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
+                quantity(quantity).pick(pick).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
     }
 }

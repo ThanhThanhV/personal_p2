@@ -807,7 +807,7 @@ public class LotService {
                 continue;
             }
             double pickQuantity = Math.min(remainingQuantity, availableQuantity);
-            pickItems.add(LotPickItem.of(lot,availableQuantity));
+            pickItems.add(LotPickItem.of(lot,availableQuantity,pickQuantity));
             totalPicked += pickQuantity;
             remainingQuantity -= pickQuantity;
         }
