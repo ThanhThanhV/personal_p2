@@ -45,6 +45,8 @@ public class LotTransactionService {
     final LotService lotService;
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
+        search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse("#"));
+
         return repo.search(
                 context.getCompanyId(), search.getKeyword(),
                 search.getInvHeaderId(), search.getItemId(),
@@ -137,7 +139,7 @@ public class LotTransactionService {
     @Transactional
     public void deleteBy(RequestContext context, LotTransactionRequest request) {
         if (ObjectUtils.isEmpty(request.getIds())) {
-            return;
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
         }
         customRepo.deleteByIds(context, request.getIds());
     }
