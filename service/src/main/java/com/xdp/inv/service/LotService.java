@@ -10,9 +10,9 @@ import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.LotActionRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -37,7 +37,7 @@ public class LotService {
 
     private final LotMasterRepo lotMasterRepo;
     private final LotHistoryRepo lotDetailRepo;
-    private final LotActionRepo lotActionRepo;
+    private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
 
     @Transactional
@@ -827,7 +827,7 @@ public class LotService {
         validatePickRequest(request);
 
         // Kiểm tra xem đã có reservation nào cho invHeader và invTransactionId này chưa
-        List<LotTransaction> existingReservations = lotActionRepo.findByInvHeaderAndInvTransactionId(
+        List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
                 context.getCompanyId(), request.getInvHeaderId(), request.getInvTransactionId());
 
         // Nếu đã có reservation, cập nhật thay vì tạo mới
@@ -847,7 +847,7 @@ public class LotService {
         // Lưu LotAction records
         List<LotTransaction> lotActions = LotTransaction.createReserve(context, request);
         if (!lotActions.isEmpty()) {
-            lotActionRepo.saveAll(lotActions);
+            lotTransactionRepo.saveAll(lotActions);
         }
         return response;
     }
@@ -909,13 +909,13 @@ public class LotService {
 
         // Thực hiện cập nhật database
         if (!toUpdate.isEmpty()) {
-            lotActionRepo.saveAll(toUpdate);
+            lotTransactionRepo.saveAll(toUpdate);
         }
         if (!toDelete.isEmpty()) {
-            lotActionRepo.deleteAll(toDelete);
+            lotTransactionRepo.deleteAll(toDelete);
         }
         if (!toCreate.isEmpty()) {
-            lotActionRepo.saveAll(toCreate);
+            lotTransactionRepo.saveAll(toCreate);
         }
 
         return response;
@@ -931,7 +931,7 @@ public class LotService {
     @Transactional
     public Map<String, Object> approveLotPick(RequestContext context, Long invHeaderId) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
-        List<LotTransaction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
+        List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
@@ -955,7 +955,7 @@ public class LotService {
         }
 
         // Lưu tất cả thay đổi
-        lotActionRepo.saveAll(updatedActions);
+        lotTransactionRepo.saveAll(updatedActions);
         if (!lotHistories.isEmpty()) {
             lotDetailRepo.saveAll(lotHistories);
         }
@@ -978,7 +978,7 @@ public class LotService {
     @Transactional
     public Map<String, Object> cancelLotPick(RequestContext context, Long invHeaderId, String reason) {
         // Lấy tất cả LotAction đã reserve cho invHeader này
-        List<LotTransaction> reservedActions = lotActionRepo.findByInvHeaderAndPickStatus(
+        List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
@@ -990,7 +990,7 @@ public class LotService {
             action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason);
         }
 
-        lotActionRepo.saveAll(reservedActions);
+        lotTransactionRepo.saveAll(reservedActions);
 
         Map<String, Object> result = new HashMap<>();
         result.put("cancelledCount", reservedActions.size());
@@ -1007,7 +1007,7 @@ public class LotService {
      */
     @Transactional
     public Map<String, Object> processExpiredPicks(RequestContext context) {
-        List<LotTransaction> expiredActions = lotActionRepo.findExpiredReservedActions(
+        List<LotTransaction> expiredActions = lotTransactionRepo.findExpiredReservedActions(
                 context.getCompanyId(), new java.util.Date());
 
         if (expiredActions.isEmpty()) {
@@ -1019,7 +1019,7 @@ public class LotService {
             action.updateStatus(ApplicationConstants.STATUS_EXPIRED, "Tự động hủy do hết hạn");
         }
 
-        lotActionRepo.saveAll(expiredActions);
+        lotTransactionRepo.saveAll(expiredActions);
 
         Map<String, Object> result = new HashMap<>();
         result.put("processedCount", expiredActions.size());
@@ -1038,7 +1038,7 @@ public class LotService {
         // Tính số lượng đã reserve cho từng lot
         Map<Long, Double> reservedQuantities = new HashMap<>();
         for (LotMaster lot : availableLots) {
-            Double reserved = lotActionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
+            Double reserved = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
             reservedQuantities.put(lot.getId(), reserved != null ? reserved : 0.0);
         }
 
@@ -1067,7 +1067,7 @@ public class LotService {
             }
 
             // Tính số lượng có thể reserve (available - reserved)
-            Double reserved = lotActionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
+            Double reserved = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
             double availableForReserve = lot.getAvailable() - (reserved != null ? reserved : 0.0);
 
             if (availableForReserve <= 0) {

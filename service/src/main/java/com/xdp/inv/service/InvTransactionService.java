@@ -7,7 +7,7 @@ import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotActionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -45,9 +45,8 @@ public class InvTransactionService {
     private CodeGeneratorService codeGeneratorService;
     @Autowired
     private InvAccountingService invAccountingService;
-    private LotTransactionService lotTransactionService;
     @Autowired
-    private LotActionRepo lotActionRepo;
+    private LotTransactionRepo lotActionRepo;
 
     private void valid(RequestContext context, InvTransactionRequest request) {
         if (request.getInvHeader() == null) {
