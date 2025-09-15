@@ -315,7 +315,7 @@ public class InvTransactionService {
         List<PickItem> transactions = null;
         if (header.getTransaction().equals("GI")) {
             //get pick item if so
-            transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getItemId(), invTransaction.getItemId(), invTransaction.getFromWarehouse());
+            transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getId(), invTransaction.getItemId(), invTransaction.getFromWarehouse());
         }
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
     }
