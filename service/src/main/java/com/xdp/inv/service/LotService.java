@@ -1086,7 +1086,7 @@ public class LotService {
         }
 
         // Xác định trạng thái reserve
-        Integer status=0;
+        Integer status=ApplicationConstants.STATUS_NEW;
         // Tạo response
         LotPickResponse response = new LotPickResponse();
         response.setInvHeaderId(request.getInvHeaderId());

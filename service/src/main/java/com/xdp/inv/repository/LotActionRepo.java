@@ -38,7 +38,7 @@ public interface LotActionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
      */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 0")
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 5")
     List<LotTransaction> findByInvHeaderAndInvTransactionId(@Param("companyId") Long companyId,
                                                            @Param("invHeaderId") Long invHeaderId,
                                                            @Param("invTransactionId") Long invTransactionId);
@@ -49,8 +49,9 @@ public interface LotActionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
             "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
             " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
-            " WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
+            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
     List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
+                                                  @Param("invTransactionId") Long invTransactionId,
                                                   @Param("itemId") Long itemId,
                                                   @Param("warehouseId") Long warehouseId);
 
@@ -61,13 +62,13 @@ public interface LotActionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tính tổng số lượng đã reserve cho lot
      */
-    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 0")
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
     Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
 
     /**
      * Tính tổng số lượng đã reserve cho item và warehouse
      */
-    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
     Double getTotalReservedQuantityByItemAndWarehouse(@Param("companyId") Long companyId, 
                                                      @Param("itemId") Long itemId, 
                                                      @Param("warehouseId") Long warehouseId);

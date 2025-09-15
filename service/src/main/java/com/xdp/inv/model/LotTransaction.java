@@ -32,8 +32,8 @@ import java.util.List;
         @Index(name = "lot_trans_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "lot_trans_inv_transaction_idx", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_trans_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
-        @Index(name = "lot_trans_pick_status_idx", columnList = "companyId, pickStatus"),
-        @Index(name = "lot_trans_pick_expired_idx", columnList = "companyId, pickExpiredDate"),
+        @Index(name = "lot_trans_pick_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_trans_pick_expired_idx", columnList = "companyId, expiredDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -90,6 +90,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invTransactionId(request.getInvTransactionId())
                 .itemId(request.getItemId())
                 .siteId(request.getSiteId())
+                .status(ApplicationConstants.STATUS_NEW)
                 .warehouseId(request.getWarehouseId())
                 .lotId(item.getLotId())
                 .quantity(item.getQuantity())

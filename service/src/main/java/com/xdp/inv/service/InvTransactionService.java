@@ -46,7 +46,6 @@ public class InvTransactionService {
     @Autowired
     private InvAccountingService invAccountingService;
     private LotTransactionService lotTransactionService;
-    private InvHeaderService invHeaderService;
     @Autowired
     private LotActionRepo lotActionRepo;
 
@@ -312,11 +311,11 @@ public class InvTransactionService {
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
 
         List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
-        InvHeader header = invHeaderService.findById(context, invTransaction.getInvHeader());
+        InvHeader header = getInvHeaderService().findById(context, invTransaction.getInvHeader());
         List<PickItem> transactions = null;
         if (header.getTransaction().equals("GI")) {
             //get pick item if so
-            transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getItemId(), invTransaction.getToWarehouse());
+            transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getItemId(), invTransaction.getItemId(), invTransaction.getFromWarehouse());
         }
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
     }
