@@ -309,7 +309,11 @@ public class InvTransactionService {
     public InvTransactionResponse getById(RequestContext context, Long id) {
         InvTransaction invTransaction = repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
+
         List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
+        //todo process item_transaction
+
+
         return InvTransactionResponse.of(invTransaction, accounts);
     }
 

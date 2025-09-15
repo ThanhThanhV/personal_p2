@@ -1,8 +1,10 @@
 package com.xdp.inv.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.AllArgsConstructor;
@@ -53,6 +55,7 @@ public class InvTransactionResponse {
     private String updateBy;
 
     private List<InvAccounting> account;
+    private List<LotPickItem> lot;
 
     public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts) {
         return InvTransactionResponse.builder()

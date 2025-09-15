@@ -7,6 +7,7 @@ import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -77,6 +78,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
         return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

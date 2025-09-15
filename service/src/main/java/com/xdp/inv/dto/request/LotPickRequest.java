@@ -33,7 +33,8 @@ public class LotPickRequest {
 
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
-        return LotPickRequest.builder().invHeaderId(header.getId()).invTransactionId(transaction.getId()).pickExpiredDate(header.getExpiredDate()).
+        return LotPickRequest.builder().itemId(item.getId())
+                .invHeaderId(header.getId()).invTransactionId(transaction.getId()).pickExpiredDate(header.getExpiredDate()).
                 warehouseId(transaction.getFromWarehouse()).siteId(transaction.getFromSite()).quantity(transaction.getQuantity()).allocationMethod(item.getPricingMethod()).
                 unit(transaction.getUnit()).unitCost(transaction.getUnitCost()).transCode(header.getTransCode()).pickItems(pickItems).build();
 
