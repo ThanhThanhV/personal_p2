@@ -126,6 +126,7 @@ public class LotTransactionService {
             dto.setTransCode(invHeader.getTransCode());
             dto.setSiteId(invAudit.getSiteId());
             dto.setWarehouseId(invAudit.getWarehouseId());
+            dto.setQuantity(dto.getDifferentQuantity().doubleValue());
 
             ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
