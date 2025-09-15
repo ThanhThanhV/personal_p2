@@ -598,8 +598,7 @@ public class LotService {
                 lotHistories.add(history);
             }
         }
-
-        // Lưu lịch sử
+          // Lưu lịch sử
         if (!lotHistories.isEmpty()) {
             lotDetailRepo.saveAll(lotHistories);
         }
@@ -884,15 +883,8 @@ public class LotService {
 
         for (LotTransaction existing : existingReservations) {
             LotPickItem newItem = newReservationsMap.get(existing.getLotId());
-
             if (newItem != null) {
-                // Cập nhật reservation hiện tại
-                existing.setQuantity(newItem.getQuantity());
-                existing.setUnit(newItem.getUnit());
-                existing.setUnitCost(newItem.getUnitCost());
-                existing.setExpiredDate(request.getPickExpiredDate());
-                existing.setUpdateBy(context.getRequester());
-                existing.setModifiedDate(context.getRequestTime());
+                existing.updateFrom(context,newItem);
                 toUpdate.add(existing);
                 newReservationsMap.remove(existing.getLotId()); // Đánh dấu đã xử lý
             } else {
@@ -1075,19 +1067,12 @@ public class LotService {
             }
 
             double pickQuantity = Math.min(remainingQuantity, availableForReserve);
-
-            LotPickItem pickItem = new LotPickItem();
-            pickItem.setLotId(lot.getId());
-            pickItem.setUnit(lot.getUnit());
-            pickItem.setQuantity(availableForReserve);
-            pickItem.setUnitCost(lot.getUnitCost());
-            pickItem.setExpiredDate(lot.getExpiredDate());
+            LotPickItem pickItem = LotPickItem.of(lot,lot.getAvailable(),pickQuantity);
             pickItems.add(pickItem);
             totalAmount = totalAmount + pickQuantity * lot.getUnitCost();
             totalPicked += pickQuantity;
             remainingQuantity -= pickQuantity;
         }
-
         // Xác định trạng thái reserve
         Integer status = ApplicationConstants.STATUS_NEW;
         // Tạo response
