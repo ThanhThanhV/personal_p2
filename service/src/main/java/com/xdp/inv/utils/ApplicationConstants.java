@@ -1,9 +1,13 @@
 package com.xdp.inv.utils;
 
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
 
 public class ApplicationConstants extends Constants {
@@ -97,6 +101,40 @@ public class ApplicationConstants extends Constants {
         IN, OUT
     }
 
+    @Getter
+    public enum AdjustmentType {
+        ADJ_IN("ADJ-IN") {
+            @Override
+            public void validate(BigDecimal diffQty) {
+                if (diffQty.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException(ValidationCode.transaction_validate_adjust_increase);
+                }
+            }
+        },
+        ADJ_OUT("ADJ-OUT") {
+            @Override
+            public void validate(BigDecimal diffQty) {
+                if (diffQty.compareTo(BigDecimal.ZERO) >= 0) {
+                    throw new BusinessException(ValidationCode.transaction_validate_adjust_increase);
+                }
+            }
+        };
+
+        private final String code;
+
+        AdjustmentType(String code) {
+            this.code = code;
+        }
+
+        public abstract void validate(BigDecimal diffQty);
+
+        public static Optional<AdjustmentType> fromCode(String code) {
+            return Arrays.stream(values())
+                    .filter(t -> t.code.equals(code))
+                    .findFirst();
+        }
+    }
+
     /**
      * Luồng phê duyệt khi phê duyệt thì tính toán lại item warehouse quantity so = quantity so - quantity trên item transaction
      * tính toán lại SO khi Phiếu bị hủy hoặc expired date
@@ -139,7 +177,7 @@ public class ApplicationConstants extends Constants {
      * PICK - Lấy hàng từ lô (xuất kho)
      */
     public enum LotAction {
-        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT, PICK
+        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT, PICK, ADJ
     }
 
 
@@ -273,6 +311,9 @@ public class ApplicationConstants extends Constants {
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
         workflow_config_not_blank_type("2103", "workflow_config.validate.not_blank.type", "workflow_config.validate.not_blank.type"),
+        // Transaction
+        transaction_validate_adjust_increase("3001", "transaction.validate.adjust.increase", "transaction.validate.adjust.increase"),
+        transaction_validate_adjust_decrease("3002", "transaction.validate.adjust.decrease", "transaction.validate.adjust.decrease"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

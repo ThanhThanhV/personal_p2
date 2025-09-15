@@ -19,17 +19,30 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     Long invTransactionId;
 
+    // Thon tin Lo
     Long lotId;
+    String lotCode;
 
+    // Thong tin Hang hoa
     Long itemId;
+    String itemCode;
+    String itemName;
 
     Long siteId;
 
     Long warehouseId;
 
+    String unit;
+
     Double quantity;
 
     Double unitCost;
+
+    // So tien chenh lech
+    BigDecimal differentAmount;
+
+    // So luong chenh lech
+    BigDecimal differentQuantity;
 
     String transCode;
 
@@ -39,8 +52,34 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     String action;
 
+    public LotTransactionDTO(Long id, Long invHeader, Long invTransactionId, Long lotId, String lotCode,
+                             Long itemId, String itemCode, String itemName, Long siteId,
+                             Long warehouseId, String unit, Double quantity, Double unitCost, String transCode,
+                             Date expiredDate, String reason, String action,
+                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.invHeader = invHeader;
+        this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.lotCode = lotCode;
+        this.itemId = itemId;
+        this.itemCode = itemCode;
+        this.itemName = itemName;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.unit = unit;
+        this.quantity = quantity;
+        this.unitCost = unitCost;
+        this.transCode = transCode;
+        this.expiredDate = expiredDate;
+        this.reason = reason;
+        this.action = action;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
     public LotTransactionDTO(Long id, Long invHeader, Long invTransactionId, Long lotId, Long itemId, Long siteId,
-                             Long warehouseId, Double quantity, Double unitCost, String transCode,
+                             Long warehouseId, String unit, Double quantity, Double unitCost, String transCode,
                              Date expiredDate, String reason, String action,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -51,6 +90,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.itemId = itemId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+        this.unit = unit;
         this.quantity = quantity;
         this.unitCost = unitCost;
         this.transCode = transCode;

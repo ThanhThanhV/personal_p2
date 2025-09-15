@@ -43,11 +43,11 @@ public class LotTransactionCustomRepo {
 
     private StringBuilder sqlInsertData() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(20, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(21, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, inv_header, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, \n");
-        sql.append("quantity, unit_cost, trans_code, expired_date, reason, action) \n");
+        sql.append("unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -57,7 +57,7 @@ public class LotTransactionCustomRepo {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header = ?, inv_transaction_id = ?, \s
-                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, \s
+                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -131,12 +131,13 @@ public class LotTransactionCustomRepo {
         preparedStatement.setObject(12, dto.getItemId());
         preparedStatement.setObject(13, dto.getSiteId());
         preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, dto.getQuantity());
-        preparedStatement.setObject(16, dto.getUnitCost());
-        preparedStatement.setObject(17, dto.getTransCode());
-        preparedStatement.setObject(18, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(19, dto.getReason());
-        preparedStatement.setObject(20, dto.getAction());
+        preparedStatement.setObject(15, dto.getUnit());
+        preparedStatement.setObject(16, dto.getQuantity());
+        preparedStatement.setObject(17, dto.getUnitCost());
+        preparedStatement.setObject(18, dto.getTransCode());
+        preparedStatement.setObject(19, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, dto.getReason());
+        preparedStatement.setObject(21, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -150,14 +151,15 @@ public class LotTransactionCustomRepo {
         preparedStatement.setObject(8, dto.getItemId());
         preparedStatement.setObject(9, dto.getSiteId());
         preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getQuantity());
-        preparedStatement.setObject(12, dto.getUnitCost());
-        preparedStatement.setObject(13, dto.getTransCode());
-        preparedStatement.setObject(14, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(15, dto.getReason());
-        preparedStatement.setObject(16, dto.getAction());
-        preparedStatement.setObject(17, context.getCompanyId());
-        preparedStatement.setObject(18, dto.getId());
+        preparedStatement.setObject(11, dto.getUnit());
+        preparedStatement.setObject(12, dto.getQuantity());
+        preparedStatement.setObject(13, dto.getUnitCost());
+        preparedStatement.setObject(14, dto.getTransCode());
+        preparedStatement.setObject(15, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(16, dto.getReason());
+        preparedStatement.setObject(17, dto.getAction());
+        preparedStatement.setObject(18, context.getCompanyId());
+        preparedStatement.setObject(19, dto.getId());
     }
 
     private StringBuilder sqlDeleteData() {

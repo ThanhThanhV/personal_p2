@@ -160,7 +160,7 @@ public class InvAuditService {
     /**
      * Tìm invAudit entity theo ID (dùng nội bộ)
      */
-    private InvAudit findByIdEntity(RequestContext context, Long id) {
+    public InvAudit findByIdEntity(RequestContext context, Long id) {
         InvAudit invAudit = invAuditRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
 

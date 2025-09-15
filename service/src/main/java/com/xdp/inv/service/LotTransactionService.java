@@ -4,6 +4,7 @@ import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
@@ -24,6 +25,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
@@ -41,6 +43,7 @@ public class LotTransactionService {
     final LotTransactionCustomRepo customRepo;
 
     final InvHeaderService invHeaderService;
+    final InvAuditService invAuditService;
     final ItemService itemService;
     final LotService lotService;
 
@@ -65,14 +68,31 @@ public class LotTransactionService {
     }
 
     public List<LotTransactionDTO> processSave(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
-        if (ObjectUtils.isEmpty(DTOs)) {
+        if (ObjectUtils.isEmpty(DTOs) || ObjectUtils.isEmpty(invHeader) || ObjectUtils.isEmpty(invHeader.getId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
+
+        // Chi cho phep thao tac voi kiem ke Tao moi
+        if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
+        // Thong tin kiem ke
+        InvAudit invAudit = invAuditService.findByIdEntity(context, Long.parseLong(invHeader.getRefCode()));
 
         Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
 
         DTOs.forEach(dto -> {
+            if (Objects.equals(ApplicationConstants.LotAction.ADJ.name(), invHeader.getTransaction())) {
+                BigDecimal diffQty = Optional.ofNullable(dto.getDifferentQuantity()).orElse(BigDecimal.ZERO);
+
+                ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransCode()).ifPresent(type -> {
+                    type.validate(diffQty);
+                    dto.setAction(type.getCode());
+                });
+            }
+
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
         });
@@ -104,6 +124,8 @@ public class LotTransactionService {
 
             dto.setInvHeader(invHeader.getId());
             dto.setTransCode(invHeader.getTransCode());
+            dto.setSiteId(invAudit.getSiteId());
+            dto.setWarehouseId(invAudit.getWarehouseId());
 
             ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
@@ -146,6 +168,13 @@ public class LotTransactionService {
 
     @Transactional
     public void deleteBy(RequestContext context, LotTransactionRequest request) {
+        InvHeader invHeader = invHeaderService.findById(context, request.getInvHeaderId());
+
+        // Chi cho phep thao tac voi kiem ke Tao moi
+        if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
         if (ObjectUtils.isEmpty(request.getIds())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
         }
