@@ -888,6 +888,7 @@ public class LotService {
             if (newItem != null) {
                 // Cập nhật reservation hiện tại
                 existing.setQuantity(newItem.getQuantity());
+                existing.setUnit(newItem.getUnit());
                 existing.setUnitCost(newItem.getUnitCost());
                 existing.setExpiredDate(request.getPickExpiredDate());
                 existing.setUpdateBy(context.getRequester());
