@@ -13,6 +13,8 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotTransactionRequest {
 
+    Long invHeaderId;
+
     Set<Long> ids;
 
 }
