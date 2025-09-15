@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotMaster;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,7 +13,7 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class LotPickItem {
+public class LotPickItem implements PickItem {
     private Long lotId;
     private String lotCode;
     private Double quantity;
@@ -21,8 +22,9 @@ public class LotPickItem {
     private Double unitCost;
     private Date expiredDate;
 
-    public static LotPickItem of(LotMaster lot,Double quantity,Double pick) {
+    public static LotPickItem of(LotMaster lot, Double quantity, Double pick) {
         return LotPickItem.builder().lotId(lot.getId()).lotCode(lot.getCode()).unit(lot.getUnit()).
                 quantity(quantity).pick(pick).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
     }
+
 }

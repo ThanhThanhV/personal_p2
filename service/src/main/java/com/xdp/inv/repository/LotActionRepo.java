@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -45,10 +46,17 @@ public interface LotActionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED
      */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
-    List<LotTransaction> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
-                                                        @Param("itemId") Long itemId,
-                                                        @Param("warehouseId") Long warehouseId);
+    @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
+            "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
+            " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
+            " WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 0")
+    List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
+                                                  @Param("itemId") Long itemId,
+                                                  @Param("warehouseId") Long warehouseId);
+
+
+
+
 
     /**
      * Tính tổng số lượng đã reserve cho lot

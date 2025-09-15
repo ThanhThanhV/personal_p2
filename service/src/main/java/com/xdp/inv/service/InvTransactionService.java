@@ -3,13 +3,11 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.request.LotPickRequest;
-import com.xdp.inv.dto.response.InvTransactionResponse;
-import com.xdp.inv.dto.response.ItemSuggestResponse;
-import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.dto.response.WarehouseSiteResponse;
+import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotActionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -47,6 +45,10 @@ public class InvTransactionService {
     private CodeGeneratorService codeGeneratorService;
     @Autowired
     private InvAccountingService invAccountingService;
+    private LotTransactionService lotTransactionService;
+    private InvHeaderService invHeaderService;
+    @Autowired
+    private LotActionRepo lotActionRepo;
 
     private void valid(RequestContext context, InvTransactionRequest request) {
         if (request.getInvHeader() == null) {
@@ -186,8 +188,8 @@ public class InvTransactionService {
         Item item = itemService.findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
         //todo xử lý loại giao dịch GI,GR
-        if(invHeader.getTransaction().equals("GI")){
-            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader,invTransaction,item,request.getPickItems()));
+        if (invHeader.getTransaction().equals("GI")) {
+            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader, invTransaction, item, request.getPickItems()));
         }
 
         if (request.getAccount() != null) {
@@ -256,14 +258,14 @@ public class InvTransactionService {
         InvTransaction invTransaction = findById(context, id);
         valid(context, request);
         // Validate InvHeader exists
-        InvHeader invHeader= getInvHeaderService().findById(context, request.getInvHeader());
+        InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
         Item item = itemService.findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
         invTransaction = repo.save(invTransaction);
 
         //todo xử lý loại giao dịch GI,GR
-        if(invHeader.getTransaction().equals("GI")){
-            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader,invTransaction,item,request.getPickItems()));
+        if (invHeader.getTransaction().equals("GI")) {
+            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader, invTransaction, item, request.getPickItems()));
         }
 
         List<InvAccounting> accounts = new ArrayList<>();
@@ -273,7 +275,6 @@ public class InvTransactionService {
 
         return InvTransactionResponse.of(invTransaction, accounts);
     }
-
 
 
     @Transactional
@@ -311,10 +312,13 @@ public class InvTransactionService {
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
 
         List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
-        //todo process item_transaction
-
-
-        return InvTransactionResponse.of(invTransaction, accounts);
+        InvHeader header = invHeaderService.findById(context, invTransaction.getInvHeader());
+        List<PickItem> transactions = null;
+        if (header.getTransaction().equals("GI")) {
+            //get pick item if so
+            transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getItemId(), invTransaction.getToWarehouse());
+        }
+        return InvTransactionResponse.of(invTransaction, accounts, transactions);
     }
 
 
@@ -361,7 +365,7 @@ public class InvTransactionService {
         return repo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
     }
 
-    private InvHeaderService getInvHeaderService(){
+    private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
 }
