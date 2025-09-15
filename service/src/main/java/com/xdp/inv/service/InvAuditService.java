@@ -14,6 +14,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -38,6 +39,7 @@ public class InvAuditService {
 
     private final InvAuditRepo invAuditRepo;
     private final InvAuditDetailRepo invAuditDetailRepo;
+    private final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
     private final InvolveService involveService;
     private final LotMasterRepo lotMasterRepo;
     private final WorkflowConfigService workflowConfigService;
@@ -294,6 +296,12 @@ public class InvAuditService {
         if (ObjectUtils.isEmpty(state)) {
             rootEntity.setState(state);
         }
+
+        // Lay du lieu va luu
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), Set.of(rootId))
+                .peek(item -> item.setStatus(rootEntity.getStatus())).toList();
+        invAuditDetailCustomRepo.processSaveAll(context, details);
+
         invAuditRepo.save(rootEntity);
     }
 
