@@ -93,6 +93,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .status(ApplicationConstants.STATUS_NEW)
                 .warehouseId(request.getWarehouseId())
                 .lotId(item.getLotId())
+                .unit(item.getUnit())
                 .quantity(item.getQuantity())
                 .unitCost(item.getUnitCost())
                 .expiredDate(request.getPickExpiredDate())
