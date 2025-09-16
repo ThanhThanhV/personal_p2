@@ -543,7 +543,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(),search.getUnit(), search.getWarehouseId(),
+        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getUnit(), search.getWarehouseId(),
                 ApplicationConstants.ENTITY_ACTIVE);
     }
 
@@ -599,7 +599,7 @@ public class LotService {
                 lotHistories.add(history);
             }
         }
-          // Lưu lịch sử
+        // Lưu lịch sử
         if (!lotHistories.isEmpty()) {
             lotDetailRepo.saveAll(lotHistories);
         }
@@ -885,7 +885,7 @@ public class LotService {
         for (LotTransaction existing : existingReservations) {
             LotPickItem newItem = newReservationsMap.get(existing.getLotId());
             if (newItem != null) {
-                existing.updateFrom(context,newItem);
+                existing.updateFrom(context, newItem);
                 toUpdate.add(existing);
                 newReservationsMap.remove(existing.getLotId()); // Đánh dấu đã xử lý
             } else {
@@ -1068,7 +1068,7 @@ public class LotService {
             }
 
             double pickQuantity = Math.min(remainingQuantity, availableForReserve);
-            LotPickItem pickItem = LotPickItem.of(lot,lot.getAvailable(),pickQuantity);
+            LotPickItem pickItem = LotPickItem.of(lot, lot.getAvailable(), pickQuantity);
             pickItems.add(pickItem);
             totalAmount = totalAmount + pickQuantity * lot.getUnitCost();
             totalPicked += pickQuantity;
@@ -1092,6 +1092,14 @@ public class LotService {
         response.setWarnings(warnings);
 
         return response;
+    }
+
+    public List<LotMaster> findDataForAdjustLot(RequestContext context,
+                                                Set<Long> lotIds,
+                                                Set<Long> itemIds,
+                                                Set<Long> siteIds,
+                                                Set<Long> warehouseIds) {
+        return lotMasterRepo.findDataForAdjustLot(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE);
     }
 
 }
