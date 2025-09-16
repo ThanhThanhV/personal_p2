@@ -44,6 +44,8 @@ public class InvHeaderService {
     private WorkflowService<InvHeader> workflowService;
     @Autowired
     private CodeGeneratorService codeGeneratorService;
+    @Autowired
+    private LotTransactionService lotTransactionService;
 
     private InvTransactionService getInvTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
@@ -180,6 +182,8 @@ public class InvHeaderService {
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             getLotService().createLotsFromInvHeader(context, invHeader);
         }
+        // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
+        lotTransactionService.calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

@@ -6,11 +6,13 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
-import com.xdp.inv.model.*;
+import com.xdp.inv.model.InvAudit;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
-import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.service.strategy.LotCalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -22,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -35,8 +38,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -49,8 +50,6 @@ public class LotTransactionService {
 
     final LotTransactionRepo repo;
     final LotTransactionCustomRepo customRepo;
-    final LotMasterCustomRepo lotMasterCustomRepo;
-    final LotHistoryCustomRepo lotHistoryCustomRepo;
 
     final InvHeaderService invHeaderService;
     final InvAuditService invAuditService;
@@ -58,6 +57,48 @@ public class LotTransactionService {
     final LotService lotService;
     final SiteService siteService;
     final WarehouseService warehouseService;
+
+    final Map<String, LotCalculationStrategy<?>> strategies = new HashMap<>();
+
+    @Autowired
+    public LotTransactionService(List<LotCalculationStrategy<?>> strategyList,
+                                 DataSource dataSource,
+                                 LotTransactionRepo repo,
+                                 LotTransactionCustomRepo customRepo,
+                                 InvHeaderService invHeaderService,
+                                 InvAuditService invAuditService,
+                                 ItemService itemService,
+                                 LotService lotService,
+                                 SiteService siteService,
+                                 WarehouseService warehouseService) {
+        this.dataSource = dataSource;
+        this.repo = repo;
+        this.customRepo = customRepo;
+        this.invHeaderService = invHeaderService;
+        this.invAuditService = invAuditService;
+        this.itemService = itemService;
+        this.lotService = lotService;
+        this.siteService = siteService;
+        this.warehouseService = warehouseService;
+
+        strategyList.forEach(strategy -> strategies.put(strategy.getType(), strategy));
+    }
+
+    @Transactional
+    public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        return calculate(context, invHeader.getTransaction(), invHeaderId, true);
+    }
+
+    @SuppressWarnings("unchecked")
+    @Transactional
+    public <T> Map<String, Object> calculate(RequestContext context, String type, T request, boolean isThrow) {
+        LotCalculationStrategy<T> strategy = (LotCalculationStrategy<T>) strategies.get(type);
+        if (ObjectUtils.isEmpty(strategy)) {
+            throw new BusinessException("Unsupported type: " + type);
+        }
+        return strategy.calculate(context, request, isThrow);
+    }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
         return customRepo.search(context, search, pageable);
@@ -295,7 +336,7 @@ public class LotTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
-        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, refType, request.getIds());
+        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, invHeader.getId(), refType, request.getIds());
 
         if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
@@ -312,7 +353,7 @@ public class LotTransactionService {
         customRepo.deleteByIds(context, deleteIds);
     }
 
-    @Transactional
+    /*@Transactional
     public void calculateAdjustLot(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
 
@@ -417,17 +458,17 @@ public class LotTransactionService {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
-    }
+    }*/
 
-    private LotMaster buildOldLotMaster(LotMaster entity) {
+    /*private LotMaster buildOldLotMaster(LotMaster entity) {
         LotMaster oldLot = MapperUtils.copy(entity, new LotMaster());
         oldLot.setId(snowflakeId.nextId());
         oldLot.markNotNew();
         oldLot.setStatus(ApplicationConstants.STATE_INACTIVE);
         return oldLot;
-    }
+    }*/
 
-    private LotHistory buildLotHistory(LotMaster source, InvHeader invHeader, String command) {
+    /*private LotHistory buildLotHistory(LotMaster source, InvHeader invHeader, String command) {
         LotHistory history = MapperUtils.copy(source, new LotHistory());
         history.setId(snowflakeId.nextId());
         history.setLotMasterId(source.getId());
@@ -441,6 +482,6 @@ public class LotTransactionService {
         history.setAction(invHeader.getTransaction());
         history.setCommand(command);
         return history;
-    }
+    }*/
 
 }

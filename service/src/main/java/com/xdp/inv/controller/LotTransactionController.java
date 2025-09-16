@@ -31,6 +31,20 @@ public class LotTransactionController {
 
     final LotTransactionService service;
 
+    @PostMapping("/test-calculate/{invHeaderId}")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> testCalculate(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.testCalculate(RequestContext.of(cid, uid), invHeaderId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/search")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> search(

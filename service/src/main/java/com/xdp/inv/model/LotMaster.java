@@ -68,13 +68,13 @@ public class LotMaster extends PersistableEntity<Long> {
     private Date expiredDate;
 
     //tổng số hàng nhập về
-    private Double quantity;
+    private Double quantity = 0D;
     //số lượng còn lại
-    private Double available;
+    private Double available = 0D;
     //đơn vị tính
     private String unit;
     //giá
-    private Double unitCost;
+    private Double unitCost = 0D;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
 
