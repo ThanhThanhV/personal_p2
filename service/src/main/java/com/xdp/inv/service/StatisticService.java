@@ -16,8 +16,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,25 +36,28 @@ public class StatisticService {
     @Transactional
     public void createStatisticWarehouse(RequestContext context, Long siteId, Long warehouseId) {
         log.info("Starting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
-        // Lấy tất cả lot active và group theo itemId
-        Map<Long, List<LotWarehouseStatistic>> lotGroupedByItem = lotMasterRepo
+        // Lấy tất cả lot active và group theo itemId và unit
+        Map<String, List<LotWarehouseStatistic>> lotGroupedByItemAndUnit = lotMasterRepo
                 .getAllLotActive(context.getCompanyId(), siteId, warehouseId)
-                .collect(Collectors.groupingBy(LotWarehouseStatistic::getItemId));
+                .collect(Collectors.groupingBy(lot -> lot.getItemId() + "_" + lot.getUnit()));
 
         List<ItemWareHouse> itemWareHouses = new ArrayList<>();
         List<ItemSite> itemSites = new ArrayList<>();
-        // Xử lý từng item
-        lotGroupedByItem.forEach((itemId, lots) -> {
+        // Xử lý từng item-unit combination
+        lotGroupedByItemAndUnit.forEach((itemUnitKey, lots) -> {
             try {
-                // Tạo ItemWareHouse tổng hợp cho item (group theo type)
-                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, lots, itemWareHouses);
-                // Tính toán và tạo/cập nhật ItemSite
-                ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, lots);
+                Long itemId = lots.get(0).getItemId();
+                String unit = lots.get(0).getUnit();
+                
+                // Tạo ItemWareHouse tổng hợp cho item-unit (group theo type)
+                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWareHouses);
+                // Tính toán và tạo/cập nhật ItemSite cho từng unit
+                ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, unit, lots);
                 if (itemSite != null) {
                     itemSites.add(itemSite);
                 }
             } catch (Exception e) {
-                log.error("Error processing item {}: {}", itemId, e.getMessage(), e);
+                log.error("Error processing item-unit combination {}: {}", itemUnitKey, e.getMessage(), e);
             }
         });
         // Lưu dữ liệu
@@ -131,14 +136,15 @@ public class StatisticService {
     }
 
     /**
-     * Tính toán và cập nhật ItemSite dựa trên các lot của item
+     * Tính toán và cập nhật ItemSite dựa trên các lot của item-unit
      */
-    private ItemSite calculateAndUpdateItemSite(RequestContext context, Long siteId, Long itemId, List<LotWarehouseStatistic> lots) {
+    private ItemSite calculateAndUpdateItemSite(RequestContext context, Long siteId, Long itemId, String unit, List<LotWarehouseStatistic> lots) {
         if (lots.isEmpty()) {
             return null;
         }
-        // Lấy ItemSite hiện tại hoặc tạo mới
-        ItemSite itemSite = itemSiteRepo.findByCompanyIdAndSiteIdAndItemId(context.getCompanyId(), siteId, itemId).orElse(ItemSite.of(context, siteId, itemId));
+        // Lấy ItemSite hiện tại hoặc tạo mới cho item-unit combination
+        ItemSite itemSite = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(context.getCompanyId(), siteId, itemId, unit)
+                .orElse(ItemSite.of(context, siteId, itemId, unit));
 
         // Tính toán số lượng tổng hợp
         calculateQuantities(itemSite, lots);
@@ -319,10 +325,10 @@ public class StatisticService {
 
     /**
      * Tạo ItemWareHouse tổng hợp theo loại từ type của lot
-     * Mỗi item sẽ có 1 record ItemWareHouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type
+     * Mỗi item-unit sẽ có 1 record ItemWareHouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type và unit
      */
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
-                                                Long itemId, List<LotWarehouseStatistic> lots,
+                                                Long itemId, String unit, List<LotWarehouseStatistic> lots,
                                                 List<ItemWareHouse> itemWareHouses) {
         // Group lots theo type và tổng hợp số lượng
         Map<String, Double> totalByType = lots.stream()
@@ -332,15 +338,54 @@ public class StatisticService {
                         Collectors.summingDouble(LotWarehouseStatistic::getAvailable)
                 ));
 
-        // Tạo ItemWareHouse cho từng type với số lượng đã tổng hợp
+        // Lấy tất cả record hiện có cho item-unit này
+        List<ItemWareHouse> existingRecords = itemWarehouseRepo
+                .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                        context.getCompanyId(), siteId, warehouseId, itemId, unit);
+        
+        // Tạo map để track các type đã xử lý
+        Map<String, ItemWareHouse> processedTypes = new HashMap<>();
+
+        // Tạo hoặc cập nhật ItemWareHouse cho từng type với số lượng đã tổng hợp
         totalByType.forEach((type, totalAvailable) -> {
             if (totalAvailable > 0) {
-                // Sử dụng method helper với type từ lot và số lượng đã tổng hợp
-                itemWareHouses.add(ItemWareHouse.of(context, siteId, warehouseId, itemId, type, totalAvailable));
-                log.debug("Created ItemWareHouse for item {} type {} with total available: {}", 
-                         itemId, type, totalAvailable);
+                // Tìm record hiện có cho type này
+                Optional<ItemWareHouse> existingRecord = existingRecords.stream()
+                        .filter(record -> type.equals(record.getType()))
+                        .findFirst();
+                
+                ItemWareHouse itemWareHouse;
+                if (existingRecord.isPresent()) {
+                    // Cập nhật record hiện có
+                    itemWareHouse = existingRecord.get();
+                    itemWareHouse.setAvailable(totalAvailable);
+                    itemWareHouse.setUpdateBy(context.getRequester());
+                    itemWareHouse.setModifiedDate(context.getRequestTime());
+                    log.debug("Updated ItemWareHouse for item {} unit {} type {} with total available: {}", 
+                             itemId, unit, type, totalAvailable);
+                } else {
+                    // Tạo record mới
+                    itemWareHouse = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, type, totalAvailable);
+                    log.debug("Created ItemWareHouse for item {} unit {} type {} with total available: {}", 
+                             itemId, unit, type, totalAvailable);
+                }
+                
+                processedTypes.put(type, itemWareHouse);
+                itemWareHouses.add(itemWareHouse);
             }
         });
+        
+        // Xóa các record không còn tồn tại (type không có trong totalByType)
+        existingRecords.stream()
+                .filter(record -> !processedTypes.containsKey(record.getType()))
+                .forEach(record -> {
+                    record.setStatus(0); // Mark as inactive
+                    record.setUpdateBy(context.getRequester());
+                    record.setModifiedDate(context.getRequestTime());
+                    itemWareHouses.add(record);
+                    log.debug("Marked ItemWareHouse as inactive for item {} unit {} type {}", 
+                             itemId, unit, record.getType());
+                });
     }
 
     /**

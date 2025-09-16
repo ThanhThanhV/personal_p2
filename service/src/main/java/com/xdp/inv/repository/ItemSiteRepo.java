@@ -17,6 +17,12 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
                                                          @Param("siteId") Long siteId, 
                                                          @Param("itemId") Long itemId);
     
+    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId AND itemSite.itemId = :itemId AND itemSite.unit = :unit")
+    Optional<ItemSite> findByCompanyIdAndSiteIdAndItemIdAndUnit(@Param("companyId") Long companyId, 
+                                                               @Param("siteId") Long siteId, 
+                                                               @Param("itemId") Long itemId,
+                                                               @Param("unit") String unit);
+    
     @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId")
     List<ItemSite> findByCompanyIdAndSiteId(@Param("companyId") Long companyId, @Param("siteId") Long siteId);
 }

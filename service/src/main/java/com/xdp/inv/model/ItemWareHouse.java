@@ -57,10 +57,11 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .type(statistic.getType()) // Sử dụng type từ lot
                 .warehouseId(statistic.getWarehouseId())
                 .available(statistic.getAvailable()) // Số lượng từ 1 lot riêng lẻ
+                .unit(statistic.getUnit()) // Unit từ lot
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, Double available) {
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId,String unit, Double available) {
         return ItemWareHouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -70,13 +71,14 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .status(1)
                 .itemId(itemId)
+                .unit(unit)
                 .siteId(siteId)
                 .warehouseId(warehouseId)
                 .available(available)
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String type, Double available) {
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId,String unit, String type, Double available) {
         return ItemWareHouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -88,9 +90,11 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .itemId(itemId)
                 .siteId(siteId)
                 .warehouseId(warehouseId)
+                .unit(unit)
                 .type(type) // Sử dụng type từ lot
                 .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
                 .build();
     }
+
 
 }

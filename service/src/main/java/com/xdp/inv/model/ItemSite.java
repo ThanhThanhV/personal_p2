@@ -57,4 +57,18 @@ public class ItemSite extends PersistableEntity<Long> {
                 .build();
     }
 
+    public static ItemSite of(RequestContext context,Long siteId,Long itemId, String unit) {
+        return ItemSite.builder()
+                .companyId(context.getCompanyId())
+                .siteId(siteId)
+                .itemId(itemId)
+                .unit(unit)
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+    }
+
 }
