@@ -32,11 +32,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
     @Query("select lot.itemId as itemId,item.pricingMethod as pricingMethod, lot.itemCode as itemCode," +
-            " lot.available as available,lot.warehouseId as warehouseId," +
+            " lot.available as available,lot.warehouseId as warehouseId,lot.unit as unit," +
             "  lot.siteId as siteId,lot.transCode as transCode,lot.type as type, lot.unitCost as unitCost " +
             " from LotMaster lot inner join Item item on lot.itemId=item.id " +
             " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
-            " order by lot.createDate asc")
+            " order by lot.receiverDate desc")
     Stream<LotWarehouseStatistic> getAllLotActive(@Param("companyId") Long companyId,
                                                   @Param("siteId") Long siteId,
                                                   @Param("warehouseId") Long warehouseId);
@@ -192,14 +192,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo itemId và warehouseId
      */
-    @Query("SELECT lot.id as id,lot.unit as unit, lot.unitCost as unitCost, lot.code as code, lot.available as available FROM LotMaster lot " +
+    @Query("SELECT lot.id as id,lot.unit as unit, lot.unitCost as unitCost, lot.code as code, lot.available as available " +
+            " FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +
+            " AND (:unit = '#' or lot.unit = :unit) " +
             " AND lot.status = :status " +
             " ORDER BY lot.createDate DESC")
     List<LotBasicResponse> findByCompanyIdAndItemIdAndWarehouseId(@Param("companyId") Long companyId,
                                                                   @Param("itemId") Long itemId,
+                                                                  @Param("unit") String unit,
                                                                   @Param("warehouseId") Long warehouseId,
                                                                   @Param("status") Integer status);
 

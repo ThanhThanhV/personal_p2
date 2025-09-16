@@ -55,7 +55,7 @@ public class InvTransactionResponse {
     private String updateBy;
 
     private List<InvAccounting> account;
-    private List<LotPickItem> lot;
+    private List<PickItem> lot;
 
     public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts) {
         return InvTransactionResponse.builder()
@@ -82,5 +82,32 @@ public class InvTransactionResponse {
                 .account(accounts)
                 .build();
     }
+    public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts,List<PickItem> items) {
+        return InvTransactionResponse.builder()
+                .id(invTransaction.getId())
+                .code(invTransaction.getCode())
+                .invHeader(invTransaction.getInvHeader())
+                .itemId(invTransaction.getItemId())
+                .itemCode(invTransaction.getItemCode())
+                .fromSite(invTransaction.getFromSite())
+                .fromWarehouse(invTransaction.getFromWarehouse())
+                .toSite(invTransaction.getToSite())
+                .toWarehouse(invTransaction.getToWarehouse())
+                .quantity(invTransaction.getQuantity())
+                .unit(invTransaction.getUnit())
+                .unitCost(invTransaction.getUnitCost())
+                .totalAmount(invTransaction.getTotalAmount())
+                .state(invTransaction.getState())
+                .createDate(invTransaction.getCreateDate())
+                .modifiedDate(invTransaction.getModifiedDate())
+                .status(invTransaction.getStatus())
+                .companyId(invTransaction.getCompanyId())
+                .createBy(invTransaction.getCreateBy())
+                .updateBy(invTransaction.getUpdateBy())
+                .account(accounts)
+                .lot(items)
+                .build();
+    }
+
 
 }

@@ -27,13 +27,13 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_action_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "lot_action_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "lot_action_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "lot_action_inv_transaction_idx", columnList = "companyId, invTransactionId"),
-        @Index(name = "lot_action_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
-        @Index(name = "lot_action_pick_status_idx", columnList = "companyId, pickStatus"),
-        @Index(name = "lot_action_pick_expired_idx", columnList = "companyId, pickExpiredDate"),
+        @Index(name = "lot_trans_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "lot_trans_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_trans_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_trans_inv_transaction_idx", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_trans_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_trans_pick_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_trans_pick_expired_idx", columnList = "companyId, expiredDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -94,12 +94,23 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invTransactionId(request.getInvTransactionId())
                 .itemId(request.getItemId())
                 .siteId(request.getSiteId())
+                .status(ApplicationConstants.STATUS_NEW)
                 .warehouseId(request.getWarehouseId())
                 .lotId(item.getLotId())
+                .unit(item.getUnit())
                 .quantity(item.getQuantity())
                 .unitCost(item.getUnitCost())
                 .expiredDate(request.getPickExpiredDate())
                 .transCode(request.getTransCode()).build();
+    }
+
+    public void updateFrom(RequestContext context, LotPickItem item) {
+        setQuantity(item.getQuantity());
+        setUnit(item.getUnit());
+        setUnitCost(item.getUnitCost());
+        setExpiredDate(item.getExpiredDate());
+        setUpdateBy(context.getRequester());
+        setModifiedDate(context.getRequestTime());
     }
 
     /**

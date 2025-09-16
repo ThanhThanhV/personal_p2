@@ -10,4 +10,13 @@ import lombok.NoArgsConstructor;
 public class LotItemSearch {
     Long itemId;
     Long warehouseId;
+    String unit;
+
+    public String getUnit() {
+        if (unit == null) {
+            unit = "#";
+        }
+        return unit;
+    }
+
 }

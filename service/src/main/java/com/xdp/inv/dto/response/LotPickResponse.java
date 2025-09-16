@@ -23,6 +23,7 @@ public class LotPickResponse {
     private Double pickedQuantity;
     private Double remainingQuantity;
     private String allocationMethod;
+    private Double totalAmount;
     private Integer status;
     private List<LotPickItem> pickItems;
     private Map<String, Object> summary;

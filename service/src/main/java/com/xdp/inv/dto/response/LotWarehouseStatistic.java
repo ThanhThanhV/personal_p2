@@ -8,6 +8,8 @@ public interface LotWarehouseStatistic {
 
     String getPricingMethod();
 
+    String getUnit();
+
     String getType();
 
     Long getItemCode();
