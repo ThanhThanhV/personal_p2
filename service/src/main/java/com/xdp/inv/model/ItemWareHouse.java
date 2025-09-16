@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
@@ -51,7 +52,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
-                .status(1) // Active status
+                .status(ApplicationConstants.ENTITY_ACTIVE) // Active status
                 .itemId(statistic.getItemId())
                 .siteId(statistic.getSiteId())
                 .type(statistic.getType()) // Sử dụng type từ lot
@@ -61,7 +62,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId,String unit, Double available) {
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
         return ItemWareHouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -69,7 +70,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
-                .status(1)
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .itemId(itemId)
                 .unit(unit)
                 .siteId(siteId)
@@ -78,7 +79,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId,String unit, String type, Double available) {
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
         return ItemWareHouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -86,7 +87,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
-                .status(1)
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .itemId(itemId)
                 .siteId(siteId)
                 .warehouseId(warehouseId)
