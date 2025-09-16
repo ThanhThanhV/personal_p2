@@ -196,10 +196,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +
+            " AND (:unit = '#' or lot.unit = :unit) " +
             " AND lot.status = :status " +
             " ORDER BY lot.createDate DESC")
     List<LotBasicResponse> findByCompanyIdAndItemIdAndWarehouseId(@Param("companyId") Long companyId,
                                                                   @Param("itemId") Long itemId,
+                                                                  @Param("unit") String unit,
                                                                   @Param("warehouseId") Long warehouseId,
                                                                   @Param("status") Integer status);
 

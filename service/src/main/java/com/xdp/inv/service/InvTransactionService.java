@@ -247,8 +247,6 @@ public class InvTransactionService {
         if (ObjectUtils.isNotEmpty(invTransactions)) {
             repo.saveAll(invTransactions);
         }
-
-        // Chua co xu ly tai khoan...
     }
 
     @Transactional

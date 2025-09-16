@@ -543,7 +543,8 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getWarehouseId(), ApplicationConstants.ENTITY_ACTIVE);
+        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(),search.getUnit(), search.getWarehouseId(),
+                ApplicationConstants.ENTITY_ACTIVE);
     }
 
     /**
