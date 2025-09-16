@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
+import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -53,18 +54,20 @@ public class LotTransactionService {
     final InvAuditService invAuditService;
     final ItemService itemService;
     final LotService lotService;
+    final SiteService siteService;
+    final WarehouseService warehouseService;
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
         return customRepo.search(context, search, pageable);
     }
 
     @Transactional
-    public List<LotTransactionDTO> processSave(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
+    public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return processSave(context, invHeader, DTOs);
+        return processSaveByAdjust(context, invHeader, DTOs);
     }
 
-    public List<LotTransactionDTO> processSave(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
+    public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
         if (ObjectUtils.isEmpty(DTOs) || ObjectUtils.isEmpty(invHeader) || ObjectUtils.isEmpty(invHeader.getId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
@@ -137,6 +140,118 @@ public class LotTransactionService {
                 dto.setUpdateBy(existDTO.getUpdateBy());
             }
         });
+
+        // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            connection.setAutoCommit(false);
+
+            // Xu ly luu tru du lieu
+            log.info("---> LotTransactionService.processSave() ---> LotTransactionDTO ---> uid: {}, size: {}", context.getRequester(), DTOs.size());
+            customRepo.processSaveAll(connection, context, DTOs);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> LotTransactionService.processSave() ---> Catch 1: {}", e.getMessage(), e);
+            try {
+                connection.rollback();
+                throw new BusinessException("1997", e.getMessage());
+            } catch (SQLException ex) {
+                log.error("---> LotTransactionService.processSave() ---> Catch 2: {}", ex.getMessage(), ex);
+                throw new RuntimeException(ex);
+            }
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        return DTOs;
+    }
+
+    @Transactional
+    public List<LotTransactionDTO> processSaveByTransfer(RequestContext context, Long invHeaderId, LotTransactionTransferRequest transferRequest) {
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+
+        // Chi cho phep thao tac voi kiem ke Tao moi
+        if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
+        List<LotTransactionDTO> sourceDTOs = transferRequest.getLotTransactionDTOs();
+        List<LotTransactionDTO> targetDTOs = new ArrayList<>();
+
+        Long siteId = transferRequest.getSiteId();
+        Long warehouseId = transferRequest.getWarehouseId();
+        Long toWarehouseId = transferRequest.getToWarehouseId();
+
+        if (ObjectUtils.isEmpty(sourceDTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        siteService.findById(context, siteId);
+        warehouseService.findById(context, warehouseId);
+        warehouseService.findById(context, toWarehouseId);
+
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+
+        sourceDTOs.forEach(dto -> {
+            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
+        });
+
+        // Du lieu Lot da ton tai trong he thong
+        Set<String> existKey = new HashSet<>();
+        List<LotTransactionDTO> existDTOs = repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+
+        existDTOs.forEach(existDTO -> {
+            String key = StringUtils.buildMultiKey(
+                    existDTO.getSiteId(), existDTO.getWarehouseId(),
+                    existDTO.getLotId(), existDTO.getItemId()
+            );
+            existKey.add(key);
+        });
+
+        // Lay va xu lu danh sach Item
+        Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+
+        // Lay va xu lu danh sach Lot
+        Map<Long, LotMaster> lotByMap = lotService.findByIds(context, warehouseId, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
+        if (ObjectUtils.isEmpty(lotByMap)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        } else if (lotByMap.size() != lotIds.size()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+
+        sourceDTOs.forEach(sourceDTO -> {
+            String transferCode = String.format("TRANSFER_%s", snowflakeId.nextId());
+
+            sourceDTO.setNew(true);
+            String key = StringUtils.buildMultiKey(
+                    sourceDTO.getSiteId(), sourceDTO.getWarehouseId(),
+                    sourceDTO.getLotId(), sourceDTO.getItemId()
+            );
+            if (existKey.contains(key)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
+            }
+
+            ValidateUtils.checkExists(itemByMap, sourceDTO.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            ValidateUtils.checkExists(lotByMap, sourceDTO.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
+
+            sourceDTO.setRefCode(transferCode);
+            sourceDTO.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
+            sourceDTO.setInvHeader(invHeader.getId());
+            sourceDTO.setTransCode(invHeader.getTransCode());
+            sourceDTO.setSiteId(siteId);
+            sourceDTO.setWarehouseId(warehouseId);
+
+            LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
+            targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
+            targetDTO.setWarehouseId(toWarehouseId);
+            targetDTOs.add(targetDTO);
+        });
+
+        List<LotTransactionDTO> DTOs = new ArrayList<>(sourceDTOs);
+        DTOs.addAll(targetDTOs);
 
         // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
         Connection connection = DataSourceUtils.getConnection(dataSource);
