@@ -42,6 +42,79 @@ public class LotTransactionCustomRepo {
 
     final DataSource dataSource;
 
+    public List<LotTransactionDTO> getListBy(
+            RequestContext context, String refType, Set<Long> ids
+    ) {
+        try {
+            refType = Optional.ofNullable(refType).orElse("#");
+            ids = ObjectUtils.isNotEmpty(ids) ? new HashSet<>(ids) : Set.of(0L);
+
+            String sql = ("""
+                        SELECT
+                            main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
+                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                            main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.company_id, main.create_date, main.create_by, main.modified_date,
+                            main.update_by, main.version, main.status
+                        FROM {db_schema}.lot_transaction main
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                        WHERE main.company_id = :cid
+                            AND (-1 IN (:ids) OR main.id IN (:ids))
+                        ORDER BY main.create_date DESC
+                    """);
+            if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
+                sql = ("""
+                            SELECT
+                                main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
+                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                                main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                                target.id                   AS to_id,
+                                target.ref_code             AS to_ref_code,
+                                target.ref_type             AS to_ref_type,
+                                target.site_id              AS to_site_id,
+                                target.warehouse_id         AS to_warehouse_id,
+                                main.company_id, main.create_date, main.create_by, main.modified_date,
+                                main.update_by, main.version, main.status
+                            FROM {db_schema}.lot_transaction main
+                                LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                                LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                                JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                    AND target.ref_type = 'target'
+                                    AND main.ref_type = 'source'
+                                    AND main.ref_code LIKE 'TRANSFER_%'
+                                    AND target.id != main.id
+                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                            WHERE main.company_id = :cid
+                                AND (-1 IN (:ids) OR main.id IN (:ids))
+                                AND (
+                                  main.ref_type != 'target'
+                                  OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
+                                  OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
+                                  OR main.ref_type = 'source'
+                              )
+                            ORDER BY main.create_date DESC
+                        """);
+            }
+
+            sql = sql.replace("{db_schema}", dbSchema);
+
+            MapSqlParameterSource parameters = new MapSqlParameterSource();
+            parameters.addValue("cid", context.getCompanyId());
+            parameters.addValue("ids", ids);
+
+            String finalRefType = refType;
+            return jdbcTemplate.query(
+                    sql, parameters, (rs, rowNum) -> fromResultSet(rs, finalRefType)
+            );
+        } catch (Exception e) {
+            log.error("---> LotTransactionCustomRepo.getListBy() ---> Error when query data: ", e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_error_when_query, e.getMessage());
+        }
+    }
+
     public Page<LotTransactionDTO> search(
             RequestContext context, LotTransactionSearch search, Pageable pageable
     ) {

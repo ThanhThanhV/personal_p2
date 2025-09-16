@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotTransactionDTO;
+import com.xdp.inv.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
@@ -32,6 +33,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 
@@ -243,6 +245,7 @@ public class LotTransactionService {
             sourceDTO.setTransCode(invHeader.getTransCode());
             sourceDTO.setSiteId(siteId);
             sourceDTO.setWarehouseId(warehouseId);
+            sourceDTO.setAction("INV-TRN");
 
             LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
             targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
@@ -283,15 +286,30 @@ public class LotTransactionService {
     public void deleteBy(RequestContext context, LotTransactionRequest request) {
         InvHeader invHeader = invHeaderService.findById(context, request.getInvHeaderId());
 
+        String refType = ("INV".equals(invHeader.getTransaction()) && "INV-TRN".equals(invHeader.getTransCode()))
+                ? ApplicationConstants.LotAction.TRANSFER.name()
+                : ApplicationConstants.Symbol.HASHTAG.getValue();
+
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
-        if (ObjectUtils.isEmpty(request.getIds())) {
+        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, refType, request.getIds());
+
+        if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
         }
-        customRepo.deleteByIds(context, request.getIds());
+
+        Set<Long> deleteIds = existDTOs.stream()
+                .flatMap(dto -> {
+                    Stream<Long> transferId = Optional.ofNullable(dto.getLotTransactionTransferDTO())
+                            .map(LotTransactionTransferDTO::getId).stream();
+                    return Stream.concat(Stream.of(dto.getId()), transferId);
+                })
+                .collect(Collectors.toSet());
+
+        customRepo.deleteByIds(context, deleteIds);
     }
 
     @Transactional
