@@ -259,11 +259,12 @@ public class ApplicationConstants extends Constants {
         // Common Data
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),
         data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
-        data_save_error("0003", "common.data.save.error", "common.data.save.error"),
-        data_save_error_when_delete("0004", "common.data.error.when_delete", "common.data.error.when_delete"),
-        data_refresh_table_view("0005", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
-        data_approved("0006", "common.data.approved", "common.data.approved"),
-        data_has_closed("0007", "common.data.has_closed", "common.data.has_closed"),
+        data_error_when_query("0003", "common.data.error.when_query", "common.data.error.when_query"),
+        data_save_error("0004", "common.data.save.error", "common.data.save.error"),
+        data_save_error_when_delete("0005", "common.data.error.when_delete", "common.data.error.when_delete"),
+        data_refresh_table_view("0006", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
+        data_approved("0007", "common.data.approved", "common.data.approved"),
+        data_has_closed("0008", "common.data.has_closed", "common.data.has_closed"),
         // Not Change
         not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
         not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),
