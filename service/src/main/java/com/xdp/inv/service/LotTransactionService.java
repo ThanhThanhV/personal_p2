@@ -55,17 +55,7 @@ public class LotTransactionService {
     final LotService lotService;
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
-        search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse("#"));
-        search.setItemId(Optional.ofNullable(search.getItemId()).orElse(-1L));
-        search.setLotId(Optional.ofNullable(search.getLotId()).orElse(-1L));
-        search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
-
-        return repo.search(
-                context.getCompanyId(), search.getKeyword(),
-                search.getInvHeaderId(), search.getItemId(),
-                search.getLotId(), search.getStatus(),
-                pageable
-        );
+        return customRepo.search(context, search, pageable);
     }
 
     @Transactional

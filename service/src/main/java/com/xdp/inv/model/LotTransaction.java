@@ -54,6 +54,10 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     Long warehouseId;
 
+    String refCode;
+
+    String refType;
+
     String unit;
 
     Double quantity;

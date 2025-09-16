@@ -1,7 +1,9 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.LotTransactionDTO;
+import com.xdp.inv.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -12,19 +14,19 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.util.*;
 import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -41,13 +43,182 @@ public class LotTransactionCustomRepo {
 
     final DataSource dataSource;
 
+    public Page<LotTransactionDTO> search(
+            RequestContext context, LotTransactionSearch search, Pageable pageable
+    ) {
+        search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse("#"));
+        search.setRefType(Optional.ofNullable(search.getRefType()).orElse("#"));
+        search.setItemId(Optional.ofNullable(search.getItemId()).orElse(-1L));
+        search.setLotId(Optional.ofNullable(search.getLotId()).orElse(-1L));
+        search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
+
+        String sql = ("""
+                    SELECT
+                        main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                        lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
+                        main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                        main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                        main.company_id, main.create_date, main.create_by, main.modified_date,
+                        main.update_by, main.version, main.status
+                    FROM {db_schema}.lot_transaction main
+                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                    WHERE main.company_id = :cid
+                        AND (
+                            (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR COALESCE(:keyword, '#') = '#')
+                            )
+                        AND (main.inv_header = :invHeaderId)
+                        AND (main.item_id = :itemId OR :itemId = -1)
+                        AND (main.lot_id = :lotId OR :lotId = -1)
+                        AND (main.status = :status OR :status = -1)
+                    ORDER BY main.create_date DESC
+                    LIMIT :limit OFFSET :offset
+                """);
+
+        if (Objects.equals(search.getRefType(), ApplicationConstants.LotAction.TRANSFER.name())) {
+            sql = ("""
+                        SELECT
+                            main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
+                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                            main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                            target.id                   AS to_id,
+                            target.ref_code             AS to_ref_code,
+                            target.ref_type             AS to_ref_type,
+                            target.site_id              AS to_site,
+                            target.warehouse_id         AS to_warehouse_id,
+                            main.company_id, main.create_date, main.create_by, main.modified_date,
+                            main.update_by, main.version, main.status
+                        FROM {db_schema}.lot_transaction main
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                AND target.ref_type = 'target'
+                                AND main.ref_type = 'source'
+                                AND main.ref_code LIKE 'TRANSFER_%'
+                                AND target.id != main.id
+                            LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                        WHERE main.company_id = :cid
+                            AND (
+                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR COALESCE(:keyword, '#') = '#')
+                                )
+                            AND (main.inv_header = :invHeaderId)
+                            AND (main.item_id = :itemId OR :itemId = -1)
+                            AND (main.lot_id = :lotId OR :lotId = -1)
+                            AND (main.status = :status OR :status = -1)
+                            AND (
+                              main.ref_type != 'target'
+                              OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
+                              OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
+                              OR main.ref_type = 'source'
+                          )
+                        ORDER BY main.create_date DESC
+                        LIMIT :limit OFFSET :offset
+                    """);
+        }
+
+        sql = sql.replace("{db_schema}", dbSchema);
+
+        MapSqlParameterSource parameters = new MapSqlParameterSource();
+        parameters.addValue("cid", context.getCompanyId());
+        parameters.addValue("keyword", search.getKeyword());
+        parameters.addValue("invHeaderId", search.getInvHeaderId());
+        parameters.addValue("itemId", search.getItemId());
+        parameters.addValue("lotId", search.getLotId());
+        parameters.addValue("status", search.getStatus());
+        parameters.addValue("limit", pageable.getPageSize());
+        parameters.addValue("offset", pageable.getOffset());
+
+        List<LotTransactionDTO> DTOs = jdbcTemplate.query(
+                sql, parameters, (rs, rowNum) -> fromResultSet(rs, search.getRefType())
+        );
+
+        int total = countTotalForQuery(context, search);
+
+        return new PageImpl<>(DTOs, pageable, total);
+    }
+
+    private int countTotalForQuery(RequestContext context, LotTransactionSearch search) {
+        String countSql = ("""
+                    SELECT COUNT(*)
+                    FROM {db_schema}.lot_transaction main
+                        LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                        LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                    WHERE main.company_id = :cid
+                        AND (
+                            (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                OR COALESCE(:keyword, '#') = '#')
+                            )
+                        AND (main.inv_header = :invHeaderId)
+                        AND (main.item_id = :itemId OR :itemId = -1)
+                        AND (main.lot_id = :lotId OR :lotId = -1)
+                        AND (main.status = :status OR :status = -1)
+                """);
+
+        if (Objects.equals(search.getRefType(), ApplicationConstants.LotAction.TRANSFER.name())) {
+            countSql = ("""
+                        SELECT COUNT(*)
+                        FROM {db_schema}.lot_transaction main
+                            LEFT JOIN {db_schema}.item it ON it.id = main.item_id
+                            LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
+                            JOIN {db_schema}.lot_transaction target ON main.ref_code = target.ref_code
+                                AND target.ref_type = 'target'
+                                AND main.ref_type = 'source'
+                                AND main.ref_code LIKE 'TRANSFER_%'
+                                AND target.id != main.id
+                            LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                        WHERE main.company_id = :cid
+                            AND (
+                                (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                                    OR COALESCE(:keyword, '#') = '#')
+                                )
+                            AND (main.inv_header = :invHeaderId)
+                            AND (main.item_id = :itemId OR :itemId = -1)
+                            AND (main.lot_id = :lotId OR :lotId = -1)
+                            AND (main.status = :status OR :status = -1)
+                            AND (
+                              main.ref_type != 'target'
+                              OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
+                              OR main.ref_code NOT LIKE 'TRANSFER_%' -- Khong phai la loai dieu chuyen
+                              OR main.ref_type = 'source'
+                          )
+                    """);
+        }
+
+        countSql = countSql.replace("{db_schema}", dbSchema);
+
+        MapSqlParameterSource parameters = new MapSqlParameterSource();
+        parameters.addValue("cid", context.getCompanyId());
+        parameters.addValue("keyword", search.getKeyword());
+        parameters.addValue("invHeaderId", search.getInvHeaderId());
+        parameters.addValue("itemId", search.getItemId());
+        parameters.addValue("lotId", search.getLotId());
+        parameters.addValue("status", search.getStatus());
+
+        return jdbcTemplate.queryForObject(countSql, parameters, Integer.class);
+    }
+
     private StringBuilder sqlInsertData() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(21, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(23, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, inv_header, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, \n");
-        sql.append("unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
+        sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -57,7 +228,7 @@ public class LotTransactionCustomRepo {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header = ?, inv_transaction_id = ?, \s
-                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, unit = ?, \s
+                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -131,13 +302,15 @@ public class LotTransactionCustomRepo {
         preparedStatement.setObject(12, dto.getItemId());
         preparedStatement.setObject(13, dto.getSiteId());
         preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, dto.getUnit());
-        preparedStatement.setObject(16, dto.getQuantity());
-        preparedStatement.setObject(17, dto.getUnitCost());
-        preparedStatement.setObject(18, dto.getTransCode());
-        preparedStatement.setObject(19, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(20, dto.getReason());
-        preparedStatement.setObject(21, dto.getAction());
+        preparedStatement.setObject(15, dto.getRefCode());
+        preparedStatement.setObject(16, dto.getRefType());
+        preparedStatement.setObject(17, dto.getUnit());
+        preparedStatement.setObject(18, dto.getQuantity());
+        preparedStatement.setObject(19, dto.getUnitCost());
+        preparedStatement.setObject(20, dto.getTransCode());
+        preparedStatement.setObject(21, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(22, dto.getReason());
+        preparedStatement.setObject(23, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -151,15 +324,17 @@ public class LotTransactionCustomRepo {
         preparedStatement.setObject(8, dto.getItemId());
         preparedStatement.setObject(9, dto.getSiteId());
         preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getUnit());
-        preparedStatement.setObject(12, dto.getQuantity());
-        preparedStatement.setObject(13, dto.getUnitCost());
-        preparedStatement.setObject(14, dto.getTransCode());
-        preparedStatement.setObject(15, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(16, dto.getReason());
-        preparedStatement.setObject(17, dto.getAction());
-        preparedStatement.setObject(18, context.getCompanyId());
-        preparedStatement.setObject(19, dto.getId());
+        preparedStatement.setObject(11, dto.getRefCode());
+        preparedStatement.setObject(12, dto.getRefType());
+        preparedStatement.setObject(13, dto.getUnit());
+        preparedStatement.setObject(14, dto.getQuantity());
+        preparedStatement.setObject(15, dto.getUnitCost());
+        preparedStatement.setObject(16, dto.getTransCode());
+        preparedStatement.setObject(17, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(18, dto.getReason());
+        preparedStatement.setObject(19, dto.getAction());
+        preparedStatement.setObject(20, context.getCompanyId());
+        preparedStatement.setObject(21, dto.getId());
     }
 
     private StringBuilder sqlDeleteData() {
@@ -209,6 +384,58 @@ public class LotTransactionCustomRepo {
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, id);
+    }
+
+    public static LotTransactionDTO fromResultSet(ResultSet rs, String refType) throws SQLException {
+        LotTransactionDTO dto = new LotTransactionDTO();
+
+        dto.setId(rs.getLong("id"));
+        dto.setInvHeader(rs.getLong("inv_header"));
+        dto.setInvTransactionId(rs.getLong("inv_transaction_id"));
+        dto.setLotId(rs.getLong("lot_id"));
+        dto.setLotCode(rs.getString("lot_code"));
+        dto.setItemId(rs.getLong("item_id"));
+        dto.setItemCode(rs.getString("item_code"));
+        dto.setItemName(rs.getString("item_name"));
+        dto.setSiteId(rs.getLong("site_id"));
+        dto.setWarehouseId(rs.getLong("warehouse_id"));
+        dto.setRefCode(rs.getString("ref_code"));
+        dto.setRefType(rs.getString("ref_type"));
+        dto.setUnit(rs.getString("unit"));
+        dto.setQuantity(rs.getDouble("quantity"));
+        dto.setUnitCost(rs.getDouble("unit_cost"));
+        dto.setTransCode(rs.getString("trans_code"));
+        dto.setExpiredDate(rs.getTimestamp("expired_date"));
+        dto.setReason(rs.getString("reason"));
+        dto.setAction(rs.getString("action"));
+        dto.setCompanyId(rs.getLong("company_id"));
+        dto.setCreateDate(rs.getTimestamp("create_date"));
+        dto.setCreateBy(rs.getString("create_by"));
+        dto.setModifiedDate(rs.getTimestamp("modified_date"));
+        dto.setUpdateBy(rs.getString("update_by"));
+        dto.setVersion(rs.getLong("version"));
+        dto.setStatus(rs.getInt("status"));
+
+        if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
+            // Thong tin dieu chuyen
+            String toRefCode = rs.getString("to_ref_code");
+            if (ObjectUtils.isNotEmpty(toRefCode)) {
+                LotTransactionTransferDTO lotTransactionTransferDTO = LotTransactionTransferDTO.builder()
+                        .id(rs.getLong("to_id"))
+                        .refType(rs.getString("to_ref_type"))
+                        .refCode(toRefCode)
+                        .siteId(rs.getLong("to_site_id"))
+                        .warehouseId(rs.getLong("to_warehouse_id"))
+                        .quantity(Optional.ofNullable(dto.getQuantity())
+                                .orElse(0D))
+                        .unitCost(Optional.ofNullable(dto.getUnitCost())
+                                .orElse(0D))
+                        .build();
+                dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);
+            }
+        }
+
+        return dto;
     }
 
 }
