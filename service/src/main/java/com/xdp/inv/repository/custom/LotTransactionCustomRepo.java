@@ -43,11 +43,12 @@ public class LotTransactionCustomRepo {
     final DataSource dataSource;
 
     public List<LotTransactionDTO> getListBy(
-            RequestContext context, String refType, Set<Long> ids
+            RequestContext context, Long invHeaderId, String refType, Set<Long> ids
     ) {
         try {
+            invHeaderId = Optional.ofNullable(invHeaderId).orElse(-1L);
             refType = Optional.ofNullable(refType).orElse("#");
-            ids = ObjectUtils.isNotEmpty(ids) ? new HashSet<>(ids) : Set.of(0L);
+            ids = ObjectUtils.isNotEmpty(ids) ? new HashSet<>(ids) : Set.of(-1L);
 
             String sql = ("""
                         SELECT
@@ -62,6 +63,7 @@ public class LotTransactionCustomRepo {
                             LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                         WHERE main.company_id = :cid
                             AND (-1 IN (:ids) OR main.id IN (:ids))
+                            AND (-1 = :invHeaderId OR main.inv_header = :invHeaderId)
                         ORDER BY main.create_date DESC
                     """);
             if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
@@ -89,6 +91,7 @@ public class LotTransactionCustomRepo {
                                 LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
                             WHERE main.company_id = :cid
                                 AND (-1 IN (:ids) OR main.id IN (:ids))
+                                AND (-1 = :invHeaderId OR main.inv_header = :invHeaderId)
                                 AND (
                                   main.ref_type != 'target'
                                   OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
@@ -103,6 +106,7 @@ public class LotTransactionCustomRepo {
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
+            parameters.addValue("invHeaderId", invHeaderId);
             parameters.addValue("ids", ids);
 
             String finalRefType = refType;
