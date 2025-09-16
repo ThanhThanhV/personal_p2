@@ -19,7 +19,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, lt.siteId, lt.warehouseId, lt.unit,
+                    lt.itemId, it.code, it.name, lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -54,7 +54,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lt.itemId, lt.siteId, lt.warehouseId,
-                    lt.unit, lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.refCode, lt.refType, lt.unit, lt.quantity, lt.unitCost, lt.transCode,
+                    lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )

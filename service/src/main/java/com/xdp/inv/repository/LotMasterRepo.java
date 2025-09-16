@@ -240,5 +240,25 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("siteId") Long siteId,
                                                        @Param("status") Integer status);
 
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+              AND lot.id IN :lotIds
+              AND lot.itemId IN :itemIds
+              AND lot.warehouseId IN :warehouseIds
+              AND lot.siteId IN :siteIds
+              AND lot.status = :status
+              AND lot.available > 0
+            ORDER BY lot.expiredDate ASC
+            """)
+    List<LotMaster> findDataForAdjustLot(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
 }

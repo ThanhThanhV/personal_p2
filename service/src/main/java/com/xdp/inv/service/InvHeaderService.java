@@ -86,7 +86,7 @@ public class InvHeaderService {
 
         // Xu ly tao cac danh sach lot transaction neu co
         if (ObjectUtils.isNotEmpty(request.getLotTransactionDTOs())) {
-            getLotTransactionService().processSave(context, invHeader, request.getLotTransactionDTOs());
+            getLotTransactionService().processSaveByAdjust(context, invHeader, request.getLotTransactionDTOs());
         }
 
         return invHeader;

@@ -40,33 +40,37 @@ import java.util.List;
 public class LotTransaction extends PersistableEntity<Long> {
 
     @Id
-    private Long id;
+    Long id;
 
-    private Long invHeader;
+    Long invHeader;
 
-    private Long invTransactionId;
+    Long invTransactionId;
 
-    private Long lotId;
+    Long lotId;
 
-    private Long itemId;
+    Long itemId;
 
-    private Long siteId;
+    Long siteId;
 
-    private Long warehouseId;
+    Long warehouseId;
 
-    private String unit;
+    String refCode;
 
-    private Double quantity;
+    String refType;
 
-    private Double unitCost;
+    String unit;
 
-    private String transCode;
+    Double quantity;
 
-    private Date expiredDate;
+    Double unitCost;
 
-    private String reason;
+    String transCode;
 
-    private String action;
+    Date expiredDate;
+
+    String reason;
+
+    String action;
 
     public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
         List<LotTransaction> actions = new ArrayList<>();

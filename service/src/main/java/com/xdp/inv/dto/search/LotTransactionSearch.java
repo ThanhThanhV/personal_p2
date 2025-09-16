@@ -15,6 +15,9 @@ public class LotTransactionSearch extends XDPSearch {
     Long invHeaderId;
 
     @Builder.Default
+    String refType = "#";
+
+    @Builder.Default
     Long itemId = -1L;
 
     @Builder.Default

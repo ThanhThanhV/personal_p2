@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
+import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.LotTransactionService;
 import com.xdp.lib.annotation.ActionMapping;
@@ -45,16 +46,31 @@ public class LotTransactionController {
         }
     }
 
-    @PutMapping("/process-save/{invHeaderId}")
+    @PutMapping("/process-save-by-adjust/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
-    ResponseEntity<?> processSave(
+    ResponseEntity<?> processSaveByAdjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
             @Parameter(description = "Payload DTOs") @RequestBody List<LotTransactionDTO> DTOs
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.processSave(RequestContext.of(cid, uid), invHeaderId, DTOs));
+            return ResponseUtils.handlerSuccess(service.processSaveByAdjust(RequestContext.of(cid, uid), invHeaderId, DTOs));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/process-save-by-transfer/{invHeaderId}")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> processSaveByTransfer(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Transfer Request") @RequestBody LotTransactionTransferRequest transferRequest
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.processSaveByTransfer(RequestContext.of(cid, uid), invHeaderId, transferRequest));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

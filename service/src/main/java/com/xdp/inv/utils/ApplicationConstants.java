@@ -195,6 +195,27 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum TransferType {
+        SOURCE("source"), // Nguon
+        TARGET("target"); // Dich
+
+        private final String value;
+
+        TransferType(String value) {
+            this.value = value;
+        }
+
+        public static TransferType fromValue(String value) {
+            for (TransferType transferType : TransferType.values()) {
+                if (transferType.getValue().equalsIgnoreCase(value)) {
+                    return transferType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum Symbol {
         SLASH("/", "slash"),
         COLON(":", "colon"),
