@@ -38,7 +38,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private Long warehouseId;
     private Long siteId;
     private Long itemId;
-
+    private String unit;
     private Double available;
     //available, po, so, hand
     private String type;
