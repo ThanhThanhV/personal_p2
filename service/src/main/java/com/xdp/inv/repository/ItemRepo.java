@@ -42,7 +42,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.id as id,
                 i.code as code,
                 i.name as name,
-                i.unit as unit,
+                wh.unit as unit,
                 i.pricingMethod as pricingMethod,
                 i.companyId as companyId,wh.warehouseId as warehouseId,
                 SUM(wh.available) as available,
@@ -70,7 +70,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN ItemSite site ON i.id = site.itemId AND site.siteId = wh.siteId 
             WHERE i.companyId = :companyId and i.status =1
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
-            GROUP BY i.id, i.code, i.name, i.unit, i.pricingMethod,i.companyId,wh.warehouseId
+            GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
     Page<ItemStatisticResponse> getItemStatistic(@Param("companyId") Long cid,

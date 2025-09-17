@@ -33,7 +33,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("select lot.itemId as itemId,item.pricingMethod as pricingMethod, lot.itemCode as itemCode," +
             " lot.available as available,lot.warehouseId as warehouseId,lot.unit as unit," +
-            "  lot.siteId as siteId,lot.transCode as transCode,lot.type as type, lot.unitCost as unitCost " +
+            " lot.siteId as siteId,lot.transCode as transCode,lot.type as type, lot.unitCost as unitCost " +
             " from LotMaster lot inner join Item item on lot.itemId=item.id " +
             " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
             " order by lot.receiverDate desc")
