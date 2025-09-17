@@ -8,6 +8,7 @@ public class LotAllocationRequest {
     private Long itemId;
     private Long warehouseId;
     private Long siteId;
+    private String unit;
     private Double requiredQuantity;
     private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
     private String transType; // GI, GI-SO, GI-PROD, etc.

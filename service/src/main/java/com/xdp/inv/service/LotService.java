@@ -634,6 +634,7 @@ public class LotService {
             return lotMasterRepo.findAvailableLotsForAllocationFefo(
                     context.getCompanyId(),
                     request.getItemId(),
+                    request.getUnit(),
                     request.getWarehouseId(),
                     request.getSiteId(),
                     ApplicationConstants.ENTITY_ACTIVE
@@ -643,6 +644,7 @@ public class LotService {
         return lotMasterRepo.findAvailableLotsForAllocation(
                 context.getCompanyId(),
                 request.getItemId(),
+                request.getUnit(),
                 request.getWarehouseId(),
                 request.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
@@ -774,6 +776,7 @@ public class LotService {
             return lotMasterRepo.findAvailableLotsForAllocationFefo(
                     context.getCompanyId(),
                     request.getItemId(),
+                    request.getUnit(),
                     request.getWarehouseId(),
                     request.getSiteId(),
                     ApplicationConstants.ENTITY_ACTIVE
@@ -783,6 +786,7 @@ public class LotService {
         return lotMasterRepo.findAvailableLotsForAllocation(
                 context.getCompanyId(),
                 request.getItemId(),
+                request.getUnit(),
                 request.getWarehouseId(),
                 request.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
@@ -1027,13 +1031,14 @@ public class LotService {
     private List<LotMaster> getAvailableLotsForPickWithReservation(RequestContext context, LotPickRequest request) {
         // Lấy lot khả dụng
         List<LotMaster> availableLots = getAvailableLotsForPick(context, request);
-
+        Map<Long,LotMaster> mapLot= availableLots.stream().collect(Collectors.toMap(LotMaster::getId,item->item));
         // Tính số lượng đã reserve cho từng lot
         Map<Long, Double> reservedQuantities = new HashMap<>();
-        for (LotMaster lot : availableLots) {
-            Double reserved = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
-            reservedQuantities.put(lot.getId(), reserved != null ? reserved : 0.0);
-        }
+
+        Map<String,Object> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
+        reservedExists.forEach((key,value)->{
+        });
+
 
         // Lọc ra các lot có đủ số lượng (available - reserved > 0)
         return availableLots.stream()

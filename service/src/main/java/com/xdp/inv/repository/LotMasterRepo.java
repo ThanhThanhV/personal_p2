@@ -214,11 +214,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +
             " AND (-1 = :siteId OR lot.siteId = :siteId) " +
+            " AND lot.unit = :unit " +
             " AND lot.status = :status " +
             " AND lot.available > 0 " +
             " ORDER BY lot.receiverDate ASC")
     List<LotMaster> findAvailableLotsForAllocation(@Param("companyId") Long companyId,
                                                    @Param("itemId") Long itemId,
+                                                   @Param("unit") String unit,
                                                    @Param("warehouseId") Long warehouseId,
                                                    @Param("siteId") Long siteId,
                                                    @Param("status") Integer status);
@@ -231,11 +233,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             " AND lot.itemId = :itemId " +
             " AND lot.warehouseId = :warehouseId " +
             " AND (-1 = :siteId OR lot.siteId = :siteId) " +
-            " AND lot.status = :status " +
+            " AND lot.status = :status and lot.unit = :unit " +
             " AND lot.available > 0 " +
             " ORDER BY lot.expiredDate ASC")
     List<LotMaster> findAvailableLotsForAllocationFefo(@Param("companyId") Long companyId,
                                                        @Param("itemId") Long itemId,
+                                                       @Param("unit") String unit,
                                                        @Param("warehouseId") Long warehouseId,
                                                        @Param("siteId") Long siteId,
                                                        @Param("status") Integer status);
