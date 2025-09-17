@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import com.xdp.inv.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -15,12 +16,18 @@ public class LotTransactionSearch extends XDPSearch {
     Long invHeaderId;
 
     @Builder.Default
-    String refType = "#";
+    String refType = ApplicationConstants.Symbol.HASHTAG.getValue();
 
     @Builder.Default
     Long itemId = -1L;
 
     @Builder.Default
+    String itemCode = ApplicationConstants.Symbol.HASHTAG.getValue();
+
+    @Builder.Default
     Long lotId = -1L;
+
+    @Builder.Default
+    String lotCode = ApplicationConstants.Symbol.HASHTAG.getValue();
 
 }

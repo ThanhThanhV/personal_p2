@@ -123,8 +123,10 @@ public class LotTransactionCustomRepo {
             RequestContext context, LotTransactionSearch search, Pageable pageable
     ) {
         try {
-            search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse("#"));
-            search.setRefType(Optional.ofNullable(search.getRefType()).orElse("#"));
+            search.setKeyword(Optional.ofNullable(search.getKeyword()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setRefType(Optional.ofNullable(search.getRefType()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setItemCode(Optional.ofNullable(search.getItemCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
+            search.setLotCode(Optional.ofNullable(search.getLotCode()).orElse(ApplicationConstants.Symbol.HASHTAG.getValue()));
             search.setItemId(Optional.ofNullable(search.getItemId()).orElse(-1L));
             search.setLotId(Optional.ofNullable(search.getLotId()).orElse(-1L));
             search.setStatus(Optional.ofNullable(search.getStatus()).orElse(-1));
@@ -148,6 +150,8 @@ public class LotTransactionCustomRepo {
                                     OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
+                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header = :invHeaderId)
                             AND (main.item_id = :itemId OR :itemId = -1)
                             AND (main.lot_id = :lotId OR :lotId = -1)
@@ -187,6 +191,8 @@ public class LotTransactionCustomRepo {
                                         OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                         OR COALESCE(:keyword, '#') = '#')
                                     )
+                                AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                                AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                                 AND (main.inv_header = :invHeaderId)
                                 AND (main.item_id = :itemId OR :itemId = -1)
                                 AND (main.lot_id = :lotId OR :lotId = -1)
@@ -209,7 +215,9 @@ public class LotTransactionCustomRepo {
             parameters.addValue("keyword", search.getKeyword());
             parameters.addValue("invHeaderId", search.getInvHeaderId());
             parameters.addValue("itemId", search.getItemId());
+            parameters.addValue("itemCode", search.getItemCode());
             parameters.addValue("lotId", search.getLotId());
+            parameters.addValue("lotCode", search.getLotCode());
             parameters.addValue("status", search.getStatus());
             parameters.addValue("limit", pageable.getPageSize());
             parameters.addValue("offset", pageable.getOffset());
@@ -241,6 +249,8 @@ public class LotTransactionCustomRepo {
                                 OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                 OR COALESCE(:keyword, '#') = '#')
                             )
+                        AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                        AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                         AND (main.inv_header = :invHeaderId)
                         AND (main.item_id = :itemId OR :itemId = -1)
                         AND (main.lot_id = :lotId OR :lotId = -1)
@@ -267,6 +277,8 @@ public class LotTransactionCustomRepo {
                                     OR LOWER(lm.trans_code) LIKE CONCAT('%', LOWER(:keyword), '%')
                                     OR COALESCE(:keyword, '#') = '#')
                                 )
+                            AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                            AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                             AND (main.inv_header = :invHeaderId)
                             AND (main.item_id = :itemId OR :itemId = -1)
                             AND (main.lot_id = :lotId OR :lotId = -1)
@@ -287,7 +299,9 @@ public class LotTransactionCustomRepo {
         parameters.addValue("keyword", search.getKeyword());
         parameters.addValue("invHeaderId", search.getInvHeaderId());
         parameters.addValue("itemId", search.getItemId());
+        parameters.addValue("itemCode", search.getItemCode());
         parameters.addValue("lotId", search.getLotId());
+        parameters.addValue("lotCode", search.getLotCode());
         parameters.addValue("status", search.getStatus());
 
         return jdbcTemplate.queryForObject(countSql, parameters, Integer.class);
