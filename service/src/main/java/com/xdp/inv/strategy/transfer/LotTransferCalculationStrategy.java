@@ -1,4 +1,4 @@
-package com.xdp.inv.service.strategy;
+package com.xdp.inv.strategy.transfer;
 
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.LotTransactionTransferDTO;
@@ -11,6 +11,7 @@ import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -37,7 +38,7 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy implements LotCalculationStrategy<InvHeader> {
+public class LotTransferCalculationStrategy implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 

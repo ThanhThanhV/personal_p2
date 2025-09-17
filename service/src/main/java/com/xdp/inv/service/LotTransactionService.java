@@ -12,7 +12,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.service.strategy.LotCalculationStrategy;
+import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -58,10 +58,10 @@ public class LotTransactionService {
     final SiteService siteService;
     final WarehouseService warehouseService;
 
-    final Map<String, LotCalculationStrategy<?>> strategies = new HashMap<>();
+    final Map<String, CalculationStrategy<?>> strategies = new HashMap<>();
 
     @Autowired
-    public LotTransactionService(List<LotCalculationStrategy<?>> strategyList,
+    public LotTransactionService(List<CalculationStrategy<?>> strategyList,
                                  DataSource dataSource,
                                  LotTransactionRepo repo,
                                  LotTransactionCustomRepo customRepo,
@@ -93,7 +93,7 @@ public class LotTransactionService {
     @SuppressWarnings("unchecked")
     @Transactional
     public <T> Map<String, Object> calculate(RequestContext context, String type, T request, boolean isThrow) {
-        LotCalculationStrategy<T> strategy = (LotCalculationStrategy<T>) strategies.get(type);
+        CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
         if (ObjectUtils.isEmpty(strategy)) {
             throw new BusinessException("Unsupported type: " + type);
         }

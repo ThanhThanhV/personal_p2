@@ -184,12 +184,15 @@ public class InvHeaderService {
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
         repo.save(invHeader);
-        //khi approved thì tạo lot master
+
+        // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
+            // Tao ra Lot Master
             getLotService().createLotsFromInvHeader(context, invHeader);
+
+            // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
+            getLotTransactionService().calculate(context, invHeader.getTransaction(), invHeader, true);
         }
-        // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
-        getLotTransactionService().calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

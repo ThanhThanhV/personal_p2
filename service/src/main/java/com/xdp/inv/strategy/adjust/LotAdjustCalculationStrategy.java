@@ -1,4 +1,4 @@
-package com.xdp.inv.service.strategy;
+package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
@@ -9,6 +9,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.service.LotService;
+import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -35,7 +36,7 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy implements LotCalculationStrategy<InvHeader> {
+public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
