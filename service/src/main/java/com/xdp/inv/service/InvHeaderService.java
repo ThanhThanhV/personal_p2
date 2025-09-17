@@ -9,6 +9,8 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.strategy.CalculationStrategyFactory;
+import com.xdp.inv.strategy.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -44,6 +46,10 @@ public class InvHeaderService {
     private WorkflowService<InvHeader> workflowService;
     @Autowired
     private CodeGeneratorService codeGeneratorService;
+
+    private CalculationStrategyFactory getCalculationStrategyFactory() {
+        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    }
 
     private InvTransactionService getInvTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
@@ -184,12 +190,18 @@ public class InvHeaderService {
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
         repo.save(invHeader);
-        //khi approved thì tạo lot master
+
+        // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            getLotService().createLotsFromInvHeader(context, invHeader);
+            // Tao ra Lot Master
+            InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
+
+            // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeaderRecord, true);
+
+            // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeader, true);
         }
-        // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
-        getLotTransactionService().calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

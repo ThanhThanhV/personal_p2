@@ -15,10 +15,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 
@@ -68,12 +65,15 @@ public class LotMaster extends PersistableEntity<Long> {
     private Date expiredDate;
 
     //tổng số hàng nhập về
+    @Builder.Default
     private Double quantity = 0D;
     //số lượng còn lại
+    @Builder.Default
     private Double available = 0D;
     //đơn vị tính
     private String unit;
     //giá
+    @Builder.Default
     private Double unitCost = 0D;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
