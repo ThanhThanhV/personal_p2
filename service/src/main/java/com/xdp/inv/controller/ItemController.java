@@ -147,7 +147,7 @@ public class ItemController {
     @PostMapping("/list/suggest/{warehouseId}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getSuggest(
+    public ResponseEntity<?> getSuggestWarehouse(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable("warehouseId") Long warehouseId,
