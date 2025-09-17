@@ -81,13 +81,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
             SELECT 
                 i.id as id,
+                i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
-                i.unit as unit,
-                i.pricingMethod as pricingMethod
+                i.unit as unit
             FROM Item i
-                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-            WHERE i.companyId = :companyId and i.status =1
+                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId 
+            WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
