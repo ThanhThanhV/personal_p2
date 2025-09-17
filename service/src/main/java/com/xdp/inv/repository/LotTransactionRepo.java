@@ -123,9 +123,9 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
     Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
 
-    @Query("SELECT la.id as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
-            "la.lotId in :lotIds AND la.status = 5 group by id")
-    Map<String ,Object> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
+    @Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
+            "la.lotId in :lotIds AND la.status = 5 group by la.lotId")
+    List<Map<String ,Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
 
 
     /**

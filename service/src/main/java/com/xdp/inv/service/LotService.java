@@ -1035,16 +1035,17 @@ public class LotService {
         // Tính số lượng đã reserve cho từng lot
         Map<Long, Double> reservedQuantities = new HashMap<>();
 
-        Map<String,Object> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
-        reservedExists.forEach((key,value)->{
-        });
+        List<Map<String,Object>> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
+        reservedExists.forEach(item->{
+            reservedQuantities.put((Long)item.get("id"),(Double)item.get("quantity"));
 
+        });
 
         // Lọc ra các lot có đủ số lượng (available - reserved > 0)
         return availableLots.stream()
                 .filter(lot -> {
                     Double reserved = reservedQuantities.get(lot.getId());
-                    return lot.getAvailable() - reserved > 0;
+                    return lot.getAvailable() - reserved >= 0;
                 })
                 .collect(Collectors.toList());
     }
