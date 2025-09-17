@@ -1,9 +1,7 @@
 package com.xdp.inv.strategy.gr;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.response.InvTransactionResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
@@ -11,7 +9,7 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.InvHeaderRequest;
+import com.xdp.inv.strategy.InvHeaderRecord;
 import com.xdp.inv.strategy.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -42,7 +40,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class GoodsReceiveCalculationStrategy implements CalculationStrategy<InvHeaderRequest> {
+public class GoodsReceiveCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
 
     final DataSource dataSource;
 
@@ -59,7 +57,7 @@ public class GoodsReceiveCalculationStrategy implements CalculationStrategy<InvH
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, InvHeaderRequest request, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, InvHeaderRecord request, boolean isThrow) {
         InvHeader invHeader = request.invHeader();
         List<LotMaster> lotMasters = request.lotMasters();
 

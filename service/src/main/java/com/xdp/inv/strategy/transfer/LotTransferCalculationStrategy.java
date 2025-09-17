@@ -12,6 +12,7 @@ import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.strategy.CalculationStrategy;
+import com.xdp.inv.strategy.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -32,8 +33,6 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
-
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 
 /**
  * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
@@ -59,37 +58,22 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
 
     @Override
     public String getType() {
-        return "INV";
+        return ApplicationConstants.TransactionType.INV.name();
     }
 
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = Map.of("status", "success");
+        Map<String, Object> result = InvHeaderValidator.validate(invHeader, ApplicationConstants.TransactionType.INV.name(), isThrow);
 
-        if (ObjectUtils.isEmpty(invHeader)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        Long invHeaderId = invHeader.getId();
-        if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        if (!Objects.equals(invHeader.getTransCode(), "INV-TRN")) {
+        boolean isError = result.get("status").equals("error");
+        if (isError) {
             return result;
-        }
-
-        if (Set.of(STATUS_REJECTED,
-                ApplicationConstants.STATUS_CANCELLED,
-                ApplicationConstants.STATUS_APPROVED).contains(invHeader.getStatus())
-        ) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions =
-                customRepo.getListBy(context, invHeaderId, ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L));
+                customRepo.getListBy(context, invHeader.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L));
 
         // Gom lai du lieu IDs
         Set<Long> lotIds = new HashSet<>();
@@ -112,7 +96,7 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
         });
 
-        boolean isError = result.get("status").equals("error");
+        isError = result.get("status").equals("error");
         if (isError) {
             return result;
         }

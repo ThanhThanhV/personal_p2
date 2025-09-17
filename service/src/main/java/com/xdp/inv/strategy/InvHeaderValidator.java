@@ -16,7 +16,41 @@ public class InvHeaderValidator {
     private InvHeaderValidator() {
     }
 
-    public static Map<String, Object> validate(InvHeader invHeader, List<LotMaster> lotMasters, String checkType, boolean isThrow) {
+    public static Map<String, Object> validate(
+            InvHeader invHeader,
+            List<LotMaster> lotMasters,
+            String checkType,
+            boolean isThrow
+    ) {
+        Map<String, Object> result = validateCore(invHeader, checkType, isThrow);
+
+        if (isError(result)) {
+            return result;
+        }
+
+        if (ObjectUtils.isEmpty(lotMasters)) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
+        }
+
+        return result;
+    }
+
+    public static Map<String, Object> validate(
+            InvHeader invHeader,
+            String checkType,
+            boolean isThrow
+    ) {
+        return validateCore(invHeader, checkType, isThrow);
+    }
+
+    // -----------------------
+    // Ham chung
+    // -----------------------
+    private static Map<String, Object> validateCore(
+            InvHeader invHeader,
+            String checkType,
+            boolean isThrow
+    ) {
         Map<String, Object> result = Map.of("status", "success");
 
         if (ObjectUtils.isEmpty(invHeader)) {
@@ -40,11 +74,11 @@ public class InvHeaderValidator {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 
-        if (ObjectUtils.isEmpty(lotMasters)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
-        }
-
         return result;
+    }
+
+    private static boolean isError(Map<String, Object> result) {
+        return "error".equals(result.get("status"));
     }
 
 }

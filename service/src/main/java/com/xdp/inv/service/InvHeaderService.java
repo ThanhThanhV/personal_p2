@@ -10,6 +10,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
+import com.xdp.inv.strategy.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -193,9 +194,12 @@ public class InvHeaderService {
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             // Tao ra Lot Master
-            getLotService().createLotsFromInvHeader(context, invHeader);
+            InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
-            // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
+            // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeaderRecord, true);
+
+            // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeader, true);
         }
     }

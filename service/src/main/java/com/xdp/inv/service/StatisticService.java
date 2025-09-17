@@ -198,7 +198,7 @@ public class StatisticService {
                         Collectors.summingDouble(LotWarehouseStatistic::getAvailable)
                 ));
 
-        itemSite.setAvailable((long) totalAvailable);
+        itemSite.setAvailable(totalAvailable);
 
         // Set type dựa trên type phổ biến nhất trong lots
         String mostCommonType = lots.stream()

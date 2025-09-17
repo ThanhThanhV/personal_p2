@@ -5,5 +5,5 @@ import com.xdp.inv.model.LotMaster;
 
 import java.util.List;
 
-public record InvHeaderRequest(InvHeader invHeader, List<LotMaster> lotMasters) {
+public record InvHeaderRecord(InvHeader invHeader, List<LotMaster> lotMasters) {
 }

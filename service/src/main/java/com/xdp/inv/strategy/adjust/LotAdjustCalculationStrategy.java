@@ -10,6 +10,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategy;
+import com.xdp.inv.strategy.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -54,32 +55,17 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
     @Override
     public String getType() {
-        return ApplicationConstants.LotAction.ADJ.name();
+        return ApplicationConstants.TransactionType.ADJ.name();
     }
 
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = Map.of("status", "success");
+        Map<String, Object> result = InvHeaderValidator.validate(invHeader, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
-        if (ObjectUtils.isEmpty(invHeader)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        Long invHeaderId = invHeader.getId();
-        if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        if (!Objects.equals(invHeader.getTransCode(), ApplicationConstants.LotAction.ADJ.name())) {
+        boolean isError = result.get("status").equals("error");
+        if (isError) {
             return result;
-        }
-
-        if (Set.of(STATUS_REJECTED,
-                ApplicationConstants.STATUS_CANCELLED,
-                ApplicationConstants.STATUS_APPROVED).contains(invHeader.getStatus())
-        ) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 
         // Lay command tu transCode
@@ -91,7 +77,7 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions =
-                repo.getLotTransactionBy(context.getCompanyId(), invHeaderId);
+                repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
         // Gom lai du lieu IDs
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
@@ -158,7 +144,7 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
             processLotHistories.add(oldHistory);
         });
 
-        boolean isError = result.get("status").equals("error");
+        isError = result.get("status").equals("error");
         if (isError) {
             return result;
         }

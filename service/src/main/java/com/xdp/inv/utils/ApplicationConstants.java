@@ -161,7 +161,7 @@ public class ApplicationConstants extends Constants {
      * LOT
      */
     public enum TransactionType {
-        LOT, GI, GR
+        LOT, GI, GR, ADJ, INV
     }
 
     public enum Command {
