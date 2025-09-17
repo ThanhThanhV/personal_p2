@@ -6,13 +6,14 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.service.LotService;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -34,6 +35,11 @@ import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 
+/**
+ * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
+ * Type: INV-TRN
+ * Khi phe duyet ---> Tinh toan lai So luong So tien vao LotMaster va LotHistory
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -45,10 +51,10 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
     final DataSource dataSource;
 
     final LotTransactionCustomRepo customRepo;
+    final LotMasterRepo lotMasterRepo;
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
 
-    final LotService lotService;
     final CodeGeneratorService codeGeneratorService;
 
     @Override
@@ -113,7 +119,10 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMaster> lotMasters =
-                lotService.findDataForAdjustLot(context, lotIds, itemIds, siteIds, warehouseIds);
+                lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds,
+                        siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                );
 
         // Map LotMaster theo key
         Map<String, LotMaster> lotMasterByMap = lotMasters.stream()
@@ -187,8 +196,8 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
         try (Connection connection = DataSourceUtils.getConnection(dataSource)) {
             connection.setAutoCommit(false);
 
-            saveBatch("LotMaster", processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            saveBatch("LotHistory", processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
+            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {
@@ -226,24 +235,12 @@ public class LotTransferCalculationStrategy implements CalculationStrategy<InvHe
         return history;
     }
 
-    private void saveBatch(String label, int size, ThrowingConsumer<Connection, Exception> action,
-                           Connection connection, RequestContext context) throws Exception {
-        log.info("---> LotTransferCalculationStrategy.saveBatch() ---> {} ---> uid: {}, size: {}",
-                label, context.getRequester(), size);
-        action.accept(connection);
-    }
-
     private String generateCode(RequestContext context, Map<String, Object> request) {
         try {
             return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
-    }
-
-    @FunctionalInterface
-    private interface ThrowingConsumer<T, E extends Exception> {
-        void accept(T t) throws E;
     }
 
 }

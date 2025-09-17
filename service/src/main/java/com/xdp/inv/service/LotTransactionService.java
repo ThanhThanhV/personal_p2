@@ -12,7 +12,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.strategy.CalculationStrategy;
+import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
@@ -20,7 +20,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -39,7 +38,6 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotTransactionService {
@@ -57,12 +55,10 @@ public class LotTransactionService {
     final LotService lotService;
     final SiteService siteService;
     final WarehouseService warehouseService;
-
-    final Map<String, CalculationStrategy<?>> strategies = new HashMap<>();
+    final CalculationStrategyFactory strategyFactory;
 
     @Autowired
-    public LotTransactionService(List<CalculationStrategy<?>> strategyList,
-                                 DataSource dataSource,
+    public LotTransactionService(DataSource dataSource,
                                  LotTransactionRepo repo,
                                  LotTransactionCustomRepo customRepo,
                                  InvHeaderService invHeaderService,
@@ -70,7 +66,8 @@ public class LotTransactionService {
                                  ItemService itemService,
                                  LotService lotService,
                                  SiteService siteService,
-                                 WarehouseService warehouseService) {
+                                 WarehouseService warehouseService,
+                                 CalculationStrategyFactory strategyFactory) {
         this.dataSource = dataSource;
         this.repo = repo;
         this.customRepo = customRepo;
@@ -80,24 +77,13 @@ public class LotTransactionService {
         this.lotService = lotService;
         this.siteService = siteService;
         this.warehouseService = warehouseService;
-
-        strategyList.forEach(strategy -> strategies.put(strategy.getType(), strategy));
+        this.strategyFactory = strategyFactory;
     }
 
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return calculate(context, invHeader.getTransaction(), invHeader, true);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Transactional
-    public <T> Map<String, Object> calculate(RequestContext context, String type, T request, boolean isThrow) {
-        CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
-        if (ObjectUtils.isEmpty(strategy)) {
-            throw new BusinessException("Unsupported type: " + type);
-        }
-        return strategy.calculate(context, request, isThrow);
+        return strategyFactory.calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {

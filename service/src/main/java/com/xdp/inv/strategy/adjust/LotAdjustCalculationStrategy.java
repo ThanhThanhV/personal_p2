@@ -5,10 +5,10 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
-import com.xdp.inv.service.LotService;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
@@ -32,6 +32,11 @@ import java.util.*;
 
 import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 
+/**
+ * Transaction - Adjust - Inventory: Dieu chinh Giao dich
+ * Type: ADJ-IN (Tang) hoac ADJ-OUT (Giam)
+ * Khi phe duyet ---> Tinh toan lai So luong So tien vao LotMaster va LotHistory
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -43,10 +48,9 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
     final DataSource dataSource;
 
     final LotTransactionRepo repo;
+    final LotMasterRepo lotMasterRepo;
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
-
-    final LotService lotService;
 
     @Override
     public String getType() {
@@ -110,7 +114,10 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMaster> lotMasters =
-                lotService.findDataForAdjustLot(context, lotIds, itemIds, siteIds, warehouseIds);
+                lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds,
+                        siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                );
 
         if (ObjectUtils.isEmpty(lotMasters)) {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
