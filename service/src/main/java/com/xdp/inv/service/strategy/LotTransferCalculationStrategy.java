@@ -10,7 +10,6 @@ import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
@@ -38,7 +37,7 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy implements LotCalculationStrategy<Long> {
+public class LotTransferCalculationStrategy implements LotCalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -48,7 +47,6 @@ public class LotTransferCalculationStrategy implements LotCalculationStrategy<Lo
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
 
-    final InvHeaderService invHeaderService;
     final LotService lotService;
     final CodeGeneratorService codeGeneratorService;
 
@@ -59,10 +57,17 @@ public class LotTransferCalculationStrategy implements LotCalculationStrategy<Lo
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Long invHeaderId, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = Map.of("status", "success");
 
-        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        if (ObjectUtils.isEmpty(invHeader)) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
+        }
+
+        Long invHeaderId = invHeader.getId();
+        if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
+        }
 
         if (!Objects.equals(invHeader.getTransCode(), "INV-TRN")) {
             return result;

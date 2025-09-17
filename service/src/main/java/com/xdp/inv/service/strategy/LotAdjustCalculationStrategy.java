@@ -8,7 +8,6 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
-import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
@@ -36,7 +35,7 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy implements LotCalculationStrategy<Long> {
+public class LotAdjustCalculationStrategy implements LotCalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -46,7 +45,6 @@ public class LotAdjustCalculationStrategy implements LotCalculationStrategy<Long
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
 
-    final InvHeaderService invHeaderService;
     final LotService lotService;
 
     @Override
@@ -56,10 +54,17 @@ public class LotAdjustCalculationStrategy implements LotCalculationStrategy<Long
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Long invHeaderId, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = Map.of("status", "success");
 
-        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+        if (ObjectUtils.isEmpty(invHeader)) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
+        }
+
+        Long invHeaderId = invHeader.getId();
+        if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
+        }
 
         if (!Objects.equals(invHeader.getTransCode(), ApplicationConstants.LotAction.ADJ.name())) {
             return result;

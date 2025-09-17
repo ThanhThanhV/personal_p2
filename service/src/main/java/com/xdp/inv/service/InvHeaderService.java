@@ -44,8 +44,6 @@ public class InvHeaderService {
     private WorkflowService<InvHeader> workflowService;
     @Autowired
     private CodeGeneratorService codeGeneratorService;
-    @Autowired
-    private LotTransactionService lotTransactionService;
 
     private InvTransactionService getInvTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
@@ -53,6 +51,14 @@ public class InvHeaderService {
 
     private LotTransactionService getLotTransactionService() {
         return StaticContextAccessor.getBean(LotTransactionService.class);
+    }
+
+    private InvTransactionService getItemTransactionService() {
+        return StaticContextAccessor.getBean(InvTransactionService.class);
+    }
+
+    public LotService getLotService() {
+        return StaticContextAccessor.getBean(LotService.class);
     }
 
     @Transactional(readOnly = true)
@@ -183,7 +189,7 @@ public class InvHeaderService {
             getLotService().createLotsFromInvHeader(context, invHeader);
         }
         // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen Lot
-        lotTransactionService.calculate(context, invHeader.getTransaction(), invHeader, true);
+        getLotTransactionService().calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
@@ -278,12 +284,4 @@ public class InvHeaderService {
         return InvHeaderBatch.of(invHeaders, items);
     }
 
-    private InvTransactionService getItemTransactionService() {
-        return StaticContextAccessor.getBean(InvTransactionService.class);
-    }
-
-
-    public LotService getLotService() {
-        return StaticContextAccessor.getBean(LotService.class);
-    }
 }
