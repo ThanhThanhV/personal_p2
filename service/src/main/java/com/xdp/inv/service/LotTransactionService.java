@@ -87,7 +87,7 @@ public class LotTransactionService {
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return calculate(context, invHeader.getTransaction(), invHeaderId, true);
+        return calculate(context, invHeader.getTransaction(), invHeader, true);
     }
 
     @SuppressWarnings("unchecked")
