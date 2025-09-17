@@ -143,6 +143,24 @@ public class ItemController {
         }
     }
 
+
+    @PostMapping("/list/suggest/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggest(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody BasicSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(companyId, requester),warehouseId,search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+
     @PostMapping("/cost/{warehouseId}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

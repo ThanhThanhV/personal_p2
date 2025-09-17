@@ -151,6 +151,10 @@ public class ItemService {
     }
 
 
+    @Transactional(readOnly = true)
+    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
+        return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
+    }
 
     @Transactional(readOnly = true)
     public Page<ItemStatisticResponse> getItemStatistic(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {

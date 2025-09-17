@@ -5,6 +5,8 @@ public interface ItemSuggestResponse {
 
     String getAccountId();
 
+    String pricingMethod();
+
     String getCode();
 
     String getName();
