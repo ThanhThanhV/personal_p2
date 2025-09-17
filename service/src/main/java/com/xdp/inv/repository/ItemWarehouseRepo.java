@@ -36,6 +36,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
               AND (iw.warehouseId IN :warehouseIds)
               AND (iw.itemId IN :itemIds)
               AND (iw.unit IN :units)
+              AND (iw.status = 1)
             """)
     List<ItemWareHouse> getItemWareHouseBy(
             @Param("companyId") Long companyId,

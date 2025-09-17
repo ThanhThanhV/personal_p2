@@ -41,7 +41,7 @@ public class ItemSite extends PersistableEntity<Long> {
     private Double averageCost;
     private Double standardCost;
     private String unit;
-    private Long available;
+    private Double available;
     private String type; // Type từ lot (available, po, so, etc.)
 
     public static ItemSite of(RequestContext context,Long siteId,Long itemId) {
