@@ -68,13 +68,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM Item i
                 INNER JOIN ItemWareHouse wh ON i.id = wh.itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
                 LEFT JOIN ItemSite site ON i.id = site.itemId AND site.siteId = wh.siteId and wh.unit=site.unit 
-            WHERE i.companyId = :companyId and i.status =1
+            WHERE i.companyId = :companyId and i.status =1 and i.id= :itemId
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
     Page<ItemStatisticResponse> getItemStatistic(@Param("companyId") Long cid,
                                                  @Param("warehouseId") Long warehouseId,
+                                                 @Param("itemId") Long itemId,
                                                  @Param("keyword") String keyword, Pageable pageable);
 
 

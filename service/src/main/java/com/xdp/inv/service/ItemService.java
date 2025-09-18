@@ -8,6 +8,7 @@ import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
@@ -157,8 +158,9 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemStatisticResponse> getItemStatistic(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
+    public Page<ItemStatisticResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
+        return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId,search.getItemId(),
+                search.getKeyword(), pageable);
     }
 
 

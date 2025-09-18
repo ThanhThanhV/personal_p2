@@ -11,6 +11,8 @@ import lombok.NoArgsConstructor;
 @Builder
 public class CostItemSearch {
 
+    private Long transactionId;
+    private Long itemId;
     //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
     private String keyword = "#";
@@ -24,7 +26,6 @@ public class CostItemSearch {
             return "#";
         }
     }
-
 
     public Integer getStatus() {
         if (status == null) {

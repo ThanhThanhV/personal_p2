@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -168,7 +169,7 @@ public class ItemController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable("warehouseId") Long warehouseId,
-            @RequestBody BasicSearch search,
+            @RequestBody CostItemSearch search,
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester),warehouseId, search, pageable));
