@@ -329,83 +329,40 @@ public class StatisticService {
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
                                                 Long itemId, String unit, List<LotWarehouseStatistic> lots,
                                                 List<ItemWareHouse> itemWareHouses) {
-        // Group lots theo type và tổng hợp số lượng
-        Map<String, Double> totalByType = lots.stream()
+        // Tính một record duy nhất cho item-site-warehouse-unit
+        double totalOnHand = lots.stream()
                 .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
-                .collect(Collectors.groupingBy(
-                        LotWarehouseStatistic::getType,
-                        Collectors.summingDouble(LotWarehouseStatistic::getAvailable)
-                ));
+                .filter(lot -> "available".equalsIgnoreCase(lot.getType()))
+                .mapToDouble(LotWarehouseStatistic::getAvailable)
+                .sum();
 
-        // Lấy tất cả record hiện có cho item-unit này
-        List<ItemWareHouse> existingRecords = new ArrayList<>();
+        double totalAllocated = lots.stream()
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
+                .filter(lot -> "so".equalsIgnoreCase(lot.getType()))
+                .mapToDouble(LotWarehouseStatistic::getAvailable)
+                .sum();
 
-        // Track id các record đã xử lý để biết cái nào cần inactive
-        java.util.Set<Long> processedRecordIds = new java.util.HashSet<>();
+        double availableNet = totalOnHand - totalAllocated;
 
-        // Tạo hoặc cập nhật ItemWareHouse cho từng type với số lượng đã tổng hợp
-        totalByType.forEach((type, totalOfType) -> {
-            if (totalOfType != null && totalOfType > 0) {
-                // Tìm record hiện có cho type này
-                Optional<ItemWareHouse> existingRecord = itemWarehouseRepo
-                        .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
-                                context.getCompanyId(), siteId, warehouseId, itemId, unit);
+        Optional<ItemWareHouse> existing = itemWarehouseRepo
+                .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                        context.getCompanyId(), siteId, warehouseId, itemId, unit);
 
-                // Xác định các trường onHand, allocated và available theo type
-                double onHandQty = 0.0;
-                double allocatedQty = 0.0;
-                double availableNet = 0.0;
-
-                if ("so".equalsIgnoreCase(type)) {
-                    // Đơn hàng bán: coi như giữ chỗ (allocated) -> available âm để khi SUM ra onHand - allocated
-                    allocatedQty = totalOfType;
-                    onHandQty = 0.0;
-                    availableNet = -allocatedQty;
-                } else if ("available".equalsIgnoreCase(type)) {
-                    // Hàng đang có thực tế trên kệ
-                    onHandQty = totalOfType;
-                    allocatedQty = 0.0;
-                    availableNet = onHandQty;
-                } else {
-                    // Các loại khác (ví dụ: po - hàng đang về) không tham gia vào available ròng
-                    onHandQty = 0.0;
-                    allocatedQty = 0.0;
-                    availableNet = 0.0;
-                }
-
-                ItemWareHouse itemWareHouse;
-                if (existingRecord.isPresent()) {
-                    // Cập nhật record hiện có
-                    itemWareHouse = existingRecord.get();
-                    itemWareHouse.setOnHand(onHandQty);
-                    itemWareHouse.setAllocated(allocatedQty);
-                    itemWareHouse.setAvailable(availableNet);
-                    itemWareHouse.setUpdateBy(context.getRequester());
-                    itemWareHouse.setModifiedDate(context.getRequestTime());
-                    processedRecordIds.add(itemWareHouse.getId());
-                    log.debug("Updated ItemWareHouse for item {} unit {} type {} with onHand: {}, allocated: {}, available: {}",
-                            itemId, unit, type, onHandQty, allocatedQty, availableNet);
-                } else {
-                    // Tạo record mới
-                    itemWareHouse = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, type, availableNet);
-                    itemWareHouse.setOnHand(onHandQty);
-                    itemWareHouse.setAllocated(allocatedQty);
-                    log.debug("Created ItemWareHouse for item {} unit {} type {} with onHand: {}, allocated: {}, available: {}",
-                            itemId, unit, type, onHandQty, allocatedQty, availableNet);
-                }
-                itemWareHouses.add(itemWareHouse);
-            }
-        });
-        
-        // Đánh dấu inactive cho các record hiện có nhưng không được xử lý ở trên
-        for (ItemWareHouse record : existingRecords) {
-            if (!processedRecordIds.contains(record.getId())) {
-                record.setStatus(0); // Mark as inactive
-                record.setUpdateBy(context.getRequester());
-                record.setModifiedDate(context.getRequestTime());
-                itemWareHouses.add(record);
-                log.debug("Marked ItemWareHouse as inactive for item {} unit {}", itemId, unit);
-            }
+        if (existing.isEmpty()) {
+            ItemWareHouse created = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
+            created.setOnHand(totalOnHand);
+            created.setAllocated(totalAllocated);
+            itemWareHouses.add(created);
+            log.debug("Created ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
+                    itemId, unit, totalOnHand, totalAllocated, availableNet);
+        } else {
+            ItemWareHouse primary = existing.get();
+            primary.setOnHand(totalOnHand);
+            primary.setAllocated(totalAllocated);
+            primary.setAvailable(availableNet);
+            primary.setUpdateBy(context.getRequester());
+            primary.setModifiedDate(context.getRequestTime());
+            itemWareHouses.add(primary);
         }
     }
 

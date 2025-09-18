@@ -1,5 +1,7 @@
 package com.xdp.inv.dto.response;
 
+import java.util.List;
+
 public interface ItemSuggestResponse {
     Long getId();
 
@@ -10,4 +12,6 @@ public interface ItemSuggestResponse {
     String getName();
 
     String getUnit();
+
+    List<String> getExchanges();
 }

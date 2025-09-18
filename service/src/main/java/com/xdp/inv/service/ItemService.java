@@ -5,10 +5,7 @@ import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.response.BaseCategory;
-import com.xdp.inv.dto.response.ItemResponse;
-import com.xdp.inv.dto.response.ItemStatisticResponse;
-import com.xdp.inv.dto.response.ItemSuggestResponse;
+import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
@@ -177,6 +174,8 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
+
+
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 

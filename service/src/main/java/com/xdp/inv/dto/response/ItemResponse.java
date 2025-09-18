@@ -8,6 +8,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -46,13 +47,23 @@ public class ItemResponse {
     //tài khoản hoạch toán
     private String accountId;
 
+    private Integer status;
+    private Date createDate;
+    private String createBy;
+    private Date modifiedDate;
+    private String updateBy;
+
     private Map<String, Object> attributes;
-    private List<ItemExchangeRequest> exchangeRequests;
+    private List<ItemExchangeRequest> exchanges;
 
     public static ItemResponse of(Item item, List<ItemExchange> exchanges) {
         List<ItemExchangeRequest> exchangeRequests = exchanges.stream().map(ItemExchangeRequest::of).toList();
         return ItemResponse.builder()
                 .id(item.getId())
+                .createDate(item.getCreateDate())
+                .createBy(item.getCreateBy())
+                .modifiedDate(item.getModifiedDate())
+                .updateBy(item.getUpdateBy())
                 .code(item.getCode())
                 .sku(item.getSku())
                 .name(item.getName())
@@ -70,7 +81,7 @@ public class ItemResponse {
                 .maxOnHand(item.getMaxOnHand())
                 .accountId(item.getAccountId())
                 .attributes(item.getAttributes())
-                .exchangeRequests(exchangeRequests)
+                .exchanges(exchangeRequests)
                 .build();
     }
 }
