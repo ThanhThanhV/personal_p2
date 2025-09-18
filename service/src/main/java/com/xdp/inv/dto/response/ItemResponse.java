@@ -47,7 +47,7 @@ public class ItemResponse {
     private String accountId;
 
     private Map<String, Object> attributes;
-    private List<ItemExchangeRequest> exchangeRequests;
+    private List<ItemExchangeRequest> exchanges;
 
     public static ItemResponse of(Item item, List<ItemExchange> exchanges) {
         List<ItemExchangeRequest> exchangeRequests = exchanges.stream().map(ItemExchangeRequest::of).toList();
@@ -70,7 +70,7 @@ public class ItemResponse {
                 .maxOnHand(item.getMaxOnHand())
                 .accountId(item.getAccountId())
                 .attributes(item.getAttributes())
-                .exchangeRequests(exchangeRequests)
+                .exchanges(exchangeRequests)
                 .build();
     }
 }
