@@ -40,10 +40,10 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(14, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(13, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_ware_house( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, type, warehouse_id, site_id, item_id, unit, available) \n");
+        sql.append("id, warehouse_id, site_id, item_id, unit, available) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -54,7 +54,7 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_ware_house SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                type = ?, warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, available = ? \s
+                warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, available = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -108,12 +108,11 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, entity.getId());
-        preparedStatement.setObject(9, entity.getType());
-        preparedStatement.setObject(10, entity.getWarehouseId());
-        preparedStatement.setObject(11, entity.getSiteId());
-        preparedStatement.setObject(12, entity.getItemId());
-        preparedStatement.setObject(13, entity.getUnit());
-        preparedStatement.setObject(14, entity.getAvailable());
+        preparedStatement.setObject(9, entity.getWarehouseId());
+        preparedStatement.setObject(10, entity.getSiteId());
+        preparedStatement.setObject(11, entity.getItemId());
+        preparedStatement.setObject(12, entity.getUnit());
+        preparedStatement.setObject(13, entity.getAvailable());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWareHouse entity) throws SQLException {
@@ -121,14 +120,13 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(entity.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, entity.getStatus());
-        preparedStatement.setObject(5, entity.getType());
-        preparedStatement.setObject(6, entity.getWarehouseId());
-        preparedStatement.setObject(7, entity.getSiteId());
-        preparedStatement.setObject(8, entity.getItemId());
-        preparedStatement.setObject(9, entity.getUnit());
-        preparedStatement.setObject(10, entity.getAvailable());
-        preparedStatement.setObject(11, context.getCompanyId());
-        preparedStatement.setObject(12, entity.getId());
+        preparedStatement.setObject(5, entity.getWarehouseId());
+        preparedStatement.setObject(6, entity.getSiteId());
+        preparedStatement.setObject(7, entity.getItemId());
+        preparedStatement.setObject(8, entity.getUnit());
+        preparedStatement.setObject(9, entity.getAvailable());
+        preparedStatement.setObject(10, context.getCompanyId());
+        preparedStatement.setObject(11, entity.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
