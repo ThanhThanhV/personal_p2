@@ -33,9 +33,6 @@ public class InvTransactionService {
     private InvTransactionRepo repo;
 
     @Autowired
-    private ItemService itemService;
-
-    @Autowired
     private LotService lotService;
 
     @Autowired
@@ -77,7 +74,7 @@ public class InvTransactionService {
             warehouseIds.add(request.getToWarehouse());
         });
         Map<Long, WarehouseSiteResponse> warehouses = warehouseService.getWareHouseActive(context, warehouseIds);
-        Map<Long, ItemSuggestResponse> activeExistItems = itemService.getIdActiveByIds(context, idsMapping.keySet());
+        Map<Long, ItemSuggestResponse> activeExistItems = getItemService().getIdActiveByIds(context, idsMapping.keySet());
         requests.forEach(request -> {
             Map<String, Object> error = valid(request, activeExistItems.keySet(), warehouses);
             if (error != null && !error.isEmpty()) {
@@ -180,7 +177,7 @@ public class InvTransactionService {
 
 
         // Validate Item exists
-        Item item = itemService.findById(context, request.getItemId());
+        Item item = getItemService().findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
         //todo xử lý loại giao dịch GI,GR
         if (invHeader.getTransaction().equals("GI")) {
@@ -216,7 +213,7 @@ public class InvTransactionService {
         // Xu ly lay du lieu Item
         Map<Long, LotMaster> lotMasterByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
         // Xu ly lay du lieu Item
-        Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
         List<InvTransaction> invTransactions = new ArrayList<>();
         transactionRequests.forEach(request -> {
             valid(context, request);
@@ -252,7 +249,7 @@ public class InvTransactionService {
         valid(context, request);
         // Validate InvHeader exists
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
-        Item item = itemService.findById(context, request.getItemId());
+        Item item = getItemService().findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
         invTransaction = repo.save(invTransaction);
 
@@ -360,5 +357,9 @@ public class InvTransactionService {
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
+    }
+
+    private ItemService getItemService() {
+        return StaticContextAccessor.getBean(ItemService.class);
     }
 }
