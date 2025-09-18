@@ -171,7 +171,7 @@ public class InvHeaderService {
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_workflow);
         }
-        workflowService.start(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(),invHeader.getCode(), invHeader.getCode(), context.getLocale());
+        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(),invHeader.getCode(),  context.getLocale());
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(new Date());
         return repo.save(invHeader);
