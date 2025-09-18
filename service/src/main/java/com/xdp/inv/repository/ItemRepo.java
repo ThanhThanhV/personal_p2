@@ -10,7 +10,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -113,13 +112,43 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit,i.accountId as accountId FROM Item i" +
-            "    WHERE i.companyId = :companyId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(i.code, ''), " +
-            "               COALESCE(i.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND i.status = 1  " +
-            "    ORDER BY i.createDate DESC ")
+    @Query(value = """
+            SELECT 
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                COALESCE(
+                    ARRAY_AGG(DISTINCT e.to_unit) FILTER (WHERE e.to_unit IS NOT NULL),
+                    ARRAY[]::varchar[]
+                )                            AS exchanges
+            FROM scm_inv_service.item i
+            LEFT JOIN scm_inv_service.item_exchange e 
+                ON e.company_id = i.company_id 
+               AND e.item_id    = i.id
+            WHERE i.company_id = :companyId
+              AND (
+                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                        LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                  )
+              AND i.status = 1
+            GROUP BY i.id, i.pricing_method, i.code, i.name, i.unit
+            ORDER BY i.code DESC
+            """,
+            countQuery = """
+            SELECT COUNT(*)
+            FROM scm_inv_service.item i
+            WHERE i.company_id = :companyId
+              AND (
+                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                        LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                  )
+              AND i.status = 1
+            """,
+            nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
