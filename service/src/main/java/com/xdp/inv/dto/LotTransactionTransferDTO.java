@@ -27,6 +27,8 @@ public class LotTransactionTransferDTO {
     // Kho dieu chuyen den
     Long warehouseId;
 
+    String unit;
+
     Double quantity;
 
     Double unitCost;

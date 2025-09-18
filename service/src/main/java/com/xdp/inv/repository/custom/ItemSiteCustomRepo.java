@@ -1,9 +1,8 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.dto.ItemSiteDTO;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.models.BaseEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -67,7 +66,7 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
-    public void processSaveAll(Connection connection, RequestContext context, List<ItemSite> records) {
+    public void processSaveAll(Connection connection, RequestContext context, List<ItemSiteDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -76,8 +75,8 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
-                BaseEntity::isNew, // Kiem tra dieu kien tao moi
-                entity -> entity.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
+                ItemSiteDTO::isNew, // Kiem tra dieu kien tao moi
+                record -> record.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
 
@@ -99,40 +98,40 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         }
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSite entity) throws SQLException {
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
         preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(4, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(entity.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
+        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, entity.getId());
-        preparedStatement.setObject(9, entity.getType());
-        preparedStatement.setObject(10, entity.getSiteId());
-        preparedStatement.setObject(11, entity.getItemId());
-        preparedStatement.setObject(12, entity.getUnit());
-        preparedStatement.setObject(13, entity.getAvailable());
-        preparedStatement.setObject(14, entity.getLastCost());
-        preparedStatement.setObject(15, entity.getAverageCost());
-        preparedStatement.setObject(16, entity.getStandardCost());
+        preparedStatement.setObject(8, dto.getId());
+        preparedStatement.setObject(9, dto.getType());
+        preparedStatement.setObject(10, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getItemId());
+        preparedStatement.setObject(12, dto.getUnit());
+        preparedStatement.setObject(13, dto.getAvailable());
+        preparedStatement.setObject(14, dto.getLastCost());
+        preparedStatement.setObject(15, dto.getAverageCost());
+        preparedStatement.setObject(16, dto.getStandardCost());
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSite entity) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getRequester());
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(entity.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, entity.getStatus());
-        preparedStatement.setObject(5, entity.getType());
-        preparedStatement.setObject(7, entity.getSiteId());
-        preparedStatement.setObject(8, entity.getItemId());
-        preparedStatement.setObject(9, entity.getUnit());
-        preparedStatement.setObject(10, entity.getAvailable());
-        preparedStatement.setObject(11, entity.getLastCost());
-        preparedStatement.setObject(12, entity.getAverageCost());
-        preparedStatement.setObject(13, entity.getStandardCost());
-        preparedStatement.setObject(14, context.getCompanyId());
-        preparedStatement.setObject(15, entity.getId());
+        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
+        preparedStatement.setObject(4, dto.getStatus());
+        preparedStatement.setObject(5, dto.getType());
+        preparedStatement.setObject(6, dto.getSiteId());
+        preparedStatement.setObject(7, dto.getItemId());
+        preparedStatement.setObject(8, dto.getUnit());
+        preparedStatement.setObject(9, dto.getAvailable());
+        preparedStatement.setObject(10, dto.getLastCost());
+        preparedStatement.setObject(11, dto.getAverageCost());
+        preparedStatement.setObject(12, dto.getStandardCost());
+        preparedStatement.setObject(13, context.getCompanyId());
+        preparedStatement.setObject(14, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

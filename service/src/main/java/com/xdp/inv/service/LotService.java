@@ -13,12 +13,10 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -43,15 +41,17 @@ public class LotService {
     private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
 
-    private CalculationStrategyFactory getCalculationStrategyFactory() {
-        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
-    }
-
     @Transactional
     public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
 //        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
 //            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
 //        }
+
+        if (Set.of(ApplicationConstants.TransactionType.INV.name(), ApplicationConstants.TransactionType.ADJ.name())
+                .contains(invHeader.getTransaction())) {
+            return new InvHeaderRecord(invHeader, List.of(), List.of());
+        }
+
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
@@ -66,11 +66,12 @@ public class LotService {
             histories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), transaction.getId()));
             lotMasters.add(lotMaster);
         });
-        // Lưu tất cả lot masters trước
+
+        // Luu du lieu
         lotMasterRepo.saveAll(lotMasters);
         lotDetailRepo.saveAll(histories);
 
-        return new InvHeaderRecord(invHeader, lotMasters);
+        return new InvHeaderRecord(invHeader, lotMasters, histories);
     }
 
     @Transactional
@@ -1039,21 +1040,21 @@ public class LotService {
     private List<LotMaster> getAvailableLotsForPickWithReservation(RequestContext context, LotPickRequest request) {
         // Lấy lot khả dụng
         List<LotMaster> availableLots = getAvailableLotsForPick(context, request);
-        Map<Long,LotMaster> mapLot= availableLots.stream().collect(Collectors.toMap(LotMaster::getId,item->item));
+        Map<Long, LotMaster> mapLot = availableLots.stream().collect(Collectors.toMap(LotMaster::getId, item -> item));
         // Tính số lượng đã reserve cho từng lot
         Map<Long, Double> reservedQuantities = new HashMap<>();
 
-        List<Map<String,Object>> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
-        reservedExists.forEach(item->{
-            reservedQuantities.put((Long)item.get("id"),(Double)item.get("quantity"));
+        List<Map<String, Object>> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
+        reservedExists.forEach(item -> {
+            reservedQuantities.put((Long) item.get("id"), (Double) item.get("quantity"));
         });
 
         // Lọc ra các lot có đủ số lượng (available - reserved > 0)
         return availableLots.stream()
                 .filter(lot -> {
-                    Double reserved = reservedQuantities.getOrDefault(lot.getId(),0.0);
-                    if(reserved==null){
-                        reserved=0.0;
+                    Double reserved = reservedQuantities.getOrDefault(lot.getId(), 0.0);
+                    if (reserved == null) {
+                        reserved = 0.0;
                     }
                     return lot.getAvailable() - reserved >= 0;
                 })

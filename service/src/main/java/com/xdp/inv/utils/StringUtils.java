@@ -48,7 +48,7 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
         String[] parts = key.split(Symbol.HASHTAG.getValue());
         if (parts.length > index) {
             String value = parts[index];
-            return StringUtils.isBlank(value) || "null".equalsIgnoreCase(value) ? null : value;
+            return StringUtils.isBlank(value) || "NULL".equalsIgnoreCase(value) ? "" : value;
         }
         return null;
     }
@@ -85,8 +85,7 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
 
     public static String buildMultiKey(Object... parts) {
         return Arrays.stream(parts)
-                .filter(Objects::nonNull)
-                .map(String::valueOf)
+                .map(s -> ObjectUtils.isEmpty(s) ? "NULL" : s.toString())
                 .collect(Collectors.joining(ApplicationConstants.Symbol.HASHTAG.getValue()));
     }
 
