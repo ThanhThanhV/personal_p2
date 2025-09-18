@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.ItemSiteDTO;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -28,7 +29,12 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
     List<ItemSite> findByCompanyIdAndSiteId(@Param("companyId") Long companyId, @Param("siteId") Long siteId);
 
     @Query("""
-            SELECT is
+            SELECT NEW com.xdp.inv.dto.ItemSiteDTO(
+                    is.id, is.siteId, is.itemId, is.type, is.unit,
+                    is.available, is.lastCost, is.averageCost, is.standardCost,
+                    is.companyId, is.createDate, is.createBy, is.modifiedDate,
+                    is.updateBy, is.version, is.status
+                )
             FROM ItemSite is
             WHERE is.companyId   = :companyId
               AND (is.siteId IN :siteIds)
@@ -36,7 +42,7 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
               AND (is.unit IN :units)
               AND is.status = 1
             """)
-    List<ItemSite> getItemSiteBy(
+    List<ItemSiteDTO> getItemSiteDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("itemIds") Set<Long> itemIds,

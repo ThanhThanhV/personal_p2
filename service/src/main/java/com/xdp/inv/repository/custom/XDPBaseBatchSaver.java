@@ -79,7 +79,7 @@ public class XDPBaseBatchSaver {
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
             log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            throw new BusinessException("1997", messageDetail, e);
         }
     }
 
@@ -97,7 +97,7 @@ public class XDPBaseBatchSaver {
         }
 
         int batchSize = sqlProvider.getBatchSize();
-        StringBuilder deleteSql = sqlProvider.getInsertSql();
+        StringBuilder deleteSql = sqlProvider.getDeleteSql();
 
         try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
             int count = 0;
@@ -121,7 +121,7 @@ public class XDPBaseBatchSaver {
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
             log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            throw new BusinessException("1997", messageDetail, e);
         }
     }
 

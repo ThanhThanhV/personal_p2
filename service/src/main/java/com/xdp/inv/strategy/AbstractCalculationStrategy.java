@@ -1,15 +1,16 @@
 package com.xdp.inv.strategy;
 
+import com.xdp.inv.dto.ItemSiteDTO;
+import com.xdp.inv.dto.ItemWarehouseDTO;
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.model.ItemWareHouse;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.utils.MapperUtils;
 import lombok.AccessLevel;
@@ -33,6 +34,7 @@ public abstract class AbstractCalculationStrategy {
     final ItemWarehouseCustomRepo itemWarehouseCustomRepo;
     final ItemSiteCustomRepo itemSiteCustomRepo;
     final LotTransactionRepo lotTransactionRepo;
+    final LotTransactionCustomRepo lotTransactionCustomRepo;
 
     protected AbstractCalculationStrategy(
             DataSource dataSource,
@@ -40,7 +42,9 @@ public abstract class AbstractCalculationStrategy {
             ItemWarehouseRepo itemWarehouseRepo,
             ItemSiteRepo itemSiteRepo,
             ItemWarehouseCustomRepo itemWarehouseCustomRepo,
-            ItemSiteCustomRepo itemSiteCustomRepo, LotTransactionRepo lotTransactionRepo
+            ItemSiteCustomRepo itemSiteCustomRepo,
+            LotTransactionRepo lotTransactionRepo,
+            LotTransactionCustomRepo lotTransactionCustomRepo
     ) {
         this.dataSource = dataSource;
         this.invTransactionRepo = invTransactionRepo;
@@ -49,6 +53,7 @@ public abstract class AbstractCalculationStrategy {
         this.itemWarehouseCustomRepo = itemWarehouseCustomRepo;
         this.itemSiteCustomRepo = itemSiteCustomRepo;
         this.lotTransactionRepo = lotTransactionRepo;
+        this.lotTransactionCustomRepo = lotTransactionCustomRepo;
     }
 
     // ================== COMMON UTILS ==================
@@ -67,7 +72,7 @@ public abstract class AbstractCalculationStrategy {
                 ));
     }
 
-    protected Map<String, ItemWareHouse> getItemWarehouseByMap(
+    protected Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
             Set<Long> warehouseIds,
@@ -75,7 +80,7 @@ public abstract class AbstractCalculationStrategy {
             Set<String> units
     ) {
         return itemWarehouseRepo
-                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds, units)
+                .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds, units)
                 .stream()
                 .collect(Collectors.toMap(
                         iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
@@ -83,14 +88,14 @@ public abstract class AbstractCalculationStrategy {
                 ));
     }
 
-    protected Map<String, ItemSite> getItemSiteByMap(
+    protected Map<String, ItemSiteDTO> getItemSiteDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
             Set<Long> itemIds,
             Set<String> units
     ) {
         return itemSiteRepo
-                .getItemSiteBy(context.getCompanyId(), siteIds, itemIds, units)
+                .getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds, units)
                 .stream()
                 .collect(Collectors.toMap(
                         is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),

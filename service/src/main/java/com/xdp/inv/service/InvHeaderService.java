@@ -9,6 +9,8 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotHistoryRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -40,6 +42,10 @@ public class InvHeaderService {
 
     @Autowired
     private InvHeaderRepo repo;
+    @Autowired
+    private LotMasterRepo lotMasterRepo;
+    @Autowired
+    private LotHistoryRepo lotDetailRepo;
     @Autowired
     private WorkflowConfigService workflowConfigService;
     @Autowired
@@ -190,7 +196,6 @@ public class InvHeaderService {
         }*/
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
-        // repo.save(invHeader);
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
@@ -201,8 +206,10 @@ public class InvHeaderService {
             getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeaderRecord, true);
 
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
+            // getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }
+        // Luu du lieu
+        // repo.save(invHeader);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

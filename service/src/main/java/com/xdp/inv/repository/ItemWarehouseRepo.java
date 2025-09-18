@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.ItemWarehouseDTO;
 import com.xdp.inv.model.ItemWareHouse;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -15,22 +16,26 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
 
     @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
     Optional<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
-                                                                               @Param("siteId") Long siteId,
-                                                                               @Param("warehouseId") Long warehouseId,
-                                                                               @Param("itemId") Long itemId,
-                                                                               @Param("unit") String unit);
+                                                                                   @Param("siteId") Long siteId,
+                                                                                   @Param("warehouseId") Long warehouseId,
+                                                                                   @Param("itemId") Long itemId,
+                                                                                   @Param("unit") String unit);
 
     @Query("""
-            SELECT iw
-            FROM ItemWareHouse iw
-            WHERE iw.companyId   = :companyId
-              AND (iw.siteId IN :siteIds)
-              AND (iw.warehouseId IN :warehouseIds)
-              AND (iw.itemId IN :itemIds)
-              AND (iw.unit IN :units)
-              AND (iw.status = 1)
+            SELECT NEW com.xdp.inv.dto.ItemWarehouseDTO(
+                    iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
+                    iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
+                    iwh.updateBy, iwh.version, iwh.status
+                )
+            FROM ItemWareHouse iwh
+            WHERE iwh.companyId   = :companyId
+              AND (iwh.siteId IN :siteIds)
+              AND (iwh.warehouseId IN :warehouseIds)
+              AND (iwh.itemId IN :itemIds)
+              AND (iwh.unit IN :units)
+              AND (iwh.status = 1)
             """)
-    List<ItemWareHouse> getItemWareHouseBy(
+    List<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,

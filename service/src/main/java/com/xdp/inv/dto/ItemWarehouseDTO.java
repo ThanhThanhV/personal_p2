@@ -1,0 +1,49 @@
+package com.xdp.inv.dto;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+import java.util.Date;
+
+@Setter
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+// Hang hoa trong kho
+public class ItemWarehouseDTO extends XDPBaseDTO {
+
+    Long warehouseId;
+
+    Long siteId;
+
+    Long itemId;
+
+    String unit;
+
+    // Ton kho thuc té = onHand - allocated
+    Double available;
+
+    // So luong hang thuc té
+    Double onHand;
+
+    // Hang giu chõ
+    Double allocated;
+
+    public ItemWarehouseDTO(Long id, Long warehouseId, Long siteId, Long itemId, String unit,
+                            Double available, Double onHand, Double allocated,
+                            Long companyId, Date createDate, String createBy, Date modifiedDate,
+                            String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.warehouseId = warehouseId;
+        this.siteId = siteId;
+        this.itemId = itemId;
+        this.unit = unit;
+        this.available = available;
+        this.onHand = onHand;
+        this.allocated = allocated;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+}

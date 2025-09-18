@@ -1,5 +1,7 @@
 package com.xdp.inv.strategy.inv_header;
 
+import com.xdp.inv.dto.ItemSiteDTO;
+import com.xdp.inv.dto.ItemWarehouseDTO;
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
@@ -32,18 +34,18 @@ public class InvHeaderBusiness {
         return history;
     }
 
-    public static ItemWareHouse buildOrUpdateItemWarehouse(
+    public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
             String key,
-            Map<String, ItemWareHouse> itemWareHouseByMap,
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
             LotMaster lotMaster
     ) {
-        return itemWareHouseByMap.compute(key, (k, existing) -> {
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
-                ItemWareHouse itemWareHouse = MapperUtils.copy(lotMaster, new ItemWareHouse());
-                itemWareHouse.setId(null);
-                itemWareHouse.setVersion(0L);
-                itemWareHouse.setStatus(ApplicationConstants.STATE_ACTIVE);
-                return itemWareHouse;
+                ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMaster, new ItemWarehouseDTO());
+                itemWarehouseDTO.setId(null);
+                itemWarehouseDTO.setVersion(0L);
+                itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+                return itemWarehouseDTO;
             } else {
                 existing.setAvailable(existing.getAvailable() +
                         Optional.ofNullable(lotMaster.getAvailable()).orElse(0D));
@@ -52,21 +54,21 @@ public class InvHeaderBusiness {
         });
     }
 
-    public static ItemWareHouse buildOrUpdateItemWarehouseDiff(
+    public static ItemWarehouseDTO buildOrUpdateItemWarehouseDiff(
             String key,
-            Map<String, ItemWareHouse> itemWareHouseByMap,
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
             LotMaster lotMaster
     ) {
         double currentAvailable = Optional.ofNullable(lotMaster.getAvailable()).orElse(0D);
 
-        return itemWareHouseByMap.compute(key, (k, existing) -> {
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
-                ItemWareHouse itemWareHouse = MapperUtils.copy(lotMaster, new ItemWareHouse());
-                itemWareHouse.setId(null);
-                itemWareHouse.setVersion(0L);
-                itemWareHouse.setStatus(ApplicationConstants.STATE_ACTIVE);
-                itemWareHouse.setAvailable(-currentAvailable);
-                return itemWareHouse;
+                ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMaster, new ItemWarehouseDTO());
+                itemWarehouseDTO.setId(null);
+                itemWarehouseDTO.setVersion(0L);
+                itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+                itemWarehouseDTO.setAvailable(-currentAvailable);
+                return itemWarehouseDTO;
             } else {
                 existing.setAvailable(existing.getAvailable() - currentAvailable);
                 return existing;
@@ -75,46 +77,47 @@ public class InvHeaderBusiness {
     }
 
     // Core logic
-    private static ItemSite buildOrUpdateItemSiteBase(
+    private static ItemSiteDTO buildOrUpdateItemSiteBase(
             RequestContext context,
             String key,
-            Map<String, ItemSite> itemSiteByMap,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
             double totalAmount,
             double totalQty,
             Double lastCost
     ) {
         // Xu ly lay hoac tao moi ItemSite
-        ItemSite itemSite = itemSiteByMap.get(key);
-        if (ObjectUtils.isEmpty(itemSite)) {
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(key);
+        if (ObjectUtils.isEmpty(itemSiteDTO)) {
             String unit = StringUtils.getPart(key, 0);
             Long itemId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(key, 1)));
             Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(key, 2)));
-            itemSite = ItemSite.of(context, siteId, itemId, unit);
+            ItemSite itemSite = ItemSite.of(context, siteId, itemId, unit);
+            itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
         }
 
         // Update available
-        itemSite.setAvailable(totalAvailableByMap.getOrDefault(key, 0D));
+        itemSiteDTO.setAvailable(totalAvailableByMap.getOrDefault(key, 0D));
 
         // Tinh gia trung binh
         if (totalQty > 0) {
             double amount = totalAmount / totalQty;
-            itemSite.setStandardCost(amount);
-            itemSite.setAverageCost(amount);
+            itemSiteDTO.setStandardCost(amount);
+            itemSiteDTO.setAverageCost(amount);
         }
 
         // Last cost
-        if (lastCost != null) {
-            itemSite.setLastCost(lastCost);
+        if (ObjectUtils.isNotEmpty(lastCost)) {
+            itemSiteDTO.setLastCost(lastCost);
         }
 
-        return itemSite;
+        return itemSiteDTO;
     }
 
-    public static ItemSite buildOrUpdateItemSiteV1(
+    public static ItemSiteDTO buildOrUpdateItemSiteV1(
             RequestContext context,
             String key,
-            Map<String, ItemSite> itemSiteByMap,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
             Map<String, ItemTransactionResponse> lastTransactionByMap,
             List<ItemTransactionResponse> transactions
@@ -130,13 +133,13 @@ public class InvHeaderBusiness {
                 .map(ItemTransactionResponse::getUnitCost)
                 .orElse(null);
 
-        return buildOrUpdateItemSiteBase(context, key, itemSiteByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
+        return buildOrUpdateItemSiteBase(context, key, itemSiteDTOByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
     }
 
-    public static ItemSite buildOrUpdateItemSiteV2(
+    public static ItemSiteDTO buildOrUpdateItemSiteV2(
             RequestContext context,
             String key,
-            Map<String, ItemSite> itemSiteByMap,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
             Map<String, LotTransactionDTO> lastTransactionByMap,
             List<ItemTransactionResponse> transactions
@@ -157,13 +160,13 @@ public class InvHeaderBusiness {
                 .map(LotTransactionDTO::getUnitCost)
                 .orElse(null);
 
-        return buildOrUpdateItemSiteBase(context, key, itemSiteByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
+        return buildOrUpdateItemSiteBase(context, key, itemSiteDTOByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
     }
 
-    public static ItemSite buildOrUpdateItemSiteV3(
+    public static ItemSiteDTO buildOrUpdateItemSiteV3(
             RequestContext context,
             String key,
-            Map<String, ItemSite> itemSiteByMap,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
             Map<String, LotTransactionDTO> lastTransactionByMap,
             List<LotTransactionDTO> transactions
@@ -179,7 +182,7 @@ public class InvHeaderBusiness {
                 .map(LotTransactionDTO::getUnitCost)
                 .orElse(null);
 
-        return buildOrUpdateItemSiteBase(context, key, itemSiteByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
+        return buildOrUpdateItemSiteBase(context, key, itemSiteDTOByMap, totalAvailableByMap, totalAmount, totalQty, lastCost);
     }
 
 }
