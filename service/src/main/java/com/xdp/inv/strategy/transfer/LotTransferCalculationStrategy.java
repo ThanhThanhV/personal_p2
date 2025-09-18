@@ -1,4 +1,4 @@
-package com.xdp.inv.service.strategy;
+package com.xdp.inv.strategy.transfer;
 
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.LotTransactionTransferDTO;
@@ -6,12 +6,15 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.service.LotService;
+import com.xdp.inv.strategy.CalculationStrategy;
+import com.xdp.inv.strategy.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -31,58 +34,46 @@ import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
 
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
-
+/**
+ * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
+ * Type: INV-TRN
+ * Khi phe duyet ---> Tinh toan lai So luong So tien vao LotMaster va LotHistory
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy implements LotCalculationStrategy<InvHeader> {
+public class LotTransferCalculationStrategy implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     final DataSource dataSource;
 
     final LotTransactionCustomRepo customRepo;
+    final LotMasterRepo lotMasterRepo;
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
 
-    final LotService lotService;
     final CodeGeneratorService codeGeneratorService;
 
     @Override
     public String getType() {
-        return "INV";
+        return ApplicationConstants.TransactionType.INV.name();
     }
 
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = Map.of("status", "success");
+        Map<String, Object> result = InvHeaderValidator.validate(invHeader, ApplicationConstants.TransactionType.INV.name(), isThrow);
 
-        if (ObjectUtils.isEmpty(invHeader)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        Long invHeaderId = invHeader.getId();
-        if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
-        }
-
-        if (!Objects.equals(invHeader.getTransCode(), "INV-TRN")) {
+        boolean isError = result.get("status").equals("error");
+        if (isError) {
             return result;
-        }
-
-        if (Set.of(STATUS_REJECTED,
-                ApplicationConstants.STATUS_CANCELLED,
-                ApplicationConstants.STATUS_APPROVED).contains(invHeader.getStatus())
-        ) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions =
-                customRepo.getListBy(context, invHeaderId, ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L));
+                customRepo.getListBy(context, invHeader.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L));
 
         // Gom lai du lieu IDs
         Set<Long> lotIds = new HashSet<>();
@@ -105,14 +96,17 @@ public class LotTransferCalculationStrategy implements LotCalculationStrategy<In
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
         });
 
-        boolean isError = result.get("status").equals("error");
+        isError = result.get("status").equals("error");
         if (isError) {
             return result;
         }
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMaster> lotMasters =
-                lotService.findDataForAdjustLot(context, lotIds, itemIds, siteIds, warehouseIds);
+                lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds,
+                        siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                );
 
         // Map LotMaster theo key
         Map<String, LotMaster> lotMasterByMap = lotMasters.stream()
@@ -186,8 +180,8 @@ public class LotTransferCalculationStrategy implements LotCalculationStrategy<In
         try (Connection connection = DataSourceUtils.getConnection(dataSource)) {
             connection.setAutoCommit(false);
 
-            saveBatch("LotMaster", processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            saveBatch("LotHistory", processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
+            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {
@@ -225,24 +219,12 @@ public class LotTransferCalculationStrategy implements LotCalculationStrategy<In
         return history;
     }
 
-    private void saveBatch(String label, int size, ThrowingConsumer<Connection, Exception> action,
-                           Connection connection, RequestContext context) throws Exception {
-        log.info("---> LotTransferCalculationStrategy.saveBatch() ---> {} ---> uid: {}, size: {}",
-                label, context.getRequester(), size);
-        action.accept(connection);
-    }
-
     private String generateCode(RequestContext context, Map<String, Object> request) {
         try {
             return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
-    }
-
-    @FunctionalInterface
-    private interface ThrowingConsumer<T, E extends Exception> {
-        void accept(T t) throws E;
     }
 
 }

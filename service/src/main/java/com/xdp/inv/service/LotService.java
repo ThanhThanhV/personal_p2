@@ -13,9 +13,12 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.strategy.CalculationStrategyFactory;
+import com.xdp.inv.strategy.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,8 +43,12 @@ public class LotService {
     private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
 
+    private CalculationStrategyFactory getCalculationStrategyFactory() {
+        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    }
+
     @Transactional
-    public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
+    public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
 //        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
 //            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
 //        }
@@ -63,6 +70,7 @@ public class LotService {
         lotMasterRepo.saveAll(lotMasters);
         lotDetailRepo.saveAll(histories);
 
+        return new InvHeaderRecord(invHeader, lotMasters);
     }
 
     @Transactional

@@ -1,10 +1,10 @@
-package com.xdp.inv.service.strategy;
+package com.xdp.inv.strategy;
 
 import com.xdp.inv.dto.RequestContext;
 
 import java.util.Map;
 
-public interface LotCalculationStrategy<T> {
+public interface CalculationStrategy<T> {
 
     String getType();
 
