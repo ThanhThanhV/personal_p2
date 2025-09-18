@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
@@ -120,6 +122,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
      */
     @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
     Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
+
+    @Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
+            "la.lotId in :lotIds AND la.status = 5 group by la.lotId")
+    List<Map<String ,Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
+
 
     /**
      * Tính tổng số lượng đã reserve cho item và warehouse

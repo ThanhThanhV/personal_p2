@@ -61,9 +61,6 @@ public class InvTransactionService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_required);
         }
-        if (request.getUnitCost() == null || request.getUnitCost() < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_unit_cost_required);
-        }
     }
 
     @Transactional
