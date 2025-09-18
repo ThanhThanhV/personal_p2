@@ -13,16 +13,8 @@ import java.util.Set;
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
 
-    @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit AND iw.type = :type")
-    Optional<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnitAndType(@Param("companyId") Long companyId,
-                                                                                          @Param("siteId") Long siteId,
-                                                                                          @Param("warehouseId") Long warehouseId,
-                                                                                          @Param("itemId") Long itemId,
-                                                                                          @Param("unit") String unit,
-                                                                                          @Param("type") String type);
-
     @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
-    List<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
+    Optional<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
                                                                                @Param("siteId") Long siteId,
                                                                                @Param("warehouseId") Long warehouseId,
                                                                                @Param("itemId") Long itemId,

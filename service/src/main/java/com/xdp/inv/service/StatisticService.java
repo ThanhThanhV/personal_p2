@@ -338,9 +338,7 @@ public class StatisticService {
                 ));
 
         // Lấy tất cả record hiện có cho item-unit này
-        List<ItemWareHouse> existingRecords = itemWarehouseRepo
-                .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
-                        context.getCompanyId(), siteId, warehouseId, itemId, unit);
+        List<ItemWareHouse> existingRecords = new ArrayList<>();
 
         // Track id các record đã xử lý để biết cái nào cần inactive
         java.util.Set<Long> processedRecordIds = new java.util.HashSet<>();
@@ -350,8 +348,8 @@ public class StatisticService {
             if (totalOfType != null && totalOfType > 0) {
                 // Tìm record hiện có cho type này
                 Optional<ItemWareHouse> existingRecord = itemWarehouseRepo
-                        .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnitAndType(
-                                context.getCompanyId(), siteId, warehouseId, itemId, unit, type);
+                        .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                                context.getCompanyId(), siteId, warehouseId, itemId, unit);
 
                 // Xác định các trường onHand, allocated và available theo type
                 double onHandQty = 0.0;
