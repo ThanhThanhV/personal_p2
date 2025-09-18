@@ -63,8 +63,8 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(invHeader, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+        Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
         if (isError) {
@@ -185,7 +185,7 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
             // Update totalAvailableByMap
             String itemSiteKey = StringUtils.buildMultiKey(itemLot.getUnit(), itemLot.getItemId(), itemLot.getSiteId());
-            double newAvailable = Optional.ofNullable(itemLot.getAvailable()).orElse(0D);
+            double newAvailable = Optional.ofNullable(itemWareHouse.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
 
@@ -193,15 +193,13 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
         List<ItemSite> processItemSites = lotTransactionDTOGroupByMap
                 .entrySet()
                 .stream()
-                .map(entry -> InvHeaderBusiness.buildOrUpdateItemSite(
+                .map(entry -> InvHeaderBusiness.buildOrUpdateItemSiteV3(
                         context,
                         entry.getKey(),
                         itemSiteByMap,
                         totalAvailableByMap,
                         lastLotTransactionByMap,
-                        entry.getValue(),
-                        LotTransactionDTO::getQuantity,
-                        r -> Optional.ofNullable(r.getUnitCost()).orElse(0D)
+                        entry.getValue()
                 ))
                 .toList();
 
@@ -214,10 +212,10 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
         try (Connection connection = DataSourceUtils.getConnection(dataSource)) {
             connection.setAutoCommit(false);
 
-            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
-            CommonUtils.saveBatch(ItemWareHouse.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
-            CommonUtils.saveBatch(ItemSite.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
+//            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
+//            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+//            CommonUtils.saveBatch(ItemWareHouse.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
+//            CommonUtils.saveBatch(ItemSite.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
 
             connection.commit();
         } catch (Exception e) {

@@ -19,10 +19,11 @@ public class InvHeaderValidator {
     public static Map<String, Object> validate(
             InvHeader invHeader,
             List<LotMaster> lotMasters,
+            Integer prevStatus,
             String checkType,
             boolean isThrow
     ) {
-        Map<String, Object> result = validateCore(invHeader, checkType, isThrow);
+        Map<String, Object> result = validateBase(invHeader, prevStatus, checkType, isThrow);
 
         if (isError(result)) {
             return result;
@@ -37,17 +38,19 @@ public class InvHeaderValidator {
 
     public static Map<String, Object> validate(
             InvHeader invHeader,
+            Integer prevStatus,
             String checkType,
             boolean isThrow
     ) {
-        return validateCore(invHeader, checkType, isThrow);
+        return validateBase(invHeader, prevStatus, checkType, isThrow);
     }
 
     // -----------------------
     // Ham chung
     // -----------------------
-    private static Map<String, Object> validateCore(
+    private static Map<String, Object> validateBase(
             InvHeader invHeader,
+            Integer prevStatus,
             String checkType,
             boolean isThrow
     ) {
@@ -70,7 +73,7 @@ public class InvHeaderValidator {
                 ApplicationConstants.STATUS_REJECTED,
                 ApplicationConstants.STATUS_CANCELLED,
                 ApplicationConstants.STATUS_APPROVED
-        ).contains(invHeader.getStatus())) {
+        ).contains(prevStatus)) {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 
