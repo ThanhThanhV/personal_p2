@@ -78,6 +78,7 @@ public class LotTransactionCustomRepo {
                                 target.ref_type             AS to_ref_type,
                                 target.site_id              AS to_site_id,
                                 target.warehouse_id         AS to_warehouse_id,
+                                target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
@@ -172,6 +173,7 @@ public class LotTransactionCustomRepo {
                                 target.ref_type             AS to_ref_type,
                                 target.site_id              AS to_site_id,
                                 target.warehouse_id         AS to_warehouse_id,
+                                target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
                             FROM {db_schema}.lot_transaction main
@@ -521,6 +523,7 @@ public class LotTransactionCustomRepo {
                         .refCode(toRefCode)
                         .siteId(rs.getLong("to_site_id"))
                         .warehouseId(rs.getLong("to_warehouse_id"))
+                        .unit(rs.getString("to_unit"))
                         .quantity(Optional.ofNullable(dto.getQuantity())
                                 .orElse(0D))
                         .unitCost(Optional.ofNullable(dto.getUnitCost())

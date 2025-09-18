@@ -10,6 +10,7 @@ import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
+import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -39,7 +40,7 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeader> {
+public class LotTransferCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -84,7 +85,8 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
     }
 
     @Override
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderRecord request, boolean isThrow) {
+        InvHeader invHeader = request.invHeader();
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");

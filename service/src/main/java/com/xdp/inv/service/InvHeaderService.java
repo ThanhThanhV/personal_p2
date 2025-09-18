@@ -203,10 +203,8 @@ public class InvHeaderService {
             InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
-            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeaderRecord, true);
-
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            // getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeaderRecord, true);
         }
         // Luu du lieu
         // repo.save(invHeader);

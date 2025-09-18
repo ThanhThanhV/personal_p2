@@ -46,6 +46,12 @@ public class LotService {
 //        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
 //            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
 //        }
+
+        if (Set.of(ApplicationConstants.TransactionType.INV.name(), ApplicationConstants.TransactionType.ADJ.name())
+                .contains(invHeader.getTransaction())) {
+            return new InvHeaderRecord(invHeader, List.of(), List.of());
+        }
+
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());

@@ -12,6 +12,7 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
+import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -38,7 +39,7 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeader> {
+public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
 
     final LotMasterRepo lotMasterRepo;
     final LotMasterCustomRepo lotMasterCustomRepo;
@@ -78,7 +79,8 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
     }
 
     @Override
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderRecord request, boolean isThrow) {
+        InvHeader invHeader = request.invHeader();
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
