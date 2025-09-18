@@ -6,7 +6,6 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +30,7 @@ import java.util.Date;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotTransactionCustomRepo {
+public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
@@ -309,7 +308,8 @@ public class LotTransactionCustomRepo {
         return jdbcTemplate.queryForObject(countSql, parameters, Integer.class);
     }
 
-    private StringBuilder sqlInsertData() {
+    @Override
+    public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
         String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(23, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
@@ -321,7 +321,8 @@ public class LotTransactionCustomRepo {
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
     }
 
-    private StringBuilder sqlUpdateData() {
+    @Override
+    public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header = ?, inv_transaction_id = ?, \s
@@ -333,54 +334,41 @@ public class LotTransactionCustomRepo {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
-    public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> DTOs) {
-        if (ObjectUtils.isEmpty(DTOs)) {
-            log.error("---> LotTransactionCustomRepo.processSaveAll() ---> not_found_data_save");
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
-        }
+    @Override
+    public StringBuilder getDeleteSql() {
+        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND id = ?";
+        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+    }
 
-        // Connection connection = null;
+    public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
+        XDPBaseBatchSaver.processSaveAll(
+                connection,
+                context,
+                records,
+                LotTransactionCustomRepo.class.getSimpleName(),
+                this,
+                this::insertPrePared,
+                this::updatePrePared,
+                LotTransactionDTO::isNew, // Kiem tra dieu kien tao moi
+                record -> record.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
+        );
+    }
+
+    public void deleteByIds(RequestContext context, Set<Long> ids) {
+        Connection connection = null;
         try {
-            // connection = DataSourceUtils.getConnection(dataSource);
-            try (
-                    PreparedStatement psInsert = connection.prepareStatement(sqlInsertData().toString());
-                    PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString())
-            ) {
-                int count = 0;
-                int batchSize = 3500;
+            connection = DataSourceUtils.getConnection(dataSource);
 
-                for (LotTransactionDTO dto : DTOs) {
-                    PreparedStatement ps = dto.isNew() ? psInsert : psUpdate;
-
-                    if (dto.isNew()) {
-                        dto.setId(Optional.ofNullable(dto.getId()).orElse(snowflakeId.nextId()));
-                        insertPrePared(ps, context, dto);
-                    } else {
-                        updatePrePared(ps, context, dto);
-                    }
-
-                    ps.addBatch();
-                    count++;
-
-                    if (count % batchSize == 0) {
-                        ps.executeBatch();
-                    }
-                }
-
-                psInsert.executeBatch();
-                psUpdate.executeBatch();
-
-                log.info("---> LotTransactionCustomRepo.processSaveAll() ---> Count: {}", count);
-            }
-        } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
-            log.error("---> LotTransactionCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            XDPBaseBatchSaver.processDeleteAll(
+                    connection,
+                    context,
+                    ids,
+                    LotTransactionCustomRepo.class.getSimpleName(),
+                    this,
+                    this::deletePrepared
+            );
         } finally {
-            // DataSourceUtils.releaseConnection(connection, dataSource);
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
@@ -432,50 +420,6 @@ public class LotTransactionCustomRepo {
         preparedStatement.setObject(19, dto.getAction());
         preparedStatement.setObject(20, context.getCompanyId());
         preparedStatement.setObject(21, dto.getId());
-    }
-
-    private StringBuilder sqlDeleteData() {
-        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
-    }
-
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            log.error("---> LotTransactionCustomRepo.deleteByIds() ---> not_found_data_delete");
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
-        }
-
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-            try (PreparedStatement psDelete = connection.prepareStatement(sqlDeleteData().toString())) {
-                int count = 0;
-                int batchSize = 3500;
-
-                for (Long id : ids) {
-                    deletePrepared(psDelete, context, id);
-                    psDelete.addBatch();
-                    count++;
-
-                    if (count % batchSize == 0) {
-                        psDelete.executeBatch();
-                    }
-                }
-
-                psDelete.executeBatch();
-                log.info("---> BudgetTransactionCustomRepo.deleteByIds() ---> Count: {}", count);
-            }
-
-        } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
-            log.error("---> LotTransactionCustomRepo.deleteByIds() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
