@@ -164,6 +164,8 @@ public class WarehouseService {
     public Warehouse changeStatus(RequestContext context, Long id, Integer status) {
         Warehouse warehouse = findById(context, id);
         warehouse.changeStatus(context, status);
+        Warehouse warehouseUpdated = repo.save(warehouse);
+        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_CREATE);
         return warehouse;
     }
 

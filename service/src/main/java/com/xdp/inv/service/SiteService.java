@@ -86,6 +86,8 @@ public class SiteService {
     public Site changeStatus(RequestContext context, Long id, Integer status) {
         Site site = findById(context, id);
         site.changeStatus(context, status);
+        Site updatedSite = repo.save(site);
+        sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
         return site;
     }
 
