@@ -1038,13 +1038,15 @@ public class LotService {
         List<Map<String,Object>> reservedExists = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), mapLot.keySet());
         reservedExists.forEach(item->{
             reservedQuantities.put((Long)item.get("id"),(Double)item.get("quantity"));
-
         });
 
         // Lọc ra các lot có đủ số lượng (available - reserved > 0)
         return availableLots.stream()
                 .filter(lot -> {
-                    Double reserved = reservedQuantities.get(lot.getId());
+                    Double reserved = reservedQuantities.getOrDefault(lot.getId(),0.0);
+                    if(reserved==null){
+                        reserved=0.0;
+                    }
                     return lot.getAvailable() - reserved >= 0;
                 })
                 .collect(Collectors.toList());

@@ -42,6 +42,7 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private String unit;
     private Double available;
     //available, po, so, hand
+
     private String type;
 
     public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
