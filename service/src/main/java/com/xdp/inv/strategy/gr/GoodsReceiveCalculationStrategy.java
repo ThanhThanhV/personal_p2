@@ -1,33 +1,22 @@
 package com.xdp.inv.strategy.gr;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.response.ItemTransactionResponse;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.model.ItemWareHouse;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.strategy.*;
-import com.xdp.inv.strategy.gi.GoodsIssuesCalculationStrategy;
+import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
+import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.CommonUtils;
-import com.xdp.inv.utils.StringUtils;
-import com.xdp.lib.exceptions.BusinessException;
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * GR - Goods Receive: Nhap hang
