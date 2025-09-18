@@ -45,6 +45,7 @@ public class Item extends PersistableEntity<Long> {
     private String sku;
     private String name;
     private String description;
+    //base unit
     private String unit;
     //Loại hàng hóa
     private Long goodsTypeId;

@@ -3,15 +3,20 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.BaseCategory;
+import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.CodeGenerator;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
@@ -45,15 +50,17 @@ import java.util.stream.Stream;
 public class ItemService {
 
     private final ItemRepo itemRepo;
+    private final ItemExchangeRepo exchangeRepo;
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
+    private final InvTransactionService invTransactionService;
+    private final ItemExchangeRepo itemExchangeRepo;
     // =============== CRUD Operations ===============
 
     @Transactional
     public Item create(RequestContext context, ItemRequest request) {
         validateItemRequest(context, request);
-
         // Generate code using new architecture
         String code = generateItemCode(context, request);
         request.setCode(code);
@@ -64,23 +71,30 @@ public class ItemService {
         Item savedItem = itemRepo.save(item);
         // Send event notification
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
-
+        if(request.getExchanges()!=null){
+            createExchange(context,item,request.getExchanges());
+        }
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         return savedItem;
+    }
+
+    public void createExchange(RequestContext context,Item item, List<ItemExchangeRequest> exchanges) {
+        exchangeRepo.removeAllByItem(item.getCompanyId(),item.getId());
+        exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
     }
 
     @Transactional
     public Item update(RequestContext context, Long id, ItemRequest request) {
         Item existingItem = findById(context, id);
         validateItemRequest(context, request);
-
         // Update item properties
         existingItem.updateFrom(context, request);
         Item updatedItem = itemRepo.save(existingItem);
-
         // Send event notification
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
-
+        if(request.getExchanges()!=null){
+            createExchange(context,updatedItem,request.getExchanges());
+        }
         log.info("Updated item: {}", id);
         return updatedItem;
     }
@@ -113,6 +127,15 @@ public class ItemService {
         return itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
     }
+
+    @Transactional(readOnly = true)
+    public ItemResponse getById(RequestContext context, Long id) {
+        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
+        List<ItemExchange> exchanges= itemExchangeRepo.findActiveByItem(context.getCompanyId(),id);
+        return ItemResponse.of(item,exchanges);
+    }
+
 
     @Transactional(readOnly = true)
     public Stream<Item> findByIds(RequestContext context, Set<Long> ids) {
@@ -159,6 +182,9 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemStatisticResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
+        if(search.getTransactionId()!=null){
+            InvTransaction invTransaction= invTransactionService.findById(context,search.getTransactionId());
+        }
         return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId,search.getItemId(),
                 search.getKeyword(), pageable);
     }

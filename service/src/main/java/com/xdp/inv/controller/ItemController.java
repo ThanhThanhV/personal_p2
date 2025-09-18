@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -58,6 +59,7 @@ public class ItemController {
         }
     }
 
+
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item")
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -94,7 +96,7 @@ public class ItemController {
             @RequestHeader("uid") String requester,
             @PathVariable Long id) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findById(RequestContext.of(companyId, requester), id));
+            return ResponseUtils.handlerSuccess(itemService.getById(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

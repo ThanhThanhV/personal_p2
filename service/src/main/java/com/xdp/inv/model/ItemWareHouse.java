@@ -40,10 +40,13 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private Long siteId;
     private Long itemId;
     private String unit;
+    //tồn kho thực tế = onHand - allocated
     private Double available;
-    //available, po, so, hand
+    //số lượng hàng thực tế
+    private Double onHand;
+    //Hàng giữ chỗ
+    private Double allocated;
 
-    private String type;
 
     public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
         return ItemWareHouse.builder()
@@ -56,7 +59,6 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .status(ApplicationConstants.ENTITY_ACTIVE) // Active status
                 .itemId(statistic.getItemId())
                 .siteId(statistic.getSiteId())
-                .type(statistic.getType()) // Sử dụng type từ lot
                 .warehouseId(statistic.getWarehouseId())
                 .available(statistic.getAvailable()) // Số lượng từ 1 lot riêng lẻ
                 .unit(statistic.getUnit()) // Unit từ lot
@@ -93,7 +95,6 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .siteId(siteId)
                 .warehouseId(warehouseId)
                 .unit(unit)
-                .type(type) // Sử dụng type từ lot
                 .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
                 .build();
     }

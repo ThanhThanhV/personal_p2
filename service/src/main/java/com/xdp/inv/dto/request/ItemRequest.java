@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -46,6 +47,8 @@ public class ItemRequest implements Serializable {
     private Map<String, Object> attributes;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    private List<ItemExchangeRequest> exchanges;
 
     public String getCode() {
         if (this.code != null) {
