@@ -87,6 +87,8 @@ public class CategoryService {
         Category category = findById(context, id);
         category.changeStatus(context, status);
         Category updatedCategory = repo.save(category);
+        // Send event notification
+        sendMd(context, category, ApplicationConstants.CMD_UPDATE);
         // Update cache với BaseCategory representation
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
 
