@@ -4,6 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -22,12 +23,12 @@ public class CalculationStrategyFactory {
     }
 
     @SuppressWarnings("unchecked")
-    public <T> Map<String, Object> calculate(RequestContext context, String type, T request, boolean isThrow) {
+    public <T> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
         CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
-        if (strategy == null) {
+        if (ObjectUtils.isEmpty(strategy)) {
             throw new BusinessException("Unsupported type: " + type);
         }
-        return strategy.calculate(context, request, isThrow);
+        return strategy.calculate(context, prevStatus, request, isThrow);
     }
 
 }

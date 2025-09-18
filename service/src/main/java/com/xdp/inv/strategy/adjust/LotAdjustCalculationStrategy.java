@@ -2,21 +2,24 @@ package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.dto.LotTransactionDTO;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.LotHistory;
-import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.ItemSiteRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
+import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.repository.custom.LotHistoryCustomRepo;
 import com.xdp.inv.repository.custom.LotMasterCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.InvHeaderValidator;
+import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
+import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.lib.utils.SnowflakeId;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -28,10 +31,8 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.*;
-
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
+import java.util.stream.Collectors;
 
 /**
  * Transaction - Adjust - Inventory: Dieu chinh Giao dich
@@ -44,11 +45,13 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_REJECTED;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHeader> {
 
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
     final DataSource dataSource;
 
-    final LotTransactionRepo repo;
+    final LotTransactionRepo lotTransactionRepo;
+    final ItemSiteRepo itemSiteRepo;
+    final ItemSiteCustomRepo itemSiteCustomRepo;
+    final ItemWarehouseRepo itemWarehouseRepo;
+    final ItemWarehouseCustomRepo itemWarehouseCustomRepo;
     final LotMasterRepo lotMasterRepo;
     final LotMasterCustomRepo lotMasterCustomRepo;
     final LotHistoryCustomRepo lotHistoryCustomRepo;
@@ -60,13 +63,23 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(invHeader, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+        Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
         if (isError) {
             return result;
         }
+
+        Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
+        Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
+        Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
+        Map<String, Double> totalAvailableByMap = new HashMap<>();
+        Set<Long> lotIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> units = new HashSet<>();
 
         // Lay command tu transCode
         String command = ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransCode())
@@ -77,26 +90,48 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions =
-                repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+                lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
-        // Gom lai du lieu IDs
-        Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        for (LotTransactionDTO dto : lotTransactions) {
+            // Group by unit + itemId + siteId
+            String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            lotTransactionDTOGroupByMap
+                    .computeIfAbsent(groupKey, k -> new ArrayList<>())
+                    .add(dto);
 
-        lotTransactions.forEach(dto -> {
-            String key = StringUtils.buildMultiKey(
+            // Map theo lotId + itemId + siteId + warehouseId
+            String mapKey = StringUtils.buildMultiKey(
                     dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId()
             );
-            lotTransactionMap.put(key, dto);
+            lotTransactionMap.put(mapKey, dto);
+
+            // Cap nhap transaction cuoi cung theo ngay
+            lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
 
             Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-        });
+            Optional.ofNullable(dto.getUnit()).ifPresent(units::add);
+        }
+
+        // Lay danh sach va Map ItemWarehouse
+        Map<String, ItemWareHouse> itemWareHouseByMap = itemWarehouseRepo
+                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds, units)
+                .stream()
+                .collect(Collectors.toMap(
+                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
+                        iw -> iw
+                ));
+
+        // Lay danh sach va Map ItemSite
+        Map<String, ItemSite> itemSiteByMap = itemSiteRepo
+                .getItemSiteBy(context.getCompanyId(), siteIds, itemIds, units)
+                .stream()
+                .collect(Collectors.toMap(
+                        is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
+                        is -> is
+                ));
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMaster> lotMasters =
@@ -111,11 +146,12 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
 
         List<LotMaster> processLotMasters = new ArrayList<>();
         List<LotHistory> processLotHistories = new ArrayList<>();
+        List<ItemWareHouse> processItemWareHouses = new ArrayList<>();
 
         // Xu ly tung Lot
-        lotMasters.forEach(entity -> {
+        lotMasters.forEach(itemLot -> {
             String key = StringUtils.buildMultiKey(
-                    entity.getId(), entity.getItemId(), entity.getSiteId(), entity.getWarehouseId()
+                    itemLot.getId(), itemLot.getItemId(), itemLot.getSiteId(), itemLot.getWarehouseId()
             );
             LotTransactionDTO lotTransactionDTO = lotTransactionMap.get(key);
             if (ObjectUtils.isEmpty(lotTransactionDTO)) {
@@ -124,81 +160,70 @@ public class LotAdjustCalculationStrategy implements CalculationStrategy<InvHead
             }
 
             // Tao ra du lieu cu
-            LotMaster oldEntity = MapperUtils.copy(entity, new LotMaster());
+            LotMaster oldEntity = MapperUtils.copy(itemLot, new LotMaster());
 
             // Dieu chinh So luong & Don gia
             double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity()).orElse(0D);
-            double quantity = entity.getQuantity() + adjustQty;
+            double quantity = itemLot.getQuantity() + adjustQty;
 
-            entity.setAvailable(quantity);
-            entity.setTotalAmount(BigDecimal.valueOf(entity.getAvailable() * entity.getUnitCost()));
-            processLotMasters.add(entity);
+            itemLot.setAvailable(quantity);
+            itemLot.setTotalAmount(BigDecimal.valueOf(itemLot.getAvailable() * itemLot.getUnitCost()));
+            processLotMasters.add(itemLot);
 
             // Tao ra du lieu lich su cu va moi
-            LotHistory newHistory = buildLotHistory(entity, invHeader, command);
+            LotHistory newHistory = InvHeaderBusiness.buildLotHistory(itemLot, invHeader, command);
             newHistory.setQuantity(quantity);
             newHistory.setTotalAmount(BigDecimal.valueOf(newHistory.getQuantity() * newHistory.getUnitCost()));
 
-            LotHistory oldHistory = buildLotHistory(oldEntity, invHeader, command);
+            LotHistory oldHistory = InvHeaderBusiness.buildLotHistory(oldEntity, invHeader, command);
             processLotHistories.add(newHistory);
             processLotHistories.add(oldHistory);
+
+            // Xu ly ItemWareHouse
+            ItemWareHouse itemWareHouse = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemWareHouseByMap, itemLot);
+            processItemWareHouses.add(itemWareHouse);
+
+            // Update totalAvailableByMap
+            String itemSiteKey = StringUtils.buildMultiKey(itemLot.getUnit(), itemLot.getItemId(), itemLot.getSiteId());
+            double newAvailable = Optional.ofNullable(itemWareHouse.getAvailable()).orElse(0D);
+            totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
+
+        // Xu ly ItemTransaction de tinh gia trung binh
+        List<ItemSite> processItemSites = lotTransactionDTOGroupByMap
+                .entrySet()
+                .stream()
+                .map(entry -> InvHeaderBusiness.buildOrUpdateItemSiteV3(
+                        context,
+                        entry.getKey(),
+                        itemSiteByMap,
+                        totalAvailableByMap,
+                        lastLotTransactionByMap,
+                        entry.getValue()
+                ))
+                .toList();
 
         isError = result.get("status").equals("error");
         if (isError) {
             return result;
         }
 
-        // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
-        Connection connection = DataSourceUtils.getConnection(dataSource);
-        try {
+        // Batch save
+        try (Connection connection = DataSourceUtils.getConnection(dataSource)) {
             connection.setAutoCommit(false);
 
-            // Xu ly luu tru du lieu
-            log.info("---> LotTransactionService.processSave() ---> LotMaster ---> uid: {}, size: {}", context.getRequester(), processLotMasters.size());
-            lotMasterCustomRepo.processSaveAll(connection, context, processLotMasters);
-
-            // Xu ly luu tru du lieu
-            log.info("---> LotTransactionService.processSave() ---> LotHistory ---> uid: {}, size: {}", context.getRequester(), processLotHistories.size());
-            lotHistoryCustomRepo.processSaveAll(connection, context, processLotHistories);
+//            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
+//            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+//            CommonUtils.saveBatch(ItemWareHouse.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
+//            CommonUtils.saveBatch(ItemSite.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> LotTransactionService.processSave() ---> Catch 1: {}", e.getMessage(), e);
-            try {
-                connection.rollback();
-                throw new BusinessException("1997", e.getMessage());
-            } catch (SQLException ex) {
-                log.error("---> LotTransactionService.processSave() ---> Catch 2: {}", ex.getMessage(), ex);
-                throw new RuntimeException(ex);
-            }
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
+            log.error("---> {}.calculate() ---> Catch: {}", LotAdjustCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
         }
 
         return result;
-    }
-
-    /*private LotMaster buildOldLotMaster(LotMaster entity) {
-        LotMaster oldLot = MapperUtils.copy(entity, new LotMaster());
-        oldLot.setId(snowflakeId.nextId());
-        oldLot.setStatus(ApplicationConstants.STATE_INACTIVE);
-        return oldLot;
-    }*/
-
-    private LotHistory buildLotHistory(LotMaster source, InvHeader invHeader, String command) {
-        LotHistory history = MapperUtils.copy(source, new LotHistory());
-        history.setId(snowflakeId.nextId());
-        history.setLotMasterId(source.getId());
-        history.setTransCode(invHeader.getTransCode());
-        history.setTransDate(new Date());
-        history.setParentId(source.getId());
-        history.setParentType(LotMaster.class.getSimpleName());
-        history.setTotalAmount(BigDecimal.valueOf(source.getQuantity() * source.getUnitCost()));
-        history.setStatus(ApplicationConstants.STATE_ACTIVE);
-        history.setAction(invHeader.getTransaction());
-        history.setCommand(command);
-        return history;
     }
 
 }

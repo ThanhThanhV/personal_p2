@@ -10,7 +10,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
-import com.xdp.inv.strategy.InvHeaderRecord;
+import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -184,12 +184,13 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
         InvHeader invHeader = findById(context, id);
-        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_PENDING)) {
+        Integer prevStatus = invHeader.getStatus();
+        /*if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
-        }
+        }*/
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
-        repo.save(invHeader);
+        // repo.save(invHeader);
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
@@ -197,10 +198,10 @@ public class InvHeaderService {
             InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
-            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeaderRecord, true);
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeaderRecord, true);
 
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), invHeader, true);
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }
     }
 

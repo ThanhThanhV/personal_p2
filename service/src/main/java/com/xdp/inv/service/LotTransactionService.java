@@ -83,7 +83,7 @@ public class LotTransactionService {
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return strategyFactory.calculate(context, invHeader.getTransaction(), invHeader, true);
+        return strategyFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {
