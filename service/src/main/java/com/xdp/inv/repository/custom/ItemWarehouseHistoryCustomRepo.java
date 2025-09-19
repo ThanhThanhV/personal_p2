@@ -1,6 +1,6 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.ItemWarehouseDTO;
+import com.xdp.inv.dto.ItemWarehouseHistoryDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -65,7 +65,7 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
-    public void processSaveAll(Connection connection, RequestContext context, List<ItemWarehouseDTO> records) {
+    public void processSaveAll(Connection connection, RequestContext context, List<ItemWarehouseHistoryDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -74,7 +74,7 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
-                ItemWarehouseDTO::isNew, // Kiem tra dieu kien tao moi
+                ItemWarehouseHistoryDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
@@ -97,7 +97,7 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
         }
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
         preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
@@ -113,7 +113,7 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(13, dto.getAvailable());
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getRequester());
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
