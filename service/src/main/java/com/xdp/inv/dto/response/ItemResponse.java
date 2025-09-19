@@ -60,6 +60,7 @@ public class ItemResponse {
         List<ItemExchangeRequest> exchangeRequests = exchanges.stream().map(ItemExchangeRequest::of).toList();
         return ItemResponse.builder()
                 .id(item.getId())
+                .status(item.getStatus())
                 .createDate(item.getCreateDate())
                 .createBy(item.getCreateBy())
                 .modifiedDate(item.getModifiedDate())

@@ -119,18 +119,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
-                ARRAY(
-                    SELECT DISTINCT u
-                    FROM unnest(
-                             COALESCE(
-                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
-                                 ARRAY[]::varchar[]
-                             )
-                             || ARRAY[i.unit]
-                        ) AS t(u)
-                ) AS exchanges
-            FROM {h-schema}item i
-            LEFT JOIN {h-schema}item_exchange e 
+                COALESCE(
+                    ARRAY_AGG(DISTINCT e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL)
+                    ARRAY[]::varchar[]
+                )                            AS exchanges
+            FROM scm_inv_service.item i
+            LEFT JOIN scm_inv_service.item_exchange e 
                 ON e.company_id = i.company_id 
                AND e.item_id    = i.id
             WHERE i.company_id = :companyId
@@ -145,7 +139,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             """,
             countQuery = """
             SELECT COUNT(*)
-            FROM {h-schema}item i
+            FROM scm_inv_service.item i
             WHERE i.company_id = :companyId
               AND (
                     LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
