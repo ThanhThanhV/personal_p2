@@ -119,9 +119,15 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
-                COALESCE(
-                    ARRAY_AGG(DISTINCT e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL)
-                    ARRAY[]::varchar[]
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
                 )                            AS exchanges
             FROM scm_inv_service.item i
             LEFT JOIN scm_inv_service.item_exchange e 
