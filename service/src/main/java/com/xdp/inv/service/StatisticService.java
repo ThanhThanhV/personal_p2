@@ -40,6 +40,8 @@ public class StatisticService {
                 .getAllLotActive(context.getCompanyId(), siteId, warehouseId)
                 .collect(Collectors.groupingBy(lot -> lot.getItemId() + "_" + lot.getUnit()));
 
+        log.info("Found {} item-unit combinations to process", lotGroupedByItemAndUnit.size());
+        
         List<ItemWareHouse> itemWareHouses = new ArrayList<>();
         List<ItemSite> itemSites = new ArrayList<>();
         // Xử lý từng item-unit combination
@@ -47,6 +49,8 @@ public class StatisticService {
             try {
                 Long itemId = lots.get(0).getItemId();
                 String unit = lots.get(0).getUnit();
+                
+                log.debug("Processing item-unit combination: {} ({} lots)", itemUnitKey, lots.size());
                 
                 // Tạo ItemWareHouse tổng hợp cho item-unit (group theo type)
                 createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWareHouses);
@@ -63,11 +67,26 @@ public class StatisticService {
         if (!itemWareHouses.isEmpty()) {
             itemWarehouseRepo.saveAll(itemWareHouses);
             log.info("Saved {} ItemWareHouse records", itemWareHouses.size());
+            
+            // Log summary of saved data
+            double totalOnHand = itemWareHouses.stream().mapToDouble(ItemWareHouse::getOnHand).sum();
+            double totalAllocated = itemWareHouses.stream().mapToDouble(ItemWareHouse::getAllocated).sum();
+            double totalAvailable = itemWareHouses.stream().mapToDouble(ItemWareHouse::getAvailable).sum();
+            log.info("ItemWareHouse summary - Total onHand: {}, Total allocated: {}, Total available: {}", 
+                    totalOnHand, totalAllocated, totalAvailable);
+        } else {
+            log.warn("No ItemWareHouse records to save - check if lot data exists");
         }
 
         if (!itemSites.isEmpty()) {
             itemSiteRepo.saveAll(itemSites);
             log.info("Saved {} ItemSite records", itemSites.size());
+            
+            // Log summary of saved data
+            double totalSiteAvailable = itemSites.stream().mapToDouble(ItemSite::getAvailable).sum();
+            log.info("ItemSite summary - Total available: {}", totalSiteAvailable);
+        } else {
+            log.warn("No ItemSite records to save - check if lot data exists");
         }
 
         log.info("Completed warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
@@ -166,31 +185,37 @@ public class StatisticService {
      * Tính toán số lượng tổng hợp cho ItemSite dựa trên type của lot
      */
     private void calculateQuantities(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
+        // Log để debug dữ liệu đầu vào
+        log.debug("Calculating quantities for ItemSite item {} unit {}: {} lots", 
+                itemSite.getItemId(), itemSite.getUnit(), lots.size());
+        
         // Tính tổng available (onHand) - tất cả lot có available > 0
         double totalAvailable = lots.stream()
-                .filter(lot -> lot.getAvailable() > 0)
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
 
-        // Tính tổng onPO - các lot có type = "po"
+        // Tính tổng onPO - các lot có type = "po" và available > 0
         double totalOnPO = lots.stream()
-                .filter(lot -> "po".equalsIgnoreCase(lot.getType()) && lot.getAvailable() > 0)
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
+                .filter(lot -> "po".equalsIgnoreCase(lot.getType()))
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
 
-        // Tính tổng onSO - các lot có type = "so"
+        // Tính tổng onSO - các lot có type = "so" và available > 0
         double totalOnSO = lots.stream()
-                .filter(lot -> "so".equalsIgnoreCase(lot.getType()) && lot.getAvailable() > 0)
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
+                .filter(lot -> "so".equalsIgnoreCase(lot.getType()))
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
 
         // Log thông tin để debug
-        log.debug("Item {} - Available: {}, OnPO: {}, OnSO: {}", 
-                itemSite.getItemId(), totalAvailable, totalOnPO, totalOnSO);
+        log.debug("Item {} unit {} - Available: {}, OnPO: {}, OnSO: {}", 
+                itemSite.getItemId(), itemSite.getUnit(), totalAvailable, totalOnPO, totalOnSO);
 
         // Tính tổng cho các type khác (nếu có)
         Map<String, Double> otherTypes = lots.stream()
-                .filter(lot -> lot.getAvailable() > 0)
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
                 .filter(lot -> !"po".equalsIgnoreCase(lot.getType()) && !"so".equalsIgnoreCase(lot.getType()))
                 .collect(Collectors.groupingBy(
                         LotWarehouseStatistic::getType,
@@ -201,7 +226,7 @@ public class StatisticService {
 
         // Set type dựa trên type phổ biến nhất trong lots
         String mostCommonType = lots.stream()
-                .filter(lot -> lot.getAvailable() > 0)
+                .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
                 .collect(Collectors.groupingBy(LotWarehouseStatistic::getType, Collectors.counting()))
                 .entrySet().stream()
                 .max(Map.Entry.comparingByValue())
@@ -211,7 +236,8 @@ public class StatisticService {
         
         // Log các type khác để debug
         if (!otherTypes.isEmpty()) {
-            log.debug("Found other types for item {}: {}", itemSite.getItemId(), otherTypes);
+            log.debug("Found other types for item {} unit {}: {}", 
+                    itemSite.getItemId(), itemSite.getUnit(), otherTypes);
         }
     }
 
@@ -329,40 +355,59 @@ public class StatisticService {
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
                                                 Long itemId, String unit, List<LotWarehouseStatistic> lots,
                                                 List<ItemWareHouse> itemWareHouses) {
-        // Tính một record duy nhất cho item-site-warehouse-unit
+        // Log để debug dữ liệu đầu vào
+        log.debug("Processing lots for item {} unit {}: {} lots", itemId, unit, lots.size());
+        for (LotWarehouseStatistic lot : lots) {
+            log.debug("Lot: type={}, available={}, itemId={}, unit={}", 
+                    lot.getType(), lot.getAvailable(), lot.getItemId(), lot.getUnit());
+        }
+
+        // Tính tổng available (tất cả lot có available > 0) - đây là onHand thực tế
         double totalOnHand = lots.stream()
                 .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
-                .filter(lot -> "available".equalsIgnoreCase(lot.getType()))
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
 
+        // Tính tổng allocated (các lot có type = "so" và available > 0)
         double totalAllocated = lots.stream()
                 .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
                 .filter(lot -> "so".equalsIgnoreCase(lot.getType()))
                 .mapToDouble(LotWarehouseStatistic::getAvailable)
                 .sum();
 
+        // Available = onHand - allocated
         double availableNet = totalOnHand - totalAllocated;
 
-        Optional<ItemWareHouse> existing = itemWarehouseRepo
-                .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
-                        context.getCompanyId(), siteId, warehouseId, itemId, unit);
+        log.debug("Calculated for item {} unit {}: onHand={}, allocated={}, available={}", 
+                itemId, unit, totalOnHand, totalAllocated, availableNet);
 
-        if (existing.isEmpty()) {
-            ItemWareHouse created = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
-            created.setOnHand(totalOnHand);
-            created.setAllocated(totalAllocated);
-            itemWareHouses.add(created);
-            log.debug("Created ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
-                    itemId, unit, totalOnHand, totalAllocated, availableNet);
+        // Chỉ tạo/cập nhật record nếu có dữ liệu thực tế
+        if (totalOnHand > 0 || totalAllocated > 0 || availableNet != 0) {
+            Optional<ItemWareHouse> existing = itemWarehouseRepo
+                    .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                            context.getCompanyId(), siteId, warehouseId, itemId, unit);
+
+            if (existing.isEmpty()) {
+                ItemWareHouse created = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
+                created.setOnHand(totalOnHand);
+                created.setAllocated(totalAllocated);
+                itemWareHouses.add(created);
+                log.debug("Created ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
+                        itemId, unit, totalOnHand, totalAllocated, availableNet);
+            } else {
+                ItemWareHouse primary = existing.get();
+                primary.setOnHand(totalOnHand);
+                primary.setAllocated(totalAllocated);
+                primary.setAvailable(availableNet);
+                primary.setUpdateBy(context.getRequester());
+                primary.setModifiedDate(context.getRequestTime());
+                itemWareHouses.add(primary);
+                log.debug("Updated ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
+                        itemId, unit, totalOnHand, totalAllocated, availableNet);
+            }
         } else {
-            ItemWareHouse primary = existing.get();
-            primary.setOnHand(totalOnHand);
-            primary.setAllocated(totalAllocated);
-            primary.setAvailable(availableNet);
-            primary.setUpdateBy(context.getRequester());
-            primary.setModifiedDate(context.getRequestTime());
-            itemWareHouses.add(primary);
+            log.debug("Skipping ItemWareHouse creation for item {} unit {} - no data (onHand: {}, allocated: {}, available: {})",
+                    itemId, unit, totalOnHand, totalAllocated, availableNet);
         }
     }
 
