@@ -4,6 +4,7 @@ import com.xdp.inv.cache.ItemExchangeCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.response.ItemResponse;
+import com.xdp.inv.dto.response.ItemWareHouseResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
@@ -13,9 +14,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -228,5 +235,101 @@ public class ItemExchangeService {
                 .ifPresent(e -> {
                     throw new RuntimeException("Item exchange already exists for item, fromUnit and toUnit");
                 });
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, ItemWareHouseResponse itemWareHouse) {
+        return convertToAllUnits(context,itemWareHouse.getId(),itemWareHouse.getAvailable(),itemWareHouse.getUnit());
+    }
+
+    /**
+     * Convert a given quantity for an item into ALL available units using cached exchanges.
+     * If fromUnit is null, defaults to the item's base unit.
+     * Returns a map of unit -> convertedQuantity (including the source unit itself).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity, String fromUnit) {
+        if (quantity == null || quantity <= 0) {
+            return Map.of();
+        }
+
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            return Map.of();
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        String baseUnit = itemResponse.getUnit();
+        String sourceUnit = (fromUnit == null || fromUnit.isBlank()) ? baseUnit : fromUnit;
+
+        // Build bidirectional graph of unit conversions
+        Map<String, Map<String, Double>> graph = new HashMap<>();
+        // Ensure nodes exist
+        if (baseUnit != null) {
+            graph.putIfAbsent(baseUnit, new HashMap<>());
+        }
+        for (var req : itemResponse.getExchanges()) {
+            if (req.getFromUnit() == null || req.getToUnit() == null || req.getRate() == null || req.getRate() <= 0) {
+                continue;
+            }
+            graph.putIfAbsent(req.getFromUnit(), new HashMap<>());
+            graph.putIfAbsent(req.getToUnit(), new HashMap<>());
+            // from -> to with rate
+            graph.get(req.getFromUnit()).put(req.getToUnit(), req.getRate());
+            // to -> from with inverse rate
+            graph.get(req.getToUnit()).put(req.getFromUnit(), 1.0 / req.getRate());
+        }
+
+        if (!graph.containsKey(sourceUnit)) {
+            // If source unit not present in graph, consider only the source itself
+            return Map.of(sourceUnit, quantity);
+        }
+
+        // BFS to compute multiplicative factor from source to all reachable units
+        Map<String, Double> unitFactor = new HashMap<>();
+        Set<String> visited = new HashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        unitFactor.put(sourceUnit, 1.0);
+        visited.add(sourceUnit);
+        queue.add(sourceUnit);
+        while (!queue.isEmpty()) {
+            String u = queue.poll();
+            double factorU = unitFactor.get(u);
+            Map<String, Double> neighbors = graph.getOrDefault(u, Map.of());
+            for (Map.Entry<String, Double> e : neighbors.entrySet()) {
+                String v = e.getKey();
+                double w = e.getValue();
+                if (!visited.contains(v)) {
+                    unitFactor.put(v, factorU * w);
+                    visited.add(v);
+                    queue.add(v);
+                }
+            }
+        }
+
+        // Build result: unit -> converted quantity (rounded to 6 decimals)
+        Map<String, Double> result = new HashMap<>();
+        for (Map.Entry<String, Double> e : unitFactor.entrySet()) {
+            result.put(e.getKey(), round(e.getValue() * quantity, 6));
+        }
+        // Ensure base unit and source unit present
+        if (baseUnit != null && !result.containsKey(baseUnit) && sourceUnit.equals(baseUnit)) {
+            result.put(baseUnit, round(quantity, 6));
+        }
+        if (!result.containsKey(sourceUnit)) {
+            result.put(sourceUnit, round(quantity, 6));
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity) {
+        return convertToAllUnits(context, itemId, quantity, null);
+        
+    }
+
+    private double round(double value, int scale) {
+        double p = Math.pow(10, scale);
+        return Math.round(value * p) / p;
     }
 }

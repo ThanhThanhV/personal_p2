@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.ItemWarehouseDTO;
+import com.xdp.inv.dto.response.ItemWareHouseResponse;
 import com.xdp.inv.model.ItemWareHouse;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +21,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
                                                                                    @Param("warehouseId") Long warehouseId,
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
+
+    @Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
+            " FROM ItemWareHouse iw inner join Item i on i.id = iw.itemId " +
+            " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId " )
+    Optional<ItemWareHouseResponse> getItemWareHouseBy(@Param("companyId") Long companyId,
+                                                                           @Param("warehouseId") Long warehouseId,
+                                                                           @Param("itemId") Long itemId);
 
     @Query("""
             SELECT NEW com.xdp.inv.dto.ItemWarehouseDTO(
