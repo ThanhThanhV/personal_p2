@@ -26,6 +26,7 @@ public interface LotMasterRequest {
 
     Double getQuantity();
     String getUnit();
+    String getBaseUnit();
     Double getCost();
     BigDecimal getTotalAmount();
     String getState();

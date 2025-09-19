@@ -2,6 +2,7 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @RestController
 @RequestMapping("/exchange")
@@ -93,20 +95,6 @@ public class ItemExchangeController {
         }
     }
 
-    @GetMapping("/item/{itemId}")
-    @Operation(summary = "Get all exchange rates for an item")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getByItem(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long itemId) {
-        try {
-            return ResponseUtils.handlerSuccess(itemExchangeService.listActiveByItem(RequestContext.of(companyId, requester), itemId));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
     @PostMapping("/convert")
     @Operation(summary = "Convert quantity between units")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -142,6 +130,25 @@ public class ItemExchangeController {
         try {
             List<String> units = itemExchangeService.getAvailableUnits(RequestContext.of(companyId, requester), itemId);
             return ResponseUtils.handlerSuccess(Map.of("units", units, "itemId", itemId));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @GetMapping("/item/{itemId}")
+    @Operation(summary = "Get item with exchanges using cache")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemWithExchanges(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long itemId) {
+        try {
+            Optional<ItemResponse> response = itemExchangeService.getItemWithExchanges(RequestContext.of(companyId, requester), itemId);
+            if (response.isPresent()) {
+                return ResponseUtils.handlerSuccess(response.get());
+            } else {
+                return ResponseUtils.handlerSuccess(Map.of("message", "Item not found", "itemId", itemId));
+            }
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

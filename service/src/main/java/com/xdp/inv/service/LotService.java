@@ -40,6 +40,7 @@ public class LotService {
     private final LotHistoryRepo lotDetailRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
+    private final ItemExchangeService itemExchangeService;
 
     @Transactional
     public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
@@ -51,7 +52,6 @@ public class LotService {
                 .contains(invHeader.getTransaction())) {
             return new InvHeaderRecord(invHeader, List.of(), List.of());
         }
-
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
@@ -63,6 +63,13 @@ public class LotService {
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
+            if(!transaction.getBaseUnit().equals(transaction.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
+                lotMaster.setQuantity(baseQuantity);
+                lotMaster.setUnit(transaction.getBaseUnit());
+                Double amount= transaction.getTotalAmount().longValue()/baseQuantity;
+                lotMaster.setUnitCost(amount);
+            }
             histories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), transaction.getId()));
             lotMasters.add(lotMaster);
         });

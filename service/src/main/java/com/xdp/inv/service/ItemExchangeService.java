@@ -1,7 +1,9 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.cache.ItemExchangeCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
@@ -11,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,6 +23,7 @@ import java.util.Optional;
 public class ItemExchangeService {
 
     private final ItemExchangeRepo itemExchangeRepo;
+    private final ItemExchangeCacheService cacheService;
 
     @Transactional
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
@@ -28,7 +32,12 @@ public class ItemExchangeService {
         Item tempItem = new Item();
         tempItem.setId(request.getItemId());
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
-        return itemExchangeRepo.save(entity);
+        ItemExchange saved = itemExchangeRepo.save(entity);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), request.getItemId());
+        
+        return saved;
     }
 
     @Transactional
@@ -41,14 +50,24 @@ public class ItemExchangeService {
             validateUnique(context, request);
         }
         existing.updateFrom(context, request);
-        return itemExchangeRepo.save(existing);
+        ItemExchange saved = itemExchangeRepo.save(existing);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
+        
+        return saved;
     }
 
     @Transactional
     public ItemExchange changeStatus(RequestContext context, Long id, Integer status) {
         ItemExchange existing = findById(context, id);
         existing.changeStatus(context, status);
-        return itemExchangeRepo.save(existing);
+        ItemExchange saved = itemExchangeRepo.save(existing);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
+        
+        return saved;
     }
 
     @Transactional(readOnly = true)
@@ -63,7 +82,15 @@ public class ItemExchangeService {
     }
 
     /**
-     * Convert quantity from one unit to another using exchange rates
+     * Get Item with exchanges using cache
+     */
+    @Transactional(readOnly = true)
+    public Optional<ItemResponse> getItemWithExchanges(RequestContext context, Long itemId) {
+        return cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+    }
+
+    /**
+     * Convert quantity from one unit to another using exchange rates with cache
      * @param context Request context
      * @param itemId Item ID
      * @param fromUnit Source unit
@@ -82,9 +109,28 @@ public class ItemExchangeService {
             return quantity;
         }
 
+        // Get item with exchanges from cache
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
+            return quantity;
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
+                .map(req -> {
+                    ItemExchange exchange = new ItemExchange();
+                    exchange.setFromUnit(req.getFromUnit());
+                    exchange.setToUnit(req.getToUnit());
+                    exchange.setRate(req.getRate());
+                    return exchange;
+                })
+                .toList();
+
         // Find direct conversion rate
-        Optional<ItemExchange> directExchange = itemExchangeRepo.findByUnique(
-                context.getCompanyId(), itemId, fromUnit, toUnit);
+        Optional<ItemExchange> directExchange = itemExchanges.stream()
+                .filter(ex -> fromUnit.equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                .findFirst();
         
         if (directExchange.isPresent()) {
             Double rate = directExchange.get().getRate();
@@ -94,8 +140,9 @@ public class ItemExchangeService {
         }
 
         // Find reverse conversion rate (toUnit -> fromUnit)
-        Optional<ItemExchange> reverseExchange = itemExchangeRepo.findByUnique(
-                context.getCompanyId(), itemId, toUnit, fromUnit);
+        Optional<ItemExchange> reverseExchange = itemExchanges.stream()
+                .filter(ex -> toUnit.equals(ex.getFromUnit()) && fromUnit.equals(ex.getToUnit()))
+                .findFirst();
         
         if (reverseExchange.isPresent()) {
             Double rate = reverseExchange.get().getRate();
@@ -104,15 +151,13 @@ public class ItemExchangeService {
             }
         }
 
-        // If no direct conversion found, try to find through base unit
-        List<ItemExchange> itemExchanges = itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemId);
-        
-        // Try to find path: fromUnit -> baseUnit -> toUnit
+        // Try to find path: fromUnit -> intermediate -> toUnit
         for (ItemExchange exchange : itemExchanges) {
             if (fromUnit.equals(exchange.getFromUnit())) {
                 // Found fromUnit -> someUnit, try to find someUnit -> toUnit
-                Optional<ItemExchange> secondExchange = itemExchangeRepo.findByUnique(
-                        context.getCompanyId(), itemId, exchange.getToUnit(), toUnit);
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> exchange.getToUnit().equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                        .findFirst();
                 
                 if (secondExchange.isPresent()) {
                     Double firstRate = exchange.getRate();
@@ -124,12 +169,13 @@ public class ItemExchangeService {
             }
         }
 
-        // Try reverse path: fromUnit -> someUnit <- toUnit
+        // Try reverse path: fromUnit -> intermediate <- toUnit
         for (ItemExchange exchange : itemExchanges) {
             if (toUnit.equals(exchange.getFromUnit())) {
                 // Found toUnit -> someUnit, try to find fromUnit -> someUnit
-                Optional<ItemExchange> secondExchange = itemExchangeRepo.findByUnique(
-                        context.getCompanyId(), itemId, fromUnit, exchange.getToUnit());
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> fromUnit.equals(ex.getFromUnit()) && exchange.getToUnit().equals(ex.getToUnit()))
+                        .findFirst();
                 
                 if (secondExchange.isPresent()) {
                     Double firstRate = secondExchange.get().getRate();
@@ -146,20 +192,34 @@ public class ItemExchangeService {
     }
 
     /**
-     * Get all possible units for an item (including base unit and exchange units)
+     * Get all possible units for an item (including base unit and exchange units) using cache
      * @param context Request context
      * @param itemId Item ID
      * @return List of available units
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableUnits(RequestContext context, Long itemId) {
-        List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemId);
-        
-        return exchanges.stream()
-                .flatMap(exchange -> List.of(exchange.getFromUnit(), exchange.getToUnit()).stream())
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            return List.of();
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        List<String> units = itemResponse.getExchanges().stream()
+                .flatMap(req -> List.of(req.getFromUnit(), req.getToUnit()).stream())
                 .distinct()
                 .sorted()
                 .toList();
+        
+        // Add base unit if not already included
+        String baseUnit = itemResponse.getUnit();
+        if (baseUnit != null && !units.contains(baseUnit)) {
+            units = new ArrayList<>(units);
+            units.add(baseUnit);
+            units.sort(String::compareTo);
+        }
+        
+        return units;
     }
 
     private void validateUnique(RequestContext context, ItemExchangeRequest request) {
