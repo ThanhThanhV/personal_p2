@@ -22,13 +22,13 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
     String unit;
 
-    // Ton kho thuc té = onHand - allocated
+    // Ton kho thuc te = onHand - allocated
     Double available;
 
-    // So luong hang thuc té
+    // So luong hang thuc te
     Double onHand;
 
-    // Hang giu chõ
+    // Hang giu cho
     Double allocated;
 
     public ItemWarehouseDTO(Long id, Long warehouseId, Long siteId, Long itemId, String unit,
