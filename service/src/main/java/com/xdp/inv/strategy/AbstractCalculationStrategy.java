@@ -8,9 +8,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
-import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.utils.MapperUtils;
 import lombok.AccessLevel;
@@ -29,29 +27,35 @@ public abstract class AbstractCalculationStrategy {
     final DataSource dataSource;
 
     final InvTransactionRepo invTransactionRepo;
-    final ItemWarehouseRepo itemWarehouseRepo;
     final ItemSiteRepo itemSiteRepo;
-    final ItemWarehouseCustomRepo itemWarehouseCustomRepo;
     final ItemSiteCustomRepo itemSiteCustomRepo;
+    final ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
+    final ItemWarehouseRepo itemWarehouseRepo;
+    final ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+    final ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
     final LotTransactionRepo lotTransactionRepo;
     final LotTransactionCustomRepo lotTransactionCustomRepo;
 
     protected AbstractCalculationStrategy(
             DataSource dataSource,
             InvTransactionRepo invTransactionRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
             ItemSiteRepo itemSiteRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
             ItemSiteCustomRepo itemSiteCustomRepo,
+            ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo,
+            ItemWarehouseRepo itemWarehouseRepo,
+            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
+            ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo,
             LotTransactionRepo lotTransactionRepo,
             LotTransactionCustomRepo lotTransactionCustomRepo
     ) {
         this.dataSource = dataSource;
         this.invTransactionRepo = invTransactionRepo;
-        this.itemWarehouseRepo = itemWarehouseRepo;
         this.itemSiteRepo = itemSiteRepo;
-        this.itemWarehouseCustomRepo = itemWarehouseCustomRepo;
         this.itemSiteCustomRepo = itemSiteCustomRepo;
+        this.itemSiteHistoryCustomRepo = itemSiteHistoryCustomRepo;
+        this.itemWarehouseRepo = itemWarehouseRepo;
+        this.itemWarehouseCustomRepo = itemWarehouseCustomRepo;
+        this.itemWarehouseHistoryCustomRepo = itemWarehouseHistoryCustomRepo;
         this.lotTransactionRepo = lotTransactionRepo;
         this.lotTransactionCustomRepo = lotTransactionCustomRepo;
     }

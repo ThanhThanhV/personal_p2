@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.InvTransactionDTO;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
-
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
@@ -61,7 +61,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("headerIds") Set<Long> headerIds);
 
 
-
     @Query("SELECT trans.id as id, trans.itemId as itemId,trans.invHeader as invHeader, i.name as itemName, i.code as itemCode, trans.fromSite as fromSite ," +
             " trans.fromWarehouse as fromWarehouse, trans.toSite as toSite, trans.toWarehouse as toWarehouse, " +
             " trans.quantity as quantity, trans.totalAmount as totalAmount, trans.unitCost as unitCost, trans.unit as unit," +
@@ -94,10 +93,32 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Pageable pageable
     );
 
-
-
-
-
-
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.InvTransactionDTO(
+                trans.id, trans.code, trans.invHeader, trans.itemId, trans.itemCode,
+                trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
+                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+                INNER JOIN Item it ON it.id = trans.itemId
+            WHERE trans.companyId = :cid
+              AND (
+                    trans.invHeader = :invHeader
+                    OR trans.status = 1
+                  )
+              AND trans.fromWarehouse IN :warehouseIds
+              AND trans.fromSite IN :siteIds
+              AND trans.itemId IN :itemIds
+            ORDER BY trans.createDate DESC
+            """)
+    List<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invHeader") Long invHeader,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("itemIds") Set<Long> itemIds
+    );
 
 }

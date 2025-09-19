@@ -1,8 +1,6 @@
 package com.xdp.inv.strategy.gr;
 
-import com.xdp.inv.dto.ItemSiteDTO;
-import com.xdp.inv.dto.ItemWarehouseDTO;
-import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.*;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemWareHouse;
@@ -11,9 +9,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
-import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
@@ -49,20 +45,24 @@ public class GoodsReceiveCalculationStrategy
     protected GoodsReceiveCalculationStrategy(
             DataSource dataSource,
             InvTransactionRepo invTransactionRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
             ItemSiteRepo itemSiteRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
             ItemSiteCustomRepo itemSiteCustomRepo,
+            ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo,
+            ItemWarehouseRepo itemWarehouseRepo,
+            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
+            ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo,
             LotTransactionRepo lotTransactionRepo,
             LotTransactionCustomRepo lotTransactionCustomRepo
     ) {
         super(
                 dataSource,
                 invTransactionRepo,
-                itemWarehouseRepo,
                 itemSiteRepo,
-                itemWarehouseCustomRepo,
                 itemSiteCustomRepo,
+                itemSiteHistoryCustomRepo,
+                itemWarehouseRepo,
+                itemWarehouseCustomRepo,
+                itemWarehouseHistoryCustomRepo,
                 lotTransactionRepo,
                 lotTransactionCustomRepo
         );
@@ -83,6 +83,8 @@ public class GoodsReceiveCalculationStrategy
         );
 
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
+        List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
+        List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -98,19 +100,19 @@ public class GoodsReceiveCalculationStrategy
         });
 
         // Lay danh sach va Map Item tu InvTransaction
-        Map<String, List<ItemTransactionResponse>> itemTransactionResponseGroupByMap = new HashMap<>();
-        Map<String, ItemTransactionResponse> lastTransactionResponseByMap = new HashMap<>();
+        Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
+        Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
 
-        for (ItemTransactionResponse item : invTransactionRepo.getByHeader(context.getCompanyId(), invHeader.getId())) {
-            String key = StringUtils.buildMultiKey(item.getUnit(), item.getItemId(), item.getFromSite());
+        for (InvTransactionDTO tranDTO : invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId(), warehouseIds, siteIds, itemIds)) {
+            String key = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getFromSite());
 
             // Gom group theo key
-            itemTransactionResponseGroupByMap
+            invTransactionDTOGroupByMap
                     .computeIfAbsent(key, k -> new ArrayList<>())
-                    .add(item);
+                    .add(tranDTO);
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastTransactionResponseByMap.merge(key, item, (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
+            lastInvTransactionDTOByMap.merge(key, tranDTO, (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -122,7 +124,7 @@ public class GoodsReceiveCalculationStrategy
         // Xu ly du lieu Tu LotMaster
         lotMasters.forEach(lotMaster -> {
             String key = StringUtils.buildMultiKey(lotMaster.getUnit(), lotMaster.getItemId(), lotMaster.getSiteId(), lotMaster.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemWareHouseDTOByMap, lotMaster);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMaster, itemWareHouseDTOByMap, processItemWarehouseHistories);
             processItemWareHouses.add(itemWarehouseDTO);
 
             String itemSiteKey = StringUtils.buildMultiKey(lotMaster.getUnit(), lotMaster.getItemId(), lotMaster.getSiteId());
@@ -131,16 +133,17 @@ public class GoodsReceiveCalculationStrategy
         });
 
         // Xu ly ItemTransaction de tinh gia trung binh
-        List<ItemSiteDTO> processItemSites = itemTransactionResponseGroupByMap
+        List<ItemSiteDTO> processItemSites = invTransactionDTOGroupByMap
                 .entrySet()
                 .stream()
-                .map(entry -> InvHeaderBusiness.buildOrUpdateItemSiteV1(
+                .map(entry -> InvHeaderBusiness.buildOrUpdateItemSite(
                         context,
                         entry.getKey(),
                         itemSiteByDTOMap,
                         totalAvailableByMap,
-                        lastTransactionResponseByMap,
-                        entry.getValue()
+                        lastInvTransactionDTOByMap,
+                        entry.getValue(),
+                        processItemSiteHistories
                 ))
                 .toList();
 
@@ -155,7 +158,9 @@ public class GoodsReceiveCalculationStrategy
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
+            CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
+            CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {

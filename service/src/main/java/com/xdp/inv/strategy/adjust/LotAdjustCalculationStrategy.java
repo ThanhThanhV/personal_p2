@@ -1,9 +1,6 @@
 package com.xdp.inv.strategy.adjust;
 
-import com.xdp.inv.dto.ItemSiteDTO;
-import com.xdp.inv.dto.ItemWarehouseDTO;
-import com.xdp.inv.dto.LotTransactionDTO;
-import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
@@ -48,10 +45,12 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
     protected LotAdjustCalculationStrategy(
             DataSource dataSource,
             InvTransactionRepo invTransactionRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
             ItemSiteRepo itemSiteRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
             ItemSiteCustomRepo itemSiteCustomRepo,
+            ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo,
+            ItemWarehouseRepo itemWarehouseRepo,
+            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
+            ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo,
             LotTransactionRepo lotTransactionRepo,
             LotTransactionCustomRepo lotTransactionCustomRepo,
             LotMasterRepo lotMasterRepo,
@@ -61,10 +60,12 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
         super(
                 dataSource,
                 invTransactionRepo,
-                itemWarehouseRepo,
                 itemSiteRepo,
-                itemWarehouseCustomRepo,
                 itemSiteCustomRepo,
+                itemSiteHistoryCustomRepo,
+                itemWarehouseRepo,
+                itemWarehouseCustomRepo,
+                itemWarehouseHistoryCustomRepo,
                 lotTransactionRepo,
                 lotTransactionCustomRepo
         );
@@ -152,6 +153,8 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
         List<LotMaster> processLotMasters = new ArrayList<>();
         List<LotHistory> processLotHistories = new ArrayList<>();
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
+        List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
+        List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
         // Xu ly tung Lot
         lotMasters.forEach(itemLot -> {
@@ -185,7 +188,7 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
             processLotHistories.add(oldHistory);
 
             // Xu ly ItemWareHouse
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemWareHouseDTOByMap, itemLot);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemLot, itemWareHouseDTOByMap, processItemWarehouseHistories);
             processItemWareHouses.add(itemWarehouseDTO);
 
             // Update totalAvailableByMap
