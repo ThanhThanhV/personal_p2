@@ -1,12 +1,14 @@
 package com.xdp.inv.strategy.inv_header;
 
 import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.DateUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
@@ -18,6 +20,34 @@ import java.util.*;
 public class InvHeaderBusiness {
 
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
+
+    public static LotMaster buildLotMaster(RequestContext context, InvTransactionDTO dto, String lotCode) {
+        Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getItemShelfLife());
+        return LotMaster.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .code(lotCode)
+                .transCode(dto.getTransCode())
+                .type(dto.getType())
+                .invTransactionId(dto.getId())
+                .itemCode(dto.getItemCode())
+                .itemId(dto.getItemId())
+                .receiverDate(dto.getTransDate())
+                .siteId(Optional.ofNullable(dto.getFromSite()).orElse(dto.getToSite()))
+                .warehouseId(Optional.ofNullable(dto.getFromWarehouse()).orElse(dto.getFromWarehouse()))
+                .expiredDate(expiredDate)
+                .quantity(dto.getQuantity())
+                .available(dto.getQuantity()) // Ban dau available = quantity
+                .unit(dto.getUnit())
+                .unitCost(dto.getUnitCost())
+                .totalAmount(dto.getTotalAmount())
+                .build();
+    }
 
     public static LotHistory buildLotHistory(LotMaster source, InvHeader invHeader, String command) {
         LotHistory history = MapperUtils.copy(source, new LotHistory());
@@ -111,7 +141,7 @@ public class InvHeaderBusiness {
 
     public static ItemSiteDTO buildOrUpdateItemSite(
             RequestContext context,
-            String key,
+            String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
             Map<String, InvTransactionDTO> lastTransactionByMap,
@@ -125,18 +155,24 @@ public class InvHeaderBusiness {
                 .mapToDouble(InvTransactionDTO::getQuantity)
                 .sum();
 
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(key))
+        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
                 .map(InvTransactionDTO::getUnitCost)
                 .orElse(null);
 
         // Xu ly lay hoac tao moi ItemSite
-        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(key);
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            String unit = StringUtils.getPart(key, 0);
-            Long itemId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(key, 1)));
-            Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(key, 2)));
+            String unit = StringUtils.getPart(itemSiteKey, 0);
+            Long itemId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 1)));
+            Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 2)));
             ItemSite itemSite = ItemSite.of(context, siteId, itemId, unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+        } else {
+            double oldQuantity = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+            double oldAverageCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
+            double oldUnitCost = oldQuantity * oldAverageCost;
+            totalQty += oldQuantity;
+            totalAmount += oldUnitCost;
         }
 
         // Them vao History
@@ -144,7 +180,7 @@ public class InvHeaderBusiness {
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
         // Update available
-        itemSiteDTO.setAvailable(totalAvailableByMap.getOrDefault(key, 0D));
+        itemSiteDTO.setAvailable(totalAvailableByMap.getOrDefault(itemSiteKey, 0D));
 
         // Tinh gia trung binh
         if (totalQty > 0) {

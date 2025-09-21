@@ -177,7 +177,7 @@ public class InvHeaderService {
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_workflow);
         }
-        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(),invHeader.getCode(),  context.getLocale());
+        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(new Date());
         return repo.save(invHeader);
@@ -191,23 +191,23 @@ public class InvHeaderService {
         }
         InvHeader invHeader = findById(context, id);
         Integer prevStatus = invHeader.getStatus();
-        /*if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_PENDING)) {
+        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
-        }*/
+        }
         invHeader.setStatus(status);
         invHeader.setModifiedDate(new Date());
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             // Tao ra Lot Master
-            InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
+            // InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeaderRecord, true);
+            getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }
         // Luu du lieu
-        // repo.save(invHeader);
+        repo.save(invHeader);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {

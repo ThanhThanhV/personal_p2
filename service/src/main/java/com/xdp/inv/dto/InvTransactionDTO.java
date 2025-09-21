@@ -19,11 +19,23 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String code;
 
+    String type;
+
     Long invHeader;
 
     Long itemId;
 
     String itemCode;
+
+    String itemUnit;
+
+    Integer itemShelfLife;
+
+    String pricingMethod;
+
+    String transCode;
+
+    Date transDate;
 
     Long fromSite;
 
@@ -46,16 +58,23 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String state;
 
-    public InvTransactionDTO(Long id, String code, Long invHeader, Long itemId, String itemCode,
+    public InvTransactionDTO(Long id, String code, String type, Long invHeader,
+                             Long itemId, String itemCode, String itemUnit, Integer itemShelfLife,
+                             String pricingMethod, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
                              Double quantity, String unit, Double unitCost, BigDecimal totalAmount, String state,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
+        this.type = type;
         this.invHeader = invHeader;
         this.itemId = itemId;
         this.itemCode = itemCode;
+        this.itemUnit = itemUnit;
+        this.itemShelfLife = itemShelfLife;
+        this.transCode = transCode;
+        this.transDate = transDate;
         this.fromSite = fromSite;
         this.fromWarehouse = fromWarehouse;
         this.toSite = toSite;

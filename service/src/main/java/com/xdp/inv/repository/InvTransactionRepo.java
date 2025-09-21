@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
+
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 
     List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
@@ -95,7 +96,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
             SELECT NEW com.xdp.inv.dto.InvTransactionDTO(
-                trans.id, trans.code, trans.invHeader, trans.itemId, trans.itemCode,
+                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
+                it.unit AS itemUnit, it.shelfLife AS itemShelfLife, it.pricingMethod, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
                 trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
@@ -103,7 +105,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             )
             FROM InvTransaction trans
                 INNER JOIN Item it ON it.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeader
             WHERE trans.companyId = :cid
+              AND it.status = 1
               AND (
                     trans.invHeader = :invHeader
                     OR trans.status = 1
@@ -119,6 +123,28 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("siteIds") Set<Long> siteIds,
             @Param("itemIds") Set<Long> itemIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.inv.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
+                it.unit AS itemUnit, it.shelfLife AS itemShelfLife, it.pricingMethod, header.transCode, header.transDate,
+                trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
+                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+                INNER JOIN Item it ON it.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeader
+            WHERE trans.companyId = :cid
+              AND it.status = 1
+              AND trans.invHeader = :invHeader
+            ORDER BY trans.createDate DESC
+            """)
+    List<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invHeader") Long invHeader
     );
 
 }

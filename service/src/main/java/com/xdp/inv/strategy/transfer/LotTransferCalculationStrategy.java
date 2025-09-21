@@ -4,13 +4,10 @@ import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.*;
-import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -25,7 +22,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -40,47 +36,16 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
+public class LotTransferCalculationStrategy
+        extends AbstractCalculationStrategy
+        implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     final LotMasterRepo lotMasterRepo;
-    final LotMasterCustomRepo lotMasterCustomRepo;
-    final LotHistoryCustomRepo lotHistoryCustomRepo;
-    final CodeGeneratorService codeGeneratorService;
 
-    protected LotTransferCalculationStrategy(
-            DataSource dataSource,
-            InvTransactionRepo invTransactionRepo,
-            ItemSiteRepo itemSiteRepo,
-            ItemSiteCustomRepo itemSiteCustomRepo,
-            ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
-            ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo,
-            LotMasterRepo lotMasterRepo,
-            LotMasterCustomRepo lotMasterCustomRepo,
-            LotHistoryCustomRepo lotHistoryCustomRepo,
-            CodeGeneratorService codeGeneratorService
-    ) {
-        super(
-                dataSource,
-                invTransactionRepo,
-                itemSiteRepo,
-                itemSiteCustomRepo,
-                itemSiteHistoryCustomRepo,
-                itemWarehouseRepo,
-                itemWarehouseCustomRepo,
-                itemWarehouseHistoryCustomRepo,
-                lotTransactionRepo,
-                lotTransactionCustomRepo
-        );
+    public LotTransferCalculationStrategy(LotMasterRepo lotMasterRepo) {
         this.lotMasterRepo = lotMasterRepo;
-        this.lotMasterCustomRepo = lotMasterCustomRepo;
-        this.lotHistoryCustomRepo = lotHistoryCustomRepo;
-        this.codeGeneratorService = codeGeneratorService;
     }
 
     @Override
@@ -89,8 +54,7 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
     }
 
     @Override
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderRecord request, boolean isThrow) {
-        InvHeader invHeader = request.invHeader();
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
@@ -318,14 +282,6 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
         target.setAvailable(target.getAvailable() + from.getAvailable());
         target.setQuantity(target.getQuantity() + from.getQuantity());
         target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getQuantity()));
-    }
-
-    private String generateCode(RequestContext context, Map<String, Object> request) {
-        try {
-            return codeGeneratorService.generateCode(context, "Lot", null, request);
-        } catch (Exception e) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
-        }
     }
 
 }

@@ -9,11 +9,15 @@ import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
+import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import javax.sql.DataSource;
 import java.util.Map;
@@ -24,43 +28,54 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationStrategy {
 
-    final DataSource dataSource;
+    @Autowired
+    DataSource dataSource;
 
-    final InvTransactionRepo invTransactionRepo;
-    final ItemSiteRepo itemSiteRepo;
-    final ItemSiteCustomRepo itemSiteCustomRepo;
-    final ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
-    final ItemWarehouseRepo itemWarehouseRepo;
-    final ItemWarehouseCustomRepo itemWarehouseCustomRepo;
-    final ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
-    final LotTransactionRepo lotTransactionRepo;
-    final LotTransactionCustomRepo lotTransactionCustomRepo;
+    @Autowired
+    InvTransactionRepo invTransactionRepo;
 
-    protected AbstractCalculationStrategy(
-            DataSource dataSource,
-            InvTransactionRepo invTransactionRepo,
-            ItemSiteRepo itemSiteRepo,
-            ItemSiteCustomRepo itemSiteCustomRepo,
-            ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
-            ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo
-    ) {
-        this.dataSource = dataSource;
-        this.invTransactionRepo = invTransactionRepo;
-        this.itemSiteRepo = itemSiteRepo;
-        this.itemSiteCustomRepo = itemSiteCustomRepo;
-        this.itemSiteHistoryCustomRepo = itemSiteHistoryCustomRepo;
-        this.itemWarehouseRepo = itemWarehouseRepo;
-        this.itemWarehouseCustomRepo = itemWarehouseCustomRepo;
-        this.itemWarehouseHistoryCustomRepo = itemWarehouseHistoryCustomRepo;
-        this.lotTransactionRepo = lotTransactionRepo;
-        this.lotTransactionCustomRepo = lotTransactionCustomRepo;
-    }
+    @Autowired
+    ItemSiteRepo itemSiteRepo;
+
+    @Autowired
+    ItemSiteCustomRepo itemSiteCustomRepo;
+
+    @Autowired
+    ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
+
+    @Autowired
+    ItemWarehouseRepo itemWarehouseRepo;
+
+    @Autowired
+    ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+
+    @Autowired
+    ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
+
+    @Autowired
+    LotTransactionRepo lotTransactionRepo;
+
+    @Autowired
+    LotTransactionCustomRepo lotTransactionCustomRepo;
+
+    @Autowired
+    LotMasterCustomRepo lotMasterCustomRepo;
+
+    @Autowired
+    LotHistoryCustomRepo lotHistoryCustomRepo;
+
+    @Autowired
+    CodeGeneratorService codeGeneratorService;
 
     // ================== COMMON UTILS ==================
+
+    protected String generateCode(RequestContext context, Map<String, Object> request) {
+        try {
+            return codeGeneratorService.generateCode(context, "Lot", null, request);
+        } catch (Exception e) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+        }
+    }
 
     protected Map<String, LotTransactionDTO> getLotTransactionByMap(
             RequestContext context,
