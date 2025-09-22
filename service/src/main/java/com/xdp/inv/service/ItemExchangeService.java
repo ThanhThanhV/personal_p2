@@ -239,7 +239,7 @@ public class ItemExchangeService {
 
     @Transactional(readOnly = true)
     public Map<String, Double> convertToAllUnits(RequestContext context, ItemWareHouseResponse itemWareHouse) {
-        return convertToAllUnits(context,itemWareHouse.getId(),itemWareHouse.getAvailable(),itemWareHouse.getUnit());
+        return convertToAllUnits(context, itemWareHouse.getId(), itemWareHouse.getAvailable(), itemWareHouse.getUnit());
     }
 
     /**
@@ -249,19 +249,36 @@ public class ItemExchangeService {
      */
     @Transactional(readOnly = true)
     public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity, String fromUnit) {
-        if (quantity == null || quantity <= 0) {
-            return Map.of();
-        }
+        // Nếu quantity null hoặc <= 0 thì toàn bộ đơn vị tính đều là 0
 
+        
         Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
         if (itemResponseOpt.isEmpty()) {
             return Map.of();
         }
-
         ItemResponse itemResponse = itemResponseOpt.get();
+
         String baseUnit = itemResponse.getUnit();
         String sourceUnit = (fromUnit == null || fromUnit.isBlank()) ? baseUnit : fromUnit;
-
+        //Nếu quantity =0 thì toàn bộ các đơn vị tính đều là 0
+        if (quantity == null || quantity <= 0) {
+            Map<String, Double> result = new HashMap<>();
+            result.put(sourceUnit, 0.0);
+            // Thêm base unit nếu khác source unit
+            if (baseUnit != null && !baseUnit.equals(sourceUnit)) {
+                result.put(baseUnit, 0.0);
+            }
+            // Thêm tất cả các đơn vị từ exchanges
+            for (var req : itemResponse.getExchanges()) {
+                if (req.getFromUnit() != null) {
+                    result.put(req.getFromUnit(), 0.0);
+                }
+                if (req.getToUnit() != null) {
+                    result.put(req.getToUnit(), 0.0);
+                }
+            }
+            return result;
+        }
         // Build bidirectional graph of unit conversions
         Map<String, Map<String, Double>> graph = new HashMap<>();
         // Ensure nodes exist

@@ -10,10 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
@@ -78,14 +75,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     List<LotTransaction> findByInvHeaderAndPickStatus(@Param("companyId") Long companyId,
                                                       @Param("invHeaderId") Long invHeaderId,
                                                       @Param("status") Integer status);
-
-    /**
-     * Tìm tất cả LotAction theo lotId và trạng thái PICK
-     */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = :status")
-    List<LotTransaction> findByLotIdAndPickStatus(@Param("companyId") Long companyId,
-                                                  @Param("lotId") Long lotId,
-                                                  @Param("status") Integer status);
 
     /**
      * Tìm tất cả LotAction đã hết hạn (pickExpiredDate < now)
