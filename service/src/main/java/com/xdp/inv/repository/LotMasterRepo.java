@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.LotMasterDTO;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
@@ -242,20 +243,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("warehouseId") Long warehouseId,
                                                        @Param("siteId") Long siteId,
                                                        @Param("status") Integer status);
-
+    
     @Query("""
-            SELECT lot
+            SELECT NEW com.xdp.inv.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
+                    lot.index, lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate,
+                    lot.expiredDate, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
-              AND (-1L IN :lotIds OR lot.id IN :lotIds)
-              AND lot.itemId IN :itemIds
-              AND lot.warehouseId IN :warehouseIds
-              AND lot.siteId IN :siteIds
-              AND lot.status = :status
-              AND lot.available > 0
+                AND (-1L IN :lotIds OR lot.id IN :lotIds)
+                AND lot.itemId IN :itemIds
+                AND lot.warehouseId IN :warehouseIds
+                AND lot.siteId IN :siteIds
+                AND lot.status = :status
+                AND lot.available > 0
             ORDER BY lot.expiredDate ASC
             """)
-    List<LotMaster> findDataForAdjustLot(
+    List<LotMasterDTO> findDataForAdjustLot(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("itemIds") Set<Long> itemIds,

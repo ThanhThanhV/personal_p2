@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.ItemDTO;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
@@ -10,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -110,6 +112,25 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("accountIds") Set<String> accountIds,
             @Param("status") Integer status,
             Pageable pageable
+    );
+
+    @Query("""
+             SELECT NEW com.xdp.inv.dto.ItemDTO(
+                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.leadTime,
+                    it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                    it.updateBy, it.version, it.status
+                )
+            FROM Item it
+            WHERE it.companyId = :companyId
+              AND (it.id IN :ids)
+              AND (it.status = 1)
+            ORDER BY it.createDate DESC
+            """)
+    List<ItemDTO> getItemDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("ids") Set<Long> ids
     );
 
     @Query(value = """

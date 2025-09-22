@@ -47,8 +47,8 @@ public abstract class XDPBaseDTO {
 
     boolean isNew;
 
-    public void setAuditFields( Long companyId, Date createDate, String createBy,
-                                Date modifiedDate, String updateBy, Long version, Integer status) {
+    public void setAuditFields(Long companyId, Date createDate, String createBy,
+                               Date modifiedDate, String updateBy, Long version, Integer status) {
         this.companyId = companyId;
         this.createDate = createDate;
         this.createBy = createBy;

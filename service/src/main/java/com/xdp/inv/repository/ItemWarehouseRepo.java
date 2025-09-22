@@ -40,15 +40,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
               AND (iwh.siteId IN :siteIds)
               AND (iwh.warehouseId IN :warehouseIds)
               AND (iwh.itemId IN :itemIds)
-              AND (iwh.unit IN :units)
               AND (iwh.status = 1)
             """)
     List<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("units") Set<String> units
+            @Param("itemIds") Set<Long> itemIds
     );
 
 }

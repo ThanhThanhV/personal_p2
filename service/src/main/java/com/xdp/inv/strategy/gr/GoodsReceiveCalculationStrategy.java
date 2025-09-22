@@ -50,14 +50,13 @@ public class GoodsReceiveCalculationStrategy
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
-        List<LotMaster> processLotMasters = new ArrayList<>();
-        List<LotHistory> processLotHistories = new ArrayList<>();
+        List<LotMasterDTO> processLotMasters = new ArrayList<>();
+        List<LotHistoryDTO> processLotHistories = new ArrayList<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
-        Set<String> units = new HashSet<>();
 
         // Lay danh sach va Map Item tu InvTransaction
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
@@ -67,12 +66,12 @@ public class GoodsReceiveCalculationStrategy
             Optional.ofNullable(tranDTO.getFromSite()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getFromWarehouse()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getUnit()).ifPresent(units::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
-            LotMaster lotMaster = InvHeaderBusiness.buildLotMaster(context, tranDTO, lotCode);
-            processLotHistories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), tranDTO.getId()));
-            processLotMasters.add(lotMaster);
+            LotMasterDTO lotMasterDTO = InvHeaderBusiness.buildLotMasterDTO(tranDTO, lotCode);
+            processLotMasters.add(lotMasterDTO);
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
+                    ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getFromSite());
 
@@ -86,27 +85,35 @@ public class GoodsReceiveCalculationStrategy
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds, units);
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteByDTOMap = getItemSiteDTOByMap(context, siteIds, itemIds, units);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
-        processLotMasters.forEach(lotMaster -> {
-            String key = StringUtils.buildMultiKey(lotMaster.getUnit(), lotMaster.getItemId(), lotMaster.getSiteId(), lotMaster.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMaster, itemWareHouseDTOByMap, processItemWarehouseHistories);
+        processLotMasters.forEach(dto -> {
+            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories);
             processItemWareHouses.add(itemWarehouseDTO);
 
-            String itemSiteKey = StringUtils.buildMultiKey(lotMaster.getUnit(), lotMaster.getItemId(), lotMaster.getSiteId());
+            String itemSiteKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             double newAvailable = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
 
         // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSite(
-                    context, itemSiteKey, itemSiteByDTOMap, totalAvailableByMap,
-                    lastInvTransactionDTOByMap, list, processItemSiteHistories, true
+            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
+                    context,
+                    itemSiteKey,
+                    itemSiteDTOByMap,
+                    totalAvailableByMap,
+                    lastInvTransactionDTOByMap,
+                    list,
+                    processItemSiteHistories,
+                    true, // increase
+                    InvTransactionDTO::getQuantity,
+                    InvTransactionDTO::getUnitCost
             );
             processItemSites.add(itemSiteDTO);
         });

@@ -1,0 +1,89 @@
+package com.xdp.inv.dto;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+import java.util.Date;
+import java.util.Map;
+
+@Setter
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+// Hang hoa
+public class ItemDTO extends XDPBaseDTO {
+
+    String code;
+
+    String sku;
+
+    String name;
+
+    String description;
+
+    // Base unit
+    String unit;
+
+    // Loai hang hoa
+    Long goodsTypeId;
+
+    // Xuat su
+    Long goodsOriginId;
+
+    // Nhom hang hoa
+    Long goodsGroupId;
+
+    // Thuoc tinh hang hoa
+    Long goodsPropertyId;
+
+    // Phuong thuc tinh gia
+    String pricingMethod;
+
+    // So ngay mua toi thieu cua hang hoa don vi tinh ngay
+    Integer leadTime;
+
+    // Ton kho an toan
+    Long safetyStock;
+
+    // So ngay hang ton kho
+    Integer shelfLife;
+
+    // Muc ton kho nho nhat
+    Integer minOnHand;
+
+    // Muc ton kho lon nhat
+    Integer maxOnHand;
+
+    // Tai khoan hach toan
+    String accountId;
+
+    Map<String, Object> attributes;
+
+    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
+                   Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Integer leadTime,
+                   Long safetyStock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
+                   Long companyId, Date createDate, String createBy, Date modifiedDate,
+                   String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.sku = sku;
+        this.name = name;
+        this.description = description;
+        this.unit = unit;
+        this.goodsTypeId = goodsTypeId;
+        this.goodsOriginId = goodsOriginId;
+        this.goodsGroupId = goodsGroupId;
+        this.goodsPropertyId = goodsPropertyId;
+        this.pricingMethod = pricingMethod;
+        this.leadTime = leadTime;
+        this.safetyStock = safetyStock;
+        this.shelfLife = shelfLife;
+        this.minOnHand = minOnHand;
+        this.maxOnHand = maxOnHand;
+        this.accountId = accountId;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+}
