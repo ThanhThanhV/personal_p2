@@ -96,7 +96,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
             "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
             " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
-            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
+            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId " +
+            "AND la.warehouseId = :warehouseId AND la.status = 5")
     List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
                                                   @Param("invTransactionId") Long invTransactionId,
                                                   @Param("itemId") Long itemId,

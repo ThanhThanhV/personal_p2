@@ -308,6 +308,7 @@ public class InvTransactionService {
             //get pick item if so
             transactions = lotActionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getId(), invTransaction.getItemId(), invTransaction.getFromWarehouse());
         }
+
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
     }
 
