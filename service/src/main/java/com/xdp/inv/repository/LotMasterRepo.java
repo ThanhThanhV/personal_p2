@@ -97,7 +97,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
             "   item.name as itemName, lot.itemId as itemId, " +
             "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
-            "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
+            "   lot.expiredDate as expiredDate, lot.quantity as quantity, lot.unit AS unit, " +
             "   lot.available as available,lot.totalAmount as totalAmount,lot.unitCost as unitCost, lot.status as status " +
             "FROM LotMaster lot " +
             "LEFT JOIN Item item ON item.id = lot.itemId " +
@@ -243,7 +243,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("warehouseId") Long warehouseId,
                                                        @Param("siteId") Long siteId,
                                                        @Param("status") Integer status);
-    
+
     @Query("""
             SELECT NEW com.xdp.inv.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
