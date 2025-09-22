@@ -102,11 +102,11 @@ public class GoodsReceiveCalculationStrategy
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
 
-        // Xu ly ItemTransaction de tinh gia trung binh
+        // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
             ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSite(
                     context, itemSiteKey, itemSiteByDTOMap, totalAvailableByMap,
-                    lastInvTransactionDTOByMap, list, processItemSiteHistories
+                    lastInvTransactionDTOByMap, list, processItemSiteHistories, true
             );
             processItemSites.add(itemSiteDTO);
         });
