@@ -19,6 +19,8 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     Long invTransactionId;
 
+    Long invAuditDetailId;
+
     // Thon tin Lo
     Long lotId;
     String lotCode;

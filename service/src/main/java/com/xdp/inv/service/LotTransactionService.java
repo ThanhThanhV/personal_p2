@@ -6,10 +6,8 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
-import com.xdp.inv.model.InvAudit;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
@@ -46,7 +44,8 @@ public class LotTransactionService {
 
     final DataSource dataSource;
 
-    final LotTransactionRepo repo;
+    final LotTransactionRepo lotTransactionRepo;
+    final InvAuditDetailRepo invAuditDetailRepo;
     final LotTransactionCustomRepo customRepo;
 
     final InvHeaderService invHeaderService;
@@ -59,7 +58,8 @@ public class LotTransactionService {
 
     @Autowired
     public LotTransactionService(DataSource dataSource,
-                                 LotTransactionRepo repo,
+                                 LotTransactionRepo lotTransactionRepo,
+                                 InvAuditDetailRepo invAuditDetailRepo,
                                  LotTransactionCustomRepo customRepo,
                                  InvHeaderService invHeaderService,
                                  InvAuditService invAuditService,
@@ -69,7 +69,8 @@ public class LotTransactionService {
                                  WarehouseService warehouseService,
                                  CalculationStrategyFactory strategyFactory) {
         this.dataSource = dataSource;
-        this.repo = repo;
+        this.lotTransactionRepo = lotTransactionRepo;
+        this.invAuditDetailRepo = invAuditDetailRepo;
         this.customRepo = customRepo;
         this.invHeaderService = invHeaderService;
         this.invAuditService = invAuditService;
@@ -129,7 +130,7 @@ public class LotTransactionService {
         // Du lieu Lot da ton tai trong he thong
         Set<String> existKey = new HashSet<>();
         Map<Long, LotTransactionDTO> existingByMap = new HashMap<>();
-        List<LotTransactionDTO> existDTOs = repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+        List<LotTransactionDTO> existDTOs = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
         existDTOs.forEach(existDTO -> {
             String key = StringUtils.buildMultiKey(existDTO.getLotId(), existDTO.getItemId());
@@ -222,15 +223,17 @@ public class LotTransactionService {
 
         Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
+        Set<Long> invAuditDetailIds = new HashSet<>();
 
         sourceDTOs.forEach(dto -> {
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
+            Optional.ofNullable(dto.getInvAuditDetailId()).ifPresent(invAuditDetailIds::add);
         });
 
         // Du lieu Lot da ton tai trong he thong
         Set<String> existKey = new HashSet<>();
-        List<LotTransactionDTO> existDTOs = repo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+        List<LotTransactionDTO> existDTOs = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
         existDTOs.forEach(existDTO -> {
             String key = StringUtils.buildMultiKey(
@@ -239,6 +242,11 @@ public class LotTransactionService {
             );
             existKey.add(key);
         });
+
+        // Lay va xu ly danh sach InvAuditDetail
+        Map<Long, InvAuditDetail> invAuditDetailByMap = invAuditDetailRepo
+                .findByCompanyIdAndIdInAndStatus(context.getCompanyId(), invAuditDetailIds, ApplicationConstants.STATE_ACTIVE)
+                .stream().collect(Collectors.toMap(InvAuditDetail::getId, detail -> detail));
 
         // Lay va xu lu danh sach Item
         Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
@@ -273,6 +281,10 @@ public class LotTransactionService {
             sourceDTO.setSiteId(siteId);
             sourceDTO.setWarehouseId(warehouseId);
             sourceDTO.setAction("INV-TRN");
+
+            // Lay lai thong tin Unit
+            InvAuditDetail invAuditDetail = invAuditDetailByMap.getOrDefault(sourceDTO.getInvAuditDetailId(), new InvAuditDetail());
+            sourceDTO.setUnit(Optional.ofNullable(invAuditDetail.getUnit()).orElse(invAuditDetail.getUnit()));
 
             LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
             targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
