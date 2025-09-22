@@ -160,6 +160,11 @@ public class LotTransactionService {
             ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
 
+            // Lay lai thong tin Unit
+            LotMaster lotMaster = lotByMap.getOrDefault(dto.getLotId(), new LotMaster());
+            dto.setUnit(Optional.ofNullable(dto.getUnit()).orElse(lotMaster.getUnit()));
+            dto.setUnitCost(Optional.ofNullable(dto.getUnitCost()).orElse(lotMaster.getUnitCost()));
+
             // Gan cac gia tri mac dinh
             LotTransactionDTO existDTO = existingByMap.get(dto.getId());
             if (ObjectUtils.isNotEmpty(existDTO)) {
@@ -277,6 +282,7 @@ public class LotTransactionService {
             // Lay lai thong tin Unit
             LotMaster lotMaster = lotByMap.getOrDefault(sourceDTO.getLotId(), new LotMaster());
             sourceDTO.setUnit(Optional.ofNullable(sourceDTO.getUnit()).orElse(lotMaster.getUnit()));
+            sourceDTO.setUnitCost(Optional.ofNullable(sourceDTO.getUnitCost()).orElse(lotMaster.getUnitCost()));
 
             LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
             targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
