@@ -1161,7 +1161,7 @@ public class LotService {
 
         // BƯỚC 2: Apply ItemWarehouse allocated quantities cho reservations mới
         // (allocated = allocated + newQuantity, available = available - newQuantity)
-        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getQuantity).sum();
+        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getPick).sum();
         if (newTotalQuantity > 0) {
             updateItemWarehouseAllocated(context, convertedRequest, newTotalQuantity, true);
         }
