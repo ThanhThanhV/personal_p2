@@ -39,14 +39,12 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
             WHERE is.companyId   = :companyId
               AND (is.siteId IN :siteIds)
               AND (is.itemId IN :itemIds)
-              AND (is.unit IN :units)
               AND is.status = 1
             """)
     List<ItemSiteDTO> getItemSiteDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("units") Set<String> units
+            @Param("itemIds") Set<Long> itemIds
     );
 
 }

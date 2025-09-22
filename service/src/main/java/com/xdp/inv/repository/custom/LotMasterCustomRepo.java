@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.dto.LotMasterDTO;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
@@ -69,7 +69,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
-    public void processSaveAll(Connection connection, RequestContext context, List<LotMaster> records) {
+    public void processSaveAll(Connection connection, RequestContext context, List<LotMasterDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -78,7 +78,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
-                LotMaster::isNew, // Kiem tra dieu kien tao moi
+                LotMasterDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
@@ -101,58 +101,58 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         }
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotMaster entity) throws SQLException {
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
         preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(4, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(5, Optional.ofNullable(entity.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
+        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
-        preparedStatement.setObject(8, entity.getId());
-        preparedStatement.setObject(9, entity.getCode());
-        preparedStatement.setObject(10, entity.getTransCode());
-        preparedStatement.setObject(11, entity.getType());
-        preparedStatement.setObject(12, entity.getInvHeader());
-        preparedStatement.setObject(13, entity.getInvTransactionId());
-        preparedStatement.setObject(14, entity.getIndex());
-        preparedStatement.setObject(15, entity.getItemCode());
-        preparedStatement.setObject(16, entity.getItemId());
-        preparedStatement.setObject(17, entity.getSiteId());
-        preparedStatement.setObject(18, entity.getWarehouseId());
-        preparedStatement.setObject(19, entity.getReceiverDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(20, entity.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(21, entity.getQuantity());
-        preparedStatement.setObject(22, entity.getAvailable());
-        preparedStatement.setObject(23, entity.getUnit());
-        preparedStatement.setObject(24, entity.getUnitCost());
-        preparedStatement.setObject(25, entity.getTotalAmount());
+        preparedStatement.setObject(8, dto.getId());
+        preparedStatement.setObject(9, dto.getCode());
+        preparedStatement.setObject(10, dto.getTransCode());
+        preparedStatement.setObject(11, dto.getType());
+        preparedStatement.setObject(12, dto.getInvHeader());
+        preparedStatement.setObject(13, dto.getInvTransactionId());
+        preparedStatement.setObject(14, dto.getIndex());
+        preparedStatement.setObject(15, dto.getItemCode());
+        preparedStatement.setObject(16, dto.getItemId());
+        preparedStatement.setObject(17, dto.getSiteId());
+        preparedStatement.setObject(18, dto.getWarehouseId());
+        preparedStatement.setObject(19, dto.getReceiverDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(21, dto.getQuantity());
+        preparedStatement.setObject(22, dto.getAvailable());
+        preparedStatement.setObject(23, dto.getUnit());
+        preparedStatement.setObject(24, dto.getUnitCost());
+        preparedStatement.setObject(25, dto.getTotalAmount());
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMaster entity) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getRequester());
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(3, Optional.ofNullable(entity.getVersion()).orElse(0L) + 1);
-        preparedStatement.setObject(4, entity.getStatus());
-        preparedStatement.setObject(5, entity.getCode());
-        preparedStatement.setObject(6, entity.getTransCode());
-        preparedStatement.setObject(7, entity.getType());
-        preparedStatement.setObject(8, entity.getInvHeader());
-        preparedStatement.setObject(9, entity.getInvTransactionId());
-        preparedStatement.setObject(10, entity.getIndex());
-        preparedStatement.setObject(11, entity.getItemCode());
-        preparedStatement.setObject(12, entity.getItemId());
-        preparedStatement.setObject(13, entity.getSiteId());
-        preparedStatement.setObject(14, entity.getWarehouseId());
-        preparedStatement.setObject(15, entity.getReceiverDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(16, entity.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(17, entity.getQuantity());
-        preparedStatement.setObject(18, entity.getAvailable());
-        preparedStatement.setObject(19, entity.getUnit());
-        preparedStatement.setObject(20, entity.getUnitCost());
-        preparedStatement.setObject(21, entity.getTotalAmount());
+        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
+        preparedStatement.setObject(4, dto.getStatus());
+        preparedStatement.setObject(5, dto.getCode());
+        preparedStatement.setObject(6, dto.getTransCode());
+        preparedStatement.setObject(7, dto.getType());
+        preparedStatement.setObject(8, dto.getInvHeader());
+        preparedStatement.setObject(9, dto.getInvTransactionId());
+        preparedStatement.setObject(10, dto.getIndex());
+        preparedStatement.setObject(11, dto.getItemCode());
+        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getWarehouseId());
+        preparedStatement.setObject(15, dto.getReceiverDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(16, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(17, dto.getQuantity());
+        preparedStatement.setObject(18, dto.getAvailable());
+        preparedStatement.setObject(19, dto.getUnit());
+        preparedStatement.setObject(20, dto.getUnitCost());
+        preparedStatement.setObject(21, dto.getTotalAmount());
         preparedStatement.setObject(22, context.getCompanyId());
-        preparedStatement.setObject(23, entity.getId());
+        preparedStatement.setObject(23, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

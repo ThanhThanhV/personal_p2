@@ -1,13 +1,8 @@
 package com.xdp.inv.strategy;
 
-import com.xdp.inv.dto.ItemSiteDTO;
-import com.xdp.inv.dto.ItemWarehouseDTO;
-import com.xdp.inv.dto.LotTransactionDTO;
-import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemSiteRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.dto.*;
+import com.xdp.inv.model.LotMaster;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -20,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import javax.sql.DataSource;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -33,6 +29,9 @@ public abstract class AbstractCalculationStrategy {
 
     @Autowired
     InvTransactionRepo invTransactionRepo;
+
+    @Autowired
+    ItemRepo itemRepo;
 
     @Autowired
     ItemSiteRepo itemSiteRepo;
@@ -57,6 +56,9 @@ public abstract class AbstractCalculationStrategy {
 
     @Autowired
     LotTransactionCustomRepo lotTransactionCustomRepo;
+
+    @Autowired
+    LotMasterRepo lotMasterRepo;
 
     @Autowired
     LotMasterCustomRepo lotMasterCustomRepo;
@@ -91,15 +93,43 @@ public abstract class AbstractCalculationStrategy {
                 ));
     }
 
+    protected List<LotMasterDTO> getLotMasterDTOs(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.findDataForAdjustLot(
+                context.getCompanyId(), lotIds, itemIds,
+                siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+        );
+    }
+
+    protected Map<String, LotMasterDTO> getLotMasterDTOByMap(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                ).stream()
+                .collect(Collectors.toMap(
+                        lm -> StringUtils.buildMultiKey(lm.getId(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId()),
+                        lm -> lm
+                ));
+    }
+
     protected Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
             Set<Long> warehouseIds,
-            Set<Long> itemIds,
-            Set<String> units
+            Set<Long> itemIds
     ) {
         return itemWarehouseRepo
-                .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds, units)
+                .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
                 .stream()
                 .collect(Collectors.toMap(
                         iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
@@ -110,15 +140,27 @@ public abstract class AbstractCalculationStrategy {
     protected Map<String, ItemSiteDTO> getItemSiteDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
-            Set<Long> itemIds,
-            Set<String> units
+            Set<Long> itemIds
     ) {
         return itemSiteRepo
-                .getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds, units)
+                .getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)
                 .stream()
                 .collect(Collectors.toMap(
                         is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
                         is -> is
+                ));
+    }
+
+    protected Map<Long, ItemDTO> getItemDTOByMap(
+            RequestContext context,
+            Set<Long> itemIds
+    ) {
+        return itemRepo
+                .getItemDTOsBy(context.getCompanyId(), itemIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        XDPBaseDTO::getId,
+                        it -> it
                 ));
     }
 
