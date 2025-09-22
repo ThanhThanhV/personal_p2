@@ -49,5 +49,18 @@ public class ItemExchange extends PersistableEntity<Long> {
                 lock(false).build();
     }
 
+    public void updateFrom(RequestContext context, ItemExchangeRequest request) {
+        this.setItemId(request.getItemId());
+        this.setFromUnit(request.getFromUnit());
+        this.setToUnit(request.getToUnit());
+        this.setRate(request.getRate());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+    }
 
+    public void changeStatus(RequestContext context, Integer status) {
+        this.setStatus(status);
+        this.setModifiedDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
+    }
 }

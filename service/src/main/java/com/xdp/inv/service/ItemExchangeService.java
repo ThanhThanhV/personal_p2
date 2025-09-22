@@ -1,0 +1,335 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.cache.ItemExchangeCacheService;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.inv.dto.response.ItemResponse;
+import com.xdp.inv.dto.response.ItemWareHouseResponse;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.lib.exceptions.EntityNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class ItemExchangeService {
+
+    private final ItemExchangeRepo itemExchangeRepo;
+    private final ItemExchangeCacheService cacheService;
+
+    @Transactional
+    public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
+        validateUnique(context, request);
+        // Create a temporary Item object for the factory method
+        Item tempItem = new Item();
+        tempItem.setId(request.getItemId());
+        ItemExchange entity = ItemExchange.of(context, tempItem, request);
+        ItemExchange saved = itemExchangeRepo.save(entity);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), request.getItemId());
+        
+        return saved;
+    }
+
+    @Transactional
+    public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
+        ItemExchange existing = findById(context, id);
+        // If changing unique tuple, ensure uniqueness
+        if (!existing.getItemId().equals(request.getItemId()) ||
+                !existing.getFromUnit().equals(request.getFromUnit()) ||
+                !existing.getToUnit().equals(request.getToUnit())) {
+            validateUnique(context, request);
+        }
+        existing.updateFrom(context, request);
+        ItemExchange saved = itemExchangeRepo.save(existing);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
+        
+        return saved;
+    }
+
+    @Transactional
+    public ItemExchange changeStatus(RequestContext context, Long id, Integer status) {
+        ItemExchange existing = findById(context, id);
+        existing.changeStatus(context, status);
+        ItemExchange saved = itemExchangeRepo.save(existing);
+        
+        // Evict cache for this item to force refresh
+        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
+        
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public ItemExchange findById(RequestContext context, Long id) {
+        return itemExchangeRepo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(ItemExchange.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemExchange> listActiveByItem(RequestContext context, Long itemId) {
+        return itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemId);
+    }
+
+    /**
+     * Get Item with exchanges using cache
+     */
+    @Transactional(readOnly = true)
+    public Optional<ItemResponse> getItemWithExchanges(RequestContext context, Long itemId) {
+        return cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+    }
+
+    /**
+     * Convert quantity from one unit to another using exchange rates with cache
+     * @param context Request context
+     * @param itemId Item ID
+     * @param fromUnit Source unit
+     * @param toUnit Target unit
+     * @param quantity Quantity to convert
+     * @return Converted quantity
+     */
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, Double quantity) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        // If same unit, return as is
+        if (fromUnit.equals(toUnit)) {
+            return quantity;
+        }
+
+        // Get item with exchanges from cache
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
+            return quantity;
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
+                .map(req -> {
+                    ItemExchange exchange = new ItemExchange();
+                    exchange.setFromUnit(req.getFromUnit());
+                    exchange.setToUnit(req.getToUnit());
+                    exchange.setRate(req.getRate());
+                    return exchange;
+                })
+                .toList();
+
+        // Find direct conversion rate
+        Optional<ItemExchange> directExchange = itemExchanges.stream()
+                .filter(ex -> fromUnit.equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                .findFirst();
+        
+        if (directExchange.isPresent()) {
+            Double rate = directExchange.get().getRate();
+            if (rate != null && rate > 0) {
+                return quantity * rate;
+            }
+        }
+
+        // Find reverse conversion rate (toUnit -> fromUnit)
+        Optional<ItemExchange> reverseExchange = itemExchanges.stream()
+                .filter(ex -> toUnit.equals(ex.getFromUnit()) && fromUnit.equals(ex.getToUnit()))
+                .findFirst();
+        
+        if (reverseExchange.isPresent()) {
+            Double rate = reverseExchange.get().getRate();
+            if (rate != null && rate > 0) {
+                return quantity / rate;
+            }
+        }
+
+        // Try to find path: fromUnit -> intermediate -> toUnit
+        for (ItemExchange exchange : itemExchanges) {
+            if (fromUnit.equals(exchange.getFromUnit())) {
+                // Found fromUnit -> someUnit, try to find someUnit -> toUnit
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> exchange.getToUnit().equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                        .findFirst();
+                
+                if (secondExchange.isPresent()) {
+                    Double firstRate = exchange.getRate();
+                    Double secondRate = secondExchange.get().getRate();
+                    if (firstRate != null && firstRate > 0 && secondRate != null && secondRate > 0) {
+                        return quantity * firstRate * secondRate;
+                    }
+                }
+            }
+        }
+
+        // Try reverse path: fromUnit -> intermediate <- toUnit
+        for (ItemExchange exchange : itemExchanges) {
+            if (toUnit.equals(exchange.getFromUnit())) {
+                // Found toUnit -> someUnit, try to find fromUnit -> someUnit
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> fromUnit.equals(ex.getFromUnit()) && exchange.getToUnit().equals(ex.getToUnit()))
+                        .findFirst();
+                
+                if (secondExchange.isPresent()) {
+                    Double firstRate = secondExchange.get().getRate();
+                    Double secondRate = exchange.getRate();
+                    if (firstRate != null && firstRate > 0 && secondRate != null && secondRate > 0) {
+                        return quantity * firstRate / secondRate;
+                    }
+                }
+            }
+        }
+
+        log.warn("No conversion rate found for item {} from {} to {}", itemId, fromUnit, toUnit);
+        return quantity; // Return original quantity if no conversion found
+    }
+
+    /**
+     * Get all possible units for an item (including base unit and exchange units) using cache
+     * @param context Request context
+     * @param itemId Item ID
+     * @return List of available units
+     */
+    @Transactional(readOnly = true)
+    public List<String> getAvailableUnits(RequestContext context, Long itemId) {
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            return List.of();
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        List<String> units = itemResponse.getExchanges().stream()
+                .flatMap(req -> List.of(req.getFromUnit(), req.getToUnit()).stream())
+                .distinct()
+                .sorted()
+                .toList();
+        
+        // Add base unit if not already included
+        String baseUnit = itemResponse.getUnit();
+        if (baseUnit != null && !units.contains(baseUnit)) {
+            units = new ArrayList<>(units);
+            units.add(baseUnit);
+            units.sort(String::compareTo);
+        }
+        
+        return units;
+    }
+
+    private void validateUnique(RequestContext context, ItemExchangeRequest request) {
+        itemExchangeRepo.findByUnique(context.getCompanyId(), request.getItemId(), 
+                request.getFromUnit(), request.getToUnit())
+                .ifPresent(e -> {
+                    throw new RuntimeException("Item exchange already exists for item, fromUnit and toUnit");
+                });
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, ItemWareHouseResponse itemWareHouse) {
+        return convertToAllUnits(context,itemWareHouse.getId(),itemWareHouse.getAvailable(),itemWareHouse.getUnit());
+    }
+
+    /**
+     * Convert a given quantity for an item into ALL available units using cached exchanges.
+     * If fromUnit is null, defaults to the item's base unit.
+     * Returns a map of unit -> convertedQuantity (including the source unit itself).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity, String fromUnit) {
+        if (quantity == null || quantity <= 0) {
+            return Map.of();
+        }
+
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            return Map.of();
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        String baseUnit = itemResponse.getUnit();
+        String sourceUnit = (fromUnit == null || fromUnit.isBlank()) ? baseUnit : fromUnit;
+
+        // Build bidirectional graph of unit conversions
+        Map<String, Map<String, Double>> graph = new HashMap<>();
+        // Ensure nodes exist
+        if (baseUnit != null) {
+            graph.putIfAbsent(baseUnit, new HashMap<>());
+        }
+        for (var req : itemResponse.getExchanges()) {
+            if (req.getFromUnit() == null || req.getToUnit() == null || req.getRate() == null || req.getRate() <= 0) {
+                continue;
+            }
+            graph.putIfAbsent(req.getFromUnit(), new HashMap<>());
+            graph.putIfAbsent(req.getToUnit(), new HashMap<>());
+            // from -> to with rate
+            graph.get(req.getFromUnit()).put(req.getToUnit(), req.getRate());
+            // to -> from with inverse rate
+            graph.get(req.getToUnit()).put(req.getFromUnit(), 1.0 / req.getRate());
+        }
+
+        if (!graph.containsKey(sourceUnit)) {
+            // If source unit not present in graph, consider only the source itself
+            return Map.of(sourceUnit, quantity);
+        }
+
+        // BFS to compute multiplicative factor from source to all reachable units
+        Map<String, Double> unitFactor = new HashMap<>();
+        Set<String> visited = new HashSet<>();
+        Deque<String> queue = new ArrayDeque<>();
+        unitFactor.put(sourceUnit, 1.0);
+        visited.add(sourceUnit);
+        queue.add(sourceUnit);
+        while (!queue.isEmpty()) {
+            String u = queue.poll();
+            double factorU = unitFactor.get(u);
+            Map<String, Double> neighbors = graph.getOrDefault(u, Map.of());
+            for (Map.Entry<String, Double> e : neighbors.entrySet()) {
+                String v = e.getKey();
+                double w = e.getValue();
+                if (!visited.contains(v)) {
+                    unitFactor.put(v, factorU * w);
+                    visited.add(v);
+                    queue.add(v);
+                }
+            }
+        }
+
+        // Build result: unit -> converted quantity (rounded to 6 decimals)
+        Map<String, Double> result = new HashMap<>();
+        for (Map.Entry<String, Double> e : unitFactor.entrySet()) {
+            result.put(e.getKey(), round(e.getValue() * quantity, 6));
+        }
+        // Ensure base unit and source unit present
+        if (baseUnit != null && !result.containsKey(baseUnit) && sourceUnit.equals(baseUnit)) {
+            result.put(baseUnit, round(quantity, 6));
+        }
+        if (!result.containsKey(sourceUnit)) {
+            result.put(sourceUnit, round(quantity, 6));
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity) {
+        return convertToAllUnits(context, itemId, quantity, null);
+        
+    }
+
+    private double round(double value, int scale) {
+        double p = Math.pow(10, scale);
+        return Math.round(value * p) / p;
+    }
+}

@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
+import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.dto.response.LotAllocationResponse;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
@@ -10,6 +11,7 @@ import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.*;
+import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -40,6 +42,8 @@ public class LotService {
     private final LotHistoryRepo lotDetailRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
+    private final ItemExchangeService itemExchangeService;
+    private final ItemWarehouseRepo itemWarehouseRepo;
 
     @Transactional
     public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
@@ -51,7 +55,6 @@ public class LotService {
                 .contains(invHeader.getTransaction())) {
             return new InvHeaderRecord(invHeader, List.of(), List.of());
         }
-
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
@@ -63,6 +66,13 @@ public class LotService {
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
+            if(!transaction.getBaseUnit().equals(transaction.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
+                lotMaster.setQuantity(baseQuantity);
+                lotMaster.setUnit(transaction.getBaseUnit());
+                Double amount= transaction.getTotalAmount().longValue()/baseQuantity;
+                lotMaster.setUnitCost(amount);
+            }
             histories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), transaction.getId()));
             lotMasters.add(lotMaster);
         });
@@ -716,13 +726,17 @@ public class LotService {
     public List<LotPickItem> calculateLotPick(RequestContext context, LotPickRequest request) {
         // Validate input
         validatePickRequest(request);
-        // Lấy danh sách lot khả dụng cho item và warehouse
-        List<LotMaster> availableLots = getAvailableLotsForPick(context, request);
+        
+        // Convert quantity to base unit if needed
+        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
+        
+        // Lấy danh sách lot khả dụng cho item và warehouse (using base unit)
+        List<LotMaster> availableLots = getAvailableLotsForPick(context, convertedRequest);
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
         // Tính toán PICK
-        return performLotPick(context, request, availableLots);
+        return performLotPick(context, convertedRequest, availableLots);
     }
 
     /**
@@ -734,8 +748,11 @@ public class LotService {
      */
     @Transactional
     public List<LotPickItem> executeLotPick(RequestContext context, LotPickRequest request) {
+        // Convert quantity to base unit if needed
+        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
+        
         // Tính toán PICK
-        List<LotPickItem> items = calculateLotPick(context, request);
+        List<LotPickItem> items = calculateLotPick(context, convertedRequest);
         // Thực hiện cập nhật số lượng lot
         List<LotHistory> lotHistories = new ArrayList<>();
         for (LotPickItem pickItem : items) {
@@ -752,6 +769,167 @@ public class LotService {
             lotDetailRepo.saveAll(lotHistories);
         }
         return items;
+    }
+
+    /**
+     * Convert quantity to base unit if the requested unit is different from base unit
+     */
+    private LotPickRequest convertQuantityToBaseUnit(RequestContext context, LotPickRequest request) {
+        if (request.getUnit() == null || request.getQuantity() == null) {
+            return request;
+        }
+        
+        try {
+            // Get item with exchanges from cache to find base unit
+            Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            if (itemResponseOpt.isEmpty()) {
+                log.warn("Item not found for unit conversion: {}", request.getItemId());
+                return request;
+            }
+            
+            ItemResponse itemResponse = itemResponseOpt.get();
+            String baseUnit = itemResponse.getUnit();
+            
+            // If already in base unit, no conversion needed
+            if (baseUnit != null && baseUnit.equals(request.getUnit())) {
+                return request;
+            }
+            
+            // Convert quantity to base unit
+            Double convertedQuantity = itemExchangeService.convertQuantity(
+                    context, request.getItemId(), request.getUnit(), baseUnit, request.getQuantity());
+            
+            if (convertedQuantity == null || convertedQuantity <= 0) {
+                log.warn("Failed to convert quantity {} from {} to base unit {} for item {}", 
+                        request.getQuantity(), request.getUnit(), baseUnit, request.getItemId());
+                return request;
+            }
+            
+            // Create new request with converted quantity and base unit
+            LotPickRequest convertedRequest = LotPickRequest.builder()
+                    .invHeaderId(request.getInvHeaderId())
+                    .invTransactionId(request.getInvTransactionId())
+                    .itemId(request.getItemId())
+                    .warehouseId(request.getWarehouseId())
+                    .siteId(request.getSiteId())
+                    .quantity(convertedQuantity) // Converted to base unit
+                    .unitCost(request.getUnitCost())
+                    .unit(baseUnit) // Base unit
+                    .transCode(request.getTransCode())
+                    .reason(request.getReason())
+                    .pickItems(request.getPickItems())
+                    .allocationMethod(request.getAllocationMethod())
+                    .pickExpiredDate(request.getPickExpiredDate())
+                    .build();
+            
+            log.debug("Converted quantity {} {} to {} {} for item {}", 
+                    request.getQuantity(), request.getUnit(), convertedQuantity, baseUnit, request.getItemId());
+            
+            return convertedRequest;
+            
+        } catch (Exception e) {
+            log.error("Error converting quantity to base unit for item {}: {}", request.getItemId(), e.getMessage(), e);
+            return request; // Return original request if conversion fails
+        }
+    }
+
+    /**
+     * Update ItemWarehouse allocated quantity
+     */
+    private void updateItemWarehouseAllocated(RequestContext context, LotPickRequest request, Double quantity, boolean isAdd) {
+        if (quantity == null || Math.abs(quantity) < 0.0001) {
+            return;
+        }
+        
+        try {
+            // Find ItemWarehouse record
+            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                    context.getCompanyId(), request.getSiteId(), request.getWarehouseId(), 
+                    request.getItemId(), request.getUnit());
+            
+            if (itemWarehouseOpt.isPresent()) {
+                ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+                double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
+                double newAllocated = isAdd ? currentAllocated + quantity : currentAllocated - quantity;
+                
+                // Ensure allocated doesn't go below 0
+                newAllocated = Math.max(0.0, newAllocated);
+                
+                itemWarehouse.setAllocated(newAllocated);
+                itemWarehouse.setUpdateBy(context.getRequester());
+                itemWarehouse.setModifiedDate(context.getRequestTime());
+                
+                // Recalculate available = onHand - allocated
+                double onHand = itemWarehouse.getOnHand() != null ? itemWarehouse.getOnHand() : 0.0;
+                itemWarehouse.setAvailable(onHand - newAllocated);
+                
+                itemWarehouseRepo.save(itemWarehouse);
+                
+                log.debug("Updated ItemWarehouse allocated for item {}: {} {} (was: {}, now: {})", 
+                        request.getItemId(), isAdd ? "added" : "subtracted", quantity, currentAllocated, newAllocated);
+            } else {
+                log.warn("ItemWarehouse not found for allocated update: companyId={}, siteId={}, warehouseId={}, itemId={}, unit={}", 
+                        context.getCompanyId(), request.getSiteId(), request.getWarehouseId(), request.getItemId(), request.getUnit());
+            }
+        } catch (Exception e) {
+            log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Cancel lot reservation and update ItemWarehouse allocated quantity
+     */
+    @Transactional
+    public Map<String, Object> cancelLotReservation(RequestContext context, Long invHeaderId, Long invTransactionId) {
+        try {
+            // Find existing reservations
+            List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                    context.getCompanyId(), invHeaderId, invTransactionId);
+            
+            if (existingReservations.isEmpty()) {
+                return Map.of("message", "No reservations found to cancel", "cancelledCount", 0);
+            }
+            
+            // Calculate total quantity to subtract from allocated
+            double totalQuantity = existingReservations.stream()
+                    .mapToDouble(LotTransaction::getQuantity)
+                    .sum();
+            
+            // Get the first reservation to get request details for ItemWarehouse update
+            LotTransaction firstReservation = existingReservations.get(0);
+            
+            // Create a temporary request for ItemWarehouse update
+            LotPickRequest tempRequest = LotPickRequest.builder()
+                    .itemId(firstReservation.getItemId())
+                    .warehouseId(firstReservation.getWarehouseId())
+                    .siteId(firstReservation.getSiteId())
+                    .unit(firstReservation.getUnit())
+                    .build();
+            
+            // Update ItemWarehouse allocated (subtract)
+            updateItemWarehouseAllocated(context, tempRequest, totalQuantity, false);
+            
+            // Update status to CANCELLED instead of deleting
+            for (LotTransaction reservation : existingReservations) {
+                reservation.updateStatus(ApplicationConstants.STATUS_CANCELLED, "Reservation cancelled");
+            }
+            
+            // Save updated reservations
+            lotTransactionRepo.saveAll(existingReservations);
+            
+            log.info("Cancelled {} reservations for invHeaderId={}, invTransactionId={}, totalQuantity={}", 
+                    existingReservations.size(), invHeaderId, invTransactionId, totalQuantity);
+            
+            return Map.of(
+                    "message", "Reservations cancelled successfully",
+                    "cancelledCount", existingReservations.size(),
+                    "totalQuantity", totalQuantity
+            );
+            
+        } catch (Exception e) {
+            log.error("Error cancelling lot reservations: {}", e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required, "Failed to cancel reservations: " + e.getMessage());
+        }
     }
 
     /**
@@ -839,29 +1017,37 @@ public class LotService {
         // Validate input
         validatePickRequest(request);
 
+        // Convert quantity to base unit if needed
+        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
+
         // Kiểm tra xem đã có reservation nào cho invHeader và invTransactionId này chưa
         List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
-                context.getCompanyId(), request.getInvHeaderId(), request.getInvTransactionId());
+                context.getCompanyId(), convertedRequest.getInvHeaderId(), convertedRequest.getInvTransactionId());
 
         // Nếu đã có reservation, cập nhật thay vì tạo mới
         if (!existingReservations.isEmpty()) {
-            return updateLotReservation(context, request, existingReservations);
+            return updateLotReservation(context, convertedRequest, existingReservations);
         }
 
         // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
-        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, request);
+        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, convertedRequest);
 
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
         // Tính toán reserve
-        LotPickResponse response = performLotReservation(context, request, availableLots);
+        LotPickResponse response = performLotReservation(context, convertedRequest, availableLots);
 
         // Lưu LotAction records
-        List<LotTransaction> lotActions = LotTransaction.createReserve(context, request);
+        List<LotTransaction> lotActions = LotTransaction.createReserve(context, convertedRequest);
         if (!lotActions.isEmpty()) {
             lotTransactionRepo.saveAll(lotActions);
         }
+
+        // Update ItemWarehouse allocated quantity
+        double totalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getQuantity).sum();
+        updateItemWarehouseAllocated(context, convertedRequest, totalQuantity, true);
+
         return response;
     }
 
@@ -875,15 +1061,23 @@ public class LotService {
      */
     @Transactional
     public LotPickResponse updateLotReservation(RequestContext context, LotPickRequest request, List<LotTransaction> existingReservations) {
+        // Convert quantity to base unit if needed
+        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
+        
+        // Calculate old total quantity for allocated adjustment
+        double oldTotalQuantity = existingReservations.stream()
+                .mapToDouble(LotTransaction::getQuantity)
+                .sum();
+
         // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
-        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, request);
+        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, convertedRequest);
 
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
 
         // Tính toán reserve mới
-        LotPickResponse response = performLotReservation(context, request, availableLots);
+        LotPickResponse response = performLotReservation(context, convertedRequest, availableLots);
 
         // Tạo map để so sánh reservation mới với cũ
         Map<Long, LotPickItem> newReservationsMap = new HashMap<>();
@@ -910,7 +1104,7 @@ public class LotService {
         // Tạo reservation mới cho các lot chưa có
         List<LotTransaction> toCreate = new ArrayList<>();
         for (LotPickItem newItem : newReservationsMap.values()) {
-            toCreate.add(LotTransaction.createReserve(context, request, newItem));
+            toCreate.add(LotTransaction.createReserve(context, convertedRequest, newItem));
         }
 
         // Thực hiện cập nhật database
@@ -922,6 +1116,14 @@ public class LotService {
         }
         if (!toCreate.isEmpty()) {
             lotTransactionRepo.saveAll(toCreate);
+        }
+
+        // Update ItemWarehouse allocated quantity (subtract old, add new)
+        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getQuantity).sum();
+        double quantityDifference = newTotalQuantity - oldTotalQuantity;
+        
+        if (Math.abs(quantityDifference) > 0.0001) { // Only update if there's a meaningful difference
+            updateItemWarehouseAllocated(context, convertedRequest, quantityDifference, quantityDifference > 0);
         }
 
         return response;
@@ -947,6 +1149,9 @@ public class LotService {
         List<LotHistory> lotHistories = new ArrayList<>();
         List<LotTransaction> updatedActions = new ArrayList<>();
 
+        // Group by item/warehouse/site/unit for ItemWarehouse updates
+        Map<String, Double> allocatedReductions = new HashMap<>();
+
         for (LotTransaction action : reservedActions) {
             // Phê duyệt action
             action.approve();
@@ -958,12 +1163,35 @@ public class LotService {
 
             LotHistory history = lot.split(context, action.getQuantity(), lotActionInfo, lot);
             lotHistories.add(history);
+
+            // Track allocated quantity reduction for ItemWarehouse update
+            String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+            allocatedReductions.merge(key, action.getQuantity(), Double::sum);
         }
 
         // Lưu tất cả thay đổi
         lotTransactionRepo.saveAll(updatedActions);
         if (!lotHistories.isEmpty()) {
             lotDetailRepo.saveAll(lotHistories);
+        }
+
+        // Update ItemWarehouse allocated quantities (subtract allocated since we're executing the pick)
+        for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+            String[] parts = entry.getKey().split(":");
+            Long itemId = Long.valueOf(parts[0]);
+            Long warehouseId = Long.valueOf(parts[1]);
+            Long siteId = Long.valueOf(parts[2]);
+            String unit = parts[3];
+            Double quantity = entry.getValue();
+
+            LotPickRequest tempRequest = LotPickRequest.builder()
+                    .itemId(itemId)
+                    .warehouseId(warehouseId)
+                    .siteId(siteId)
+                    .unit(unit)
+                    .build();
+
+            updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
 
         Map<String, Object> result = new HashMap<>();
@@ -991,12 +1219,38 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
 
+        // Group by item/warehouse/site/unit for ItemWarehouse updates
+        Map<String, Double> allocatedReductions = new HashMap<>();
+
         // Cập nhật trạng thái thành CANCELLED
         for (LotTransaction action : reservedActions) {
             action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason);
+            
+            // Track allocated quantity reduction for ItemWarehouse update
+            String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+            allocatedReductions.merge(key, action.getQuantity(), Double::sum);
         }
 
         lotTransactionRepo.saveAll(reservedActions);
+
+        // Update ItemWarehouse allocated quantities (subtract allocated since we're cancelling)
+        for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+            String[] parts = entry.getKey().split(":");
+            Long itemId = Long.valueOf(parts[0]);
+            Long warehouseId = Long.valueOf(parts[1]);
+            Long siteId = Long.valueOf(parts[2]);
+            String unit = parts[3];
+            Double quantity = entry.getValue();
+
+            LotPickRequest tempRequest = LotPickRequest.builder()
+                    .itemId(itemId)
+                    .warehouseId(warehouseId)
+                    .siteId(siteId)
+                    .unit(unit)
+                    .build();
+
+            updateItemWarehouseAllocated(context, tempRequest, quantity, false);
+        }
 
         Map<String, Object> result = new HashMap<>();
         result.put("cancelledCount", reservedActions.size());

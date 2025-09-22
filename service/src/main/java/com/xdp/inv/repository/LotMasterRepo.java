@@ -150,7 +150,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +
             "   trans.state as state, item.name as itemName, item.description as itemDescription, " +
             "   item.shelfLife as shelfLife, item.unit as itemUnit, header.transDate as transDate, " +
-            "   header.invoiceNo as invoiceNo, header.code as invHeaderCode " +
+            "   header.invoiceNo as invoiceNo,item.unit as baseUnit, header.code as invHeaderCode " +
             "FROM InvTransaction trans " +
             "INNER JOIN Item item ON item.id = trans.itemId " +
             "INNER JOIN InvHeader header ON header.id = trans.invHeader " +

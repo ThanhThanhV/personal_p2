@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class ItemExchangeRequest {
+    private Long itemId;
     private String fromUnit;
     @NotBlank
     private String toUnit;

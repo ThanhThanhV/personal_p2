@@ -15,6 +15,7 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -27,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -53,6 +55,8 @@ public class ItemService {
     private final CodeGeneratorService codeGeneratorService;
     private final InvTransactionService invTransactionService;
     private final ItemExchangeRepo itemExchangeRepo;
+    private final ItemWarehouseRepo itemWarehouseRepo;
+    private final ItemExchangeService itemExchangeService;
     // =============== CRUD Operations ===============
 
     @Transactional
@@ -68,15 +72,15 @@ public class ItemService {
         Item savedItem = itemRepo.save(item);
         // Send event notification
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
-        if(request.getExchanges()!=null){
-            createExchange(context,item,request.getExchanges());
+        if (request.getExchanges() != null) {
+            createExchange(context, item, request.getExchanges());
         }
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         return savedItem;
     }
 
-    public void createExchange(RequestContext context,Item item, List<ItemExchangeRequest> exchanges) {
-        exchangeRepo.removeAllByItem(item.getCompanyId(),item.getId());
+    public void createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
+        exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
         exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
     }
 
@@ -89,8 +93,8 @@ public class ItemService {
         Item updatedItem = itemRepo.save(existingItem);
         // Send event notification
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
-        if(request.getExchanges()!=null){
-            createExchange(context,updatedItem,request.getExchanges());
+        if (request.getExchanges() != null) {
+            createExchange(context, updatedItem, request.getExchanges());
         }
         log.info("Updated item: {}", id);
         return updatedItem;
@@ -129,8 +133,8 @@ public class ItemService {
     public ItemResponse getById(RequestContext context, Long id) {
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
-        List<ItemExchange> exchanges= itemExchangeRepo.findActiveByItem(context.getCompanyId(),id);
-        return ItemResponse.of(item,exchanges);
+        List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(context.getCompanyId(), id);
+        return ItemResponse.of(item, exchanges);
     }
 
 
@@ -173,21 +177,19 @@ public class ItemService {
 
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context,Long warehouseId, BasicSearch search, Pageable pageable) {
+    public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, Long warehouseId, BasicSearch search, Pageable pageable) {
 
 
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemStatisticResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
-        if(search.getTransactionId()!=null){
-            InvTransaction invTransaction= invTransactionService.findById(context,search.getTransactionId());
-        }
-        return itemRepo.getItemStatistic(context.getCompanyId(), warehouseId,search.getItemId(),
-                search.getKeyword(), pageable);
+    public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
+        ItemWareHouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item);
+        List<CostItemResponse> items = CostItemResponse.of(item, exchanges);
+        return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
-
 
 
     // =============== Code Generation ===============
