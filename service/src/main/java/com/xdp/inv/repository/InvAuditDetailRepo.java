@@ -58,6 +58,8 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     Stream<InvAuditDetail> findByCompanyIdAndIdIn(Long companyId, Set<Long> auditId);
 
+    List<InvAuditDetail> findByCompanyIdAndIdInAndStatus(Long companyId, Set<Long> ids, Integer status);
+
     @Query("select lot from LotMaster lot left join InvAuditDetail audit on lot.id = audit.lotId  where  " +
             "lot.companyId= :companyId and  (audit.auditId is null or audit.auditId = :auditId) and lot.id in :lots and audit.lotId IS NULL ")
     List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
