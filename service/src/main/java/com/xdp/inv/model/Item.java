@@ -69,7 +69,7 @@ public class Item extends PersistableEntity<Long> {
     private Integer maxOnHand;
     //tài khoản hoạch toán
     private String accountId;
-
+    private Double lastCost;
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;

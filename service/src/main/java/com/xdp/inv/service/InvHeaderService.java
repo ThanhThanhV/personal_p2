@@ -43,10 +43,6 @@ public class InvHeaderService {
     @Autowired
     private InvHeaderRepo repo;
     @Autowired
-    private LotMasterRepo lotMasterRepo;
-    @Autowired
-    private LotHistoryRepo lotDetailRepo;
-    @Autowired
     private WorkflowConfigService workflowConfigService;
     @Autowired
     private WorkflowService<InvHeader> workflowService;

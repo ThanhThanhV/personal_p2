@@ -10,10 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
@@ -80,14 +77,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                                       @Param("status") Integer status);
 
     /**
-     * Tìm tất cả LotAction theo lotId và trạng thái PICK
-     */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = :status")
-    List<LotTransaction> findByLotIdAndPickStatus(@Param("companyId") Long companyId,
-                                                  @Param("lotId") Long lotId,
-                                                  @Param("status") Integer status);
-
-    /**
      * Tìm tất cả LotAction đã hết hạn (pickExpiredDate < now)
      */
     @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.status = 0  AND la.expiredDate < :now")
@@ -107,7 +96,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
             "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
             " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
-            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
+            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId " +
+            "AND la.warehouseId = :warehouseId AND la.status = 5")
     List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
                                                   @Param("invTransactionId") Long invTransactionId,
                                                   @Param("itemId") Long itemId,

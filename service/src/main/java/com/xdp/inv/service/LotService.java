@@ -67,11 +67,11 @@ public class LotService {
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
-            if (!transaction.getBaseUnit().equals(transaction.getUnit())) {
+            if(!transaction.getBaseUnit().equals(transaction.getUnit())) {
                 Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
                 lotMaster.setQuantity(baseQuantity);
                 lotMaster.setUnit(transaction.getBaseUnit());
-                Double amount = transaction.getTotalAmount().longValue() / baseQuantity;
+                Double amount= transaction.getTotalAmount().longValue()/baseQuantity;
                 lotMaster.setUnitCost(amount);
             }
             histories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), transaction.getId()));
@@ -835,6 +835,41 @@ public class LotService {
     }
 
     /**
+     * Revert ItemWarehouse allocated quantities for existing reservations
+     * (allocated = allocated - oldQuantity, available = available + oldQuantity)
+     */
+    private void revertItemWarehouseAllocatedForReservations(RequestContext context, List<LotTransaction> existingReservations) {
+        // Group reservations by item/warehouse/site/unit for efficient ItemWarehouse updates
+        Map<String, Double> allocatedReductions = new HashMap<>();
+
+        for (LotTransaction reservation : existingReservations) {
+            String key = reservation.getItemId() + ":" + reservation.getWarehouseId() + ":" +
+                    reservation.getSiteId() + ":" + reservation.getUnit();
+            allocatedReductions.merge(key, reservation.getQuantity(), Double::sum);
+        }
+
+        // Update ItemWarehouse for each group
+        for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+            String[] parts = entry.getKey().split(":");
+            Long itemId = Long.valueOf(parts[0]);
+            Long warehouseId = Long.valueOf(parts[1]);
+            Long siteId = Long.valueOf(parts[2]);
+            String unit = parts[3];
+            Double quantity = entry.getValue();
+
+            LotPickRequest tempRequest = LotPickRequest.builder()
+                    .itemId(itemId)
+                    .warehouseId(warehouseId)
+                    .siteId(siteId)
+                    .unit(unit)
+                    .build();
+
+            // Revert: subtract from allocated, add to available
+            updateItemWarehouseAllocated(context, tempRequest, quantity, false);
+        }
+    }
+
+    /**
      * Update ItemWarehouse allocated quantity
      */
     private void updateItemWarehouseAllocated(RequestContext context, LotPickRequest request, Double quantity, boolean isAdd) {
@@ -1046,8 +1081,8 @@ public class LotService {
         }
 
         // Update ItemWarehouse allocated quantity
-        double totalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getQuantity).sum();
-        updateItemWarehouseAllocated(context, convertedRequest, totalQuantity, true);
+        double totalPick = response.getPickItems().stream().mapToDouble(LotPickItem::getPick).sum();
+        updateItemWarehouseAllocated(context, convertedRequest, totalPick, true);
 
         return response;
     }
@@ -1069,6 +1104,12 @@ public class LotService {
         double oldTotalQuantity = existingReservations.stream()
                 .mapToDouble(LotTransaction::getQuantity)
                 .sum();
+
+        // BƯỚC 1: Revert ItemWarehouse allocated quantities cho reservations cũ
+        // (allocated = allocated - oldQuantity, available = available + oldQuantity)
+        if (oldTotalQuantity > 0) {
+            revertItemWarehouseAllocatedForReservations(context, existingReservations);
+        }
 
         // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
         List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, convertedRequest);
@@ -1119,12 +1160,11 @@ public class LotService {
             lotTransactionRepo.saveAll(toCreate);
         }
 
-        // Update ItemWarehouse allocated quantity (subtract old, add new)
-        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getQuantity).sum();
-        double quantityDifference = newTotalQuantity - oldTotalQuantity;
-
-        if (Math.abs(quantityDifference) > 0.0001) { // Only update if there's a meaningful difference
-            updateItemWarehouseAllocated(context, convertedRequest, quantityDifference, quantityDifference > 0);
+        // BƯỚC 2: Apply ItemWarehouse allocated quantities cho reservations mới
+        // (allocated = allocated + newQuantity, available = available - newQuantity)
+        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getPick).sum();
+        if (newTotalQuantity > 0) {
+            updateItemWarehouseAllocated(context, convertedRequest, newTotalQuantity, true);
         }
 
         return response;
