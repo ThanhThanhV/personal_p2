@@ -4,13 +4,10 @@ import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.*;
-import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -25,7 +22,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -40,43 +36,16 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
+public class LotTransferCalculationStrategy
+        extends AbstractCalculationStrategy
+        implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     final LotMasterRepo lotMasterRepo;
-    final LotMasterCustomRepo lotMasterCustomRepo;
-    final LotHistoryCustomRepo lotHistoryCustomRepo;
-    final CodeGeneratorService codeGeneratorService;
 
-    protected LotTransferCalculationStrategy(
-            DataSource dataSource,
-            InvTransactionRepo invTransactionRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
-            ItemSiteRepo itemSiteRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
-            ItemSiteCustomRepo itemSiteCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo,
-            LotMasterRepo lotMasterRepo,
-            LotMasterCustomRepo lotMasterCustomRepo,
-            LotHistoryCustomRepo lotHistoryCustomRepo,
-            CodeGeneratorService codeGeneratorService
-    ) {
-        super(
-                dataSource,
-                invTransactionRepo,
-                itemWarehouseRepo,
-                itemSiteRepo,
-                itemWarehouseCustomRepo,
-                itemSiteCustomRepo,
-                lotTransactionRepo,
-                lotTransactionCustomRepo
-        );
+    public LotTransferCalculationStrategy(LotMasterRepo lotMasterRepo) {
         this.lotMasterRepo = lotMasterRepo;
-        this.lotMasterCustomRepo = lotMasterCustomRepo;
-        this.lotHistoryCustomRepo = lotHistoryCustomRepo;
-        this.codeGeneratorService = codeGeneratorService;
     }
 
     @Override
@@ -85,8 +54,7 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
     }
 
     @Override
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderRecord request, boolean isThrow) {
-        InvHeader invHeader = request.invHeader();
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
@@ -190,6 +158,8 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
         List<LotMaster> processLotMasters = new ArrayList<>();
         List<LotHistory> processLotHistories = new ArrayList<>();
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
+        List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
+        List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
 
         // Xu ly dieu chinh LotMaster & LotHistory
@@ -246,16 +216,16 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
 
             for (Object[] entry : entries) {
                 String key = (String) entry[0];
-                LotMaster lot = (LotMaster) entry[1];
+                LotMaster lotMaster = (LotMaster) entry[1];
 
                 // Xu ly ItemWareHouse
                 ItemWarehouseDTO itemWarehouseDTO = key.equals(sourceKey)
-                        ? InvHeaderBusiness.buildOrUpdateItemWarehouseDiff(key, itemWareHouseDTOByMap, lot)
-                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemWareHouseDTOByMap, lot);
+                        ? InvHeaderBusiness.buildOrUpdateItemWarehouseDiff(key, lotMaster, itemWareHouseDTOByMap, processItemWarehouseHistories)
+                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMaster, itemWareHouseDTOByMap, processItemWarehouseHistories);
                 processItemWareHouses.add(itemWarehouseDTO);
 
                 // Update totalAvailableByMap
-                String itemSiteKey = StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
+                String itemSiteKey = StringUtils.buildMultiKey(lotMaster.getUnit(), lotMaster.getItemId(), lotMaster.getSiteId());
                 double available = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
                 totalAvailableByMap.merge(itemSiteKey, available, Double::sum);
             }
@@ -288,6 +258,7 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
             CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
+            CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
 
             connection.commit();
@@ -311,14 +282,6 @@ public class LotTransferCalculationStrategy extends AbstractCalculationStrategy 
         target.setAvailable(target.getAvailable() + from.getAvailable());
         target.setQuantity(target.getQuantity() + from.getQuantity());
         target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getQuantity()));
-    }
-
-    private String generateCode(RequestContext context, Map<String, Object> request) {
-        try {
-            return codeGeneratorService.generateCode(context, "Lot", null, request);
-        } catch (Exception e) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
-        }
     }
 
 }

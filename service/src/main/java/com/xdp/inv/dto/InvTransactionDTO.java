@@ -1,0 +1,91 @@
+package com.xdp.inv.dto;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+import java.math.BigDecimal;
+import java.util.Date;
+
+@Setter
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+// Giao dich cua Lo, Hang hoa, Site, Warehouse
+public class InvTransactionDTO extends XDPBaseDTO {
+
+    Long id;
+
+    String code;
+
+    String type;
+
+    Long invHeader;
+
+    Long itemId;
+
+    String itemCode;
+
+    String itemUnit;
+
+    Integer itemShelfLife;
+
+    String pricingMethod;
+
+    String transCode;
+
+    Date transDate;
+
+    Long fromSite;
+
+    Long fromWarehouse;
+
+    Long toSite;
+
+    Long toWarehouse;
+
+    Long lotId;
+
+    Double quantity;
+
+    String unit;
+
+    Double unitCost;
+
+    // Total Amount = unitCost * quantity
+    BigDecimal totalAmount;
+
+    String state;
+
+    public InvTransactionDTO(Long id, String code, String type, Long invHeader,
+                             Long itemId, String itemCode, String itemUnit, Integer itemShelfLife,
+                             String pricingMethod, String transCode, Date transDate,
+                             Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
+                             Double quantity, String unit, Double unitCost, BigDecimal totalAmount, String state,
+                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.type = type;
+        this.invHeader = invHeader;
+        this.itemId = itemId;
+        this.itemCode = itemCode;
+        this.itemUnit = itemUnit;
+        this.itemShelfLife = itemShelfLife;
+        this.transCode = transCode;
+        this.transDate = transDate;
+        this.fromSite = fromSite;
+        this.fromWarehouse = fromWarehouse;
+        this.toSite = toSite;
+        this.toWarehouse = toWarehouse;
+        this.lotId = lotId;
+        this.quantity = quantity;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        this.state = state;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+}

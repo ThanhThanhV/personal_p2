@@ -1,18 +1,13 @@
 package com.xdp.inv.strategy.adjust;
 
-import com.xdp.inv.dto.ItemSiteDTO;
-import com.xdp.inv.dto.ItemWarehouseDTO;
-import com.xdp.inv.dto.LotTransactionDTO;
-import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotHistory;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.repository.*;
-import com.xdp.inv.repository.custom.*;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
@@ -26,7 +21,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -39,38 +33,14 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy implements CalculationStrategy<InvHeaderRecord> {
+public class LotAdjustCalculationStrategy
+        extends AbstractCalculationStrategy
+        implements CalculationStrategy<InvHeader> {
 
     final LotMasterRepo lotMasterRepo;
-    final LotMasterCustomRepo lotMasterCustomRepo;
-    final LotHistoryCustomRepo lotHistoryCustomRepo;
 
-    protected LotAdjustCalculationStrategy(
-            DataSource dataSource,
-            InvTransactionRepo invTransactionRepo,
-            ItemWarehouseRepo itemWarehouseRepo,
-            ItemSiteRepo itemSiteRepo,
-            ItemWarehouseCustomRepo itemWarehouseCustomRepo,
-            ItemSiteCustomRepo itemSiteCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo,
-            LotMasterRepo lotMasterRepo,
-            LotMasterCustomRepo lotMasterCustomRepo,
-            LotHistoryCustomRepo lotHistoryCustomRepo
-    ) {
-        super(
-                dataSource,
-                invTransactionRepo,
-                itemWarehouseRepo,
-                itemSiteRepo,
-                itemWarehouseCustomRepo,
-                itemSiteCustomRepo,
-                lotTransactionRepo,
-                lotTransactionCustomRepo
-        );
+    public LotAdjustCalculationStrategy(LotMasterRepo lotMasterRepo) {
         this.lotMasterRepo = lotMasterRepo;
-        this.lotMasterCustomRepo = lotMasterCustomRepo;
-        this.lotHistoryCustomRepo = lotHistoryCustomRepo;
     }
 
     @Override
@@ -79,8 +49,7 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
     }
 
     @Override
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderRecord request, boolean isThrow) {
-        InvHeader invHeader = request.invHeader();
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
         boolean isError = result.get("status").equals("error");
@@ -152,6 +121,8 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
         List<LotMaster> processLotMasters = new ArrayList<>();
         List<LotHistory> processLotHistories = new ArrayList<>();
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
+        List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
+        List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
         // Xu ly tung Lot
         lotMasters.forEach(itemLot -> {
@@ -185,7 +156,7 @@ public class LotAdjustCalculationStrategy extends AbstractCalculationStrategy im
             processLotHistories.add(oldHistory);
 
             // Xu ly ItemWareHouse
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemWareHouseDTOByMap, itemLot);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, itemLot, itemWareHouseDTOByMap, processItemWarehouseHistories);
             processItemWareHouses.add(itemWarehouseDTO);
 
             // Update totalAvailableByMap

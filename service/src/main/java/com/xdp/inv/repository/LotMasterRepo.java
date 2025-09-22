@@ -247,7 +247,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT lot
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
-              AND lot.id IN :lotIds
+              AND (-1L IN :lotIds OR lot.id IN :lotIds)
               AND lot.itemId IN :itemIds
               AND lot.warehouseId IN :warehouseIds
               AND lot.siteId IN :siteIds
