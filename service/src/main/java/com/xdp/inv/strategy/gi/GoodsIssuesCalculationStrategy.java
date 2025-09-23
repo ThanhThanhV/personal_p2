@@ -2,8 +2,6 @@ package com.xdp.inv.strategy.gi;
 
 import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.LotHistory;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
@@ -13,6 +11,7 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -34,6 +33,10 @@ import java.util.*;
 public class GoodsIssuesCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeader> {
+
+    protected GoodsIssuesCalculationStrategy(TenantManager tenantManager) {
+        super(tenantManager);
+    }
 
     @Override
     public String getType() {
@@ -63,8 +66,7 @@ public class GoodsIssuesCalculationStrategy
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
-        for (InvTransactionDTO tranDTO : invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId())) {
-            Optional.ofNullable(tranDTO.getFromSite()).ifPresent(siteIds::add);
+        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId()).forEach(tranDTO -> {
             Optional.ofNullable(tranDTO.getFromWarehouse()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
@@ -85,8 +87,8 @@ public class GoodsIssuesCalculationStrategy
             pricingMethodByMap.put(itemWarehouseKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastInvTransactionDTOByMap.merge(itemSiteKey, tranDTO, (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
-        }
+            lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
+        });
 
         // Lay thong tin LotMasterDTO
         List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
@@ -124,6 +126,7 @@ public class GoodsIssuesCalculationStrategy
                     list,
                     processItemSiteHistories,
                     false, // decrease
+                    true,
                     InvTransactionDTO::getQuantity,
                     InvTransactionDTO::getUnitCost
             );
@@ -172,8 +175,8 @@ public class GoodsIssuesCalculationStrategy
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
             CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
-            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), lotMasterDTOs.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, lotMasterDTOs), connection, context);
-            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+            CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), lotMasterDTOs.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, lotMasterDTOs), connection, context);
+            CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {

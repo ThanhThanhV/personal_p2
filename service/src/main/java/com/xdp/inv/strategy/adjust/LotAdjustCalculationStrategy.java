@@ -2,8 +2,6 @@ package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.LotHistory;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.gi.GoodsIssuesCalculationStrategy;
@@ -14,6 +12,7 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +35,10 @@ import java.util.*;
 public class LotAdjustCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeader> {
+
+    protected LotAdjustCalculationStrategy(TenantManager tenantManager) {
+        super(tenantManager);
+    }
 
     @Override
     public String getType() {
@@ -152,7 +155,7 @@ public class LotAdjustCalculationStrategy
 
             // Xu ly ItemWareHouse
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, true, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
             processItemWareHouses.add(itemWarehouseDTO);
 
             // Update totalAvailableByMap
@@ -172,6 +175,7 @@ public class LotAdjustCalculationStrategy
                     list,
                     processItemSiteHistories,
                     increase,
+                    true,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost
             );
@@ -192,8 +196,8 @@ public class LotAdjustCalculationStrategy
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
             CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
-            CommonUtils.saveBatch(LotMaster.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            CommonUtils.saveBatch(LotHistory.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+            CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
+            CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {

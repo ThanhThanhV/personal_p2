@@ -62,6 +62,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     Integer status;
 
+    boolean isNew;
+
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeader, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
                         Date expiredDate, Double quantity, Double available, String unit, Double unitCost, BigDecimal totalAmount,

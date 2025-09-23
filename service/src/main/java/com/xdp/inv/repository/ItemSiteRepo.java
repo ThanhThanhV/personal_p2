@@ -10,6 +10,7 @@ import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
@@ -41,7 +42,7 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
               AND (is.itemId IN :itemIds)
               AND is.status = 1
             """)
-    List<ItemSiteDTO> getItemSiteDTOsBy(
+    Stream<ItemSiteDTO> getItemSiteDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("itemIds") Set<Long> itemIds

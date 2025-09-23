@@ -11,7 +11,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -28,7 +27,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("SELECT i FROM Item i where i.companyId= :companyId and (i.id IN :ids) ")
     Stream<Item> findByCompanyIdAndIds(@Param("companyId") Long cid,
-                                               @Param("ids") Set<Long> ids);
+                                       @Param("ids") Set<Long> ids);
 
     @Query("SELECT i.id as id, i.code as code, i.name as name, i.unit as unit FROM Item i where i.companyId= :companyId  and i.status = 1 and i.id in :ids")
     Stream<ItemSuggestResponse> getIdActiveByIds(@Param("companyId") Long cid, @Param("ids") Set<Long> ids);
@@ -75,9 +74,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             ORDER BY i.name DESC
             """)
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
-                                                 @Param("warehouseId") Long warehouseId,
-                                                 @Param("keyword") String keyword, Pageable pageable);
-
+                                                  @Param("warehouseId") Long warehouseId,
+                                                  @Param("keyword") String keyword, Pageable pageable);
 
 
     @Query("""
@@ -128,7 +126,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.status = 1)
             ORDER BY it.createDate DESC
             """)
-    List<ItemDTO> getItemDTOsBy(
+    Stream<ItemDTO> getItemDTOsBy(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
     );
@@ -165,16 +163,16 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             ORDER BY i.code DESC
             """,
             countQuery = """
-            SELECT COUNT(*)
-            FROM scm_inv_service.item i
-            WHERE i.company_id = :companyId
-              AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                        LIKE CONCAT('%', LOWER(:keyword), '%')
-                    OR :keyword = '#'
-                  )
-              AND i.status = 1
-            """,
+                    SELECT COUNT(*)
+                    FROM scm_inv_service.item i
+                    WHERE i.company_id = :companyId
+                      AND (
+                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                                LIKE CONCAT('%', LOWER(:keyword), '%')
+                            OR :keyword = '#'
+                          )
+                      AND i.status = 1
+                    """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
