@@ -4,6 +4,7 @@ import com.xdp.inv.dto.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,6 +24,17 @@ import java.util.stream.Collectors;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationStrategy {
+
+    Set<Integer> checkApprovedStatuses = Set.of(
+            ApplicationConstants.STATUS_REJECTED,
+            ApplicationConstants.STATUS_CANCELLED,
+            ApplicationConstants.STATUS_APPROVED
+    );
+
+    Set<Integer> checkCancelStatuses = Set.of(
+            ApplicationConstants.STATUS_NEW,
+            ApplicationConstants.STATUS_PENDING
+    );
 
     final DataSource dataSource;
 
@@ -69,6 +81,9 @@ public abstract class AbstractCalculationStrategy {
     CodeGeneratorService codeGeneratorService;
 
     @Autowired
+    ItemExchangeService itemExchangeService;
+
+    @Autowired
     protected AbstractCalculationStrategy(TenantManager tenantManager) {
         this.dataSource = tenantManager.getCurrentDataSource();
     }
@@ -89,7 +104,6 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return lotTransactionRepo
                 .getLotTransactionBy(context.getCompanyId(), invHeaderId)
-                .stream()
                 .collect(Collectors.toMap(
                         lt -> StringUtils.buildMultiKey(lt.getUnit(), lt.getItemId(), lt.getSiteId()),
                         lt -> MapperUtils.copy(lt, new LotTransactionDTO()),
@@ -124,6 +138,19 @@ public abstract class AbstractCalculationStrategy {
                         lm -> StringUtils.buildMultiKey(lm.getId(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId()),
                         lm -> lm
                 ));
+    }
+
+    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                )
+                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
     protected Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(

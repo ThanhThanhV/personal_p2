@@ -195,6 +195,7 @@ public class InvHeaderService {
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
+            log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", invHeader.getCode(), invHeader.getTransaction());
             // Tao ra Lot Master
             // InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
@@ -203,7 +204,7 @@ public class InvHeaderService {
             getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }
         // Luu du lieu
-        invHeader.setStatus(prevStatus);
+        // invHeader.setStatus(prevStatus);
         repo.save(invHeader);
     }
 

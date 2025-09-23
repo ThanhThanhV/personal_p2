@@ -14,6 +14,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -23,6 +24,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
  * Transaction - Adjust - Inventory: Dieu chinh Giao dich
@@ -46,8 +48,11 @@ public class LotAdjustCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
+        Map<String, Object> result = InvHeaderValidator.validate(
+                invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), checkApprovedStatuses, isThrow
+        );
 
         boolean isError = result.get("status").equals("error");
         if (isError) {
@@ -74,29 +79,33 @@ public class LotAdjustCalculationStrategy
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Lay du lieu LotTransaction
-        List<LotTransactionDTO> lotTransactions =
-                lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+        Stream<LotTransactionDTO> lotTransStream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
-        for (LotTransactionDTO dto : lotTransactions) {
+        boolean hasData = lotTransStream.peek(tranDTO -> {
+            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
+
             // Group by unit + itemId + siteId
-            String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String groupKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
             lotTransactionDTOGroupByMap
                     .computeIfAbsent(groupKey, k -> new ArrayList<>())
-                    .add(dto);
+                    .add(tranDTO);
 
             // Map theo lotId + itemId + siteId + warehouseId
             String mapKey = StringUtils.buildMultiKey(
-                    dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId()
+                    tranDTO.getLotId(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId()
             );
-            lotTransactionMap.put(mapKey, dto);
+            lotTransactionMap.put(mapKey, tranDTO);
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
+            lastLotTransactionByMap.put(groupKey, tranDTO);
+        }).findAny().isPresent();
 
-            Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+        if (!hasData) {
+            ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            return result;
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -138,9 +147,10 @@ public class LotAdjustCalculationStrategy
 
             double quantity = dto.getQuantity() + adjustQty;
 
-            dto.setQuantity(quantity);
+            // dto.setQuantity(quantity);
             dto.setAvailable(quantity);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
+            dto.setInvHeader(invHeader.getId());
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
@@ -155,7 +165,7 @@ public class LotAdjustCalculationStrategy
 
             // Xu ly ItemWareHouse
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, true, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
             processItemWareHouses.add(itemWarehouseDTO);
 
             // Update totalAvailableByMap
@@ -175,7 +185,6 @@ public class LotAdjustCalculationStrategy
                     list,
                     processItemSiteHistories,
                     increase,
-                    true,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost
             );
@@ -208,6 +217,11 @@ public class LotAdjustCalculationStrategy
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader request, boolean isThrow) {
+        return Map.of();
     }
 
 }

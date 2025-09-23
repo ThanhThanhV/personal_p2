@@ -14,6 +14,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -49,8 +50,11 @@ public class LotTransferCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), isThrow);
+        Map<String, Object> result = InvHeaderValidator.validate(
+                invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), checkApprovedStatuses, isThrow
+        );
 
         boolean isError = result.get("status").equals("error");
         if (isError) {
@@ -74,11 +78,6 @@ public class LotTransferCalculationStrategy
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
-        // Lay du lieu LotTransaction
-        List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
-                context, invHeader.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
-        );
-
         // Helper Xu ly Source va Target
         BiConsumer<LotTransactionDTO, Boolean> processTransaction = (dto, isTarget) -> {
             String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
@@ -97,6 +96,15 @@ public class LotTransferCalculationStrategy
                 Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
             }
         };
+
+        // Lay du lieu LotTransaction
+        List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
+                context, invHeader.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
+        );
+
+        if (ObjectUtils.isEmpty(lotTransactions)) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
 
         lotTransactions.forEach(sourceDTO -> {
             LotTransactionTransferDTO transferDTO = sourceDTO.getLotTransactionTransferDTO();
@@ -197,8 +205,8 @@ public class LotTransferCalculationStrategy
             processLotHistories.add(InvHeaderBusiness.buildLotHistory(targetDTO, invHeader, ApplicationConstants.Command.INCREASE.name(), true));
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
-            String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            String targetItemWarehouseKey = StringUtils.buildMultiKey(transferDTO.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+            String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String targetItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
 
             Object[][] itemWarehouseEntries = {
                     {sourceItemWarehouseKey, sourceDTO},
@@ -211,8 +219,8 @@ public class LotTransferCalculationStrategy
 
                 // Xu ly ItemWareHouse
                 ItemWarehouseDTO itemWarehouseDTO = key.equals(sourceKey)
-                        ? InvHeaderBusiness.buildOrUpdateItemWarehouse(key, true, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, true)
-                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, true, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+                        ? InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, true)
+                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
                 processItemWareHouses.add(itemWarehouseDTO);
 
                 // Update totalAvailableByMap
@@ -232,7 +240,6 @@ public class LotTransferCalculationStrategy
                     lastLotTransactionByMap,
                     list,
                     processItemSiteHistories,
-                    true,
                     true,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost
@@ -266,6 +273,11 @@ public class LotTransferCalculationStrategy
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader request, boolean isThrow) {
+        return Map.of();
     }
 
     private void adjustLotToZero(LotMasterDTO lot) {

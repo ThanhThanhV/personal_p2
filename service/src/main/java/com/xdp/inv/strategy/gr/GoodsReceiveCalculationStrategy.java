@@ -2,8 +2,6 @@ package com.xdp.inv.strategy.gr;
 
 import com.xdp.inv.dto.*;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.LotHistory;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
@@ -11,8 +9,10 @@ import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -20,6 +20,8 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * GR - Goods Receive: Nhap hang
@@ -45,9 +47,10 @@ public class GoodsReceiveCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, getType(), isThrow
+                invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
@@ -66,19 +69,32 @@ public class GoodsReceiveCalculationStrategy
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
 
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId()).forEach(tranDTO -> {
+        // Lay du lieu InvTransaction
+        Stream<InvTransactionDTO> invTransStream = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId());
+
+        boolean hasData = invTransStream.peek(tranDTO -> {
             Optional.ofNullable(tranDTO.getFromSite()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getFromWarehouse()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = InvHeaderBusiness.buildLotMasterDTO(tranDTO, lotCode);
+
+            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                lotMasterDTO.setQuantity(baseQuantity);
+                lotMasterDTO.setAvailable(baseQuantity);
+                lotMasterDTO.setUnit(tranDTO.getUnitBase());
+                Double amount = CommonUtils.round(tranDTO.getTotalAmount().longValue() / baseQuantity);
+                lotMasterDTO.setUnitCost(amount);
+            }
+
             lotMasterDTO.setInvHeader(invHeader.getId());
             processLotMasters.add(lotMasterDTO);
             processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getFromSite());
+            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getFromSite());
 
             // Gom group theo key
             invTransactionDTOGroupByMap
@@ -87,7 +103,11 @@ public class GoodsReceiveCalculationStrategy
 
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
-        });
+        }).findAny().isPresent();
+
+        if (!hasData) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
@@ -99,7 +119,7 @@ public class GoodsReceiveCalculationStrategy
         processLotMasters.forEach(dto -> {
             String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
             ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(
-                    key, false, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
+                    key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
             );
             processItemWareHouses.add(itemWarehouseDTO);
 
@@ -119,7 +139,6 @@ public class GoodsReceiveCalculationStrategy
                     list,
                     processItemSiteHistories,
                     true, // increase
-                    false,
                     InvTransactionDTO::getQuantity,
                     InvTransactionDTO::getUnitCost
             );
@@ -152,6 +171,11 @@ public class GoodsReceiveCalculationStrategy
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+        return Map.of();
     }
 
 }

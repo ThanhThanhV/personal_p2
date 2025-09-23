@@ -37,13 +37,15 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     String description;
 
-    Double quantity;
+    @Builder.Default
+    Double quantity = 0D;
 
     String transactionRef;
 
     String unit;
 
-    Double unitCost;
+    @Builder.Default
+    Double unitCost = 0D;
 
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;

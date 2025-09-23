@@ -23,7 +23,12 @@ public class InvHeaderValidator {
             String checkType,
             boolean isThrow
     ) {
-        Map<String, Object> result = validateBase(invHeader, prevStatus, checkType, isThrow);
+        Set<Integer> invalidStatuses = Set.of(
+                ApplicationConstants.STATUS_REJECTED,
+                ApplicationConstants.STATUS_CANCELLED,
+                ApplicationConstants.STATUS_APPROVED
+        );
+        Map<String, Object> result = validateBase(invHeader, prevStatus, checkType, invalidStatuses, isThrow);
 
         if (isError(result)) {
             return result;
@@ -40,9 +45,10 @@ public class InvHeaderValidator {
             InvHeader invHeader,
             Integer prevStatus,
             String checkType,
+            Set<Integer> invalidStatuses,
             boolean isThrow
     ) {
-        return validateBase(invHeader, prevStatus, checkType, isThrow);
+        return validateBase(invHeader, prevStatus, checkType, invalidStatuses, isThrow);
     }
 
     // -----------------------
@@ -52,6 +58,7 @@ public class InvHeaderValidator {
             InvHeader invHeader,
             Integer prevStatus,
             String checkType,
+            Set<Integer> invalidStatuses,
             boolean isThrow
     ) {
         Map<String, Object> result = Map.of("status", "success");
@@ -69,11 +76,7 @@ public class InvHeaderValidator {
             return result;
         }
 
-        if (Set.of(
-                ApplicationConstants.STATUS_REJECTED,
-                ApplicationConstants.STATUS_CANCELLED,
-                ApplicationConstants.STATUS_APPROVED
-        ).contains(prevStatus)) {
+        if (invalidStatuses.contains(prevStatus)) {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
         }
 

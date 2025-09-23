@@ -129,14 +129,15 @@ public class LotTransactionService {
         // Du lieu Lot da ton tai trong he thong
         Set<String> existKey = new HashSet<>();
         Map<Long, LotTransactionDTO> existingByMap = new HashMap<>();
-        List<LotTransactionDTO> existDTOs = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
-        existDTOs.forEach(existDTO -> {
-            String key = StringUtils.buildMultiKey(existDTO.getLotId(), existDTO.getItemId());
-            existKey.add(key);
+        lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .forEach(existDTO -> {
+                    String key = StringUtils.buildMultiKey(existDTO.getLotId(), existDTO.getItemId());
+                    existKey.add(key);
 
-            existingByMap.put(existDTO.getId(), existDTO);
-        });
+                    existingByMap.put(existDTO.getId(), existDTO);
+                });
 
         // Lay va xu lu danh sach Item
         Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
@@ -235,15 +236,15 @@ public class LotTransactionService {
 
         // Du lieu Lot da ton tai trong he thong
         Set<String> existKey = new HashSet<>();
-        List<LotTransactionDTO> existDTOs = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
-
-        existDTOs.forEach(existDTO -> {
-            String key = StringUtils.buildMultiKey(
-                    existDTO.getSiteId(), existDTO.getWarehouseId(),
-                    existDTO.getLotId(), existDTO.getItemId()
-            );
-            existKey.add(key);
-        });
+        lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .forEach(existDTO -> {
+                    String key = StringUtils.buildMultiKey(
+                            existDTO.getSiteId(), existDTO.getWarehouseId(),
+                            existDTO.getLotId(), existDTO.getItemId()
+                    );
+                    existKey.add(key);
+                });
 
         // Lay va xu lu danh sach Item
         Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
