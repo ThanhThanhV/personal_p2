@@ -117,6 +117,33 @@ public class LotHistory extends PersistableEntity<Long> {
         return lotDetail;
     }
 
+    public static LotHistory createHistoryPrev(RequestContext context, LotActionInfo info, LotMaster sourceLot) {
+        BigDecimal totalAmount = BigDecimal.valueOf(sourceLot.getQuantity()).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(sourceLot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(sourceLot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .quantity(-sourceLot.getQuantity())
+                .itemId(sourceLot.getItemId())
+                .unitCost(sourceLot.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(sourceLot.getUnit())
+                .parentType(sourceLot.getClass().getSimpleName())
+                .parentId(sourceLot.getId())
+                .description("HISTORY_OLD_CREATE_BY_" + sourceLot.getCode())
+                .build();
+    }
+
     /**
      * Tạo LotDetail cho thao tác gộp lot (merge)
      *

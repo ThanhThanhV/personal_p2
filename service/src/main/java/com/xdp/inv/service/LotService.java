@@ -67,11 +67,11 @@ public class LotService {
         itemTransactions.forEach(transaction -> {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
-            if(!transaction.getBaseUnit().equals(transaction.getUnit())) {
+            if (!transaction.getBaseUnit().equals(transaction.getUnit())) {
                 Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
                 lotMaster.setQuantity(baseQuantity);
                 lotMaster.setUnit(transaction.getBaseUnit());
-                Double amount= transaction.getTotalAmount().longValue()/baseQuantity;
+                Double amount = transaction.getTotalAmount().longValue() / baseQuantity;
                 lotMaster.setUnitCost(amount);
             }
             histories.add(lotMaster.createHistory(context, InvTransaction.class.getSimpleName(), transaction.getId()));
@@ -155,7 +155,7 @@ public class LotService {
             if (splitRequest.getRemainder() < 0) {
                 error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
             }
-            //create split lot master
+            // Create split lot master
             List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest, histories);
             lotMasters.addAll(splitLots);
             lotMasters.add(sourceLot);
@@ -173,6 +173,8 @@ public class LotService {
     public List<LotMaster> splitLotMaster(RequestContext context, LotMaster sourceLot, LotSplitRequest request, List<LotHistory> histories) {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
+        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        histories.add(LotHistory.createHistoryPrev(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
             LotMaster targetLot = LotMaster.splitLotMaster(context, sourceLot, item, index.incrementAndGet());
             String code = generateCode(context, targetLot);
@@ -1411,7 +1413,9 @@ public class LotService {
                                                    Set<Long> itemIds,
                                                    Set<Long> siteIds,
                                                    Set<Long> warehouseIds) {
-        return lotMasterRepo.findDataForAdjustLot(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE);
+        return lotMasterRepo.findDataForAdjustLot(
+                context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+        ).collect(Collectors.toList());
     }
 
 }
