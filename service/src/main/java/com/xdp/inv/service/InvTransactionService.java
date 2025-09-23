@@ -165,7 +165,7 @@ public class InvTransactionService {
     }
 
     @Transactional
-    public InvTransaction create(RequestContext context, InvTransactionRequest request) {
+    public InvTransactionResponse create(RequestContext context, InvTransactionRequest request) {
         valid(context, request);
         // Validate InvHeader exists
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
@@ -174,8 +174,6 @@ public class InvTransactionService {
             String code = generateCode(context, invHeader);
             request.setCode(code);
         }
-
-
         // Validate Item exists
         Item item = getItemService().findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
@@ -183,11 +181,11 @@ public class InvTransactionService {
         if (invHeader.getTransaction().equals("GI")) {
             lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader, invTransaction, item, request.getPickItems()));
         }
-
+        List<InvAccounting> accounts=null;
         if (request.getAccount() != null) {
-            invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
+            accounts=invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
         }
-        return invTransaction;
+        return InvTransactionResponse.of(invTransaction,item, accounts);
     }
 
     @Transactional
@@ -263,7 +261,7 @@ public class InvTransactionService {
             accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
         }
 
-        return InvTransactionResponse.of(invTransaction, accounts);
+        return InvTransactionResponse.of(invTransaction,item, accounts);
     }
 
 

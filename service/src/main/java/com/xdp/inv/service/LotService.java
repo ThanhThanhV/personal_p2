@@ -1142,7 +1142,6 @@ public class LotService {
                 toDelete.add(existing);
             }
         }
-
         // Tạo reservation mới cho các lot chưa có
         List<LotTransaction> toCreate = new ArrayList<>();
         for (LotPickItem newItem : newReservationsMap.values()) {

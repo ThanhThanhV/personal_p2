@@ -26,7 +26,6 @@ import org.hibernate.annotations.GenericGenerator;
         @Index(name = "item_warehouse_history_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_history_item_site_idx", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_warehouse_history_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "item_warehouse_history_type_idx", columnList = "companyId, type"),
         @Index(name = "item_warehouse_history_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
