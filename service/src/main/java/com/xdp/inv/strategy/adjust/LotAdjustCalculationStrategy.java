@@ -14,6 +14,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -46,6 +47,7 @@ public class LotAdjustCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), isThrow);
 
@@ -74,10 +76,7 @@ public class LotAdjustCalculationStrategy
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Lay du lieu LotTransaction
-        List<LotTransactionDTO> lotTransactions =
-                lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
-
-        for (LotTransactionDTO dto : lotTransactions) {
+        lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId()).forEach(dto -> {
             // Group by unit + itemId + siteId
             String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             lotTransactionDTOGroupByMap
@@ -97,7 +96,7 @@ public class LotAdjustCalculationStrategy
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-        }
+        });
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
@@ -155,7 +154,7 @@ public class LotAdjustCalculationStrategy
 
             // Xu ly ItemWareHouse
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, true, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
             processItemWareHouses.add(itemWarehouseDTO);
 
             // Update totalAvailableByMap
@@ -175,7 +174,6 @@ public class LotAdjustCalculationStrategy
                     list,
                     processItemSiteHistories,
                     increase,
-                    true,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost
             );

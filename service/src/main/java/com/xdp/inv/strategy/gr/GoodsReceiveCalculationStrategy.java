@@ -11,6 +11,7 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -43,6 +44,7 @@ public class GoodsReceiveCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
                 invHeader, prevStatus, getType(), isThrow
@@ -97,7 +99,7 @@ public class GoodsReceiveCalculationStrategy
         processLotMasters.forEach(dto -> {
             String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
             ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(
-                    key, false, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
+                    key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
             );
             processItemWareHouses.add(itemWarehouseDTO);
 
@@ -117,7 +119,6 @@ public class GoodsReceiveCalculationStrategy
                     list,
                     processItemSiteHistories,
                     true, // increase
-                    false,
                     InvTransactionDTO::getQuantity,
                     InvTransactionDTO::getUnitCost
             );

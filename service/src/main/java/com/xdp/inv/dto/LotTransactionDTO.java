@@ -29,6 +29,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     Long itemId;
     String itemCode;
     String itemName;
+    String pricingMethod;
 
     Long siteId;
 
@@ -61,7 +62,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     LotTransactionTransferDTO lotTransactionTransferDTO;
 
     public LotTransactionDTO(Long id, Long invHeader, Long invTransactionId, Long lotId, String lotCode,
-                             Long itemId, String itemCode, String itemName, Long siteId, Long warehouseId,
+                             Long itemId, String itemCode, String itemName, String pricingMethod, Long siteId, Long warehouseId,
                              String refCode, String refType, String unit, Double quantity, Double unitCost, String transCode,
                              Date expiredDate, String reason, String action,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -74,6 +75,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.itemName = itemName;
+        this.pricingMethod = pricingMethod;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
         this.refCode = refCode;

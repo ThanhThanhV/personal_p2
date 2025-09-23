@@ -89,7 +89,6 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return lotTransactionRepo
                 .getLotTransactionBy(context.getCompanyId(), invHeaderId)
-                .stream()
                 .collect(Collectors.toMap(
                         lt -> StringUtils.buildMultiKey(lt.getUnit(), lt.getItemId(), lt.getSiteId()),
                         lt -> MapperUtils.copy(lt, new LotTransactionDTO()),
@@ -124,6 +123,19 @@ public abstract class AbstractCalculationStrategy {
                         lm -> StringUtils.buildMultiKey(lm.getId(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId()),
                         lm -> lm
                 ));
+    }
+
+    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.findDataForAdjustLot(
+                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                )
+                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
     protected Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(

@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.*;
+import java.util.stream.Stream;
 
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
@@ -18,7 +19,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.itemId, it.code, it.name, it.pricingMethod, lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -52,18 +53,20 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
-                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lt.itemId, lt.siteId, lt.warehouseId,
-                    lt.refCode, lt.refType, lt.unit, lt.quantity, lt.unitCost, lt.transCode,
-                    lt.expiredDate, lt.reason, lt.action,
+                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.itemId, it.code, it.name, it.pricingMethod, lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                 WHERE lt.companyId = :cid
                     AND (lt.invHeader = :invHeader)
                 ORDER BY lt.createDate DESC
             """)
-    List<LotTransactionDTO> getLotTransactionBy(
+    Stream<LotTransactionDTO> getLotTransactionBy(
             @Param("cid") Long cid,
             @Param("invHeader") Long invHeader
     );
