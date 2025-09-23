@@ -22,7 +22,7 @@ public class InvHeaderBusiness {
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     public static LotMasterDTO buildLotMasterDTO(InvTransactionDTO dto, String lotCode) {
-        Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getItemShelfLife());
+        Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getShelfLife());
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
@@ -71,7 +71,7 @@ public class InvHeaderBusiness {
         historyDTO.setQuantity(increase ? available : -available);
 
         // Total amount = available * unitCost
-        historyDTO.setTotalAmount(BigDecimal.valueOf(available * lotMasterDTO.getUnitCost()));
+        historyDTO.setTotalAmount(BigDecimal.valueOf(historyDTO.getQuantity() * lotMasterDTO.getUnitCost()));
 
         historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
         historyDTO.setAction(invHeader.getTransaction());

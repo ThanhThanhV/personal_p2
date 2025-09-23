@@ -4,6 +4,7 @@ import com.xdp.inv.dto.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
+import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,6 +24,17 @@ import java.util.stream.Collectors;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationStrategy {
+
+    Set<Integer> checkApprovedStatuses = Set.of(
+            ApplicationConstants.STATUS_REJECTED,
+            ApplicationConstants.STATUS_CANCELLED,
+            ApplicationConstants.STATUS_APPROVED
+    );
+
+    Set<Integer> checkCancelStatuses = Set.of(
+            ApplicationConstants.STATUS_NEW,
+            ApplicationConstants.STATUS_PENDING
+    );
 
     final DataSource dataSource;
 
@@ -67,6 +79,9 @@ public abstract class AbstractCalculationStrategy {
 
     @Autowired
     CodeGeneratorService codeGeneratorService;
+
+    @Autowired
+    ItemExchangeService itemExchangeService;
 
     @Autowired
     protected AbstractCalculationStrategy(TenantManager tenantManager) {

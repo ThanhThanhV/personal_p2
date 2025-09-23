@@ -27,9 +27,9 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String itemCode;
 
-    String itemUnit;
+    String unitBase;
 
-    Integer itemShelfLife;
+    Integer shelfLife;
 
     String pricingMethod;
 
@@ -59,7 +59,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
     String state;
 
     public InvTransactionDTO(Long id, String code, String type, Long invHeader,
-                             Long itemId, String itemCode, String itemUnit, Integer itemShelfLife,
+                             Long itemId, String itemCode, String unitBase, Integer shelfLife,
                              String pricingMethod, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
                              Double quantity, String unit, Double unitCost, BigDecimal totalAmount, String state,
@@ -71,8 +71,9 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.invHeader = invHeader;
         this.itemId = itemId;
         this.itemCode = itemCode;
-        this.itemUnit = itemUnit;
-        this.itemShelfLife = itemShelfLife;
+        this.unitBase = unitBase;
+        this.shelfLife = shelfLife;
+        this.pricingMethod = pricingMethod;
         this.transCode = transCode;
         this.transDate = transDate;
         this.fromSite = fromSite;

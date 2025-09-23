@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Stream;
 
 /**
  * GI - Goods Issues: Xuat hang
@@ -48,7 +49,7 @@ public class GoodsIssuesCalculationStrategy
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, getType(), isThrow
+                invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
         List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
@@ -69,30 +70,37 @@ public class GoodsIssuesCalculationStrategy
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
-        lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId()).forEach(lotTranDTO -> {
-            Optional.ofNullable(lotTranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(lotTranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(lotTranDTO.getItemId()).ifPresent(itemIds::add);
+        // Lay du lieu LotTransaction
+        Stream<LotTransactionDTO> lotTransStream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
 
-            String itemSiteKey = StringUtils.buildMultiKey(lotTranDTO.getUnit(), lotTranDTO.getItemId(), lotTranDTO.getSiteId());
-            String itemWarehouseKey = StringUtils.buildMultiKey(lotTranDTO.getUnit(), lotTranDTO.getItemId(), lotTranDTO.getSiteId(), lotTranDTO.getWarehouseId());
+        boolean hasData = lotTransStream.peek(tranDTO -> {
+            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
+
+            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemWarehouseKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId());
 
             // Gom group theo key
             lotTransactionDTOSiteGroupByMap
                     .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
-                    .add(lotTranDTO);
+                    .add(tranDTO);
 
             // Gom group theo key
             lotTransactionDTOWareshouseGroupByMap
                     .computeIfAbsent(itemWarehouseKey, k -> new ArrayList<>())
-                    .add(lotTranDTO);
+                    .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemWarehouseKey, lotTranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemWarehouseKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastLotTransactionDTOByMap.put(itemSiteKey, lotTranDTO);
-        });
+            lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
+        }).findAny().isPresent();
+
+        if (!hasData) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
 
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
@@ -178,6 +186,20 @@ public class GoodsIssuesCalculationStrategy
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+        Map<String, Object> result = InvHeaderValidator.validate(
+                invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), checkCancelStatuses, isThrow
+        );
+
+        boolean isError = result.get("status").equals("error");
+        if (isError) {
+            return result;
         }
 
         return result;

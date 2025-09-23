@@ -10,4 +10,6 @@ public interface CalculationStrategy<T> {
 
     Map<String, Object> calculate(RequestContext context, Integer prevStatus, T request, boolean isThrow);
 
+    Map<String, Object> cancel(RequestContext context, Integer prevStatus, T request, boolean isThrow);
+
 }
