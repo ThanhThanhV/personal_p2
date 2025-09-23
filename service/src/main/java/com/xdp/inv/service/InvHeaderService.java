@@ -203,7 +203,7 @@ public class InvHeaderService {
             getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }
         // Luu du lieu
-        invHeader.setStatus(prevStatus);
+        // invHeader.setStatus(prevStatus);
         repo.save(invHeader);
     }
 

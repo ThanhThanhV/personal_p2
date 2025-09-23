@@ -38,10 +38,10 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(13, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(15, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_ware_house( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, warehouse_id, site_id, item_id, unit, available) \n");
+        sql.append("id, warehouse_id, site_id, item_id, unit, available, on_hand, allocated) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -52,7 +52,8 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_ware_house SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, available = ? \s
+                warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, \s
+                available = ?, on_hand = ?, allocated = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -111,6 +112,8 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(11, dto.getItemId());
         preparedStatement.setObject(12, dto.getUnit());
         preparedStatement.setObject(13, dto.getAvailable());
+        preparedStatement.setObject(14, dto.getOnHand());
+        preparedStatement.setObject(15, dto.getAllocated());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
@@ -123,8 +126,10 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(7, dto.getItemId());
         preparedStatement.setObject(8, dto.getUnit());
         preparedStatement.setObject(9, dto.getAvailable());
-        preparedStatement.setObject(10, context.getCompanyId());
-        preparedStatement.setObject(11, dto.getId());
+        preparedStatement.setObject(10, dto.getOnHand());
+        preparedStatement.setObject(11, dto.getAllocated());
+        preparedStatement.setObject(12, context.getCompanyId());
+        preparedStatement.setObject(13, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

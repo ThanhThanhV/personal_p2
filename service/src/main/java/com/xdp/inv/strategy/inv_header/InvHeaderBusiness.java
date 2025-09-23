@@ -112,11 +112,11 @@ public class InvHeaderBusiness {
                 itemWarehouseDTO.setId(null);
                 itemWarehouseDTO.setVersion(0L);
                 itemWarehouseDTO.setAllocated(0D);
-                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getAvailable());
                 itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
 
                 // Set ton kho ban dau
                 itemWarehouseDTO.setAvailable(isDiff ? -currentAvailable : currentAvailable);
+                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getAvailable());
 
                 // Sinh history tu ban ghi moi
                 itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(itemWarehouseDTO));
@@ -129,10 +129,13 @@ public class InvHeaderBusiness {
                     itemWarehouseHistoryDTOs.add(historyOld);
                 }
 
-                // Update ton kho (Cong hoac tru)
-                double updatedAvailable = isDiff
-                        ? existing.getAvailable() - currentAvailable
-                        : existing.getAvailable() + currentAvailable;
+                // So ton kho thuc te
+                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                // So hang dat truoc do
+                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+                // So ton kho hien tai
+                double updatedOnHand = isDiff ? oldOnHand - currentAvailable : oldOnHand + currentAvailable;
+                double updatedAvailable = updatedOnHand - oldAllocated;
                 existing.setAvailable(updatedAvailable);
 
                 // Sinh history sau khi update
