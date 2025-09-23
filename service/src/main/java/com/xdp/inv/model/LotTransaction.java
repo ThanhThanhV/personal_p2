@@ -105,7 +105,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     }
 
     public void updateFrom(RequestContext context, LotPickItem item) {
-        setQuantity(item.getQuantity());
+        setQuantity(item.getPick());
         setUnit(item.getUnit());
         setUnitCost(item.getUnitCost());
         setExpiredDate(item.getExpiredDate());
