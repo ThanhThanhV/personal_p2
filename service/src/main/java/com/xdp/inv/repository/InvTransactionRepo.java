@@ -142,7 +142,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
               AND trans.invHeader = :invHeader
             ORDER BY trans.createDate DESC
             """)
-    List<InvTransactionDTO> getInvTransactionDTOsBy(
+    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
             @Param("cid") Long cid,
             @Param("invHeader") Long invHeader
     );

@@ -1,13 +1,13 @@
 package com.xdp.inv.strategy;
 
 import com.xdp.inv.dto.*;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -24,8 +24,7 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationStrategy {
 
-    @Autowired
-    DataSource dataSource;
+    final DataSource dataSource;
 
     @Autowired
     InvTransactionRepo invTransactionRepo;
@@ -69,6 +68,11 @@ public abstract class AbstractCalculationStrategy {
     @Autowired
     CodeGeneratorService codeGeneratorService;
 
+    @Autowired
+    protected AbstractCalculationStrategy(TenantManager tenantManager) {
+        this.dataSource = tenantManager.getCurrentDataSource();
+    }
+
     // ================== COMMON UTILS ==================
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
@@ -103,7 +107,7 @@ public abstract class AbstractCalculationStrategy {
         return lotMasterRepo.findDataForAdjustLot(
                 context.getCompanyId(), lotIds, itemIds,
                 siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-        );
+        ).collect(Collectors.toList());
     }
 
     protected Map<String, LotMasterDTO> getLotMasterDTOByMap(
@@ -115,7 +119,7 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return lotMasterRepo.findDataForAdjustLot(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-                ).stream()
+                )
                 .collect(Collectors.toMap(
                         lm -> StringUtils.buildMultiKey(lm.getId(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId()),
                         lm -> lm
@@ -130,7 +134,6 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return itemWarehouseRepo
                 .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
-                .stream()
                 .collect(Collectors.toMap(
                         iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
                         iw -> iw
@@ -144,7 +147,6 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return itemSiteRepo
                 .getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)
-                .stream()
                 .collect(Collectors.toMap(
                         is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
                         is -> is
@@ -157,7 +159,6 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return itemRepo
                 .getItemDTOsBy(context.getCompanyId(), itemIds)
-                .stream()
                 .collect(Collectors.toMap(
                         XDPBaseDTO::getId,
                         it -> it

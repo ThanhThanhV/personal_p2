@@ -8,9 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
@@ -42,7 +42,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
               AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)
             """)
-    List<ItemWarehouseDTO> getItemWareHouseDTOsBy(
+    Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,

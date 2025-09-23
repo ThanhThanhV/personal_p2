@@ -262,7 +262,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 AND lot.available > 0
             ORDER BY lot.expiredDate ASC
             """)
-    List<LotMasterDTO> findDataForAdjustLot(
+    Stream<LotMasterDTO> findDataForAdjustLot(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("itemIds") Set<Long> itemIds,

@@ -26,6 +26,7 @@ public class InvHeaderBusiness {
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .index(0L)
                 .code(lotCode)
                 .transCode(dto.getTransCode())
                 .type(dto.getType())
@@ -41,6 +42,7 @@ public class InvHeaderBusiness {
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(dto.getTotalAmount())
+                .isNew(true)
                 .build();
     }
 
@@ -52,6 +54,7 @@ public class InvHeaderBusiness {
         historyDTO.setParentType(LotMaster.class.getSimpleName());
         historyDTO.setTransCode(invHeader.getTransCode());
         historyDTO.setTransDate(new Date());
+        historyDTO.setNew(true);
 
         if (ObjectUtils.isEmpty(lotMasterDTO.getUnitCost())) {
             double unitCost = CommonUtils.round(
@@ -80,6 +83,7 @@ public class InvHeaderBusiness {
         ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
         history.setId(null);
         history.setVersion(0L);
+        history.setNew(true);
         return history;
     }
 
@@ -87,97 +91,52 @@ public class InvHeaderBusiness {
         ItemSiteHistoryDTO history = MapperUtils.copy(dto, new ItemSiteHistoryDTO());
         history.setId(null);
         history.setVersion(0L);
+        history.setNew(true);
         return history;
     }
 
     public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
             String key,
+            boolean createHistoryOld,
             LotMasterDTO lotMasterDTO,
             Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
-            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs
-    ) {
-        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
-            if (ObjectUtils.isEmpty(existing)) {
-                // Tao moi ItemWarehouse neu chua co
-                ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
-                itemWarehouseDTO.setId(null);
-                itemWarehouseDTO.setVersion(0L);
-                itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-
-                // Sinh history tu ban ghi moi
-                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(itemWarehouseDTO));
-
-                return itemWarehouseDTO;
-            } else {
-                // Sinh history truoc khi thay doi du lieu cu
-                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(existing));
-
-                // Update ton kho
-                existing.setAvailable(existing.getAvailable() + Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
-                return existing;
-            }
-        });
-    }
-
-    public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
-            String key,
-            InvTransactionDTO invTransactionDTO,
-            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
-            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs
-    ) {
-        double currentQuantity = Optional.ofNullable(invTransactionDTO.getQuantity()).orElse(0D);
-
-        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
-            if (ObjectUtils.isEmpty(existing)) {
-                // Tao moi ItemWarehouse neu chua co
-                ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(invTransactionDTO, new ItemWarehouseDTO());
-                itemWarehouseDTO.setId(null);
-                itemWarehouseDTO.setVersion(0L);
-                itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-                itemWarehouseDTO.setAvailable(-currentQuantity);
-
-                // Sinh history tu ban ghi moi
-                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(itemWarehouseDTO));
-                return itemWarehouseDTO;
-
-            } else {
-                // Sinh history truoc khi thay doi du lieu cu
-                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(existing));
-
-                // Update ton kho
-                existing.setAvailable(existing.getAvailable() - currentQuantity);
-                return existing;
-            }
-        });
-    }
-
-    public static ItemWarehouseDTO buildOrUpdateItemWarehouseDiff(
-            String key,
-            LotMasterDTO lotMasterDTO,
-            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
-            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs
+            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
+            boolean isDiff // true = Diff (tru), false = Add (cong)
     ) {
         double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
 
         return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
-                // Tao moi ItemWarehouse neu chua co
+                // Tao moi ItemWarehouse
                 ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
                 itemWarehouseDTO.setId(null);
                 itemWarehouseDTO.setVersion(0L);
+                itemWarehouseDTO.setAllocated(0D);
+                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getAvailable());
                 itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-                itemWarehouseDTO.setAvailable(-currentAvailable);
+
+                // Set ton kho ban dau
+                itemWarehouseDTO.setAvailable(isDiff ? -currentAvailable : currentAvailable);
 
                 // Sinh history tu ban ghi moi
                 itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(itemWarehouseDTO));
                 return itemWarehouseDTO;
-
             } else {
-                // Sinh history truoc khi thay doi du lieu cu
-                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(existing));
+                if (createHistoryOld) {
+                    // Sinh history truoc khi thay doi du lieu cu
+                    ItemWarehouseHistoryDTO historyOld = buildItemWarehouseHistory(existing);
+                    historyOld.setAvailable(-historyOld.getAvailable());
+                    itemWarehouseHistoryDTOs.add(historyOld);
+                }
 
-                // Update ton kho
-                existing.setAvailable(existing.getAvailable() - currentAvailable);
+                // Update ton kho (Cong hoac tru)
+                double updatedAvailable = isDiff
+                        ? existing.getAvailable() - currentAvailable
+                        : existing.getAvailable() + currentAvailable;
+                existing.setAvailable(updatedAvailable);
+
+                // Sinh history sau khi update
+                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(existing));
                 return existing;
             }
         });
@@ -192,6 +151,7 @@ public class InvHeaderBusiness {
             List<T> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
             boolean increase,
+            boolean createHistoryOld,
             Function<T, Double> getQuantity,
             Function<T, Double> getUnitCost
     ) {
@@ -244,12 +204,15 @@ public class InvHeaderBusiness {
             itemSiteDTO.setAvailable(totalQty);
         }
 
-        // Them vao History
-        ItemSiteHistoryDTO itemSiteHistoryDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
-        itemSiteHistoryDTO.setId(null);
-        itemSiteHistoryDTO.setVersion(0L);
-        itemSiteHistoryDTO.setNew(true);
-        itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
+        if (createHistoryOld) {
+            // Them vao History cu
+            ItemSiteHistoryDTO itemSiteHistoryOldDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+            itemSiteHistoryOldDTO.setId(null);
+            itemSiteHistoryOldDTO.setVersion(0L);
+            itemSiteHistoryOldDTO.setNew(true);
+            itemSiteHistoryOldDTO.setAvailable(-itemSiteHistoryOldDTO.getAvailable());
+            itemSiteHistoryDTOs.add(itemSiteHistoryOldDTO);
+        }
 
         // Tinh gia trung binh
         if (totalQty > 0) {
@@ -262,6 +225,13 @@ public class InvHeaderBusiness {
         if (ObjectUtils.isNotEmpty(lastCost)) {
             itemSiteDTO.setLastCost(lastCost);
         }
+
+        // Them vao History
+        ItemSiteHistoryDTO itemSiteHistoryDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        itemSiteHistoryDTO.setId(null);
+        itemSiteHistoryDTO.setVersion(0L);
+        itemSiteHistoryDTO.setNew(true);
+        itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
         return itemSiteDTO;
     }

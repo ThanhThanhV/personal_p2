@@ -11,6 +11,7 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import lombok.experimental.FieldDefaults;
@@ -37,6 +38,10 @@ public class LotTransferCalculationStrategy
         implements CalculationStrategy<InvHeader> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
+
+    protected LotTransferCalculationStrategy(TenantManager tenantManager) {
+        super(tenantManager);
+    }
 
     @Override
     public String getType() {
@@ -206,8 +211,8 @@ public class LotTransferCalculationStrategy
 
                 // Xu ly ItemWareHouse
                 ItemWarehouseDTO itemWarehouseDTO = key.equals(sourceKey)
-                        ? InvHeaderBusiness.buildOrUpdateItemWarehouseDiff(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories)
-                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories);
+                        ? InvHeaderBusiness.buildOrUpdateItemWarehouse(key, true, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, true)
+                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, true, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
                 processItemWareHouses.add(itemWarehouseDTO);
 
                 // Update totalAvailableByMap
@@ -227,6 +232,7 @@ public class LotTransferCalculationStrategy
                     lastLotTransactionByMap,
                     list,
                     processItemSiteHistories,
+                    true,
                     true,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost
