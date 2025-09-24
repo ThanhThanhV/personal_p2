@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionRequest;
-import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
@@ -34,6 +33,9 @@ public class InvTransactionService {
 
     @Autowired
     private LotService lotService;
+
+    @Autowired
+    private GoodsIssueService goodsIssueService;
 
     @Autowired
     private WarehouseService warehouseService;
@@ -177,9 +179,9 @@ public class InvTransactionService {
         // Validate Item exists
         Item item = getItemService().findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
-        //todo xử lý loại giao dịch GI,GR
-        if (invHeader.getTransaction().equals("GI")) {
-            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader, invTransaction, item, request.getPickItems()));
+        // Xử lý loại giao dịch GI (Goods Issue)
+        if ("GI".equalsIgnoreCase(invHeader.getTransaction())) {
+            goodsIssueService.processGoodsIssue(context,item, invTransaction);
         }
         List<InvAccounting> accounts=null;
         if (request.getAccount() != null) {
@@ -187,6 +189,28 @@ public class InvTransactionService {
         }
         return InvTransactionResponse.of(invTransaction,item, accounts);
     }
+
+    @Transactional
+    public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
+        InvTransaction invTransaction = findById(context, id);
+        valid(context, request);
+        // Validate InvHeader exists
+        InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
+        Item item = getItemService().findById(context, request.getItemId());
+        invTransaction.updateFrom(context, request);
+        invTransaction = repo.save(invTransaction);
+        // Xử lý loại giao dịch GI (Goods Issue)
+        if ("GI".equalsIgnoreCase(invHeader.getTransaction())) {
+            goodsIssueService.processGoodsIssue(context, item,invTransaction);
+        }
+        List<InvAccounting> accounts = new ArrayList<>();
+        if (request.getAccount() != null) {
+            accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
+        }
+
+        return InvTransactionResponse.of(invTransaction,item, accounts);
+    }
+
 
     @Transactional
     public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionRequest> transactionRequests) {
@@ -241,28 +265,7 @@ public class InvTransactionService {
         }
     }
 
-    @Transactional
-    public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
-        InvTransaction invTransaction = findById(context, id);
-        valid(context, request);
-        // Validate InvHeader exists
-        InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
-        Item item = getItemService().findById(context, request.getItemId());
-        invTransaction.updateFrom(context, request);
-        invTransaction = repo.save(invTransaction);
 
-        //todo xử lý loại giao dịch GI,GR
-        if (invHeader.getTransaction().equals("GI")) {
-            lotService.reserveLotPick(context, LotPickRequest.pickGoodsReceiver(invHeader, invTransaction, item, request.getPickItems()));
-        }
-
-        List<InvAccounting> accounts = new ArrayList<>();
-        if (request.getAccount() != null) {
-            accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
-        }
-
-        return InvTransactionResponse.of(invTransaction,item, accounts);
-    }
 
 
     @Transactional

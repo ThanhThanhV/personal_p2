@@ -304,7 +304,15 @@ public class LotService {
     /**
      * Tính toán giá mới khi merge lot theo priceMethod
      */
-    private Double calculateNewUnitCost(List<LotMaster> sourceLots, String priceMethod) {
+    /**
+     * Tính toán giá mới khi merge lot theo priceMethod
+     * @deprecated Use calculateTransferUnitCost instead
+     * @param sourceLots List of source lots
+     * @param priceMethod Pricing method to use
+     * @return Calculated unit cost or null if no change needed
+     */
+    @Deprecated
+    protected Double calculateNewUnitCost(List<LotMaster> sourceLots, String priceMethod) {
         if (priceMethod == null) {
             priceMethod = "AVG"; // Default to AVG if not specified
         }
@@ -680,8 +688,7 @@ public class LotService {
         List<LotAllocationItem> allocations = new ArrayList<>();
         double remainingQuantity = request.getRequiredQuantity();
         double totalAllocated = 0.0;
-        List<String> warnings = new ArrayList<>();
-
+        
         for (LotMaster lot : sortedLots) {
             if (remainingQuantity <= 0) {
                 break;
@@ -839,12 +846,18 @@ public class LotService {
     /**
      * Revert ItemWarehouse allocated quantities for existing reservations
      * (allocated = allocated - oldQuantity, available = available + oldQuantity)
+     * Handles unit conversion to ensure quantities are properly adjusted
      */
     private void revertItemWarehouseAllocatedForReservations(RequestContext context, List<LotTransaction> existingReservations) {
         // Group reservations by item/warehouse/site/unit for efficient ItemWarehouse updates
         Map<String, Double> allocatedReductions = new HashMap<>();
 
         for (LotTransaction reservation : existingReservations) {
+            // Only process active reservations
+            if (!ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
+                continue;
+            }
+            
             String key = reservation.getItemId() + ":" + reservation.getWarehouseId() + ":" +
                     reservation.getSiteId() + ":" + reservation.getUnit();
             allocatedReductions.merge(key, reservation.getQuantity(), Double::sum);
@@ -866,13 +879,18 @@ public class LotService {
                     .unit(unit)
                     .build();
 
+            log.debug("Reverting allocation for item={}, warehouse={}, site={}, unit={}, quantity={}",
+                    itemId, warehouseId, siteId, unit, quantity);
+                    
             // Revert: subtract from allocated, add to available
+            // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
     }
 
     /**
      * Update ItemWarehouse allocated quantity
+     * Ensures the quantity is converted to the appropriate unit for the ItemWarehouse
      */
     private void updateItemWarehouseAllocated(RequestContext context, LotPickRequest request, Double quantity, boolean isAdd) {
         if (quantity == null || Math.abs(quantity) < 0.0001) {
@@ -880,15 +898,48 @@ public class LotService {
         }
 
         try {
-            // Find ItemWarehouse record
+            // Get item information to determine base unit
+            Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            if (itemResponseOpt.isEmpty()) {
+                log.warn("Item not found for warehouse allocation update: {}", request.getItemId());
+                return;
+            }
+
+            ItemResponse itemResponse = itemResponseOpt.get();
+            String baseUnit = itemResponse.getUnit();
+            String requestUnit = request.getUnit();
+            
+            // Determine which unit to use for ItemWarehouse lookup
+            String warehouseUnit = baseUnit;
+            Double adjustedQuantity = quantity;
+            
+            // Convert quantity if needed
+            if (!Objects.equals(requestUnit, baseUnit)) {
+                log.debug("Converting quantity {} from {} to base unit {} for item {}", 
+                        quantity, requestUnit, baseUnit, request.getItemId());
+                        
+                adjustedQuantity = itemExchangeService.convertQuantity(
+                        context, request.getItemId(), requestUnit, baseUnit, quantity);
+                        
+                if (adjustedQuantity == null || adjustedQuantity <= 0) {
+                    log.warn("Failed to convert quantity for warehouse allocation. Using original quantity.");
+                    adjustedQuantity = quantity;
+                    warehouseUnit = requestUnit;
+                } else {
+                    log.debug("Converted quantity: {} {} = {} {}", 
+                            quantity, requestUnit, adjustedQuantity, baseUnit);
+                }
+            }
+            
+            // Find ItemWarehouse record with the appropriate unit
             Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(), request.getSiteId(), request.getWarehouseId(),
-                    request.getItemId(), request.getUnit());
+                    request.getItemId(), warehouseUnit);
 
             if (itemWarehouseOpt.isPresent()) {
                 ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
                 double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
-                double newAllocated = isAdd ? currentAllocated + quantity : currentAllocated - quantity;
+                double newAllocated = isAdd ? currentAllocated + adjustedQuantity : currentAllocated - adjustedQuantity;
 
                 // Ensure allocated doesn't go below 0
                 newAllocated = Math.max(0.0, newAllocated);
@@ -903,11 +954,12 @@ public class LotService {
 
                 itemWarehouseRepo.save(itemWarehouse);
 
-                log.debug("Updated ItemWarehouse allocated for item {}: {} {} (was: {}, now: {})",
-                        request.getItemId(), isAdd ? "added" : "subtracted", quantity, currentAllocated, newAllocated);
+                log.debug("Updated ItemWarehouse allocated for item {} in unit {}: {} {} (was: {}, now: {})",
+                        request.getItemId(), warehouseUnit, isAdd ? "added" : "subtracted", 
+                        adjustedQuantity, currentAllocated, newAllocated);
             } else {
                 log.warn("ItemWarehouse not found for allocated update: companyId={}, siteId={}, warehouseId={}, itemId={}, unit={}",
-                        context.getCompanyId(), request.getSiteId(), request.getWarehouseId(), request.getItemId(), request.getUnit());
+                        context.getCompanyId(), request.getSiteId(), request.getWarehouseId(), request.getItemId(), warehouseUnit);
             }
         } catch (Exception e) {
             log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
@@ -1024,8 +1076,7 @@ public class LotService {
     private List<LotPickItem> performLotPick(RequestContext context, LotPickRequest request, List<LotMaster> sortedLots) {
         List<LotPickItem> pickItems = new ArrayList<>();
         double remainingQuantity = request.getQuantity();
-        double totalPicked = 0.0;
-        List<String> warnings = new ArrayList<>();
+        
         for (LotMaster lot : sortedLots) {
             if (remainingQuantity <= 0) {
                 break;
@@ -1037,7 +1088,6 @@ public class LotService {
             }
             double pickQuantity = Math.min(remainingQuantity, availableQuantity);
             pickItems.add(LotPickItem.of(lot, availableQuantity, pickQuantity));
-            totalPicked += pickQuantity;
             remainingQuantity -= pickQuantity;
         }
         return pickItems;
@@ -1052,41 +1102,89 @@ public class LotService {
      */
     @Transactional
     public LotPickResponse reserveLotPick(RequestContext context, LotPickRequest request) {
-        // Validate input
+        log.debug("Processing lot reservation for item: {}, quantity: {}", request.getItemId(), request.getQuantity());
+        
+        // 1. Validate and prepare request
         validatePickRequest(request);
-
-        // Convert quantity to base unit if needed
         LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
-
-        // Kiểm tra xem đã có reservation nào cho invHeader và invTransactionId này chưa
-        List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
-                context.getCompanyId(), convertedRequest.getInvHeaderId(), convertedRequest.getInvTransactionId());
-
-        // Nếu đã có reservation, cập nhật thay vì tạo mới
+        
+        // 2. Check for existing reservations
+        List<LotTransaction> existingReservations = findExistingReservations(context, convertedRequest);
         if (!existingReservations.isEmpty()) {
+            log.debug("Found existing reservations, updating instead of creating new ones");
             return updateLotReservation(context, convertedRequest, existingReservations);
         }
-
-        // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
-        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, convertedRequest);
-
+        
+        // 3. Get available lots and create reservation
+        LotPickResponse response = createNewReservation(context, convertedRequest);
+        
+        log.debug("Reservation completed successfully. Total picked: {}, Remaining: {}", 
+                response.getPickedQuantity(), response.getRemainingQuantity());
+        
+        return response;
+    }
+    
+    /**
+     * Find existing reservations for the given request
+     */
+    private List<LotTransaction> findExistingReservations(RequestContext context, LotPickRequest request) {
+        return lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                context.getCompanyId(), request.getInvHeaderId(), request.getInvTransactionId());
+    }
+    
+    /**
+     * Create a new lot reservation
+     */
+    private LotPickResponse createNewReservation(RequestContext context, LotPickRequest request) {
+        // 1. Get available lots (accounting for existing reservations)
+        List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, request);
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
-        // Tính toán reserve
-        LotPickResponse response = performLotReservation(context, convertedRequest, availableLots);
-
-        // Lưu LotAction records
-        List<LotTransaction> lotActions = LotTransaction.createReserve(context, convertedRequest);
+        
+        // 2. Calculate reservation allocation
+        LotPickResponse response = performLotReservation(context, request, availableLots);
+        
+        // 3. Save reservation records
+        saveLotReservations(context, request, response);
+        
+        // 4. Update warehouse allocated quantities
+        updateWarehouseAllocatedQuantities(context, request, response);
+        
+        return response;
+    }
+    
+    /**
+     * Save lot reservation records
+     */
+    private void saveLotReservations(RequestContext context, LotPickRequest request, LotPickResponse response) {
+        List<LotTransaction> lotActions = new ArrayList<>();
+        
+        // Create reservation records for each picked lot
+        for (LotPickItem pickItem : response.getPickItems()) {
+            if (pickItem.getPick() > 0) {
+                lotActions.add(LotTransaction.createReserve(context, request, pickItem));
+            }
+        }
+        
         if (!lotActions.isEmpty()) {
             lotTransactionRepo.saveAll(lotActions);
+            log.debug("Saved {} lot reservation records", lotActions.size());
         }
-
-        // Update ItemWarehouse allocated quantity
-        double totalPick = response.getPickItems().stream().mapToDouble(LotPickItem::getPick).sum();
-        updateItemWarehouseAllocated(context, convertedRequest, totalPick, true);
-
-        return response;
+    }
+    
+    /**
+     * Update warehouse allocated quantities for reservation
+     */
+    private void updateWarehouseAllocatedQuantities(RequestContext context, LotPickRequest request, LotPickResponse response) {
+        double totalPick = response.getPickItems().stream()
+                .mapToDouble(LotPickItem::getPick)
+                .sum();
+                
+        if (totalPick > 0) {
+            updateItemWarehouseAllocated(context, request, totalPick, true);
+            log.debug("Updated warehouse allocated quantity: +{}", totalPick);
+        }
     }
 
     /**
@@ -1099,76 +1197,125 @@ public class LotService {
      */
     @Transactional
     public LotPickResponse updateLotReservation(RequestContext context, LotPickRequest request, List<LotTransaction> existingReservations) {
-        // Convert quantity to base unit if needed
-        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
-
-        // Calculate old total quantity for allocated adjustment
+        log.debug("Updating existing reservation for item: {}, quantity: {}", request.getItemId(), request.getQuantity());
+        
+        try {
+            // 1. Revert old warehouse allocations
+            revertExistingAllocations(context, existingReservations);
+            
+            // 2. Calculate new reservation
+            LotPickResponse response = calculateNewReservation(context, request);
+            
+            // 3. Update database records
+            updateReservationRecords(context, request, existingReservations, response);
+            
+            // 4. Apply new warehouse allocations
+            applyNewAllocations(context, request, response);
+            
+            log.debug("Reservation update completed. Total picked: {}, Remaining: {}", 
+                    response.getPickedQuantity(), response.getRemainingQuantity());
+                    
+            return response;
+        } catch (Exception e) {
+            log.error("Error updating lot reservation: {}", e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid, 
+                    "Failed to update lot reservation: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * Revert existing warehouse allocations
+     */
+    private void revertExistingAllocations(RequestContext context, List<LotTransaction> existingReservations) {
         double oldTotalQuantity = existingReservations.stream()
                 .mapToDouble(LotTransaction::getQuantity)
                 .sum();
-
-        // BƯỚC 1: Revert ItemWarehouse allocated quantities cho reservations cũ
-        // (allocated = allocated - oldQuantity, available = available + oldQuantity)
+                
         if (oldTotalQuantity > 0) {
+            log.debug("Reverting previous warehouse allocations: {}", oldTotalQuantity);
             revertItemWarehouseAllocatedForReservations(context, existingReservations);
         }
-
-        // Lấy danh sách lot khả dụng (trừ đi số lượng đã reserve)
+    }
+    
+    /**
+     * Calculate new reservation based on current available lots
+     */
+    private LotPickResponse calculateNewReservation(RequestContext context, LotPickRequest request) {
+        // Ensure we're working with base unit quantities
+        LotPickRequest convertedRequest = convertQuantityToBaseUnit(context, request);
+        
+        // Get available lots (accounting for existing reservations)
         List<LotMaster> availableLots = getAvailableLotsForPickWithReservation(context, convertedRequest);
-
         if (availableLots.isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
-
-        // Tính toán reserve mới
-        LotPickResponse response = performLotReservation(context, convertedRequest, availableLots);
-
-        // Tạo map để so sánh reservation mới với cũ
-        Map<Long, LotPickItem> newReservationsMap = new HashMap<>();
-        for (LotPickItem item : response.getPickItems()) {
-            newReservationsMap.put(item.getLotId(), item);
-        }
-
-        // Cập nhật hoặc xóa reservation cũ
+        
+        // Calculate new reservation allocation
+        return performLotReservation(context, convertedRequest, availableLots);
+    }
+    
+    /**
+     * Update reservation records in the database
+     */
+    private void updateReservationRecords(RequestContext context, LotPickRequest request, 
+                                         List<LotTransaction> existingReservations, 
+                                         LotPickResponse response) {
+        // Create map of new pick items by lot ID
+        Map<Long, LotPickItem> newReservationsMap = response.getPickItems().stream()
+                .filter(item -> item.getPick() > 0)
+                .collect(Collectors.toMap(LotPickItem::getLotId, item -> item));
+        
+        // Sort existing reservations into update, delete categories
         List<LotTransaction> toUpdate = new ArrayList<>();
         List<LotTransaction> toDelete = new ArrayList<>();
-
+        
         for (LotTransaction existing : existingReservations) {
             LotPickItem newItem = newReservationsMap.get(existing.getLotId());
             if (newItem != null) {
+                // Update existing reservation
                 existing.updateFrom(context, newItem);
                 toUpdate.add(existing);
-                newReservationsMap.remove(existing.getLotId()); // Đánh dấu đã xử lý
+                newReservationsMap.remove(existing.getLotId());
             } else {
-                // Xóa reservation không còn cần thiết
+                // Delete reservation no longer needed
                 toDelete.add(existing);
             }
         }
-        // Tạo reservation mới cho các lot chưa có
-        List<LotTransaction> toCreate = new ArrayList<>();
-        for (LotPickItem newItem : newReservationsMap.values()) {
-            toCreate.add(LotTransaction.createReserve(context, convertedRequest, newItem));
-        }
-
-        // Thực hiện cập nhật database
+        
+        // Create new reservations for remaining lots
+        List<LotTransaction> toCreate = newReservationsMap.values().stream()
+                .map(item -> LotTransaction.createReserve(context, request, item))
+                .collect(Collectors.toList());
+        
+        // Execute database operations
         if (!toUpdate.isEmpty()) {
             lotTransactionRepo.saveAll(toUpdate);
+            log.debug("Updated {} existing reservations", toUpdate.size());
         }
+        
         if (!toDelete.isEmpty()) {
             lotTransactionRepo.deleteAll(toDelete);
+            log.debug("Deleted {} obsolete reservations", toDelete.size());
         }
+        
         if (!toCreate.isEmpty()) {
             lotTransactionRepo.saveAll(toCreate);
+            log.debug("Created {} new reservations", toCreate.size());
         }
-
-        // BƯỚC 2: Apply ItemWarehouse allocated quantities cho reservations mới
-        // (allocated = allocated + newQuantity, available = available - newQuantity)
-        double newTotalQuantity = response.getPickItems().stream().mapToDouble(LotPickItem::getPick).sum();
+    }
+    
+    /**
+     * Apply new warehouse allocations
+     */
+    private void applyNewAllocations(RequestContext context, LotPickRequest request, LotPickResponse response) {
+        double newTotalQuantity = response.getPickItems().stream()
+                .mapToDouble(LotPickItem::getPick)
+                .sum();
+                
         if (newTotalQuantity > 0) {
-            updateItemWarehouseAllocated(context, convertedRequest, newTotalQuantity, true);
+            log.debug("Applying new warehouse allocations: +{}", newTotalQuantity);
+            updateItemWarehouseAllocated(context, request, newTotalQuantity, true);
         }
-
-        return response;
     }
 
     /**
@@ -1233,6 +1380,10 @@ public class LotService {
                     .unit(unit)
                     .build();
 
+            log.debug("Approving pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
+                    itemId, warehouseId, unit, quantity);
+                    
+            // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
 
@@ -1291,6 +1442,10 @@ public class LotService {
                     .unit(unit)
                     .build();
 
+            log.debug("Cancelling pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
+                    itemId, warehouseId, unit, quantity);
+                    
+            // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
 
@@ -1359,51 +1514,84 @@ public class LotService {
 
     /**
      * Thực hiện tính toán reserve lot
+     * 
+     * @param context RequestContext
+     * @param request LotPickRequest
+     * @param availableLots List of available lots for reservation
+     * @return LotPickResponse with allocation results
      */
     private LotPickResponse performLotReservation(RequestContext context, LotPickRequest request, List<LotMaster> availableLots) {
+        // Initialize calculation variables
         List<LotPickItem> pickItems = new ArrayList<>();
         double remainingQuantity = request.getQuantity();
         double totalAmount = 0.0;
         double totalPicked = 0.0;
-        List<String> warnings = new ArrayList<>();
-
+        
+        // Process each available lot
         for (LotMaster lot : availableLots) {
+            // Stop if we've fulfilled the request
             if (remainingQuantity <= 0) {
                 break;
             }
 
-            // Tính số lượng có thể reserve (available - reserved)
-            Double reserved = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
-            double availableForReserve = lot.getAvailable() - (reserved != null ? reserved : 0.0);
-
+            // Calculate actual available quantity considering existing reservations
+            double availableForReserve = calculateAvailableForReserve(context, lot);
             if (availableForReserve <= 0) {
                 continue;
             }
 
+            // Determine how much to pick from this lot
             double pickQuantity = Math.min(remainingQuantity, availableForReserve);
+            
+            // Create pick item and update totals
             LotPickItem pickItem = LotPickItem.of(lot, lot.getAvailable(), pickQuantity);
             pickItems.add(pickItem);
-            totalAmount = totalAmount + pickQuantity * lot.getUnitCost();
+            
+            // Update running totals
+            totalAmount += pickQuantity * lot.getUnitCost();
             totalPicked += pickQuantity;
             remainingQuantity -= pickQuantity;
         }
-        // Xác định trạng thái reserve
-        Integer status = ApplicationConstants.STATUS_NEW;
-        // Tạo response
+        
+        // Build and return response
+        return buildLotPickResponse(request, pickItems, totalAmount, totalPicked, remainingQuantity);
+    }
+    
+    /**
+     * Calculate available quantity for reservation considering existing reservations
+     */
+    private double calculateAvailableForReserve(RequestContext context, LotMaster lot) {
+        Double reserved = lotTransactionRepo.getTotalReservedQuantity(context.getCompanyId(), lot.getId());
+        return lot.getAvailable() - (reserved != null ? reserved : 0.0);
+    }
+    
+    /**
+     * Build LotPickResponse from calculation results
+     */
+    private LotPickResponse buildLotPickResponse(LotPickRequest request, 
+                                               List<LotPickItem> pickItems,
+                                               double totalAmount,
+                                               double totalPicked,
+                                               double remainingQuantity) {
         LotPickResponse response = new LotPickResponse();
-        response.setTotalAmount(totalAmount);
+        
+        // Set request-related fields
         response.setInvHeaderId(request.getInvHeaderId());
         response.setInvTransactionId(request.getInvTransactionId());
         response.setItemId(request.getItemId());
         response.setRequiredQuantity(request.getQuantity());
-        response.setPickedQuantity(totalPicked);
-
-        response.setRemainingQuantity(remainingQuantity);
         response.setAllocationMethod(request.getAllocationMethod());
-        response.setStatus(status);
+        
+        // Set calculation results
+        response.setTotalAmount(totalAmount);
+        response.setPickedQuantity(totalPicked);
+        response.setRemainingQuantity(remainingQuantity);
         response.setPickItems(pickItems);
-        response.setWarnings(warnings);
-
+        
+        // Set status and empty warnings
+        response.setStatus(ApplicationConstants.STATUS_NEW);
+        response.setWarnings(new ArrayList<>());
+        
         return response;
     }
 

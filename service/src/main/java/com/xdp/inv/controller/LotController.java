@@ -7,6 +7,7 @@ import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
+import com.xdp.inv.service.GoodsIssueService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -27,6 +28,7 @@ import java.util.Map;
 public class LotController {
 
     private final LotService lotService;
+    private final GoodsIssueService goodsIssueService;
 
     /**
      * Tạo lot từ invHeader
@@ -254,7 +256,7 @@ public class LotController {
             @RequestHeader("uid") String requester,
             @RequestBody LotPickRequest request) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.calculateLotPick(RequestContext.of(companyId, requester), request));
+            return ResponseUtils.handlerSuccess(goodsIssueService.calculateLotPick(RequestContext.of(companyId, requester), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

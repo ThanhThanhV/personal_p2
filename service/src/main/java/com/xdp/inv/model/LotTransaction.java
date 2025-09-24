@@ -40,37 +40,37 @@ import java.util.List;
 public class LotTransaction extends PersistableEntity<Long> {
 
     @Id
-    Long id;
+    private Long id;
 
-    Long invHeader;
+    private Long invHeader;
 
-    Long invTransactionId;
+    private Long invTransactionId;
 
-    Long lotId;
+    private Long lotId;
 
-    Long itemId;
+    private Long itemId;
 
-    Long siteId;
+    private Long siteId;
 
-    Long warehouseId;
+    private Long warehouseId;
 
-    String refCode;
+    private String refCode;
 
-    String refType;
+    private String refType;
 
-    String unit;
+    private String unit;
 
-    Double quantity;
+    private Double quantity;
 
-    Double unitCost;
+    private Double unitCost;
 
-    String transCode;
+    private String transCode;
 
-    Date expiredDate;
+    private Date expiredDate;
 
-    String reason;
+    private String reason;
 
-    String action;
+    private String action;
 
     public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
         List<LotTransaction> actions = new ArrayList<>();
@@ -80,6 +80,28 @@ public class LotTransaction extends PersistableEntity<Long> {
             }
         });
         return actions;
+    }
+
+    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, Double quantity, Double unitCost) {
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_NEW)
+                .invHeader(invTransaction.getInvHeader())
+                .invTransactionId(invTransaction.getId())
+                .lotId(lotId)
+                .itemId(invTransaction.getItemId())
+                .warehouseId(invTransaction.getFromWarehouse())
+                .siteId(invTransaction.getFromSite())
+                .unit(item.getUnit())
+                .quantity(quantity)
+                .unitCost(unitCost)
+                .status(ApplicationConstants.STATUS_NEW)
+                .build();
     }
 
     public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {

@@ -41,7 +41,6 @@ public class StatisticService {
                 .collect(Collectors.groupingBy(lot -> lot.getItemId() + "_" + lot.getUnit()));
 
         log.info("Found {} item-unit combinations to process", lotGroupedByItemAndUnit.size());
-        
         List<ItemWareHouse> itemWareHouses = new ArrayList<>();
         List<ItemSite> itemSites = new ArrayList<>();
         // Xử lý từng item-unit combination

@@ -1,0 +1,99 @@
+imageDomain: registry.xdp.vn:5000
+application:
+  instance: sicix
+  files:
+    ConfigMap:
+      scm-inv-service:
+        - key: application.yml
+          path: config/application.yml
+          mountPath: /ngs/config/application.yml
+          subPath: application.yml
+container:
+  ports:
+    - name: http-8080
+      port: 8080
+      protocol: TCP
+  replicaCount: 1
+  image:
+    repository: scm-inv-service
+    pullPolicy: Always
+    # Overrides the image tag whose default is the chart appVersion.
+    tag: ""
+  livenessProbe: |
+    failureThreshold: 3
+    initialDelaySeconds: {{ .Values.container.health.check }}
+    periodSeconds: 2
+    successThreshold: 1
+    tcpSocket:
+      port: {{ .Values.container.health.port }}   
+    timeoutSeconds: 2
+  readinessProbe: |
+    failureThreshold: 3
+    initialDelaySeconds: {{ .Values.container.health.check }}
+    periodSeconds: 2
+    successThreshold: 2
+    tcpSocket:
+      port: {{ .Values.container.health.port }}   
+    timeoutSeconds: 2
+  resources: {}
+  env: { }
+  envFrom:
+    - configMapRef:
+        name: generic-config
+    - secretRef:
+        name: db
+  health:
+    check: 30
+    port: 8080
+
+service:
+  type: ClusterIP
+  cluster:
+    - name: http-8080
+      protocol: TCP
+      port: 8080
+      target: 8080
+
+imagePullSecrets:
+  - name: docker-xdp
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+podAnnotations: {}
+
+podSecurityContext: {}
+  # fsGroup: 2000
+
+securityContext: {}
+  # capabilities:
+  #   drop:
+  #   - ALL
+  # readOnlyRootFilesystem: true
+  # runAsNonRoot: true
+  # runAsUser: 1000
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 90
+podAntiAffinity:
+  enabled: true
+nodeSelector: {}
+
+tolerations: []
+
+affinity:
+  podAntiAffinity:
+    preferred: true
+

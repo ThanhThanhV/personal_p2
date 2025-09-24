@@ -5,24 +5,19 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.dto.response.ItemWareHouseResponse;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -95,6 +90,53 @@ public class ItemExchangeService {
     public Optional<ItemResponse> getItemWithExchanges(RequestContext context, Long itemId) {
         return cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
     }
+
+
+    /**
+     * Tính toán số lượng theo đơn vị cơ sở của item
+     */
+    @Transactional(readOnly = true)
+    public Double calculateBaseQuantity(RequestContext context, InvTransaction invTransaction) {
+        try {
+            // Lấy thông tin item để xác định đơn vị cơ sở
+            Optional<ItemResponse> itemResponseOpt = getItemWithExchanges(context, invTransaction.getItemId());
+            if (itemResponseOpt.isEmpty()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+
+            ItemResponse itemResponse = itemResponseOpt.get();
+            String baseUnit = itemResponse.getUnit();
+            String transactionUnit = invTransaction.getUnit();
+
+            // Nếu đơn vị giao dịch khác đơn vị cơ sở, cần chuyển đổi
+            if (!Objects.equals(transactionUnit, baseUnit)) {
+                Double convertedQuantity = convertQuantity(
+                        context,
+                        invTransaction.getItemId(),
+                        transactionUnit,
+                        baseUnit,
+                        invTransaction.getQuantity()
+                );
+
+                if (convertedQuantity == null || convertedQuantity <= 0) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                            "Failed to convert quantity from " + transactionUnit + " to base unit " + baseUnit);
+                }
+
+                log.debug("Converted quantity: {} {} -> {} {}",
+                        invTransaction.getQuantity(), transactionUnit, convertedQuantity, baseUnit);
+                return convertedQuantity;
+            }
+
+            return invTransaction.getQuantity();
+
+        } catch (Exception e) {
+            log.error("Error calculating base quantity for item {}: {}", invTransaction.getItemId(), e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to calculate base quantity: " + e.getMessage());
+        }
+    }
+
 
     /**
      * Convert quantity from one unit to another using exchange rates with cache
