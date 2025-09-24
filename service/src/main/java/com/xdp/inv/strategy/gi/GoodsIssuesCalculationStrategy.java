@@ -63,7 +63,7 @@ public class GoodsIssuesCalculationStrategy
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
 
-        // Lay danh sach va Map Item tu InvTransaction
+        // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
         Map<String, List<LotTransactionDTO>> lotTransactionDTOWareshouseGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionDTOByMap = new HashMap<>();
@@ -78,8 +78,15 @@ public class GoodsIssuesCalculationStrategy
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
-            String itemWarehouseKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId());
+            // Neu khac don vi co so thi quy doi
+            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                tranDTO.setUnit(tranDTO.getUnitBase());
+                tranDTO.setQuantity(baseQuantity);
+            }
+
+            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemWarehouseKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId());
 
             // Gom group theo key
             lotTransactionDTOSiteGroupByMap
@@ -192,14 +199,90 @@ public class GoodsIssuesCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
                 invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), checkCancelStatuses, isThrow
         );
 
+        // Lay danh sach va Map Item tu LotTransaction
+        Map<String, Double> lotTransactionQtyByMap = new HashMap<>();
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>();
+
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        // Lay danh sach LotTransaction
+        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .toList();
+
+        if (lotTransactions.isEmpty()) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
+
+        for (LotTransactionDTO tranDTO : lotTransactions) {
+            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
+
+            // Neu khac don vi co so thi quy doi
+            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                tranDTO.setUnit(tranDTO.getUnitBase());
+                tranDTO.setQuantity(baseQuantity);
+            }
+
+            String itemWarehouseKey = StringUtils.buildMultiKey(
+                    tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId()
+            );
+
+            double qty = Optional.ofNullable(tranDTO.getQuantity()).orElse(0D);
+            lotTransactionQtyByMap.merge(itemWarehouseKey, qty, Double::sum);
+        }
+
+        // Lay danh sach va Map ItemWarehouse
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
+        // Xu ly khoi phuc lai so lieu tren ItemWarehouse
+        lotTransactionQtyByMap.forEach((itemWarehouseKey, recoverQty) -> {
+            ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
+            if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
+                return;
+            }
+
+            itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
+            itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
+            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+
+            if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
+                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow);
+                return;
+            }
+
+            processItemWarehouses.add(itemWarehouseDTO);
+        });
+
         boolean isError = result.get("status").equals("error");
         if (isError) {
             return result;
+        }
+
+        // Batch save
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            connection.setAutoCommit(false);
+
+            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> {}.calculate() ---> Catch: {}", GoodsIssuesCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
         return result;

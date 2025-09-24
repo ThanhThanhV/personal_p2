@@ -3,8 +3,10 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
@@ -177,6 +179,33 @@ public class InvHeaderService {
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(new Date());
         return repo.save(invHeader);
+    }
+
+    @Transactional
+    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request) {
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+
+        InvHeader rootEntity = repo
+                .findByCompanyIdAndId(context.getCompanyId(), rootId)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
+
+        Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
+        if (validStatus.contains(rootEntity.getStatus())) {
+            // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
+            getCalculationStrategyFactory().cancel(context, rootEntity.getTransaction(), rootEntity.getStatus(), rootEntity, true);
+        }
+
+        if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            rootEntity.setStatus(ApplicationConstants.STATUS_CANCELLED);
+            repo.save(rootEntity);
+            return rootEntity;
+        }
+
+        InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
+        result.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        repo.save(result);
+
+        return result;
     }
 
     @Transactional

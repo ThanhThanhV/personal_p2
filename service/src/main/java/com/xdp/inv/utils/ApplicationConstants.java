@@ -343,6 +343,7 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4003", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         // Item Warehouse
         item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
+        item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         //
 
         import_error("3000", "import_error", "import_error"),
