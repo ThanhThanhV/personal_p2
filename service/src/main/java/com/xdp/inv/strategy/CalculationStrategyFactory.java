@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
@@ -23,12 +24,23 @@ public class CalculationStrategyFactory {
     }
 
     @SuppressWarnings("unchecked")
-    public <T> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
+    private <T> Map<String, Object> execute(
+            String type,
+            Function<CalculationStrategy<T>, Map<String, Object>> action
+    ) {
         CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
         if (ObjectUtils.isEmpty(strategy)) {
-            throw new BusinessException("Unsupported type: " + type);
+            throw new BusinessException("---> Unsupported type: " + type);
         }
-        return strategy.calculate(context, prevStatus, request, isThrow);
+        return action.apply(strategy);
+    }
+
+    public <T> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
+        return execute(type, strategy -> strategy.calculate(context, prevStatus, request, isThrow));
+    }
+
+    public <T> Map<String, Object> cancel(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
+        return execute(type, strategy -> strategy.cancel(context, prevStatus, request, isThrow));
     }
 
 }
