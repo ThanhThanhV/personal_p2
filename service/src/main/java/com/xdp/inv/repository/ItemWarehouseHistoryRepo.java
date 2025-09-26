@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.ItemWarehouseHistoryDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -14,7 +14,7 @@ import java.util.Set;
 public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
 
     @Query("""
-            SELECT NEW com.xdp.inv.dto.ItemWarehouseHistoryDTO(
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
                     iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status

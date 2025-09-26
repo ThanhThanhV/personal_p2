@@ -12,7 +12,7 @@ dependencies {
     implementation 'com.xdp:md-sdk'
     implementation 'com.xdp:workflow-sdk'
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
-    implementation project(":share")
+    implementation project(":sdk")
 
     implementation "org.hibernate:hibernate-envers"
     implementation "org.springframework.boot:spring-boot-starter-validation"

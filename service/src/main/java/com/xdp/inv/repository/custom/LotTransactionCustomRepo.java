@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.LotTransactionDTO;
-import com.xdp.inv.dto.LotTransactionTransferDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;

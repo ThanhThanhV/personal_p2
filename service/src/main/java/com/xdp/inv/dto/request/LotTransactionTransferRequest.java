@@ -1,11 +1,10 @@
 package com.xdp.inv.dto.request;
 
-import com.xdp.inv.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.util.List;
-import java.util.Set;
 
 @Setter
 @Getter

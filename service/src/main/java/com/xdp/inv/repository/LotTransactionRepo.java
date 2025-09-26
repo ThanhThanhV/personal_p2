@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
@@ -17,7 +17,7 @@ import java.util.stream.Stream;
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
-                SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
@@ -53,7 +53,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     );
 
     @Query("""
-                SELECT NEW com.xdp.inv.dto.LotTransactionDTO(
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,

@@ -1,10 +1,10 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.ItemDTO;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -132,7 +132,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query("""
-             SELECT NEW com.xdp.inv.dto.ItemDTO(
+             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.leadTime,
                     it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,

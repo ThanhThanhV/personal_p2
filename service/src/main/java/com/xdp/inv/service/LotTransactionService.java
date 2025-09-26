@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.LotTransactionDTO;
-import com.xdp.inv.dto.LotTransactionTransferDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;

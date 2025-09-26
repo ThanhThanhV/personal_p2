@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
@@ -245,7 +245,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("status") Integer status);
 
     @Query("""
-            SELECT NEW com.xdp.inv.dto.LotMasterDTO(
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
                     lot.index, lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate,
                     lot.expiredDate, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount,

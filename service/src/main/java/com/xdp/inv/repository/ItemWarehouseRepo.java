@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.ItemWarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.inv.dto.response.ItemWareHouseResponse;
 import com.xdp.inv.model.ItemWareHouse;
 import com.xdp.lib.repo.BaseRepo;
@@ -30,7 +30,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
                                                                            @Param("itemId") Long itemId);
 
     @Query("""
-            SELECT NEW com.xdp.inv.dto.ItemWarehouseDTO(
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
