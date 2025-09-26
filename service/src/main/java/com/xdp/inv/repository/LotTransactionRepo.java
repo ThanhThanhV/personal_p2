@@ -109,9 +109,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                                   @Param("warehouseId") Long warehouseId);
 
 
-
-
-
     /**
      * Tính tổng số lượng đã reserve cho lot
      */
@@ -120,7 +117,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
             "la.lotId in :lotIds AND la.status = 5 group by la.lotId")
-    List<Map<String ,Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
+    List<Map<String, Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
 
 
     /**
@@ -130,5 +127,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     Double getTotalReservedQuantityByItemAndWarehouse(@Param("companyId") Long companyId,
                                                       @Param("itemId") Long itemId,
                                                       @Param("warehouseId") Long warehouseId);
+
+    void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
 }

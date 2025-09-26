@@ -24,10 +24,26 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
 
     @Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
             " FROM ItemWareHouse iw inner join Item i on i.id = iw.itemId " +
-            " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId " )
+            " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId ")
     Optional<ItemWareHouseResponse> getItemWareHouseBy(@Param("companyId") Long companyId,
-                                                                           @Param("warehouseId") Long warehouseId,
-                                                                           @Param("itemId") Long itemId);
+                                                       @Param("warehouseId") Long warehouseId,
+                                                       @Param("itemId") Long itemId);
+
+    @Query("""
+            SELECT iwh
+            FROM ItemWareHouse iwh
+            WHERE iwh.companyId   = :companyId
+              AND (iwh.siteId IN :siteIds)
+              AND (iwh.warehouseId IN :warehouseIds)
+              AND (iwh.itemId IN :itemIds)
+              AND (iwh.status = 1)
+            """)
+    Stream<ItemWareHouse> getItemWareHouseBy(
+            @Param("companyId") Long companyId,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds
+    );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(

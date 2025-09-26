@@ -97,9 +97,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
-                it.unit AS unitBase, it.shelfLife AS shelfLife, it.pricingMethod, header.transCode, header.transDate,
+                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
-                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state,
+                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -128,9 +129,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
-                it.unit AS unitBase, it.shelfLife AS shelfLife, it.pricingMethod, header.transCode, header.transDate,
+                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
-                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state,
+                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -146,5 +148,30 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invHeader") Long invHeader
     );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
+                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
+                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+                JOIN InvHeader header ON header.id = trans.invHeader
+                INNER JOIN Item it ON it.id = trans.itemId
+            WHERE trans.companyId = :cid
+              AND it.status = 1
+              AND (trans.id IN :ids)
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids
+    );
+
+    void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
 }
