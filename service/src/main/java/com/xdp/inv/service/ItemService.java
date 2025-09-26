@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -138,6 +139,10 @@ public class ItemService {
         return ItemResponse.of(item, exchanges);
     }
 
+    @Transactional(readOnly = true)
+    public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
+        return itemRepo.getItemDTOsBy(context.getCompanyId(), ids).toList();
+    }
 
     @Transactional(readOnly = true)
     public Stream<Item> findByIds(RequestContext context, Set<Long> ids) {

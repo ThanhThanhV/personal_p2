@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/item")
@@ -102,6 +103,21 @@ public class ItemController {
         }
     }
 
+    @PostMapping("get-by-ids")
+    @Operation(summary = "Get item by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/gi/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -157,7 +173,7 @@ public class ItemController {
             @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(companyId, requester),warehouseId,search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(companyId, requester), warehouseId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -174,13 +190,11 @@ public class ItemController {
             @RequestBody CostItemSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester),warehouseId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester), warehouseId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
-
-
 
 
     @PostMapping("/import")

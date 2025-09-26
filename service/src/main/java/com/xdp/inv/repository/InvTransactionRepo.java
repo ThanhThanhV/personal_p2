@@ -1,6 +1,6 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
@@ -95,7 +95,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
 
     @Query("""
-            SELECT NEW com.xdp.inv.dto.InvTransactionDTO(
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
                 it.unit AS unitBase, it.shelfLife AS shelfLife, it.pricingMethod, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
@@ -126,7 +126,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
 
     @Query("""
-            SELECT NEW com.xdp.inv.dto.InvTransactionDTO(
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
                 it.unit AS unitBase, it.shelfLife AS shelfLife, it.pricingMethod, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,

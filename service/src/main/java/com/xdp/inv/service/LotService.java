@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotActionInfo;
-import com.xdp.inv.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.ItemResponse;

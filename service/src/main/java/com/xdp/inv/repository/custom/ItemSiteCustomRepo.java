@@ -1,6 +1,6 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
