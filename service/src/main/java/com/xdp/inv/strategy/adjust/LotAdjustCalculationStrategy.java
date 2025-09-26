@@ -24,7 +24,6 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
-import java.util.stream.Stream;
 
 /**
  * Transaction - Adjust - Inventory: Dieu chinh Giao dich
@@ -79,9 +78,15 @@ public class LotAdjustCalculationStrategy
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Lay du lieu LotTransaction
-        Stream<LotTransactionDTO> lotTransStream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .toList();
 
-        boolean hasData = lotTransStream.peek(tranDTO -> {
+        if (lotTransactions.isEmpty()) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
+
+        for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
@@ -101,11 +106,6 @@ public class LotAdjustCalculationStrategy
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionByMap.put(groupKey, tranDTO);
-        }).findAny().isPresent();
-
-        if (!hasData) {
-            ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            return result;
         }
 
         // Lay danh sach va Map ItemWarehouse

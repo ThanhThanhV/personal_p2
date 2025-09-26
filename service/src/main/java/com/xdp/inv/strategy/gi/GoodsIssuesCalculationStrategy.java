@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
-import java.util.stream.Stream;
 
 /**
  * GI - Goods Issues: Xuat hang
@@ -71,9 +70,15 @@ public class GoodsIssuesCalculationStrategy
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
         // Lay du lieu LotTransaction
-        Stream<LotTransactionDTO> lotTransStream = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeader.getId());
+        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .toList();
 
-        boolean hasData = lotTransStream.peek(tranDTO -> {
+        if (lotTransactions.isEmpty()) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
+
+        for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
@@ -103,10 +108,6 @@ public class GoodsIssuesCalculationStrategy
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
-        }).findAny().isPresent();
-
-        if (!hasData) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
         }
 
         // Lay danh sach va Map ItemWarehouse
