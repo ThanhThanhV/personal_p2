@@ -84,6 +84,7 @@ public class GoodsIssuesCalculationStrategy
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+                // Gan cho TransactionDTO
                 Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);

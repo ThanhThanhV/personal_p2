@@ -90,6 +90,10 @@ public class GoodsReceiveCalculationStrategy
                 lotMasterDTO.setUnit(tranDTO.getUnitBase());
                 Double amount = CommonUtils.round(tranDTO.getTotalAmount().longValue() / baseQuantity);
                 lotMasterDTO.setUnitCost(amount);
+                // Gan cho TransactionDTO
+                tranDTO.setUnit(tranDTO.getUnitBase());
+                tranDTO.setQuantity(baseQuantity);
+                tranDTO.setUnitCost(amount);
             }
 
             lotMasterDTO.setInvHeader(invHeader.getId());

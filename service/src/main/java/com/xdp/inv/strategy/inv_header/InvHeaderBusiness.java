@@ -35,7 +35,7 @@ public class InvHeaderBusiness {
                 .itemId(dto.getItemId())
                 .receiverDate(dto.getTransDate())
                 .siteId(Optional.ofNullable(dto.getFromSite()).orElse(dto.getToSite()))
-                .warehouseId(Optional.ofNullable(dto.getFromWarehouse()).orElse(dto.getFromWarehouse()))
+                .warehouseId(Optional.ofNullable(dto.getFromWarehouse()).orElse(dto.getToWarehouse()))
                 .expiredDate(expiredDate)
                 .quantity(dto.getQuantity())
                 .available(dto.getQuantity()) // Ban dau available = quantity

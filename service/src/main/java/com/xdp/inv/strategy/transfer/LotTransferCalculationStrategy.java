@@ -106,6 +106,14 @@ public class LotTransferCalculationStrategy
         }
 
         lotTransactions.forEach(sourceDTO -> {
+            // Neu khac don vi co so thi quy doi
+            if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
+                // Gan cho TransactionDTO
+                Double baseQuantity = itemExchangeService.convertQuantity(context, sourceDTO.getItemId(), sourceDTO.getUnit(), sourceDTO.getUnitBase(), sourceDTO.getQuantity());
+                sourceDTO.setUnit(sourceDTO.getUnitBase());
+                sourceDTO.setQuantity(baseQuantity);
+            }
+
             LotTransactionTransferDTO transferDTO = sourceDTO.getLotTransactionTransferDTO();
 
             if (ObjectUtils.isEmpty(transferDTO)) {
