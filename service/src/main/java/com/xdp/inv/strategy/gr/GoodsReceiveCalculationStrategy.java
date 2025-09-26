@@ -20,8 +20,6 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * GR - Goods Receive: Nhap hang
@@ -70,9 +68,15 @@ public class GoodsReceiveCalculationStrategy
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
 
         // Lay du lieu InvTransaction
-        Stream<InvTransactionDTO> invTransStream = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId());
+        List<InvTransactionDTO> invTransactions = invTransactionRepo
+                .getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId())
+                .toList();
 
-        boolean hasData = invTransStream.peek(tranDTO -> {
+        if (invTransactions.isEmpty()) {
+            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+        }
+
+        for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getFromSite()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getFromWarehouse()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
@@ -103,10 +107,6 @@ public class GoodsReceiveCalculationStrategy
 
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
-        }).findAny().isPresent();
-
-        if (!hasData) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
         }
 
         // Lay danh sach va Map ItemWarehouse
