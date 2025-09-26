@@ -73,7 +73,6 @@ public class LotTransferCalculationStrategy
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
-        List<ItemWarehouseDTO> processItemWareHouses = new ArrayList<>();
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
@@ -221,7 +220,7 @@ public class LotTransferCalculationStrategy
                 ItemWarehouseDTO itemWarehouseDTO = key.equals(sourceKey)
                         ? InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, true)
                         : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
-                processItemWareHouses.add(itemWarehouseDTO);
+                itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap
                 String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
@@ -229,6 +228,9 @@ public class LotTransferCalculationStrategy
                 totalAvailableByMap.merge(itemSiteKey, available, Double::sum);
             }
         });
+
+        // Du lieu ItemWarehouse can xu ly
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
@@ -259,7 +261,7 @@ public class LotTransferCalculationStrategy
 
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
-            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWareHouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWareHouses), connection, context);
+            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
             CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
