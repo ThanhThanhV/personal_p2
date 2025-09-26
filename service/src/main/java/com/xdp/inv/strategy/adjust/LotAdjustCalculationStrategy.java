@@ -92,6 +92,14 @@ public class LotAdjustCalculationStrategy
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
 
+            // Neu khac don vi co so thi quy doi
+            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+                // Gan cho TransactionDTO
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                tranDTO.setUnit(tranDTO.getUnitBase());
+                tranDTO.setQuantity(baseQuantity);
+            }
+
             // Group by unit + itemId + siteId
             String groupKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
             lotTransactionDTOGroupByMap
