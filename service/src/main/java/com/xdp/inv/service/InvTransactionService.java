@@ -5,6 +5,7 @@ import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -37,6 +38,9 @@ public class InvTransactionService {
 
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
+
+    @Autowired
+    private InvAccountingRepo invAccountingRepo;
 
     @Autowired
     private ItemWarehouseRepo itemWarehouseRepo;
@@ -341,6 +345,8 @@ public class InvTransactionService {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> deleteLotByTranIds = new HashSet<>();
+        Set<Long> deleteAccByTranIds = new HashSet<>();
+        boolean updateItemWarehouse = false;
 
         List<InvTransactionDTO> existDTOs = repo.getInvTransactionDTOsBy(context.getCompanyId(), ids).toList();
 
@@ -350,7 +356,7 @@ public class InvTransactionService {
 
         existDTOs.forEach(dto -> {
             // Chi cho phep thao tac voi Tao moi
-            if (!Objects.equals(ApplicationConstants.STATUS_NEW, dto.getStatus())) {
+            if (!Objects.equals(ApplicationConstants.STATUS_NEW, dto.getHeaderStatus())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
             }
             Optional.ofNullable(dto.getFromSite()).ifPresent(siteIds::add);
@@ -366,8 +372,8 @@ public class InvTransactionService {
                         iw -> iw
                 ));
 
-        existDTOs.forEach(dto -> {
-            // Xu ly khoi phuc so luong ton kho Khi xoa du lieu Xuat
+        // Xu ly khoi phuc so luong ton kho Khi xoa du lieu Xuat
+        for (InvTransactionDTO dto : existDTOs) {
             if (Objects.equals(ApplicationConstants.TransactionType.GI.name(), dto.getTransaction())) {
                 if (!Objects.equals(dto.getUnit(), dto.getUnitBase())) {
                     Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), dto.getUnit(), dto.getUnitBase(), dto.getQuantity());
@@ -384,27 +390,36 @@ public class InvTransactionService {
                 itemWarehouse.setAllocated(itemWarehouse.getAllocated() - dto.getQuantity());
                 itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
 
+                // Cap nhat lai du lieu
                 itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);
-            } else if (Objects.equals(ApplicationConstants.TransactionType.GR.name(), dto.getTransaction())) {
+                updateItemWarehouse = true;
+
+                // Xu ly xoa Lot neu co (Danh cho xuat kho)
                 deleteLotByTranIds.add(dto.getId());
             }
-        });
-
-        // Luu du lieu kho
-        List<ItemWareHouse> itemWarehouses = new ArrayList<>(itemWarehouseByMap.values());
-        if (ObjectUtils.isNotEmpty(itemWarehouses)) {
-            itemWarehouseRepo.saveAll(itemWarehouses);
+            // Xu ly xoa Lot neu co (Danh cho nhap kho)
+            else if (Objects.equals(ApplicationConstants.TransactionType.GR.name(), dto.getTransaction())) {
+                deleteAccByTranIds.add(dto.getId());
+            }
         }
 
-        // Xoa du lieu Lot neu co (Danh cho xuat kho)
+        // Luu du lieu kho
+        if (updateItemWarehouse && !itemWarehouseByMap.isEmpty()) {
+            itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
+        }
+
+        // Xoa du lieu Lot Transactionn neu co (Danh cho xuat kho)
         if (ObjectUtils.isNotEmpty(deleteLotByTranIds)) {
             lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteLotByTranIds);
         }
 
-        // Xoa du lieu
-        if (ObjectUtils.isNotEmpty(ids)) {
-            repo.deleteByCompanyIdAndIdIn(context.getCompanyId(), ids);
+        // Xoa du lieu Inv Accounting neu co (Danh cho Nhap kho)
+        if (ObjectUtils.isNotEmpty(deleteAccByTranIds)) {
+            invAccountingRepo.deleteByCompanyIdAndItemTransactionIdIn(context.getCompanyId(), deleteAccByTranIds);
         }
+
+        // Xoa du lieu Transaction
+        repo.deleteByCompanyIdAndIdIn(context.getCompanyId(), ids);
     }
 
     @Transactional(readOnly = true)
