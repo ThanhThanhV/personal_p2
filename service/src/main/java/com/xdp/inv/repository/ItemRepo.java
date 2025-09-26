@@ -160,7 +160,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
