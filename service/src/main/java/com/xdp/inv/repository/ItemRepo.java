@@ -135,6 +135,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT 
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
+                i.account_id                 AS accountId,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,

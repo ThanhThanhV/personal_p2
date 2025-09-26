@@ -3,9 +3,12 @@ package com.xdp.inv.dto.response;
 import java.util.List;
 
 public interface ItemSuggestResponse {
+
     Long getId();
 
     String getPricingMethod();
+
+    String getAccountId();
 
     String getCode();
 
@@ -14,4 +17,5 @@ public interface ItemSuggestResponse {
     String getUnit();
 
     List<String> getExchanges();
+
 }
