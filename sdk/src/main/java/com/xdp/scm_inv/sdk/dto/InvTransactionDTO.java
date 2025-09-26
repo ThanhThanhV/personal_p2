@@ -65,7 +65,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     public InvTransactionDTO(Long id, String code, String type, Long invHeader,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife,
-                             String transaction, String pricingMethod, String transCode, Date transDate,
+                             String pricingMethod, String transaction, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
                              Double quantity, String unit, Double unitCost, BigDecimal totalAmount,
                              String state, Integer headerStatus,
