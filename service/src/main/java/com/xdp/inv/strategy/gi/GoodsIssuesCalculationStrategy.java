@@ -214,7 +214,6 @@ public class GoodsIssuesCalculationStrategy
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, Double> lotTransactionQtyByMap = new HashMap<>();
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>();
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -260,8 +259,9 @@ public class GoodsIssuesCalculationStrategy
                 return;
             }
 
+            // Cap nhap lai ton kho
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
-            itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
+            // itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
             itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
 
             if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
@@ -269,8 +269,12 @@ public class GoodsIssuesCalculationStrategy
                 return;
             }
 
-            processItemWarehouses.add(itemWarehouseDTO);
+            // Gan lai du lieu duoc cap nhap
+            itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
         });
+
+        // Du lieu ItemWarehouse can xu ly
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
 
         boolean isError = result.get("status").equals("error");
         if (isError) {

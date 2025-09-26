@@ -34,6 +34,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String pricingMethod;
 
+    String transaction;
+
     String transCode;
 
     Date transDate;
@@ -59,11 +61,14 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String state;
 
+    Integer headerStatus;
+
     public InvTransactionDTO(Long id, String code, String type, Long invHeader,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife,
-                             String pricingMethod, String transCode, Date transDate,
+                             String transaction, String pricingMethod, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
-                             Double quantity, String unit, Double unitCost, BigDecimal totalAmount, String state,
+                             Double quantity, String unit, Double unitCost, BigDecimal totalAmount,
+                             String state, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
@@ -75,6 +80,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
         this.pricingMethod = pricingMethod;
+        this.transaction = transaction;
         this.transCode = transCode;
         this.transDate = transDate;
         this.fromSite = fromSite;
@@ -87,6 +93,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         this.state = state;
+        this.headerStatus = headerStatus;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
