@@ -30,7 +30,6 @@ public class MasterDataService {
     public enum ContextPath {
         TRANSACTION_TYPE("/transaction-type/list?status=1");
         final String path;
-
         ContextPath(String path) {
             this.path = path;
         }
@@ -48,9 +47,6 @@ public class MasterDataService {
         }
         return null;
     }
-
-
-
 
     private Map<String, TransactionTypeDto> fetchTransactionType(RequestContext requestContext) {
         try {

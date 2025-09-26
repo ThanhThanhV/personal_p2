@@ -15,7 +15,6 @@ import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -53,11 +52,9 @@ public class ItemService {
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
-    private final InvTransactionService invTransactionService;
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
-    private final LotTransactionRepo lotTransactionRepo;
     // =============== CRUD Operations ===============
 
     @Transactional

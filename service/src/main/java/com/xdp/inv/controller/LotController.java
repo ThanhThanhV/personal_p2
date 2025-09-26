@@ -263,46 +263,6 @@ public class LotController {
     }
 
     /**
-     * Thực hiện PICK lot cho đơn mua hàng
-     *
-     * @param request Thông tin yêu cầu PICK lot
-     * @return Response chứa kết quả thực hiện PICK lot
-     */
-    @PostMapping("/pick/execute")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> executeLotPick(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotPickRequest request) {
-        try {
-
-            return ResponseUtils.handlerSuccess(lotService.executeLotPick(RequestContext.of(companyId, requester), request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    /**
-     * Reserve lot (giữ lot để xuất nhưng chưa trừ thực tế)
-     *
-     * @param request Thông tin yêu cầu reserve lot
-     * @return Response chứa kết quả reserve lot
-     */
-    @PostMapping("/pick/reserve")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> reserveLotPick(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotPickRequest request) {
-        try {
-            LotPickResponse response = lotService.reserveLotPick(RequestContext.of(companyId, requester), request);
-            return ResponseUtils.handlerSuccess(response);
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    /**
      * Phê duyệt PICK - trừ thực tế số lượng lot
      *
      * @param invHeaderId ID của invHeader
