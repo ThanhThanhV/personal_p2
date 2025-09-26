@@ -163,6 +163,21 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/search/suggest/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggestWarehouseNoPage(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody BasicSearch search) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(companyId, requester),warehouseId,search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 
     @PostMapping("/cost/{warehouseId}")
     @Operation(summary = "Get all items with paging and status filter")

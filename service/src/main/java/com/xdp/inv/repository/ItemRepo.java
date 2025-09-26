@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -76,6 +77,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Page<ItemSuggestResponse> searchItemWarehouse(@Param("companyId") Long cid,
                                                   @Param("warehouseId") Long warehouseId,
                                                   @Param("keyword") String keyword, Pageable pageable);
+
+    @Query("""
+            SELECT 
+                i.id as id,
+                i.pricingMethod as pricingMethod,
+                i.code as code,
+                i.name as name,
+                i.unit as unit
+            FROM Item i
+                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId 
+            WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
+              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+            GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
+            ORDER BY i.name DESC
+            """)
+    List<ItemSuggestResponse> searchItemWarehouseNoPage(@Param("companyId") Long cid,
+                                                        @Param("warehouseId") Long warehouseId,
+                                                        @Param("keyword") String keyword);
 
 
     @Query("""
