@@ -70,6 +70,7 @@ public class Item extends PersistableEntity<Long> {
     //tài khoản hoạch toán
     private String accountId;
     private Double lastCost;
+    private Double standardCost;
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
@@ -90,6 +91,7 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
+                .standardCost(dto.getStandardCost())
                 .leadTime(dto.getLeadTime())
                 .safetyStock(dto.getSafetyStock())
                 .shelfLife(dto.getShelfLife())
@@ -119,6 +121,7 @@ public class Item extends PersistableEntity<Long> {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setGoodsGroupId(request.getGoodsGroupId());
         this.setGoodsPropertyId(request.getGoodsPropertyId());
+        this.setStandardCost(request.getStandardCost());
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());

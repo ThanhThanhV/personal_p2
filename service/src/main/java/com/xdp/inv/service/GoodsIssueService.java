@@ -195,6 +195,181 @@ public class GoodsIssueService {
     }
 
 
+    /**
+     * Hủy 1 item GI: hoàn lại allocated ở ItemWarehouse và chuyển LotTransaction sang CANCELLED
+     */
+    @Transactional
+    public Map<String, Object> cancelGoodsIssueItem(RequestContext context, InvHeader invHeader, InvTransaction invTransaction) {
+        try {
+            // 1) Tìm các reservation hiện tại theo header + transaction
+            List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                    context.getCompanyId(), invHeader.getId(), invTransaction.getId());
+
+            if (existingReservations.isEmpty()) {
+                return Map.of("message", "No reservations found to cancel", "cancelledCount", 0);
+            }
+
+            // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
+            Map<String, Double> allocatedReductions = new HashMap<>();
+            for (LotTransaction reservation : existingReservations) {
+                if (!ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
+                    continue;
+                }
+                String key = reservation.getItemId() + ":" + reservation.getWarehouseId() + ":" +
+                        reservation.getSiteId() + ":" + reservation.getUnit();
+                allocatedReductions.merge(key, reservation.getQuantity(), Double::sum);
+            }
+
+            // 3) Cập nhật ItemWarehouse (giảm allocated)
+            for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+                String[] parts = entry.getKey().split(":");
+                Long itemId = Long.valueOf(parts[0]);
+                Long warehouseId = Long.valueOf(parts[1]);
+                Long siteId = Long.valueOf(parts[2]);
+                String unit = parts[3];
+                Double quantity = entry.getValue();
+
+                updateItemWarehouseAllocated(context, itemId, siteId, warehouseId, unit, quantity, false);
+            }
+
+            // 4) Cập nhật trạng thái reservation -> CANCELLED
+            int affected = 0;
+            for (LotTransaction reservation : existingReservations) {
+                if (ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
+                    reservation.updateStatus(ApplicationConstants.STATUS_CANCELLED, "Cancelled by GI item");
+                    affected++;
+                }
+            }
+            if (affected > 0) {
+                lotTransactionRepo.saveAll(existingReservations);
+            }
+
+            return Map.of(
+                    "message", "Reservations cancelled successfully",
+                    "cancelledCount", affected,
+                    "totalQuantity", existingReservations.stream().mapToDouble(LotTransaction::getQuantity).sum()
+            );
+        } catch (Exception e) {
+            log.error("Error cancelling GI item reservations: {}", e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to cancel GI item: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Cập nhật allocated của ItemWarehouse, có xử lý chuyển đổi đơn vị về đơn vị cơ sở trước khi cập nhật
+     */
+    private void updateItemWarehouseAllocated(RequestContext context,
+                                              Long itemId,
+                                              Long siteId,
+                                              Long warehouseId,
+                                              String unit,
+                                              Double quantity,
+                                              boolean isAdd) {
+        if (quantity == null || Math.abs(quantity) < 0.0001) {
+            return;
+        }
+
+        try {
+            Optional<com.xdp.inv.dto.response.ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+            if (itemResponseOpt.isEmpty()) {
+                log.warn("Item not found for warehouse allocation update: {}", itemId);
+                return;
+            }
+
+            com.xdp.inv.dto.response.ItemResponse itemResponse = itemResponseOpt.get();
+            String baseUnit = itemResponse.getUnit();
+            String requestUnit = unit;
+
+            String warehouseUnit = baseUnit;
+            Double adjustedQuantity = quantity;
+
+            if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
+                adjustedQuantity = itemExchangeService.convertQuantity(
+                        context, itemId, requestUnit, baseUnit, quantity);
+                if (adjustedQuantity == null || adjustedQuantity <= 0) {
+                    log.warn("Failed to convert quantity for warehouse allocation. Using original unit {}.", requestUnit);
+                    adjustedQuantity = quantity;
+                    warehouseUnit = requestUnit;
+                }
+            }
+
+            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                    context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
+            if (itemWarehouseOpt.isPresent()) {
+                ItemWareHouse iw = itemWarehouseOpt.get();
+                double currentAllocated = iw.getAllocated() != null ? iw.getAllocated() : 0.0;
+                double newAllocated = isAdd ? currentAllocated + adjustedQuantity : currentAllocated - adjustedQuantity;
+                newAllocated = Math.max(0.0, newAllocated);
+                iw.setAllocated(newAllocated);
+                iw.setUpdateBy(context.getRequester());
+                iw.setModifiedDate(context.getRequestTime());
+                double onHand = iw.getOnHand() != null ? iw.getOnHand() : 0.0;
+                iw.setAvailable(onHand - newAllocated);
+                itemWarehouseRepo.save(iw);
+            } else {
+                log.warn("ItemWarehouse not found for allocated update: cid={}, site={}, wh={}, item={}, unit={}",
+                        context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
+            }
+        } catch (Exception e) {
+            log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Hủy toàn bộ phiếu xuất hàng (theo InvHeader):
+     * - Hoàn lại allocated ở ItemWarehouse cho tất cả reservation còn NEW
+     * - Chuyển toàn bộ LotTransaction liên quan sang trạng thái CANCELLED
+     */
+    @Transactional
+    public Map<String, Object> cancelGoodsIssue(RequestContext context, Long invHeaderId, String reason) {
+        try {
+            // 1) Lấy tất cả reservation theo invHeader ở trạng thái NEW
+            List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                    context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
+
+            if (reservedActions.isEmpty()) {
+                return Map.of("processedCount", 0, "message", "Không có reservation nào để hủy");
+            }
+
+            // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
+            Map<String, Double> allocatedReductions = new HashMap<>();
+            for (LotTransaction action : reservedActions) {
+                String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+                allocatedReductions.merge(key, action.getQuantity(), Double::sum);
+            }
+
+            // 3) Cập nhật ItemWarehouse allocated (trừ allocated vì hủy)
+            for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+                String[] parts = entry.getKey().split(":");
+                Long itemId = Long.valueOf(parts[0]);
+                Long warehouseId = Long.valueOf(parts[1]);
+                Long siteId = Long.valueOf(parts[2]);
+                String unit = parts[3];
+                Double quantity = entry.getValue();
+
+                updateItemWarehouseAllocated(context, itemId, siteId, warehouseId, unit, quantity, false);
+            }
+
+            // 4) Chuyển trạng thái reservation -> CANCELLED
+            for (LotTransaction action : reservedActions) {
+                action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason != null ? reason : "Cancelled GI header");
+            }
+
+            lotTransactionRepo.saveAll(reservedActions);
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("processedCount", reservedActions.size());
+            result.put("totalQuantity", reservedActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
+            return result;
+        } catch (Exception e) {
+            log.error("Error cancelling goods issue for header {}: {}", invHeaderId, e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to cancel goods issue: " + e.getMessage());
+        }
+    }
+
+
 
     /**
      * Xử lý trường hợp update InvTransaction - tính toán chênh lệch và cập nhật

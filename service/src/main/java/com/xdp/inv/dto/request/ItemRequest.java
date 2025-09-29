@@ -43,6 +43,8 @@ public class ItemRequest implements Serializable {
     private Integer maxOnHand;
 
     private String accountId;
+    private Double standardCost;
+
 
     private Map<String, Object> attributes;
     @Builder.Default
