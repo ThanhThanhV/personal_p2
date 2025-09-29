@@ -113,7 +113,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .invHeader(request.getInvHeaderId())
-                .invTransactionId(request.getInvTransactionId())
+                .invTransactionId(request.getTransactionId())
                 .itemId(request.getItemId())
                 .siteId(request.getSiteId())
                 .status(ApplicationConstants.STATUS_NEW)

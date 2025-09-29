@@ -10,6 +10,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -141,11 +142,16 @@ public class GoodsIssueService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
             }
             Double available = itemWarehouseOpt.get().getAvailable() != null ? itemWarehouseOpt.get().getAvailable() : 0.0;
+            Double pickQuantity = 0.0;
+            if (request.getTransactionId() != null) {
+                pickQuantity = getLotTransactionService().getPickQuantity(context, request.getTransactionId());
+                available=available+pickQuantity;
+            }
+
             if (available < requiredQuantity) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
                         String.format("Insufficient inventory. Required: %s, Available: %s", requiredQuantity, available));
             }
-
             // 3) Find available lots by allocation method (FIFO/FEFO) in base unit
             String method = itemInfo.getPricingMethod() != null ? itemInfo.getPricingMethod().toUpperCase() : "FIFO";
             List<LotMaster> availableLots;
@@ -850,5 +856,9 @@ public class GoodsIssueService {
         public void setReceiverDate(Date receiverDate) {
             this.receiverDate = receiverDate;
         }
+    }
+
+    public LotTransactionService getLotTransactionService() {
+        return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 }

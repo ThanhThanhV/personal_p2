@@ -17,7 +17,7 @@ import java.util.List;
 @Builder
 public class LotPickRequest {
     private Long invHeaderId;
-    private Long invTransactionId;
+    private Long transactionId;
     private Long itemId;
     private Long warehouseId;
     private Long siteId;
@@ -34,7 +34,7 @@ public class LotPickRequest {
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
         return LotPickRequest.builder().itemId(item.getId())
-                .invHeaderId(header.getId()).invTransactionId(transaction.getId()).pickExpiredDate(header.getExpiredDate()).
+                .invHeaderId(header.getId()).transactionId(transaction.getId()).pickExpiredDate(header.getExpiredDate()).
                 warehouseId(transaction.getFromWarehouse()).siteId(transaction.getFromSite()).quantity(transaction.getQuantity()).allocationMethod(item.getPricingMethod()).
                 unit(transaction.getUnit()).unitCost(transaction.getUnitCost()).transCode(header.getTransCode()).pickItems(pickItems).build();
 
