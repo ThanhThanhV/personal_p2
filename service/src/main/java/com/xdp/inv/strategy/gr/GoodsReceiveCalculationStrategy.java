@@ -66,6 +66,7 @@ public class GoodsReceiveCalculationStrategy
         // Lay danh sach va Map Item tu InvTransaction
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
+        Map<String, String> pricingMethodByMap = new HashMap<>();
 
         // Lay du lieu InvTransaction
         List<InvTransactionDTO> invTransactions = invTransactionRepo
@@ -109,6 +110,9 @@ public class GoodsReceiveCalculationStrategy
                     .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
+            // Lay pricing method
+            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
+
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
         }
@@ -142,12 +146,14 @@ public class GoodsReceiveCalculationStrategy
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
+                    pricingMethodByMap,
                     lastInvTransactionDTOByMap,
                     list,
                     processItemSiteHistories,
                     true, // increase
                     InvTransactionDTO::getQuantity,
-                    InvTransactionDTO::getUnitCost
+                    InvTransactionDTO::getUnitCost,
+                    InvTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
         });

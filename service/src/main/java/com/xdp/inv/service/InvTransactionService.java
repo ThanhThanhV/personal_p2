@@ -388,7 +388,8 @@ public class InvTransactionService {
 
                 // Khoi phuc lai so luong ton kho
                 itemWarehouse.setAllocated(itemWarehouse.getAllocated() - dto.getQuantity());
-                itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
+                itemWarehouse.setOnHand(itemWarehouse.getOnHand() - dto.getQuantity());
+                itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated() + dto.getQuantity());
 
                 // Cap nhat lai du lieu
                 itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);

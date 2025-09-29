@@ -1,6 +1,6 @@
 package com.xdp.inv.strategy;
 
-import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
@@ -123,6 +123,21 @@ public abstract class AbstractCalculationStrategy {
                 context.getCompanyId(), lotIds, itemIds,
                 siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
         ).collect(Collectors.toList());
+    }
+
+    protected Map<Long, LotMasterDTO> getLotMasterDTOByLongMap(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.findDataForAdjustLot(
+                context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+        ).collect(Collectors.toMap(
+                LotMasterDTO::getId,
+                dto -> dto
+        ));
     }
 
     protected Map<String, LotMasterDTO> getLotMasterDTOByMap(

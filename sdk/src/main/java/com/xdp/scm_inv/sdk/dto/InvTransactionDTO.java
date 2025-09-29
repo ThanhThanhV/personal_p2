@@ -54,6 +54,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String unit;
 
+    Double standardCost;
+
     Double unitCost;
 
     // Total Amount = unitCost * quantity
@@ -67,7 +69,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
                              Long itemId, String itemCode, String unitBase, Integer shelfLife,
                              String pricingMethod, String transaction, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
-                             Double quantity, String unit, Double unitCost, BigDecimal totalAmount,
+                             Double quantity, String unit, Double standardCost, Double unitCost, BigDecimal totalAmount,
                              String state, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -90,6 +92,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.lotId = lotId;
         this.quantity = quantity;
         this.unit = unit;
+        this.standardCost = standardCost;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         this.state = state;

@@ -100,7 +100,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
-                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
+                trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, header.status AS headerStatus,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -132,7 +133,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
-                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
+                trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, header.status AS headerStatus,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -155,7 +157,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
-                trans.quantity, trans.unit, trans.unitCost, trans.totalAmount, trans.state, header.status AS headerStatus,
+                trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, header.status AS headerStatus,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
