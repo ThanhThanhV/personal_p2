@@ -62,6 +62,7 @@ public class LotAdjustCalculationStrategy
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
+        Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Set<Long> lotIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -112,6 +113,9 @@ public class LotAdjustCalculationStrategy
                     tranDTO.getLotId(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId()
             );
             lotTransactionMap.put(mapKey, tranDTO);
+
+            // Lay pricing method
+            pricingMethodByMap.put(mapKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionByMap.put(groupKey, tranDTO);
@@ -192,12 +196,14 @@ public class LotAdjustCalculationStrategy
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
+                    pricingMethodByMap,
                     lastLotTransactionByMap,
                     list,
                     processItemSiteHistories,
                     increase,
                     LotTransactionDTO::getQuantity,
-                    LotTransactionDTO::getUnitCost
+                    LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
         });

@@ -71,6 +71,7 @@ public class LotTransferCalculationStrategy
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
+        Map<String, String> pricingMethodByMap = new HashMap<>();
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
@@ -86,8 +87,12 @@ public class LotTransferCalculationStrategy
             String mapKey = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
             lotTransactionMap.put(mapKey, dto);
 
+            // Lay giao dich moi nhat
             lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) ->
                     newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
+
+            // Phuong thuc tinh gia
+            pricingMethodByMap.put(groupKey, dto.getPricingMethod());
 
             if (!isTarget) {
                 Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
@@ -248,12 +253,14 @@ public class LotTransferCalculationStrategy
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
+                    pricingMethodByMap,
                     lastLotTransactionByMap,
                     list,
                     processItemSiteHistories,
                     true,
                     LotTransactionDTO::getQuantity,
-                    LotTransactionDTO::getUnitCost
+                    LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
         });

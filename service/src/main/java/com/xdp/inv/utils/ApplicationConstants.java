@@ -357,6 +357,8 @@ public class ApplicationConstants extends Constants {
         item_validate_required_standard_cost("6209", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
         item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
+        // Lot Master
+        lot_master_validate_not_found("7001", "lot_master.validate.not_found", "lot_master.validate.not_found"),
         //
 
         import_error("3000", "import_error", "import_error"),
