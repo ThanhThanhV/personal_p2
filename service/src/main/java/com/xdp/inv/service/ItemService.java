@@ -1,8 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -25,6 +23,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
@@ -58,8 +57,8 @@ public class ItemService {
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
-    private final LotTransactionService lotTransactionService;
-    private final InvTransactionService invTransactionService;
+
+
     // =============== CRUD Operations ===============
 
     @Transactional
@@ -200,12 +199,12 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
         ItemWareHouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
-        Double pickQuantity=0.0;
-        if(search.getTransactionId()!=null) {
-            pickQuantity =lotTransactionService.getPickQuantity(context,search.getTransactionId());
+        Double pickQuantity = 0.0;
+        if (search.getTransactionId() != null) {
+            pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity=item.getAvailable()+pickQuantity;
-        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item.getId(),quantity,item.getUnit());
+        Double quantity = item.getAvailable() + pickQuantity;
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item.getId(), quantity, item.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(item, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
@@ -476,5 +475,9 @@ public class ItemService {
     public String generateItemCodeWithCategories(RequestContext context, ItemRequest request) {
         log.warn("Using deprecated method generateItemCodeWithCategories, consider upgrading to new API");
         return generateItemCode(context, request);
+    }
+
+    public LotTransactionService getLotTransactionService() {
+        return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 }
