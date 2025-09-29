@@ -1,16 +1,19 @@
 package com.xdp.inv.repository;
 
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
@@ -21,7 +24,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
@@ -57,7 +60,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
@@ -101,7 +104,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("SELECT sum(la.quantity) FROM LotTransaction la WHERE " +
             "la.companyId = :companyId AND la.invTransactionId = :invTransactionId AND la.status = 5")
     Double getPickByTransaction(@Param("companyId") Long companyId,
-                                     @Param("invTransactionId") Long invTransactionId);
+                                @Param("invTransactionId") Long invTransactionId);
 
 
     /**

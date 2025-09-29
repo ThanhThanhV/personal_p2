@@ -1,6 +1,6 @@
 package com.xdp.inv.strategy.gi;
 
-import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
@@ -55,7 +55,6 @@ public class GoodsIssuesCalculationStrategy
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
-        List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -105,7 +104,7 @@ public class GoodsIssuesCalculationStrategy
                     .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemWarehouseKey, tranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
@@ -131,17 +130,20 @@ public class GoodsIssuesCalculationStrategy
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
+                    pricingMethodByMap,
                     lastLotTransactionDTOByMap,
                     list,
                     processItemSiteHistories,
                     false, // decrease
                     LotTransactionDTO::getQuantity,
-                    LotTransactionDTO::getUnitCost
+                    LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
         });
 
         // Xu ly tru so luong tren cac Lot theo phuong phap...
+        Map<Long, LotMasterDTO> updateLotMasterDTOByMap = new HashMap<>();
         lotTransactionDTOWareshouseGroupByMap.forEach((itemWarehouseKey, listDTO) -> {
             ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
             if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
@@ -153,17 +155,16 @@ public class GoodsIssuesCalculationStrategy
 
             List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.getOrDefault(itemWarehouseKey, new ArrayList<>());
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_master_validate_not_found, isThrow);
                 return;
             }
-
-            InvHeaderBusiness.sortLotMasters(listLotMasterDTO, pricingMethodByMap.get(itemWarehouseKey));
 
             double totalQty = 0D;
             for (LotTransactionDTO dto : listDTO) {
                 totalQty += Optional.ofNullable(dto.getQuantity()).orElse(0D);
-                InvHeaderBusiness.processTransactionDTO(dto, listLotMasterDTO, invHeader, itemWarehouseKey, processLotHistories);
-                processLotMasters.addAll(listLotMasterDTO);
+                InvHeaderBusiness.processTransactionDTO(
+                        dto, listLotMasterDTO, invHeader, itemWarehouseKey, processLotHistories, updateLotMasterDTOByMap
+                );
             }
 
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
@@ -173,6 +174,9 @@ public class GoodsIssuesCalculationStrategy
             // Gan lai du lieu duoc cap nhap
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
         });
+
+        // Du lieu LotMaster can xu ly
+        List<LotMasterDTO> processLotMasters = new ArrayList<>(updateLotMasterDTOByMap.values());
 
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
@@ -261,8 +265,8 @@ public class GoodsIssuesCalculationStrategy
 
             // Cap nhap lai ton kho
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
-            // itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
-            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+            itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
+            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated() + recoverQty);
 
             if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
                 ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow);

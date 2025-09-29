@@ -1,6 +1,6 @@
 package com.xdp.inv.strategy.inv_header;
 
-import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
@@ -149,12 +149,14 @@ public class InvHeaderBusiness {
             String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
+            Map<String, String> pricingMethodByMap,
             Map<String, T> lastTransactionByMap,
             List<T> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
             boolean increase,
             Function<T, Double> getQuantity,
-            Function<T, Double> getUnitCost
+            Function<T, Double> getUnitCost,
+            Function<T, Double> getStandardCost
     ) {
         // Tong amount = sum(qty * cost)
         double totalAmount = transactions.stream()
@@ -172,11 +174,6 @@ public class InvHeaderBusiness {
                     return qty == null ? 0D : qty;
                 })
                 .sum();
-
-        // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
-                .map(getUnitCost)
-                .orElse(null);
 
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
@@ -223,7 +220,25 @@ public class InvHeaderBusiness {
             itemSiteDTO.setAverageCost(0D);
         }
 
-        // Last cost
+        // Lay lastCost
+        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
+                .map(getUnitCost)
+                .orElse(null);
+
+        // Lay standardCost
+        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
+                .map(getStandardCost)
+                .orElse(null);
+
+        // Xu ly phuong thuc tinh gia SC
+        if (increase
+                && !pricingMethodByMap.isEmpty()
+                && ApplicationConstants.PricingMethod.SC.name()
+                .equals(pricingMethodByMap.get(itemSiteKey))) {
+            itemSiteDTO.setStandardCost(standardCost);
+        }
+
+        // Gán Last cost nếu có
         if (ObjectUtils.isNotEmpty(lastCost)) {
             itemSiteDTO.setLastCost(lastCost);
         }
@@ -252,7 +267,8 @@ public class InvHeaderBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeader invHeader,
             String itemWarehouseKey,
-            List<LotHistoryDTO> processLotHistories
+            List<LotHistoryDTO> processLotHistories,
+            Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
 
         double remainQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
@@ -279,6 +295,9 @@ public class InvHeaderBusiness {
             // Tang sau
             processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
                     ApplicationConstants.Command.INCREASE.name(), true));
+
+            // Cap nhap lai map de luu
+            updateLotMasterDTOByMap.put(dto.getId(), lotMasterDTO);
         }
 
         if (remainQty > 0) {
