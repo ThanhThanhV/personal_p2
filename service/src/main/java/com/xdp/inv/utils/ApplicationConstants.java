@@ -40,7 +40,7 @@ public class ApplicationConstants extends Constants {
      */
 
     public enum PricingMethod {
-        AVERAGE, FIFO, LIFO, FEFO, LOT
+        AVERAGE, FIFO, LIFO, FEFO, LOT, SC
     }
 
     public enum ReaderType {
@@ -344,6 +344,19 @@ public class ApplicationConstants extends Constants {
         // Item Warehouse
         item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        // Item
+        item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
+        item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
+        item_validate_required_name("6202", "item.validate.required.name", "item.validate.required.name"),
+        item_validate_required_type("6203", "item.validate.required.type", "item.validate.required.type"),
+        item_validate_required_group("6204", "item.validate.required.group", "item.validate.required.group"),
+        item_validate_required_unit("6205", "item.validate.required.unit", "item.validate.required.unit"),
+        item_validate_required_pricing_method("6206", "item.validate.required.pricing_method", "item.validate.required.pricing_method"),
+        item_validate_required_min_on_hand("6207", "item.validate.required.min_on_hand", "item.validate.required.min_on_hand"),
+        item_validate_required_max_on_hand("6208", "item.validate.required.max_on_hand", "item.validate.required.max_on_hand"),
+        item_validate_required_standard_cost("6209", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
+        item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
+        item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
         //
 
         import_error("3000", "import_error", "import_error"),
@@ -397,10 +410,7 @@ public class ApplicationConstants extends Constants {
         item_category_required("4043", "item_category_required", "item_category_required"),
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
         item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
-        item_goods_type_required("4046", "item_goods_type_required", "item_goods_type_required"),
-        item_goods_group_required("4047", "item_goods_type_required", "item_goods_type_required"),
-        item_price_method_required("4048", "item_goods_type_required", "item_goods_type_required"),
-        item_not_found_or_inactive("4049", "item_not_found_or_inactive", "item_not_found_or_inactive"),
+        item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
