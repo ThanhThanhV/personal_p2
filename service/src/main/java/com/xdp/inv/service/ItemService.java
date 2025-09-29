@@ -28,6 +28,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -188,6 +189,7 @@ public class ItemService {
 
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
+
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, Long warehouseId, BasicSearch search) {
 
@@ -353,27 +355,40 @@ public class ItemService {
         try {
             Map<String, Object> error = new ConcurrentHashMap<>();
             if (!autoCode && (item.getCode() == null || item.getCode().isEmpty())) {
-                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_code_required.getMsg()));
+                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_code.getMsg()));
             }
             if (!update && item.getCode() != null && !item.getCode().isEmpty() && existItems.contains(item.getCode())) {
-                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_code_exists.getMsg()));
+                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_exists_code.getMsg()));
             }
             if (item.getGoodsGroupId() == null) {
-                error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_goods_group_required.getMsg()));
+                error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_group.getMsg()));
             } else {
                 if (!categoryMap.containsKey(item.getGoodsGroupId())) {
-                    error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_not_exist_required.getMsg()));
+                    error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_group.getMsg()));
                 }
             }
             if (item.getGoodsTypeId() == null) {
-                error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_goods_type_required.getMsg()));
+                error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_type.getMsg()));
             } else {
                 if (!categoryMap.containsKey(item.getGoodsTypeId())) {
-                    error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.category_not_exist_required.getMsg()));
+                    error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_type.getMsg()));
                 }
             }
-            if (item.getPricingMethod() == null) {
-                error.put("priceMethod", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_price_method_required.getMsg()));
+            if (ObjectUtils.isEmpty(item.getPricingMethod())) {
+                error.put("pricingMethod", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_pricing_method.getMsg()));
+            }
+            if (Objects.equals(item.getPricingMethod(), ApplicationConstants.PricingMethod.SC.name())
+                    && (ObjectUtils.isEmpty(item.getStandardCost()) || item.getStandardCost() < 0)) {
+                error.put("standardCost", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_standard_cost.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getUnit())) {
+                error.put("unit", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_unit.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getMinOnHand())) {
+                error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getMaxOnHand())) {
+                error.put("maxOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand.getMsg()));
             }
             return error;
         } catch (Exception ex) {

@@ -46,6 +46,8 @@ public class ItemResponse {
     private Integer maxOnHand;
     //tài khoản hoạch toán
     private String accountId;
+    // Chi phi tieu chuan
+    private Double standardCost;
 
     private Integer status;
     private Date createDate;
@@ -75,6 +77,7 @@ public class ItemResponse {
                 .goodsGroupId(item.getGoodsGroupId())
                 .goodsPropertyId(item.getGoodsPropertyId())
                 .pricingMethod(item.getPricingMethod())
+                .standardCost(item.getStandardCost())
                 .leadTime(item.getLeadTime())
                 .safetyStock(item.getSafetyStock())
                 .shelfLife(item.getShelfLife())
