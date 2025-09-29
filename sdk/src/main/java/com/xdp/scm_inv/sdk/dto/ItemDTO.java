@@ -42,6 +42,9 @@ public class ItemDTO extends XDPBaseDTO {
     // Phuong thuc tinh gia
     String pricingMethod;
 
+    // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
+    Double standardCost;
+
     // So ngay mua toi thieu cua hang hoa don vi tinh ngay
     Integer leadTime;
 
@@ -63,8 +66,8 @@ public class ItemDTO extends XDPBaseDTO {
     Map<String, Object> attributes;
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
-                   Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Integer leadTime,
-                   Long safetyStock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
+                   Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost,
+                   Integer leadTime, Long safetyStock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -78,6 +81,7 @@ public class ItemDTO extends XDPBaseDTO {
         this.goodsGroupId = goodsGroupId;
         this.goodsPropertyId = goodsPropertyId;
         this.pricingMethod = pricingMethod;
+        this.standardCost = standardCost;
         this.leadTime = leadTime;
         this.safetyStock = safetyStock;
         this.shelfLife = shelfLife;
