@@ -1,15 +1,12 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.*;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
-import com.xdp.inv.model.InvAudit;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
@@ -94,6 +91,10 @@ public class LotTransactionService {
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
         return processSaveByAdjust(context, invHeader, DTOs);
+    }
+
+    public Double getPickQuantity(RequestContext context, Long invTransactionId){
+        return lotTransactionRepo.getPickByTransaction(context.getCompanyId(),invTransactionId);
     }
 
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {

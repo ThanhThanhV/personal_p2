@@ -284,6 +284,7 @@ public class ItemExchangeService {
         return convertToAllUnits(context, itemWareHouse.getId(), itemWareHouse.getAvailable(), itemWareHouse.getUnit());
     }
 
+
     /**
      * Convert a given quantity for an item into ALL available units using cached exchanges.
      * If fromUnit is null, defaults to the item's base unit.
@@ -386,6 +387,8 @@ public class ItemExchangeService {
         return convertToAllUnits(context, itemId, quantity, null);
         
     }
+
+
 
     private double round(double value, int scale) {
         double p = Math.pow(10, scale);

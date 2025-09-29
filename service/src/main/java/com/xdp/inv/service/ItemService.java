@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
+import com.xdp.inv.model.InvTransaction;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
@@ -56,6 +57,8 @@ public class ItemService {
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
+    private final LotTransactionService lotTransactionService;
+    private final InvTransactionService invTransactionService;
     // =============== CRUD Operations ===============
 
     @Transactional
@@ -195,7 +198,12 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
         ItemWareHouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
-        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item);
+        Double pickQuantity=0.0;
+        if(search.getTransactionId()!=null) {
+            pickQuantity =lotTransactionService.getPickQuantity(context,search.getTransactionId());
+        }
+        Double quantity=item.getAvailable()+pickQuantity;
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item.getId(),quantity,item.getUnit());
         List<CostItemResponse> items = CostItemResponse.of(item, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }

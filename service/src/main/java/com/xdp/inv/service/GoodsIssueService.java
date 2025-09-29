@@ -7,6 +7,7 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,7 @@ public class GoodsIssueService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final LotMasterRepo lotMasterRepo;
     private final LotTransactionRepo lotTransactionRepo;
+    private final ItemSiteRepo itemSiteRepo;
 
     /**
      * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
@@ -145,7 +147,7 @@ public class GoodsIssueService {
             }
 
             // 3) Find available lots by allocation method (FIFO/FEFO) in base unit
-            String method = request.getAllocationMethod() != null ? request.getAllocationMethod().toUpperCase() : "FIFO";
+            String method = itemInfo.getPricingMethod() != null ? itemInfo.getPricingMethod().toUpperCase() : "FIFO";
             List<LotMaster> availableLots;
             if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
                 availableLots = lotMasterRepo.findAvailableLotsForAllocationFefo(
@@ -170,7 +172,10 @@ public class GoodsIssueService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
             }
 
-            // 4) Calculate pick items
+            // 4) Get item price from ItemSite based on pricing method
+            Double itemPrice = getItemPriceFromItemSite(context, request.getItemId(), request.getSiteId(), baseUnit, itemInfo.getPricingMethod());
+            
+            // 5) Calculate pick items with price
             List<LotPickItem> pickItems = new ArrayList<>();
             double remaining = requiredQuantity;
             for (LotMaster lot : availableLots) {
@@ -182,7 +187,14 @@ public class GoodsIssueService {
                     continue;
                 }
                 double pickQty = Math.min(remaining, lotAvailable);
-                pickItems.add(LotPickItem.of(lot, lotAvailable, pickQty));
+                LotPickItem pickItem = LotPickItem.of(lot, lotAvailable, pickQty);
+                // Override unit cost with ItemSite price if available
+                if("AVG".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+                    if (itemPrice != null && itemPrice > 0) {
+                        pickItem.setUnitCost(itemPrice);
+                    }
+                }
+                pickItems.add(pickItem);
                 remaining -= pickQty;
             }
             return pickItems;
@@ -194,6 +206,41 @@ public class GoodsIssueService {
         }
     }
 
+    /**
+     * Lấy giá item từ ItemSite theo phương pháp tính giá
+     */
+    private Double getItemPriceFromItemSite(RequestContext context, Long itemId, Long siteId, String unit, String pricingMethod) {
+        try {
+            Optional<com.xdp.inv.model.ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(
+                    context.getCompanyId(), siteId, itemId, unit);
+            
+            if (itemSiteOpt.isEmpty()) {
+                log.debug("ItemSite not found for item {} at site {} with unit {}", itemId, siteId, unit);
+                return null;
+            }
+            
+            com.xdp.inv.model.ItemSite itemSite = itemSiteOpt.get();
+            String method = pricingMethod != null ? pricingMethod.toUpperCase() : "FIFO";
+            
+            switch (method) {
+                case "AVG":
+                    return itemSite.getAverageCost();
+                case "FIFO":
+                case "LIFO":
+                    return itemSite.getLastCost();
+                case "FEFO":
+                    return itemSite.getLastCost(); // FEFO uses last cost as well
+                case "SC":
+                    return itemSite.getStandardCost();
+                default:
+                    log.warn("Unknown pricing method: {}, using lastCost", method);
+                    return itemSite.getLastCost();
+            }
+        } catch (Exception e) {
+            log.error("Error getting item price from ItemSite for item {}: {}", itemId, e.getMessage(), e);
+            return null;
+        }
+    }
 
     /**
      * Hủy 1 item GI: hoàn lại allocated ở ItemWarehouse và chuyển LotTransaction sang CANCELLED

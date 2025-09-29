@@ -37,6 +37,9 @@ public class ItemSite extends PersistableEntity<Long> {
     private Long id;
     private Long siteId;
     private Long itemId;
+
+    private Double unitCost;
+
     private Double lastCost;
     private Double averageCost;
     private Double standardCost;
