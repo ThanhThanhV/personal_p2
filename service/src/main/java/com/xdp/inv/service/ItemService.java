@@ -369,6 +369,10 @@ public class ItemService {
             if (ObjectUtils.isEmpty(item.getPricingMethod())) {
                 error.put("pricingMethod", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_pricing_method.getMsg()));
             }
+            if (Objects.equals(item.getPricingMethod(), ApplicationConstants.PricingMethod.SC.name())
+                    && (ObjectUtils.isEmpty(item.getStandardCost()) || item.getStandardCost() < 0)) {
+                error.put("standardCost", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_standard_cost.getMsg()));
+            }
             if (ObjectUtils.isEmpty(item.getUnit())) {
                 error.put("unit", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_unit.getMsg()));
             }

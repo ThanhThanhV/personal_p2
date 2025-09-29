@@ -40,7 +40,7 @@ public class ApplicationConstants extends Constants {
      */
 
     public enum PricingMethod {
-        AVERAGE, FIFO, LIFO, FEFO, LOT
+        AVERAGE, FIFO, LIFO, FEFO, LOT, SC
     }
 
     public enum ReaderType {
@@ -354,6 +354,7 @@ public class ApplicationConstants extends Constants {
         item_validate_required_pricing_method("6206", "item.validate.required.pricing_method", "item.validate.required.pricing_method"),
         item_validate_required_min_on_hand("6207", "item.validate.required.min_on_hand", "item.validate.required.min_on_hand"),
         item_validate_required_max_on_hand("6208", "item.validate.required.max_on_hand", "item.validate.required.max_on_hand"),
+        item_validate_required_standard_cost("6209", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
         item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
         //
