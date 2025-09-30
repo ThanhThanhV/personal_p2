@@ -139,6 +139,67 @@ public class ItemExchangeService {
 
 
     /**
+     * Convert quantity from fromUnit to base unit of the item
+     * @param context Request context
+     * @param itemId Item ID
+     * @param fromUnit Source unit
+     * @param quantity Quantity to convert
+     * @return Converted quantity in base unit
+     */
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, Double quantity) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        // Get item with exchanges from cache
+        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        if (itemResponseOpt.isEmpty()) {
+            log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
+            return quantity;
+        }
+
+        ItemResponse itemResponse = itemResponseOpt.get();
+        return convertQuantity(context, itemId, fromUnit, quantity, itemResponse);
+    }
+
+    /**
+     * Convert quantity from fromUnit to base unit of the item (optimized version with pre-loaded ItemResponse)
+     * @param context Request context
+     * @param itemId Item ID
+     * @param fromUnit Source unit
+     * @param quantity Quantity to convert
+     * @param itemResponse Pre-loaded item response to avoid cache calls
+     * @return Converted quantity in base unit
+     */
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, Double quantity, ItemResponse itemResponse) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        if (itemResponse == null) {
+            log.warn("ItemResponse is null for item: {}", itemId);
+            return quantity;
+        }
+
+        String baseUnit = itemResponse.getUnit();
+        
+        if (baseUnit == null || baseUnit.isEmpty()) {
+            log.warn("Base unit not found for item: {}", itemId);
+            return quantity;
+        }
+
+        // If already in base unit, return as is
+        if (fromUnit.equals(baseUnit)) {
+            return quantity;
+        }
+
+        // Convert to base unit using pre-loaded itemResponse
+        return convertQuantity(context, itemId, fromUnit, baseUnit, quantity, itemResponse);
+    }
+
+    /**
      * Convert quantity from one unit to another using exchange rates with cache
      * @param context Request context
      * @param itemId Item ID
@@ -166,6 +227,34 @@ public class ItemExchangeService {
         }
 
         ItemResponse itemResponse = itemResponseOpt.get();
+        return convertQuantity(context, itemId, fromUnit, toUnit, quantity, itemResponse);
+    }
+
+    /**
+     * Convert quantity from one unit to another using exchange rates (optimized version with pre-loaded ItemResponse)
+     * @param context Request context
+     * @param itemId Item ID
+     * @param fromUnit Source unit
+     * @param toUnit Target unit
+     * @param quantity Quantity to convert
+     * @param itemResponse Pre-loaded item response to avoid cache calls
+     * @return Converted quantity
+     */
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, Double quantity, ItemResponse itemResponse) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        // If same unit, return as is
+        if (fromUnit.equals(toUnit)) {
+            return quantity;
+        }
+
+        if (itemResponse == null) {
+            log.warn("ItemResponse is null for item: {}", itemId);
+            return quantity;
+        }
         List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
                 .map(req -> {
                     ItemExchange exchange = new ItemExchange();
