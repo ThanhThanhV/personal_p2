@@ -315,4 +315,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("period") String period);
 
+    @Query("""
+            SELECT COALESCE(SUM(t.totalAmount), 0)
+            FROM InvTransaction t
+            WHERE t.companyId = :cid
+              AND t.invHeader = :headerId
+              AND (-1 = :ignoreId OR t.id <> :ignoreId)
+            """)
+    Double sumTotalAmount(@Param("cid") Long companyId,
+                          @Param("headerId") Long headerId,
+                          @Param("ignoreId") Long ignoreId);
+
 }
