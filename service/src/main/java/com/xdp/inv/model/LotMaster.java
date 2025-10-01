@@ -120,6 +120,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(request.getCode())
                 .invTransactionId(master.getInvTransactionId())
+                .invHeader(master.getInvHeader())
                 .index(index)
                 .type(master.getType())
                 .transCode(master.getTransCode())
@@ -170,7 +171,6 @@ public class LotMaster extends PersistableEntity<Long> {
         return results;
     }
 
-
     public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
@@ -179,8 +179,8 @@ public class LotMaster extends PersistableEntity<Long> {
         List<LotHistory> lotDetails = new ArrayList<>();
         // Tạo LotActionInfo cho split operation
         LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotDetails.add(LotHistory.createSplitDetail(context, lotActionDec, this, this, splitItem.getQuantity()));
+        // LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, this, this.getAvailable()));
         lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
         if (getAvailable().equals(0.0)) {
             lotDetails.add(close(context, "Available is zero"));

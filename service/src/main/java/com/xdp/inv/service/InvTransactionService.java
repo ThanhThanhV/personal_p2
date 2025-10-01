@@ -5,10 +5,7 @@ import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvAccountingRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -25,6 +22,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -35,6 +33,9 @@ public class InvTransactionService {
 
     @Autowired
     private InvTransactionRepo repo;
+
+    @Autowired
+    private InvHeaderRepo invHeaderRepo;
 
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
@@ -204,9 +205,16 @@ public class InvTransactionService {
         Item item = getItemService().findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
         // Xử lý loại giao dịch GI (Goods Issue)
-        if ("GI".equalsIgnoreCase(invHeader.getTransaction())) {
+        if (ApplicationConstants.TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
             goodsIssueService.processGoodsIssue(context, item, invTransaction);
         }
+
+        // Cap nhap tong so von hoa
+        Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
+        Double tranNewTotal = Optional.of(invTransaction.getTotalAmount().doubleValue()).orElse(0.0);
+        invHeader.setTotalAmount(invTotalAmount + tranNewTotal);
+        invHeaderRepo.save(invHeader);
+
         List<InvAccounting> accounts = null;
         if (request.getAccount() != null) {
             accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
@@ -217,6 +225,8 @@ public class InvTransactionService {
     @Transactional
     public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
         InvTransaction invTransaction = findById(context, id);
+        BigDecimal oldTotalAmount = Optional.ofNullable(invTransaction.getTotalAmount()).orElse(BigDecimal.ZERO);
+
         valid(context, request);
         // Validate InvHeader exists
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
@@ -224,9 +234,18 @@ public class InvTransactionService {
         invTransaction.updateFrom(context, request);
         invTransaction = repo.save(invTransaction);
         // Xử lý loại giao dịch GI (Goods Issue)
-        if ("GI".equalsIgnoreCase(invHeader.getTransaction())) {
+        if (ApplicationConstants.TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
             goodsIssueService.processGoodsIssue(context, item, invTransaction);
         }
+
+        // Cap nhap tong so von hoa
+        Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
+        Double tranOldTotal = Optional.of(oldTotalAmount.doubleValue()).orElse(0.0);
+        Double tranNewTotal = Optional.of(request.getTotalAmount().doubleValue()).orElse(0.0);
+
+        invHeader.setTotalAmount(invTotalAmount - tranOldTotal + tranNewTotal);
+        invHeaderRepo.save(invHeader);
+
         List<InvAccounting> accounts = new ArrayList<>();
         if (request.getAccount() != null) {
             accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, request.getAccount());
@@ -341,6 +360,7 @@ public class InvTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
 
+        Set<Long> invHeaderIds = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -359,10 +379,19 @@ public class InvTransactionService {
             if (!Objects.equals(ApplicationConstants.STATUS_NEW, dto.getHeaderStatus())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
             }
+            Optional.ofNullable(dto.getInvHeader()).ifPresent(invHeaderIds::add);
             Optional.ofNullable(dto.getFromSite()).ifPresent(siteIds::add);
             Optional.ofNullable(dto.getFromWarehouse()).ifPresent(warehouseIds::add);
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
         });
+
+        // Map du lieu voi Phieu
+        Map<Long, InvHeader> invHeaderByMap = invHeaderRepo
+                .findByCompanyIdAndIdIn(context.getCompanyId(), invHeaderIds)
+                .collect(Collectors.toMap(
+                        InvHeader::getId,
+                        item -> item
+                ));
 
         // Map du lieu voi Kho
         Map<String, ItemWareHouse> itemWarehouseByMap = itemWarehouseRepo
@@ -402,6 +431,13 @@ public class InvTransactionService {
             else if (Objects.equals(ApplicationConstants.TransactionType.GR.name(), dto.getTransaction())) {
                 deleteAccByTranIds.add(dto.getId());
             }
+
+            // Xu ly hoan lai so tien Tong von hoa
+            InvHeader invHeader = invHeaderByMap.get(dto.getInvHeader());
+            Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
+            Double tranOldTotal = Optional.of(dto.getTotalAmount().doubleValue()).orElse(0.0);
+            invHeader.setTotalAmount(invTotalAmount - tranOldTotal);
+            invHeaderByMap.put(invHeader.getId(), invHeader);
         }
 
         // Luu du lieu kho
@@ -417,6 +453,11 @@ public class InvTransactionService {
         // Xoa du lieu Inv Accounting neu co (Danh cho Nhap kho)
         if (ObjectUtils.isNotEmpty(deleteAccByTranIds)) {
             invAccountingRepo.deleteByCompanyIdAndItemTransactionIdIn(context.getCompanyId(), deleteAccByTranIds);
+        }
+
+        // Cap nhat lai tong so von hoa
+        if (!invHeaderByMap.isEmpty()) {
+            invHeaderRepo.saveAll(invHeaderByMap.values());
         }
 
         // Xoa du lieu Transaction

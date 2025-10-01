@@ -9,10 +9,8 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
@@ -27,55 +25,93 @@ import java.util.Date;
 @Table(indexes = {
         @Index(name = "inv_header_ref_type_idx", columnList = "companyId, refType"),
         @Index(name = "inv_header_application_idx", columnList = "companyId, application"),
+        @Index(name = "inv_header_document_date_idx", columnList = "companyId, documentDate"),
         @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
+        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "inv_header_code_idx", columnList = "companyId, code"),
         @Index(name = "inv_header_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "inv_header_transaction_idx", columnList = "companyId, transaction"),
         @Index(name = "inv_header_invoice_date_idx", columnList = "companyId, invoiceDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
-    @Id
-    private Long id;
-    private String application;
-    private String refType;
-    private String refCode;
-    //Mã giao dịch
-    private String code;
-    //Mã loại giao dịch lấy từ MD transaction type
-    private String transCode;
-    private String transaction;
-    //in/out/transfer
-    private String type;
-    //kỳ hoạch toán
-    private String period;
-    //ngày giao dịch
-    private Date transDate;
-    //loại tiền tệ
-    private String currency;
-    //tỉ giá
-    private Double exchangeRate;
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date exchangeEffectDate;
-    //số hóa đơn
-    private String invoiceNo;
-    //ngày hóa đơn
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date invoiceDate;
-    //số chứng từ
-    private String documentNo;
-    private Double totalAmount;
-    @Column(columnDefinition = "text")
-    private String description;
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date expiredDate;
 
-    private Long processInstanceId;
-    private String state;
+    @Id
+    Long id;
+
+    String application;
+
+    String refType;
+
+    String refCode;
+
+    // Ma giao dich (La so chung tu)
+    @Column(nullable = false, length = 30)
+    String code;
+
+    // Ma loai giao dich lay tu MD transactionType
+    @Column(nullable = false, length = 15)
+    String transCode;
+
+    @Column(nullable = false, length = 15)
+    String transaction;
+
+    // Loai IN/OUT/TRANSFER
+    String type;
+
+    // Ky hach toan
+    String period;
+
+    // Ngay giao dich
+    @Column(nullable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date transDate;
+
+    // Loai tien te
+    @Column(nullable = false, length = 15)
+    String currency;
+
+    // Ty gia
+    Double exchangeRate;
+
+    // Ngay hieu luc ty gia
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date exchangeEffectDate;
+
+    // So hoa don
+    String invoiceNo;
+
+    // Ngay hoa don
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date invoiceDate;
+
+    // So chung tu
+    String documentNo;
+
+    // Ngay chung tu
+    @Column(nullable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date documentDate;
+
+    // Tong gia von hang hoa
+    Double totalAmount;
+
+    // Ngay het han giao dich
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date expiredDate;
+
+    @Column(columnDefinition = "text")
+    String description;
+
+    Long processInstanceId;
+
+    String state;
 
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
         return InvHeader.builder()
@@ -102,6 +138,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .invoiceNo(dto.getInvoiceNo())
                 .invoiceDate(dto.getInvoiceDate())
                 .documentNo(dto.getDocumentNo())
+                .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .build();
@@ -122,6 +159,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.invoiceNo = dto.getInvoiceNo();
         this.invoiceDate = dto.getInvoiceDate();
         this.documentNo = dto.getDocumentNo();
+        this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
         this.setUpdateBy(context.getRequester());
@@ -133,4 +171,5 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
+
 }

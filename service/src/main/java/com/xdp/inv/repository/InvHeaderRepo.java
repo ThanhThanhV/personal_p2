@@ -22,7 +22,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
-    List<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+    Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query("""
             SELECT ih FROM InvHeader ih
@@ -36,10 +36,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' = :transaction OR ih.transaction = :transaction)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND (:checkFromDate = false OR ih.transDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.transDate <= :toDocumentDate)
+                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-            ORDER BY ih.transDate DESC
+            ORDER BY ih.documentDate DESC
             """)
     Page<InvHeader> search(
             @Param("cid") Long cid,
@@ -66,10 +66,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' = :transaction OR ih.transaction = :transaction)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND (:checkFromDate = false OR ih.transDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.transDate <= :toDocumentDate)
+                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-            ORDER BY ih.transDate DESC
+            ORDER BY ih.documentDate DESC
             """)
     List<InvHeader> search(
             @Param("cid") Long cid,

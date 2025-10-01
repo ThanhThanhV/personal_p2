@@ -45,7 +45,6 @@ public class InvTransactionController {
         }
     }
 
-
     @PutMapping("/{id}")
     @Operation(summary = "Update existing item transaction")
     @ActionMapping(action = ApplicationPermission.UPDATE)
