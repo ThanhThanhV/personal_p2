@@ -83,16 +83,9 @@ public class InvHeaderService {
         }
     }
 
-    private void valid(RequestContext context, InvHeaderRequest request) {
-        if (StringUtils.isEmpty(request.getTransCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_trans_type_required);
-        }
-
-    }
-
     @Transactional
     public InvHeader create(RequestContext context, InvHeaderRequest request) {
-        valid(context, request);
+        validate(request, null, false);
         String code = generateCode(context, request);
         request.setCode(code);
         checkExists(context, request);
@@ -128,7 +121,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderRequest request) {
         InvHeader invHeader = findById(context, id);
-        valid(context, request);
+        validate(request, invHeader, true);
         invHeader.updateFrom(context, request);
         return repo.save(invHeader);
     }
@@ -172,6 +165,8 @@ public class InvHeaderService {
     @Transactional
     public InvHeader onStart(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
+        validate(invHeader);
+
         if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
@@ -182,7 +177,7 @@ public class InvHeaderService {
             invTransactionRepo
                     .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_blank_transaction));
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
         // Kiem tra Dieu chinh, Dieu chuyen
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.ADJ.name())
@@ -190,7 +185,7 @@ public class InvHeaderService {
             lotTransactionRepo
                     .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
                     .findFirst()
-                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_blank_transaction));
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
 
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
@@ -356,6 +351,41 @@ public class InvHeaderService {
         }
         Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
         return InvHeaderBatch.of(invHeaders, items);
+    }
+
+    private void validate(InvHeaderRequest request, InvHeader invHeader, boolean isUpdate) {
+        validateRequired(request.getTransCode(), request.getTransDate(), request.getDocumentDate(), request.getCurrency(), request.getPeriod());
+
+        if (isUpdate) {
+            if (!Objects.equals(request.getCode(), invHeader.getCode())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_change_code);
+            }
+            if (!Objects.equals(request.getTransCode(), invHeader.getTransCode())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_change_trans_code);
+            }
+        }
+    }
+
+    private void validate(InvHeader invHeader) {
+        validateRequired(invHeader.getTransCode(), invHeader.getTransDate(), invHeader.getDocumentDate(), invHeader.getCurrency(), invHeader.getPeriod());
+    }
+
+    private void validateRequired(Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
+        if (ObjectUtils.isEmpty(transCode)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_code);
+        }
+        if (ObjectUtils.isEmpty(transDate)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_date);
+        }
+        if (ObjectUtils.isEmpty(documentDate)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_document_date);
+        }
+        if (ObjectUtils.isEmpty(currency)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_currency);
+        }
+        if (ObjectUtils.isEmpty(period)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_period);
+        }
     }
 
 }
