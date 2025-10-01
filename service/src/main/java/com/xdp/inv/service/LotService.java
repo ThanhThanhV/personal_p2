@@ -40,7 +40,7 @@ public class LotService {
     private final InvHeaderService invHeaderService;
 
     private final LotMasterRepo lotMasterRepo;
-    private final LotHistoryRepo lotDetailRepo;
+    private final LotHistoryRepo lotHistoryRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final CodeGeneratorService codeGeneratorService;
     private final ItemExchangeService itemExchangeService;
@@ -80,7 +80,7 @@ public class LotService {
 
         // Luu du lieu
         lotMasterRepo.saveAll(lotMasters);
-        lotDetailRepo.saveAll(histories);
+        lotHistoryRepo.saveAll(histories);
 
         return new InvHeaderRecord(invHeader, lotMasters, histories);
     }
@@ -166,7 +166,7 @@ public class LotService {
         }
         // Lưu tất cả lot masters trước
         lotMasterRepo.saveAll(lotMasters);
-        lotDetailRepo.saveAll(histories);
+        lotHistoryRepo.saveAll(histories);
         return Map.of();
     }
 
@@ -210,7 +210,7 @@ public class LotService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
         }
         Set<String> codes = new HashSet<>();
-        List<LotHistory> lotDetails = new ArrayList<>();
+        List<LotHistory> lotHistories = new ArrayList<>();
 
         Map<Long, TransferItem> sourceMapping = request.getSources().stream().collect(Collectors.toMap(TransferItem::getId, item -> item));
         //nếu source là target thì bỏ qua
@@ -226,6 +226,9 @@ public class LotService {
         codes.add(lotTarget.getItemCode());
         //tạo giao dịch điều chuyển
         sources.forEach(source -> {
+            // Luu gia tri available truoc khi chuyen
+            source.setOldAvailable(source.getAvailable());
+
             TransferItem transferItem = sourceMapping.get(source.getId());
             // Tính toán số lượng transfer dựa trên type (UNIT hoặc PERCENT)
             Long transferQuantity = calculateTransferQuantity(source, transferItem);
@@ -236,18 +239,29 @@ public class LotService {
             if (newUnitCost == null) {
                 newUnitCost = source.getUnitCost();
             }
-            //giảm source cho lot target
-            lotDetails.addAll(source.transferTo(context, Double.valueOf(transferQuantity), newUnitCost, lotTarget));
+            // Tao lich su cho lot nguon
+            lotHistories.addAll(source.transferTo(context, Double.valueOf(transferQuantity), newUnitCost, lotTarget));
             codes.add(source.getItemCode());
         });
         if (codes.size() > 1) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
         }
+
+        // Tao lich su cho lot dich
+        if (lotTarget.isNew()) {
+            // Xu ly tao Lich su lo dich duoc tao moi
+            LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
+            lotHistories.add(LotHistory.createHistoryPrev(context, lotActionInc, lotTarget));
+        } else {
+            // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong ve tri am
+            LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+            lotHistories.add(LotHistory.createHistoryPrev(context, lotActionDec, lotTarget));
+        }
+
         lotMasterRepo.save(lotTarget);
         lotMasterRepo.saveAll(sources);
         // Lưu các LotDetail đã tạo trước đó
-        lotDetailRepo.saveAll(lotDetails);
-
+        lotHistoryRepo.saveAll(lotHistories);
     }
 
     /**
@@ -283,7 +297,7 @@ public class LotService {
                 // Trường hợp UNIT: quantity là số lượng tuyệt đối
                 long unitQuantity = transferItem.getQuantity().longValue();
                 // Kiểm tra không vượt quá available
-                return Math.min(unitQuantity, lot.getAvailable().longValue());
+                return Math.min(unitQuantity, lot.getOldAvailable().longValue());
 
             case "PERCENT":
                 // Trường hợp PERCENT: quantity là phần trăm (0-100)
@@ -292,13 +306,13 @@ public class LotService {
                     throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request, "Percent must be between 0 and 100");
                 }
                 // Tính số lượng dựa trên phần trăm của available
-                long percentQuantity = Math.round(lot.getAvailable() * percent / 100.0);
-                return Math.min(percentQuantity, lot.getAvailable().longValue());
+                long percentQuantity = Math.round(lot.getOldAvailable() * percent / 100.0);
+                return Math.min(percentQuantity, lot.getOldAvailable().longValue());
 
             default:
                 // Default to UNIT
                 long defaultQuantity = transferItem.getQuantity().longValue();
-                return Math.min(defaultQuantity, lot.getAvailable().longValue());
+                return Math.min(defaultQuantity, lot.getOldAvailable().longValue());
         }
     }
 
@@ -404,7 +418,7 @@ public class LotService {
     @Transactional(readOnly = true)
     public Page<LotHistory> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
-        return lotDetailRepo.findByLotMasterIdOrderByTransDateDesc(lotMaster.getId(), pageable);
+        return lotHistoryRepo.findByLotMasterIdOrderByTransDateDesc(lotMaster.getId(), pageable);
     }
 
     /**
@@ -440,7 +454,7 @@ public class LotService {
         LotHistory lotDetail = lot.close(context, reason);
         // Lưu thay đổi
         lotMasterRepo.save(lot);
-        lotDetailRepo.save(lotDetail);
+        lotHistoryRepo.save(lotDetail);
     }
 
     /**
@@ -563,7 +577,10 @@ public class LotService {
             // Tạo lot mới
             LotMaster lotMaster = sources.getFirst();
             String code = generateCode(context, lotMaster);
-            return LotMaster.createLotMaster(context, lotMaster, code);
+            LotMaster newLot = LotMaster.createLotMaster(context, lotMaster, code);
+            newLot.setAvailable(0.0);
+            newLot.setQuantity(0.0);
+            return newLot;
         }
     }
 
@@ -701,7 +718,7 @@ public class LotService {
         // Lưu tất cả thay đổi
         lotTransactionRepo.saveAll(updatedActions);
         if (!lotHistories.isEmpty()) {
-            lotDetailRepo.saveAll(lotHistories);
+            lotHistoryRepo.saveAll(lotHistories);
         }
 
         // Update ItemWarehouse allocated quantities (subtract allocated since we're executing the pick)

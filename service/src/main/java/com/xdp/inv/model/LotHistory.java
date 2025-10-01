@@ -118,7 +118,7 @@ public class LotHistory extends PersistableEntity<Long> {
     }
 
     public static LotHistory createHistoryPrev(RequestContext context, LotActionInfo info, LotMaster sourceLot) {
-        BigDecimal totalAmount = BigDecimal.valueOf(sourceLot.getQuantity()).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
+        BigDecimal totalAmount = BigDecimal.valueOf(-sourceLot.getQuantity()).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .action(info.getAction())
