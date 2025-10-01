@@ -1,53 +1,114 @@
 package com.xdp.inv.dto.search;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import com.xdp.inv.utils.ApplicationConstants;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
 import java.util.Set;
 
-@Data
+@Setter
+@Getter
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderSearch {
-    //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
+
+    // Tim kiem So chung tu, So hoa don
     @Builder.Default
-    private String keyword = "#";
+    String keyword = "#";
 
-    private String transaction;
+    String transaction;
 
-    //mã loại giao dịch
+    // Ma loai giao dich
     @Builder.Default
-    private String transCode = "#";
+    String transCode = "#";
 
-    //ngày giao dịch
-    private Date tranDate;
-    //ngày hóa đơn
-    private Date invoiceDate;
-    //status
+    // Loai giao dich tim theo TransCode
     @Builder.Default
-    private Integer status = -1;
-    private Set<Long> ids;
+    Set<String> tranTypes = Set.of("#");
 
+    // Ngay giao dich
+    Date tranDate;
 
-    public String getTransCode() {
-        if (transCode != null && !transCode.isEmpty()) {
-            return transCode.toUpperCase();
+    // Ngay hoa don
+    Date invoiceDate;
+
+    // Ngay chung tu
+    Date fromDocumentDate;
+
+    // Ngay chung tu
+    Date toDocumentDate;
+
+    @Builder.Default
+    Integer status = -1;
+
+    @Builder.Default
+    Set<Integer> statuses = Set.of(-1);
+
+    Set<Long> ids;
+
+    boolean checkFromDate;
+
+    boolean checkToDate;
+
+    public static void setDefaultData(InvHeaderSearch search) {
+        if (search == null) {
+            search = InvHeaderSearch.builder().build();
+        }
+
+        // keyword
+        if (search.getKeyword() == null || search.getKeyword().isEmpty()) {
+            search.setKeyword(ApplicationConstants.Symbol.HASHTAG.getValue());
         } else {
-            return "#";
+            search.setKeyword(search.getKeyword().toLowerCase());
+        }
+
+        // transaction
+        if (search.getTransaction() == null || search.getTransaction().isEmpty()) {
+            search.setTransaction(ApplicationConstants.Symbol.HASHTAG.getValue());
+        } else {
+            search.setTransaction(search.getTransaction().toLowerCase());
+        }
+
+        // transCode
+        if (search.getTransCode() == null || search.getTransCode().isEmpty()) {
+            search.setTransCode(ApplicationConstants.Symbol.HASHTAG.getValue());
+        } else {
+            search.setTransCode(search.getTransCode().toUpperCase());
+        }
+
+        // tranTypes
+        if (search.getTranTypes() == null || search.getTranTypes().isEmpty()) {
+            search.setTranTypes(Set.of(ApplicationConstants.Symbol.HASHTAG.getValue()));
+        }
+
+        // statuses
+        if (search.getStatuses() == null || search.getStatuses().isEmpty()) {
+            search.setStatuses(Set.of(-1));
+        }
+
+        // status
+        if (search.getStatus() == null) {
+            search.setStatus(-1);
+        }
+
+        // fromDocumentDate
+        if (ObjectUtils.isNotEmpty(search.getFromDocumentDate())) {
+            search.setCheckFromDate(true);
+        }
+
+        // toDocumentDate
+        if (ObjectUtils.isNotEmpty(search.getToDocumentDate())) {
+            search.setCheckToDate(true);
+        }
+
+        // ids
+        if (ObjectUtils.isEmpty(search.getIds())) {
+            search.setIds(Set.of());
         }
     }
-
-    public String getKeyword() {
-        if (keyword != null && !keyword.isEmpty()) {
-            return keyword.toLowerCase();
-        } else {
-            return "#";
-        }
-    }
-
 
 }

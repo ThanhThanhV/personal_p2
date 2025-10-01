@@ -6,15 +6,13 @@ import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
-import com.xdp.inv.model.InvAudit;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.LotHistoryRepo;
-import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -44,6 +42,10 @@ public class InvHeaderService {
 
     @Autowired
     private InvHeaderRepo repo;
+    @Autowired
+    private InvTransactionRepo invTransactionRepo;
+    @Autowired
+    private LotTransactionRepo lotTransactionRepo;
     @Autowired
     private WorkflowConfigService workflowConfigService;
     @Autowired
@@ -155,13 +157,16 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvHeader> search(RequestContext context, InvHeaderSearch searchRequest, Pageable pageable) {
+    public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
-        if (searchRequest == null) {
-            searchRequest = InvHeaderSearch.builder().build();
-        }
-        return repo.search(context.getCompanyId(), searchRequest.getKeyword(),
-                searchRequest.getTransCode(), searchRequest.getTransaction(), searchRequest.getTranDate(), searchRequest.getInvoiceDate(), searchRequest.getStatus(), pageable);
+        InvHeaderSearch.setDefaultData(search);
+        return repo.search(
+                context.getCompanyId(), search.getKeyword(),
+                search.getTransaction(), search.getTranTypes(),
+                search.getFromDocumentDate(), search.getToDocumentDate(),
+                search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
+                pageable
+        );
     }
 
     @Transactional
@@ -170,6 +175,24 @@ public class InvHeaderService {
         if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
+
+        // Kiem tra Nhap, Xuat
+        if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GR.name())
+                || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.name())) {
+            invTransactionRepo
+                    .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_blank_transaction));
+        }
+        // Kiem tra Dieu chinh, Dieu chuyen
+        if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.ADJ.name())
+                || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.TRANSFER.name())) {
+            lotTransactionRepo
+                    .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_blank_transaction));
+        }
+
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransCode());
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
@@ -315,12 +338,18 @@ public class InvHeaderService {
     }
 
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
+        InvHeaderSearch.setDefaultData(search);
         List<InvHeader> invHeaders = List.of();
         Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
         } else {
-            invHeaders = repo.search(context.getCompanyId(), search.getKeyword(), search.getTransCode(), search.getTranDate(), search.getInvoiceDate(), search.getStatus());
+            invHeaders = repo.search(
+                    context.getCompanyId(), search.getKeyword(),
+                    search.getTransaction(), search.getTranTypes(),
+                    search.getFromDocumentDate(), search.getToDocumentDate(),
+                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+            );
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<Long>(invHeaders.stream().map(InvHeader::getId).toList());
             }

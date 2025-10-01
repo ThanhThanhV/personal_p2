@@ -19,6 +19,8 @@ import java.util.stream.Stream;
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
+    Stream<LotTransaction> findByCompanyIdAndInvHeader(Long cid, Long invHeaderId);
+
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
