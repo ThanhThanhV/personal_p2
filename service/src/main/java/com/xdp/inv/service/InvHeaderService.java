@@ -354,7 +354,7 @@ public class InvHeaderService {
     }
 
     private void validate(InvHeaderRequest request, InvHeader invHeader, boolean isUpdate) {
-        validateRequired(request.getTransCode(), request.getTransDate(), request.getCurrency(), request.getPeriod());
+        validateRequired(request.getTransCode(), request.getTransDate(), request.getDocumentDate(), request.getCurrency(), request.getPeriod());
 
         if (isUpdate) {
             if (!Objects.equals(request.getCode(), invHeader.getCode())) {
@@ -367,15 +367,18 @@ public class InvHeaderService {
     }
 
     private void validate(InvHeader invHeader) {
-        validateRequired(invHeader.getTransCode(), invHeader.getTransDate(), invHeader.getCurrency(), invHeader.getPeriod());
+        validateRequired(invHeader.getTransCode(), invHeader.getTransDate(), invHeader.getDocumentDate(), invHeader.getCurrency(), invHeader.getPeriod());
     }
 
-    private void validateRequired(Object transCode, Object transDate, Object currency, Object period) {
+    private void validateRequired(Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
         if (ObjectUtils.isEmpty(transCode)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_code);
         }
         if (ObjectUtils.isEmpty(transDate)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_date);
+        }
+        if (ObjectUtils.isEmpty(documentDate)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_document_date);
         }
         if (ObjectUtils.isEmpty(currency)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_currency);
