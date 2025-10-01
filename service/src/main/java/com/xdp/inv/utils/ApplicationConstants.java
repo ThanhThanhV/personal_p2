@@ -360,7 +360,14 @@ public class ApplicationConstants extends Constants {
         // Lot Master
         lot_master_validate_not_found("7001", "lot_master.validate.not_found", "lot_master.validate.not_found"),
         // Inv Header
-        inv_header_not_blank_transaction("8001", "inv_header.validate.not_blank.transaction", "inv_header.validate.not_blank.transaction"),
+        inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
+        inv_header_validate_required_trans_code("8002", "inv_header.validate.required.trans_code", "inv_header.validate.required.trans_code"),
+        inv_header_validate_required_trans_date("8003", "inv_header.validate.required.trans_date", "inv_header.validate.required.trans_date"),
+        inv_header_validate_required_document_date("8004", "inv_header.validate.required.document_date", "inv_header.validate.required.document_date"),
+        inv_header_validate_required_period("8005", "inv_header.validate.required.period", "inv_header.validate.required.period"),
+        inv_header_validate_required_currency("8006", "inv_header.validate.required.currency", "inv_header.validate.required.currency"),
+        inv_header_validate_not_change_code("8101", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
+        inv_header_validate_not_change_trans_code("8102", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
