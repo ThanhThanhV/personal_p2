@@ -70,7 +70,7 @@ public class InvHeaderSearch {
         if (search.getTransaction() == null || search.getTransaction().isEmpty()) {
             search.setTransaction(ApplicationConstants.Symbol.HASHTAG.getValue());
         } else {
-            search.setTransaction(search.getTransaction().toLowerCase());
+            search.setTransaction(search.getTransaction());
         }
 
         // transCode
