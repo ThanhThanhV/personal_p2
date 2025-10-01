@@ -30,7 +30,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     public void deleteByHeaderId(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
-    List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
+    Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
     @Query("select lot.itemId as itemId,item.pricingMethod as pricingMethod, lot.itemCode as itemCode," +
             " lot.available as available,lot.warehouseId as warehouseId,lot.unit as unit," +

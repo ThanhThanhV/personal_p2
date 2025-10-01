@@ -6,10 +6,8 @@ import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.io.Serializable;
@@ -18,59 +16,61 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvHeaderBatch implements Serializable {
 
-    private Long id;
+    Long id;
 
-    private String code;
+    String code;
 
-    private String transCode;
+    String transCode;
 
     // Loai: IN/OUT/TRANSFER
-    private String type;
+    String type;
 
     // Ky hach toan
-    private String period;
+    String period;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date transDate;
+    Date transDate;
 
     // Loai tien te
-    private String currency;
+    String currency;
 
     // Ty gia
-    private Double exchangeRate;
+    Double exchangeRate;
 
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date exchangeEffectDate;
+    Date exchangeEffectDate;
 
     // So hoa don
-    private String invoiceNo;
+    String invoiceNo;
 
     // Ngay hoa don
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date invoiceDate;
+    Date invoiceDate;
 
     // So chung tu
-    private String documentNo;
+    String documentNo;
 
     // Ngay chung tu
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date documentDate;
+    Date documentDate;
 
-    private Double totalAmount;
+    Double totalAmount;
 
-    private String description;
+    String description;
 
     List<InvTransactionRequest> goods;
 
@@ -107,7 +107,6 @@ public class InvHeaderBatch implements Serializable {
         });
         return results;
     }
-
 
     public static InvHeaderBatch of(InvHeader invHeader) {
         return InvHeaderBatch.builder()

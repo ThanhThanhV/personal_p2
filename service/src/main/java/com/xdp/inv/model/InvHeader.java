@@ -9,10 +9,8 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
@@ -27,80 +25,93 @@ import java.util.Date;
 @Table(indexes = {
         @Index(name = "inv_header_ref_type_idx", columnList = "companyId, refType"),
         @Index(name = "inv_header_application_idx", columnList = "companyId, application"),
+        @Index(name = "inv_header_document_date_idx", columnList = "companyId, documentDate"),
         @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
+        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "inv_header_code_idx", columnList = "companyId, code"),
         @Index(name = "inv_header_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
         @Index(name = "inv_header_transaction_idx", columnList = "companyId, transaction"),
         @Index(name = "inv_header_invoice_date_idx", columnList = "companyId, invoiceDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
 
     @Id
-    private Long id;
-    private String application;
-    private String refType;
-    private String refCode;
+    Long id;
 
-    // Ma giao dich
-    private String code;
+    String application;
+
+    String refType;
+
+    String refCode;
+
+    // Ma giao dich (La so chung tu)
+    @Column(nullable = false, length = 30)
+    String code;
 
     // Ma loai giao dich lay tu MD transactionType
-    private String transCode;
+    @Column(nullable = false, length = 15)
+    String transCode;
 
-    private String transaction;
+    @Column(nullable = false, length = 15)
+    String transaction;
 
     // Loai IN/OUT/TRANSFER
-    private String type;
+    String type;
 
     // Ky hach toan
-    private String period;
+    String period;
 
     // Ngay giao dich
-    private Date transDate;
+    @Column(nullable = false)
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    Date transDate;
 
     // Loai tien te
-    private String currency;
+    @Column(nullable = false, length = 15)
+    String currency;
 
     // Ty gia
-    private Double exchangeRate;
+    Double exchangeRate;
 
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date exchangeEffectDate;
+    Date exchangeEffectDate;
 
     // So hoa don
-    private String invoiceNo;
+    String invoiceNo;
 
     // Ngay hoa don
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date invoiceDate;
+    Date invoiceDate;
 
     // So chung tu
-    private String documentNo;
+    String documentNo;
 
     // Ngay chung tu
+    @Column(nullable = false)
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date documentDate;
+    Date documentDate;
 
     // Tong gia von hang hoa
-    private Double totalAmount;
+    Double totalAmount;
 
     // Ngay het han giao dich
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date expiredDate;
+    Date expiredDate;
 
     @Column(columnDefinition = "text")
-    private String description;
+    String description;
 
-    private Long processInstanceId;
+    Long processInstanceId;
 
-    private String state;
+    String state;
 
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
         return InvHeader.builder()
@@ -160,5 +171,5 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
-    
+
 }

@@ -173,6 +173,7 @@ public class LotService {
     public List<LotMaster> splitLotMaster(RequestContext context, LotMaster sourceLot, LotSplitRequest request, List<LotHistory> histories) {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
+        // Tao ra lich su truoc khi tach lo
         LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
         histories.add(LotHistory.createHistoryPrev(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
@@ -217,7 +218,7 @@ public class LotService {
             sourceMapping.remove(request.getTarget());
         }
         //Tính toán các lot bị điều chuyển
-        List<LotMaster> sources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet());
+        List<LotMaster> sources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet()).toList();
 
         //todo create LotValidationRules as config database or yaml
         validateLotsCompatibility(sources);
@@ -306,10 +307,11 @@ public class LotService {
      */
     /**
      * Tính toán giá mới khi merge lot theo priceMethod
-     * @deprecated Use calculateTransferUnitCost instead
-     * @param sourceLots List of source lots
+     *
+     * @param sourceLots  List of source lots
      * @param priceMethod Pricing method to use
      * @return Calculated unit cost or null if no change needed
+     * @deprecated Use calculateTransferUnitCost instead
      */
     @Deprecated
     protected Double calculateNewUnitCost(List<LotMaster> sourceLots, String priceMethod) {
@@ -598,29 +600,29 @@ public class LotService {
             ItemResponse itemResponse = itemResponseOpt.get();
             String baseUnit = itemResponse.getUnit();
             String requestUnit = request.getUnit();
-            
+
             // Determine which unit to use for ItemWarehouse lookup
             String warehouseUnit = baseUnit;
             Double adjustedQuantity = quantity;
-            
+
             // Convert quantity if needed
             if (!Objects.equals(requestUnit, baseUnit)) {
-                log.debug("Converting quantity {} from {} to base unit {} for item {}", 
+                log.debug("Converting quantity {} from {} to base unit {} for item {}",
                         quantity, requestUnit, baseUnit, request.getItemId());
-                        
+
                 adjustedQuantity = itemExchangeService.convertQuantity(
                         context, request.getItemId(), requestUnit, baseUnit, quantity);
-                        
+
                 if (adjustedQuantity == null || adjustedQuantity <= 0) {
                     log.warn("Failed to convert quantity for warehouse allocation. Using original quantity.");
                     adjustedQuantity = quantity;
                     warehouseUnit = requestUnit;
                 } else {
-                    log.debug("Converted quantity: {} {} = {} {}", 
+                    log.debug("Converted quantity: {} {} = {} {}",
                             quantity, requestUnit, adjustedQuantity, baseUnit);
                 }
             }
-            
+
             // Find ItemWarehouse record with the appropriate unit
             Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(), request.getSiteId(), request.getWarehouseId(),
@@ -645,7 +647,7 @@ public class LotService {
                 itemWarehouseRepo.save(itemWarehouse);
 
                 log.debug("Updated ItemWarehouse allocated for item {} in unit {}: {} {} (was: {}, now: {})",
-                        request.getItemId(), warehouseUnit, isAdd ? "added" : "subtracted", 
+                        request.getItemId(), warehouseUnit, isAdd ? "added" : "subtracted",
                         adjustedQuantity, currentAllocated, newAllocated);
             } else {
                 log.warn("ItemWarehouse not found for allocated update: companyId={}, siteId={}, warehouseId={}, itemId={}, unit={}",
@@ -720,7 +722,7 @@ public class LotService {
 
             log.debug("Approving pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
                     itemId, warehouseId, unit, quantity);
-                    
+
             // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }
@@ -782,7 +784,7 @@ public class LotService {
 
             log.debug("Cancelling pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
                     itemId, warehouseId, unit, quantity);
-                    
+
             // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
         }

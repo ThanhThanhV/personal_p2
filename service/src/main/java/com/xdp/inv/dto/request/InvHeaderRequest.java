@@ -2,84 +2,84 @@ package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.util.Date;
 import java.util.List;
 
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderRequest {
 
-    private Long id;
+    Long id;
 
-    private String application;
+    String application;
 
-    private String refType;
+    String refType;
 
-    private String refCode;
+    String refCode;
 
     // Ma giao dich
-    private String code;
+    String code;
 
     // Ma loai giao dich lay tu MD Transaction Type
-    private String transCode;
+    String transCode;
 
     // Loai: IN/OUT/TRANSFER
-    private String type;
+    String type;
 
     // Ky hach toan
-    private String period;
+    String period;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date transDate;
+    Date transDate;
 
     // Loai tien te
-    private String currency;
+    String currency;
 
     // Ty gia
-    private Double exchangeRate;
+    Double exchangeRate;
 
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date exchangeEffectDate;
+    Date exchangeEffectDate;
 
     // So hoa don
-    private String invoiceNo;
+    String invoiceNo;
 
     // Ngay hoa don
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date invoiceDate;
+    Date invoiceDate;
 
     // So chung tu
-    private String documentNo;
+    String documentNo;
 
     // Ngay chung tu
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date documentDate;
+    Date documentDate;
 
     // Tong gia von hang hoa
-    private Double totalAmount;
+    Double totalAmount;
 
     // Ngay het han giao dich
-    private Date expiredDate;
+    Date expiredDate;
 
-    private String description;
+    String description;
 
     // Danh sach du lieu giao dich
     List<InvTransactionRequest> transactionRequests;
@@ -88,7 +88,7 @@ public class InvHeaderRequest {
     List<LotTransactionDTO> lotTransactionDTOs;
 
     @Builder.Default
-    private Integer status = ApplicationConstants.STATUS_NEW;
+    Integer status = ApplicationConstants.STATUS_NEW;
 
     public Date getTransDate() {
         if (transDate == null) {
