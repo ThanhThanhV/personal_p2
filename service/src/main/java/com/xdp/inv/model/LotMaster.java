@@ -11,10 +11,7 @@ import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
@@ -77,6 +74,10 @@ public class LotMaster extends PersistableEntity<Long> {
     private Double unitCost = 0D;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
+
+    @Transient
+    @Builder.Default
+    private Double oldAvailable = 0D;
 
     public void setAvailable(Double available) {
         this.available = available;
@@ -155,20 +156,30 @@ public class LotMaster extends PersistableEntity<Long> {
         if (this.getAvailable() <= quantity) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
         }
-        List<LotHistory> results = new ArrayList<>();
+
+        List<LotHistory> lotHistories = new ArrayList<>();
         setAvailable(getAvailable() - quantity);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
         target.setAvailable(target.getAvailable() + quantity);
-        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
-        // Tạo LotDetail cho lot nguồn (DECREASE command)
-        results.add(LotHistory.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE), this, target, quantity, getUnitCost()));
-        // Tạo LotDetail cho lot đích (INCREASE command)
-        results.add(LotHistory.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE), target, this, quantity, unitCost));
-        if (getAvailable().equals(0.0)) {
-            results.add(close(context, "Available is zero"));
+        if (target.isNew()) {
+            target.setQuantity(target.getAvailable());
         }
-        return results;
+        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
+
+        // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
+        LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getQuantity(), getUnitCost()));
+
+        // Tao Lot History cho du lieu moi (INCREASE command)
+        LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, target, this, quantity, unitCost));
+
+        if (getAvailable().equals(0.0)) {
+            lotHistories.add(close(context, "Available is zero"));
+        }
+
+        return lotHistories;
     }
 
     public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {

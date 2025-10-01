@@ -13,7 +13,6 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,7 +21,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -210,9 +208,9 @@ public class InvTransactionService {
         }
 
         // Cap nhap tong so von hoa
-        Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
-        Double tranNewTotal = Optional.of(invTransaction.getTotalAmount().doubleValue()).orElse(0.0);
-        invHeader.setTotalAmount(invTotalAmount + tranNewTotal);
+        Double totalAmount = repo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), -1L);
+        Double newTranTotalAmount = Optional.of(invTransaction.getTotalAmount().doubleValue()).orElse(0.0);
+        invHeader.setTotalAmount(totalAmount + newTranTotalAmount);
         invHeaderRepo.save(invHeader);
 
         List<InvAccounting> accounts = null;
@@ -225,7 +223,6 @@ public class InvTransactionService {
     @Transactional
     public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
         InvTransaction invTransaction = findById(context, id);
-        BigDecimal oldTotalAmount = Optional.ofNullable(invTransaction.getTotalAmount()).orElse(BigDecimal.ZERO);
 
         valid(context, request);
         // Validate InvHeader exists
@@ -239,11 +236,9 @@ public class InvTransactionService {
         }
 
         // Cap nhap tong so von hoa
-        Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
-        Double tranOldTotal = Optional.of(oldTotalAmount.doubleValue()).orElse(0.0);
-        Double tranNewTotal = Optional.of(request.getTotalAmount().doubleValue()).orElse(0.0);
-
-        invHeader.setTotalAmount(invTotalAmount - tranOldTotal + tranNewTotal);
+        Double totalAmount = repo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), invTransaction.getId());
+        Double newTranTotalAmount = Optional.of(request.getTotalAmount().doubleValue()).orElse(0.0);
+        invHeader.setTotalAmount(totalAmount + newTranTotalAmount);
         invHeaderRepo.save(invHeader);
 
         List<InvAccounting> accounts = new ArrayList<>();
