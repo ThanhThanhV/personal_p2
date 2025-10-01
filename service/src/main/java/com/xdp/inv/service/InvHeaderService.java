@@ -339,10 +339,10 @@ public class InvHeaderService {
 
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         InvHeaderSearch.setDefaultData(search);
-        List<InvHeader> invHeaders = List.of();
+        List<InvHeader> invHeaders;
         Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
-            invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds());
+            invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
         } else {
             invHeaders = repo.search(
                     context.getCompanyId(), search.getKeyword(),

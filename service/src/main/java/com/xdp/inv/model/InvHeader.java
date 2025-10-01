@@ -36,45 +36,70 @@ import java.util.Date;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
+
     @Id
     private Long id;
     private String application;
     private String refType;
     private String refCode;
-    //Mã giao dịch
+
+    // Ma giao dich
     private String code;
-    //Mã loại giao dịch lấy từ MD transaction type
+
+    // Ma loai giao dich lay tu MD transactionType
     private String transCode;
+
     private String transaction;
-    //in/out/transfer
+
+    // Loai IN/OUT/TRANSFER
     private String type;
-    //kỳ hoạch toán
+
+    // Ky hach toan
     private String period;
-    //ngày giao dịch
+
+    // Ngay giao dich
     private Date transDate;
-    //loại tiền tệ
+
+    // Loai tien te
     private String currency;
-    //tỉ giá
+
+    // Ty gia
     private Double exchangeRate;
+
+    // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date exchangeEffectDate;
-    //số hóa đơn
+
+    // So hoa don
     private String invoiceNo;
-    //ngày hóa đơn
+
+    // Ngay hoa don
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date invoiceDate;
-    //số chứng từ
+
+    // So chung tu
     private String documentNo;
+
+    // Ngay chung tu
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    private Date documentDate;
+
+    // Tong gia von hang hoa
     private Double totalAmount;
-    @Column(columnDefinition = "text")
-    private String description;
+
+    // Ngay het han giao dich
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date expiredDate;
 
+    @Column(columnDefinition = "text")
+    private String description;
+
     private Long processInstanceId;
+
     private String state;
 
     public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
@@ -102,6 +127,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .invoiceNo(dto.getInvoiceNo())
                 .invoiceDate(dto.getInvoiceDate())
                 .documentNo(dto.getDocumentNo())
+                .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
                 .build();
@@ -122,6 +148,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.invoiceNo = dto.getInvoiceNo();
         this.invoiceDate = dto.getInvoiceDate();
         this.documentNo = dto.getDocumentNo();
+        this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
         this.setUpdateBy(context.getRequester());
@@ -133,4 +160,5 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
+    
 }

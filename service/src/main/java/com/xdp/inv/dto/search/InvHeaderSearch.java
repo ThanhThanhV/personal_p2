@@ -36,10 +36,10 @@ public class InvHeaderSearch {
     // Ngay hoa don
     Date invoiceDate;
 
-    // Ngay chung tu (La ngay giao dich)
+    // Ngay chung tu
     Date fromDocumentDate;
 
-    // Ngay chung tu (La ngay giao dich)
+    // Ngay chung tu
     Date toDocumentDate;
 
     @Builder.Default

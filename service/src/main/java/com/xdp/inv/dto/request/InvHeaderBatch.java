@@ -1,12 +1,16 @@
 package com.xdp.inv.dto.request;
 
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -19,40 +23,78 @@ import java.util.Map;
 @NoArgsConstructor
 @Builder
 public class InvHeaderBatch implements Serializable {
+
     private Long id;
+
     private String code;
+
     private String transCode;
-    //in/out/transfer
+
+    // Loai: IN/OUT/TRANSFER
     private String type;
-    //kỳ hoạch toán
+
+    // Ky hach toan
     private String period;
-    //ngày giao dịch
+
+    // Ngay giao dich
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date transDate;
-    //loại tiền tệ
+
+    // Loai tien te
     private String currency;
-    //tỉ giá
+
+    // Ty gia
     private Double exchangeRate;
+
+    // Ngay hieu luc ty gia
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date exchangeEffectDate;
-    //số hóa đơn
+
+    // So hoa don
     private String invoiceNo;
-    //ngày hóa đơn
+
+    // Ngay hoa don
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     private Date invoiceDate;
-    //số chứng từ
+
+    // So chung tu
     private String documentNo;
+
+    // Ngay chung tu
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    private Date documentDate;
+
     private Double totalAmount;
+
     private String description;
 
     List<InvTransactionRequest> goods;
 
     public InvHeaderRequest toHeaderRequest() {
-        return InvHeaderRequest.builder().id(id).code(code).transCode(transCode).type(type).
-                period(period).transDate(transDate).currency(currency).exchangeRate(exchangeRate).
-                exchangeEffectDate(exchangeEffectDate).invoiceNo(invoiceNo).invoiceDate(invoiceDate).documentNo(documentNo).
-                totalAmount(totalAmount).description(description).build();
+        return InvHeaderRequest.builder()
+                .id(id)
+                .code(code)
+                .transCode(transCode)
+                .type(type)
+                .period(period)
+                .transDate(transDate)
+                .currency(currency)
+                .exchangeRate(exchangeRate)
+                .exchangeEffectDate(exchangeEffectDate)
+                .invoiceNo(invoiceNo)
+                .invoiceDate(invoiceDate)
+                .documentNo(documentNo)
+                .documentDate(documentDate)
+                .totalAmount(totalAmount)
+                .description(description).build();
     }
 
     public static List<InvHeaderBatch> of(List<InvHeader> headers, Map<Long, List<ItemTransactionResponse>> items) {
-        if(headers==null ||headers.isEmpty()){
+        if (ObjectUtils.isEmpty(headers)) {
             return List.of();
         }
         List<InvHeaderBatch> results = new ArrayList<>();
@@ -81,6 +123,7 @@ public class InvHeaderBatch implements Serializable {
                 .invoiceNo(invHeader.getInvoiceNo())
                 .invoiceDate(invHeader.getInvoiceDate())
                 .documentNo(invHeader.getDocumentNo())
+                .documentDate(invHeader.getDocumentDate())
                 .totalAmount(invHeader.getTotalAmount())
                 .description(invHeader.getDescription())
                 .build();
