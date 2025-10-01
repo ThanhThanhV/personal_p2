@@ -2,9 +2,11 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
+import jakarta.persistence.TemporalType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Temporal;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -22,43 +24,63 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     List<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    // Main search method using InvHeaderSearch DTO
-    @Query("SELECT i FROM InvHeader i " +
-            "WHERE i.companyId = :companyId " +
-            "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
-            "  AND (:transCode = '#' OR  i.transCode = :transCode) " +
-            "  AND (:transaction = '#' OR  i.transaction = :transaction) " +
-            "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
-            "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
-            "  AND (:status = -1 OR i.status = :status) " +
-            " ORDER BY i.code, i.transDate DESC, i.createDate DESC")
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.invoiceNo, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' = :transaction OR ih.transaction = :transaction)
+                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
+                AND (:checkFromDate = false OR ih.invoiceDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.invoiceDate <= :toDocumentDate)
+                AND (-1 IN :statuses OR ih.status IN :statuses)
+            ORDER BY ih.invoiceDate DESC
+            """)
     Page<InvHeader> search(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("transCode") String transCode,
             @Param("transaction") String transaction,
-            @Param("tranDate") Date tranDate,
-            @Param("invoiceDate") Date invoiceDate,
-            @Param("status") Integer status,
+            @Param("tranTypes") Set<String> tranTypes,
+            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
+            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("checkFromDate") boolean checkFromDate,
+            @Param("checkToDate") boolean checkToDate,
+            @Param("statuses") Set<Integer> statuses,
             Pageable pageable
     );
 
-
-    @Query("SELECT i FROM InvHeader i " +
-            "WHERE i.companyId = :companyId " +
-            "  AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.documentNo, ''), ' ', COALESCE(i.invoiceNo, ''))) LIKE CONCAT('%', :keyword, '%')) " +
-            "  AND (:transCode = '#' OR i.transCode = :transCode) " +
-            "  AND (cast(:tranDate as timestamp) is null OR i.transDate = :tranDate) " +
-            "  AND (cast(:invoiceDate as timestamp) IS NULL OR i.invoiceDate = :invoiceDate) " +
-            "  AND (:status = -1 OR i.status = :status) " +
-            " ORDER BY i.code, i.transDate DESC, i.createDate DESC")
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.invoiceNo, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' = :transaction OR ih.transaction = :transaction)
+                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
+                AND (:checkFromDate = false OR ih.invoiceDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.invoiceDate <= :toDocumentDate)
+                AND (-1 IN :statuses OR ih.status IN :statuses)
+            ORDER BY ih.invoiceDate DESC
+            """)
     List<InvHeader> search(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("transCode") String transCode,
-            @Param("tranDate") Date tranDate,
-            @Param("invoiceDate") Date invoiceDate,
-            @Param("status") Integer status
+            @Param("transaction") String transaction,
+            @Param("tranTypes") Set<String> tranTypes,
+            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
+            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("checkFromDate") boolean checkFromDate,
+            @Param("checkToDate") boolean checkToDate,
+            @Param("statuses") Set<Integer> statuses
     );
 
 

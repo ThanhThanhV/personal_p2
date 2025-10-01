@@ -26,6 +26,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
+    Stream<InvTransaction> findByCompanyIdAndInvHeader(Long cid, Long invHeaderId);
+
     @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND (i.itemCode LIKE CONCAT('%', :keyword, '%') OR :keyword = '#') " +

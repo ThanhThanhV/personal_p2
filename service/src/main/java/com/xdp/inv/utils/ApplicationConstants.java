@@ -161,7 +161,7 @@ public class ApplicationConstants extends Constants {
      * LOT
      */
     public enum TransactionType {
-        LOT, GI, GR, ADJ, INV
+        LOT, GI, GR, ADJ, INV, TRANSFER
     }
 
     public enum Command {
@@ -359,7 +359,8 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
         // Lot Master
         lot_master_validate_not_found("7001", "lot_master.validate.not_found", "lot_master.validate.not_found"),
-        //
+        // Inv Header
+        inv_header_not_blank_transaction("8001", "inv_header.validate.not_blank.transaction", "inv_header.validate.not_blank.transaction"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
