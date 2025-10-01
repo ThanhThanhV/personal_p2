@@ -36,10 +36,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' = :transaction OR ih.transaction = :transaction)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND (:checkFromDate = false OR ih.invoiceDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.invoiceDate <= :toDocumentDate)
+                AND (:checkFromDate = false OR ih.transDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.transDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-            ORDER BY ih.invoiceDate DESC
+            ORDER BY ih.transDate DESC
             """)
     Page<InvHeader> search(
             @Param("cid") Long cid,
@@ -66,10 +66,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' = :transaction OR ih.transaction = :transaction)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
-                AND (:checkFromDate = false OR ih.invoiceDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.invoiceDate <= :toDocumentDate)
+                AND (:checkFromDate = false OR ih.transDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.transDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-            ORDER BY ih.invoiceDate DESC
+            ORDER BY ih.transDate DESC
             """)
     List<InvHeader> search(
             @Param("cid") Long cid,
