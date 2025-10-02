@@ -52,7 +52,7 @@ public class LotService {
 //            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
 //        }
 
-        if (Set.of(ApplicationConstants.TransactionType.INV.name(), ApplicationConstants.TransactionType.ADJ.name())
+        if (Set.of(ApplicationConstants.TransactionType.TRN.name(), ApplicationConstants.TransactionType.ADJ.name())
                 .contains(invHeader.getTransaction())) {
             return new InvHeaderRecord(invHeader, List.of(), List.of());
         }
