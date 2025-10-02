@@ -15,7 +15,8 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
 
-    @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
+    @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
+            "iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
     Optional<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
                                                                                    @Param("siteId") Long siteId,
                                                                                    @Param("warehouseId") Long warehouseId,

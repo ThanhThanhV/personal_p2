@@ -34,7 +34,6 @@ public class ShareItemAPI extends XDPAbstractApiClient {
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-ids")
                 .toUriString();
-
         return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );

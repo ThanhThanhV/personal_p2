@@ -195,7 +195,7 @@ public class GoodsIssueService {
                 double pickQty = Math.min(remaining, lotAvailable);
                 LotPickItem pickItem = LotPickItem.of(lot, lotAvailable, pickQty);
                 // Override unit cost with ItemSite price if available
-                if("AVG".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+                if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
                     if (itemPrice != null && itemPrice > 0) {
                         pickItem.setUnitCost(itemPrice);
                     }
