@@ -52,8 +52,9 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
             String sql = ("""
                         SELECT
                             main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
-                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
-                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                            it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                             main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -69,8 +70,9 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
-                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
-                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                                it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                                 main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
@@ -134,8 +136,9 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
             String sql = ("""
                         SELECT
                             main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
-                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
-                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                            lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                            it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                             main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -164,8 +167,9 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                 sql = ("""
                             SELECT
                                 main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
-                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name, 
-                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity, 
+                                lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
+                                it.pricing_method, it.unit AS unit_base, it.standard_cost,
+                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                                 main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
@@ -438,6 +442,9 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         dto.setItemId(rs.getLong("item_id"));
         dto.setItemCode(rs.getString("item_code"));
         dto.setItemName(rs.getString("item_name"));
+        dto.setPricingMethod(rs.getString("pricing_method"));
+        dto.setUnitBase(rs.getString("unit_base"));
+        dto.setStandardCost(rs.getDouble("standard_cost"));
         dto.setSiteId(rs.getLong("site_id"));
         dto.setWarehouseId(rs.getLong("warehouse_id"));
         dto.setRefCode(rs.getString("ref_code"));

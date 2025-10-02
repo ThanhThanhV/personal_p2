@@ -1,6 +1,6 @@
 package com.xdp.inv.strategy.transfer;
 
-import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
@@ -222,7 +222,7 @@ public class LotTransferCalculationStrategy
             String targetItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
 
             Object[][] itemWarehouseEntries = {
-                    {sourceItemWarehouseKey, sourceDTO},
+                    {sourceItemWarehouseKey, oldSourceDTO},
                     {targetItemWarehouseKey, targetDTO}
             };
 
@@ -230,10 +230,10 @@ public class LotTransferCalculationStrategy
                 String key = (String) entry[0];
                 LotMasterDTO lotMasterDTO = (LotMasterDTO) entry[1];
 
+                boolean isDiff = key.equals(sourceItemWarehouseKey);
+
                 // Xu ly ItemWareHouse
-                ItemWarehouseDTO itemWarehouseDTO = key.equals(sourceKey)
-                        ? InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, true)
-                        : InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+                ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff);
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap
@@ -247,6 +247,7 @@ public class LotTransferCalculationStrategy
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
 
         // Xu ly InvTransaction de tinh gia trung binh
+        // Cung nha may vi the thang nay co the khong xu ly
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
             ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
                     context,
