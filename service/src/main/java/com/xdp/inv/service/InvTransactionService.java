@@ -293,12 +293,6 @@ public class InvTransactionService {
             if (ObjectUtils.isEmpty(request.getType())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_type);
             }
-            if (ObjectUtils.isEmpty(request.getQuantity())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
-            }
-            if (ObjectUtils.isEmpty(request.getUnitCost())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_unit_cost);
-            }
 
             if ("HEADER".equalsIgnoreCase(request.getType())) {
                 poHeaderRequestByMap.put(request.getId(), request);
@@ -706,7 +700,7 @@ public class InvTransactionService {
                 .itemId(dto.getItemId())
                 .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
                 .refId(dto.getId())
-                .refCode(dto.getPrCode())
+                .refCode(dto.getPoHeaderCode())
                 .unit(dto.getUnit())
                 .fromWarehouse(dto.getWarehouseId())
                 .fromSite(dto.getSiteId())

@@ -70,6 +70,9 @@ public abstract class AbstractCalculationStrategy {
     LotTransactionCustomRepo lotTransactionCustomRepo;
 
     @Autowired
+    InvTransactionCustomRepo invTransactionCustomRepo;
+
+    @Autowired
     LotMasterRepo lotMasterRepo;
 
     @Autowired
