@@ -700,7 +700,7 @@ public class InvTransactionService {
                 .itemId(dto.getItemId())
                 .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
                 .refId(dto.getId())
-                .refCode(dto.getPrCode())
+                .refCode(dto.getPoHeaderCode())
                 .unit(dto.getUnit())
                 .fromWarehouse(dto.getWarehouseId())
                 .fromSite(dto.getSiteId())
