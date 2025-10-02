@@ -46,7 +46,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     private Long fromWarehouse;
     private Long toSite;
     private Long toWarehouse;
-
+    private Long refId;
+    private String refCode;
     private Double quantity;
     private String unit;
     private Double unitCost;

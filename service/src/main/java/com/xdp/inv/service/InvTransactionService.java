@@ -11,16 +11,21 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_po.sdk.api.SharedPoTransactionAPI;
+import com.xdp.scm_po.sdk.dto.PoTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.checkerframework.checker.units.qual.A;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
@@ -28,6 +33,9 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class InvTransactionService {
+
+    @Autowired
+    private SharedPoTransactionAPI sharedPoTransactionAPI;
 
     @Autowired
     private InvTransactionRepo repo;
@@ -303,6 +311,75 @@ public class InvTransactionService {
         }
     }
 
+    /**
+     * Tao danh sach Item Transaction tu nguon PO
+     *
+     * @param context
+     * @param invHeader
+     */
+    @Transactional
+    public void createList(RequestContext context, InvHeader invHeader) {
+        if (ObjectUtils.isEmpty(invHeader)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_inv_header_required);
+        }
+        if (ObjectUtils.isEmpty(invHeader.getRefCode())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code);
+        }
+
+        List<PoTransactionDTO> poTransactionDTOs = sharedPoTransactionAPI.getByPoHeaderCode(context.getCompanyId(), context.getRequester(), invHeader.getRefCode());
+        if (ObjectUtils.isEmpty(poTransactionDTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
+        }
+
+        Set<Long> itemIds = poTransactionDTOs.stream().map(PoTransactionDTO::getItemId).collect(Collectors.toSet());
+        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+
+        BigDecimal invTotalAmount = BigDecimal.ZERO;
+        List<InvTransaction> invTransactions = new ArrayList<>();
+
+        for (PoTransactionDTO dto : poTransactionDTOs) {
+            Item item = itemByMap.getOrDefault(dto.getItemId(), new Item());
+
+            BigDecimal quantity = BigDecimal.valueOf(dto.getQuantity() == null ? 0.0 : dto.getQuantity());
+            BigDecimal unitCost = dto.getUnitCost() == null ? BigDecimal.ZERO : dto.getUnitCost();
+            BigDecimal totalAmount = quantity.multiply(unitCost);
+
+            invTotalAmount = invTotalAmount.add(totalAmount);
+
+            // Tao code
+            String code = generateCode(context, invHeader);
+
+            InvTransaction transaction = InvTransaction.builder()
+                    .id(SnowflakeId.getInstance().nextId())
+                    .invHeader(invHeader.getId())
+                    .code(code)
+                    .itemId(dto.getItemId())
+                    .itemCode(item.getCode())
+                    .refId(dto.getId())
+                    .refCode(dto.getPrCode())
+                    .unit(dto.getUnit())
+                    .fromWarehouse(dto.getWarehouseId())
+                    .fromSite(dto.getSiteId())
+                    .quantity(dto.getQuantity())
+                    .unitCost(unitCost.doubleValue())
+                    .totalAmount(totalAmount)
+                    .companyId(context.getCompanyId())
+                    .createBy(context.getRequester())
+                    .updateBy(context.getRequester())
+                    .createDate(context.getRequestTime())
+                    .modifiedDate(context.getRequestTime())
+                    .status(dto.getStatus())
+                    .build();
+
+            // Validate transaction
+            validate(transaction);
+
+            invTransactions.add(transaction);
+        }
+
+        invHeader.setTotalAmount(invTotalAmount.doubleValue());
+        repo.saveAll(invTransactions);
+    }
 
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
@@ -499,6 +576,21 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
+    }
+
+    private void validate(InvTransaction invTransaction) {
+        if (ObjectUtils.isEmpty(invTransaction.getInvHeader())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_inv_header_id);
+        }
+        if (ObjectUtils.isEmpty(invTransaction.getItemId())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_item_id);
+        }
+        if (ObjectUtils.isEmpty(invTransaction.getFromWarehouse())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_warehouse_id);
+        }
+        if (ObjectUtils.isEmpty(invTransaction.getToSite())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+        }
     }
 
 }
