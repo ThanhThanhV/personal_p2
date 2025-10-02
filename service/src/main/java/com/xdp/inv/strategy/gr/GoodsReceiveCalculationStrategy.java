@@ -1,6 +1,6 @@
 package com.xdp.inv.strategy.gr;
 
-import com.xdp.inv.dto.*;
+import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
@@ -115,6 +115,9 @@ public class GoodsReceiveCalculationStrategy
 
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
+
+            // Gan LotId cho Transaction
+            tranDTO.setLotId(lotMasterDTO.getId());
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -174,6 +177,7 @@ public class GoodsReceiveCalculationStrategy
             CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
+            CommonUtils.saveBatch(InvTransactionDTO.class.getSimpleName(), invTransactions.size(), c -> invTransactionCustomRepo.processUpdateByLot(c, context, invTransactions), connection, context);
 
             connection.commit();
         } catch (Exception e) {
