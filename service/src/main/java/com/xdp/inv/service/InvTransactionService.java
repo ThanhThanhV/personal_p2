@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.InvTransactionPoRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
@@ -16,6 +17,8 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.api.SharedPoTransactionAPI;
 import com.xdp.scm_po.sdk.dto.PoTransactionDTO;
+import com.xdp.scm_po.sdk.dto.request.PoRequest;
+import com.xdp.scm_po.sdk.dto.response.PoResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.checkerframework.checker.units.qual.A;
@@ -257,6 +260,119 @@ public class InvTransactionService {
         return InvTransactionResponse.of(invTransaction, item, accounts);
     }
 
+    /**
+     * Luu danh sach Item Transaction tu nguon PO
+     */
+    @Transactional
+    public void processSaveByPO(RequestContext context, Long invHeaderId, List<InvTransactionPoRequest> requests) {
+        if (ObjectUtils.isEmpty(requests)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        InvHeader invHeader = invHeaderRepo
+                .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderId));
+
+        Map<Long, InvTransaction> existTransactionByMap =
+                repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeaderId)
+                        .filter(item -> ObjectUtils.isNotEmpty(item.getRefId()))
+                        .collect(Collectors.toMap(InvTransaction::getRefId, item -> item));
+
+        // Chi cho phep thao tac voi Tao moi
+        if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
+        Map<Long, InvTransactionPoRequest> poHeaderRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionPoRequest> poTransactionRequestByMap = new HashMap<>();
+
+        requests.forEach(request -> {
+            if (ObjectUtils.isEmpty(request.getId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_id);
+            }
+            if (ObjectUtils.isEmpty(request.getType())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_type);
+            }
+            if (ObjectUtils.isEmpty(request.getQuantity())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
+            }
+            if (ObjectUtils.isEmpty(request.getUnitCost())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_unit_cost);
+            }
+
+            if ("HEADER".equalsIgnoreCase(request.getType())) {
+                poHeaderRequestByMap.put(request.getId(), request);
+            } else if ("ITEM".equalsIgnoreCase(request.getType())) {
+                poTransactionRequestByMap.put(request.getId(), request);
+            }
+        });
+
+        PoRequest poRequest = PoRequest
+                .builder()
+                .headerIds(poHeaderRequestByMap.keySet())
+                .transactionIds(poTransactionRequestByMap.keySet())
+                .build();
+        PoResponse poResponse = sharedPoTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), poRequest);
+
+        List<PoTransactionDTO> allDTOs = new ArrayList<>();
+        if (ObjectUtils.isNotEmpty(poResponse.getListByHeaderIds())) {
+            allDTOs.addAll(poResponse.getListByHeaderIds());
+        }
+        if (ObjectUtils.isNotEmpty(poResponse.getListByTransactionIds())) {
+            allDTOs.addAll(poResponse.getListByTransactionIds());
+        }
+
+        Set<Long> itemIds = allDTOs.stream()
+                .map(PoTransactionDTO::getItemId)
+                .collect(Collectors.toSet());
+
+        // Lay thong tin Item
+        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds)
+                .collect(Collectors.toMap(Item::getId, i -> i));
+
+        // Xu ly lay ra nhung thang chua co de them moi
+        for (PoTransactionDTO dto : allDTOs) {
+            InvTransactionPoRequest req = poHeaderRequestByMap.getOrDefault(dto.getPoHeaderId(),
+                    poTransactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionPoRequest()));
+
+            BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
+            BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
+            BigDecimal totalAmount = quantity.multiply(unitCost);
+
+            InvTransaction invTransaction = existTransactionByMap.get(dto.getId());
+            if (ObjectUtils.isEmpty(invTransaction)) {
+                Item item = itemByMap.get(dto.getItemId());
+                String code = generateCode(context, invHeader);
+
+                invTransaction = buildInvTransaction(
+                        context, invHeader, dto, item,
+                        quantity, unitCost, totalAmount, code
+                );
+
+                // Validate transaction
+                validate(invTransaction);
+            } else {
+                invTransaction.setQuantity(quantity.doubleValue());
+                invTransaction.setUnitCost(unitCost.doubleValue());
+                invTransaction.setTotalAmount(totalAmount);
+            }
+
+            existTransactionByMap.put(dto.getId(), invTransaction);
+        }
+
+        // Tinh tong
+        BigDecimal invTotalAmount = BigDecimal.ZERO;
+        for (InvTransaction item : existTransactionByMap.values()) {
+            if (ObjectUtils.isNotEmpty(item.getTotalAmount())) {
+                invTotalAmount = invTotalAmount.add(item.getTotalAmount());
+            }
+        }
+        invHeader.setTotalAmount(invTotalAmount.doubleValue());
+
+        // Save
+        invHeaderRepo.save(invHeader);
+        repo.saveAll(existTransactionByMap.values());
+    }
 
     @Transactional
     public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionRequest> transactionRequests) {
@@ -313,9 +429,6 @@ public class InvTransactionService {
 
     /**
      * Tao danh sach Item Transaction tu nguon PO
-     *
-     * @param context
-     * @param invHeader
      */
     @Transactional
     public void createList(RequestContext context, InvHeader invHeader) {
@@ -349,32 +462,15 @@ public class InvTransactionService {
             // Tao code
             String code = generateCode(context, invHeader);
 
-            InvTransaction transaction = InvTransaction.builder()
-                    .id(SnowflakeId.getInstance().nextId())
-                    .invHeader(invHeader.getId())
-                    .code(code)
-                    .itemId(dto.getItemId())
-                    .itemCode(item.getCode())
-                    .refId(dto.getId())
-                    .refCode(dto.getPrCode())
-                    .unit(dto.getUnit())
-                    .fromWarehouse(dto.getWarehouseId())
-                    .fromSite(dto.getSiteId())
-                    .quantity(dto.getQuantity())
-                    .unitCost(unitCost.doubleValue())
-                    .totalAmount(totalAmount)
-                    .companyId(context.getCompanyId())
-                    .createBy(context.getRequester())
-                    .updateBy(context.getRequester())
-                    .createDate(context.getRequestTime())
-                    .modifiedDate(context.getRequestTime())
-                    .status(dto.getStatus())
-                    .build();
+            InvTransaction invTransaction = buildInvTransaction(
+                    context, invHeader, dto, item,
+                    quantity, unitCost, totalAmount, code
+            );
 
             // Validate transaction
-            validate(transaction);
+            validate(invTransaction);
 
-            invTransactions.add(transaction);
+            invTransactions.add(invTransaction);
         }
 
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
@@ -588,9 +684,44 @@ public class InvTransactionService {
         if (ObjectUtils.isEmpty(invTransaction.getFromWarehouse())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_warehouse_id);
         }
-        if (ObjectUtils.isEmpty(invTransaction.getToSite())) {
+        if (ObjectUtils.isEmpty(invTransaction.getFromSite())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
         }
+    }
+
+    private InvTransaction buildInvTransaction(
+            RequestContext context,
+            InvHeader invHeader,
+            PoTransactionDTO dto,
+            Item item,
+            BigDecimal quantity,
+            BigDecimal unitCost,
+            BigDecimal totalAmount,
+            String code
+    ) {
+        return InvTransaction.builder()
+                //.id(SnowflakeId.getInstance().nextId())
+                .invHeader(invHeader.getId())
+                .code(code)
+                .itemId(dto.getItemId())
+                .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
+                .refId(dto.getId())
+                .refCode(dto.getPrCode())
+                .unit(dto.getUnit())
+                .fromWarehouse(dto.getWarehouseId())
+                .fromSite(dto.getSiteId())
+                .quantity(quantity.doubleValue())
+                .unitCost(unitCost.doubleValue())
+                .totalAmount(totalAmount)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(dto.getStatus())
+                .version(0L)
+                .isNew(true)
+                .build();
     }
 
 }
