@@ -47,14 +47,14 @@ public class LotTransferCalculationStrategy
 
     @Override
     public String getType() {
-        return ApplicationConstants.TransactionType.INV.name();
+        return ApplicationConstants.TransactionType.TRN.name();
     }
 
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), checkApprovedStatuses, isThrow
+                invHeader, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkApprovedStatuses, isThrow
         );
 
         boolean isError = result.get("status").equals("error");

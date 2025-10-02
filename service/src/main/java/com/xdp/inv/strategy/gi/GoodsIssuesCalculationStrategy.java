@@ -213,7 +213,7 @@ public class GoodsIssuesCalculationStrategy
     @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, ApplicationConstants.TransactionType.INV.name(), checkCancelStatuses, isThrow
+                invHeader, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
         );
 
         // Lay danh sach va Map Item tu LotTransaction
