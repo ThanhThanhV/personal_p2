@@ -65,6 +65,7 @@ public class InvHeaderBusiness {
                             / Optional.ofNullable(lotMasterDTO.getQuantity()).orElse(1D)
             );
             lotMasterDTO.setUnitCost(unitCost);
+            historyDTO.setUnitCost(unitCost);
         }
 
         // Quantity: Neu giam thi doi dau
