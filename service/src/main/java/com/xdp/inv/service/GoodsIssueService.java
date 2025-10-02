@@ -231,6 +231,8 @@ public class GoodsIssueService {
             switch (method) {
                 case "AVG":
                     return itemSite.getAverageCost();
+                case "AVERAGE":
+                    return itemSite.getAverageCost();
                 case "FIFO":
                 case "LIFO":
                     return itemSite.getLastCost();
@@ -400,7 +402,6 @@ public class GoodsIssueService {
                 Long siteId = Long.valueOf(parts[2]);
                 String unit = parts[3];
                 Double quantity = entry.getValue();
-
                 updateItemWarehouseAllocated(context, itemId, siteId, warehouseId, unit, quantity, false);
             }
 
@@ -641,9 +642,9 @@ public class GoodsIssueService {
 
     private List<LotMaster> getAvailableLotsForPick(RequestContext context, Item item, InvTransaction invTransaction) {
         String method = item.getPricingMethod() != null ? item.getPricingMethod().toUpperCase() : "FIFO";
-
+        List<LotMaster> results=new ArrayList<>();
         if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-            return lotMasterRepo.findAvailableLotsForAllocationFefo(
+            results= lotMasterRepo.findAvailableLotsForAllocationFefo(
                     context.getCompanyId(),
                     item.getId(),
                     item.getUnit(),
@@ -653,7 +654,7 @@ public class GoodsIssueService {
             );
         }
         // Default FIFO (receiverDate ASC)
-        return lotMasterRepo.findAvailableLotsForAllocation(
+        results= lotMasterRepo.findAvailableLotsForAllocation(
                 context.getCompanyId(),
                 item.getId(),
                 item.getUnit(),
@@ -661,6 +662,14 @@ public class GoodsIssueService {
                 invTransaction.getFromSite(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
+
+        if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getFromSite(), item.getUnit(), method);
+            results.forEach(lotMaster -> {
+                lotMaster.setUnitCost(itemPrice);
+            });
+        }
+        return results;
     }
 
 
