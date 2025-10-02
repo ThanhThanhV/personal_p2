@@ -90,7 +90,12 @@ public class InvHeaderService {
         request.setCode(code);
         checkExists(context, request);
 
-        InvHeader invHeader = repo.save(InvHeader.of(context, request));
+        InvHeader invHeader = InvHeader.of(context, request);
+
+        // Thuc hien xu lu them du lieu tu PO vao Giao dich
+        if (Objects.equals(invHeader.getTransCode(), "GR-PO") && ObjectUtils.isNotEmpty(invHeader.getRefCode())) {
+            getInvTransactionService().createList(context, invHeader);
+        }
 
         // Xu ly tao cac danh sach transaction neu co
         if (ObjectUtils.isNotEmpty(request.getTransactionRequests())) {
@@ -101,6 +106,8 @@ public class InvHeaderService {
         if (ObjectUtils.isNotEmpty(request.getLotTransactionDTOs())) {
             getLotTransactionService().processSaveByAdjust(context, invHeader, request.getLotTransactionDTOs());
         }
+
+        invHeader = repo.save(invHeader);
 
         return invHeader;
     }
