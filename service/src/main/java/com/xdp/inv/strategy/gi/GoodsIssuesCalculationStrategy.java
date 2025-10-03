@@ -125,7 +125,7 @@ public class GoodsIssuesCalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOSiteGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteForGI(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,
