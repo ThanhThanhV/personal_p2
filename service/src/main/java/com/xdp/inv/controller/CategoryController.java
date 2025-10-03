@@ -25,6 +25,7 @@ import java.util.Set;
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
+
 public class CategoryController {
 
     private final DaprClient daprClient = new DaprClientBuilder().build();
@@ -42,9 +43,11 @@ public class CategoryController {
             @RequestHeader("uid") String requester,
             @Valid @RequestBody Map<String,Object> request) {
         try {
+            String dapr =request.get("dapr").toString();
             String topic= request.get("topic").toString();
             Map<String,Object> payload=(Map)request.get("payload");
-            daprClient.publishEvent("kafka-publish",topic,payload);
+            daprClient.publishEvent(dapr,topic,payload);
+            System.out.println("send"+ topic+ " "+ payload );
             return ResponseUtils.handlerSuccess();
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
