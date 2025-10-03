@@ -28,7 +28,7 @@ dependencies {
     runtimeOnly "org.postgresql:postgresql"
     implementation "org.apache.commons:commons-lang3"
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-    implementation("io.dapr:dapr-sdk-springboot:1.16.0")
+    implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
     // Redis and Redisson for distributed caching
     implementation "org.redisson:redisson-spring-boot-starter:${redissonVersion}"
     

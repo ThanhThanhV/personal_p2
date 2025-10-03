@@ -28,7 +28,8 @@ import java.util.Set;
 
 public class CategoryController {
 
-    private final DaprClient daprClient = new DaprClientBuilder().build();
+    @Autowired
+    private DaprClient daprClient;
 
 
     @Autowired
