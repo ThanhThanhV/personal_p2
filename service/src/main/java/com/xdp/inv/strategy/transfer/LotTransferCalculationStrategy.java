@@ -69,15 +69,15 @@ public class LotTransferCalculationStrategy
         //
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
-        Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
-        Map<String, Double> totalAvailableByMap = new HashMap<>();
-        Map<String, String> pricingMethodByMap = new HashMap<>();
+        // Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
+        // Map<String, Double> totalAvailableByMap = new HashMap<>();
+        // Map<String, String> pricingMethodByMap = new HashMap<>();
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
-        List<ItemSiteDTO> processItemSites = new ArrayList<>();
-        List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
+        // List<ItemSiteDTO> processItemSites = new ArrayList<>();
+        // List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
         // Helper Xu ly Source va Target
         BiConsumer<LotTransactionDTO, Boolean> processTransaction = (dto, isTarget) -> {
@@ -88,11 +88,11 @@ public class LotTransferCalculationStrategy
             lotTransactionMap.put(mapKey, dto);
 
             // Lay giao dich moi nhat
-            lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) ->
-                    newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);
+            /*lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) ->
+                    newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);*/
 
             // Phuong thuc tinh gia
-            pricingMethodByMap.put(groupKey, dto.getPricingMethod());
+            // pricingMethodByMap.put(groupKey, dto.getPricingMethod());
 
             if (!isTarget) {
                 Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
@@ -237,9 +237,9 @@ public class LotTransferCalculationStrategy
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap
-                String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
-                double available = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
-                totalAvailableByMap.merge(itemSiteKey, available, Double::sum);
+                // String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+                // double available = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
+                // totalAvailableByMap.merge(itemSiteKey, available, Double::sum);
             }
         });
 
@@ -248,7 +248,7 @@ public class LotTransferCalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         // Cung nha may vi the thang nay co the khong xu ly
-        lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
+        /*lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
             ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
                     context,
                     itemSiteKey,
@@ -264,7 +264,7 @@ public class LotTransferCalculationStrategy
                     LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
-        });
+        });*/
 
         isError = result.get("status").equals("error");
         if (isError) {
@@ -280,8 +280,8 @@ public class LotTransferCalculationStrategy
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
-            CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
-            CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
+            // CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
+            // CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
 
             connection.commit();
         } catch (Exception e) {
