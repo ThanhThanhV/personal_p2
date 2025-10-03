@@ -47,7 +47,7 @@ public class CategoryController {
             String dapr =request.get("dapr").toString();
             String topic= request.get("topic").toString();
             Map<String,Object> payload=(Map)request.get("payload");
-            daprClient.publishEvent(dapr,topic,payload);
+            daprClient.publishEvent(dapr,topic,payload).block();
             System.out.println("send"+ topic+ " "+ payload );
             return ResponseUtils.handlerSuccess();
         } catch (Exception ex) {
