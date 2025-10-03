@@ -181,8 +181,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> findBySiteId(RequestContext context, Long siteId) {
-        return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId);
+    public List<Warehouse> findBySiteId(RequestContext context, Long siteId, Integer status) {
+        return repo.findByCompanyIdAndSiteIdAndStatus(context.getCompanyId(), siteId, status).toList();
     }
 
     @Transactional(readOnly = true)
