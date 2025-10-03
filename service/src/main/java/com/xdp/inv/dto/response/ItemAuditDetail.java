@@ -22,6 +22,9 @@ public interface ItemAuditDetail {
     Double getAvailable();
     Double getDiscrepancy();
 
+    Double minOnHand();
+    Double maxOnHand();
+
     String getReason();
 
     //INIT, PENDING, Audited ,Missing,Canceled

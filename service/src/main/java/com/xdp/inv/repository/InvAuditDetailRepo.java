@@ -26,6 +26,8 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             "       detail.auditId as auditId, " +
             "       detail.itemId as itemId, " +
             "       item.name as itemName, " +
+            "       item.minOnHand as minOnHand, " +
+            "       item.maxOnHand as maxOnHand, " +
             "       detail.lotId as lotId, " +
             "       detail.itemCode as itemCode, " +
             "       detail.lotCode as lotCode, " +
