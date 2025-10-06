@@ -13,6 +13,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
@@ -36,22 +37,36 @@ import java.util.Optional;
         @Index(name = "inv_audit_cid_state_idx", columnList = "companyId, state"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
 
     @Id
-    private Long id;
-    private String code;
-    private String name;
+    Long id;
 
-    // Kỳ kiểm kê
-    private String period;
-    private Long warehouseId;
-    private Long siteId;
+    String code;
 
-    // Ngày kiểm kê
-    private Date fromDate;
-    private Date toDate;
-    private String description;
+    String name;
+
+    // Ky kiem ke
+    String period;
+
+    // Kho kiem ke
+    Long warehouseId;
+
+    // Co so kiem ke
+    Long siteId;
+
+    // Tu ngay kiem ke
+    Date fromDate;
+
+    // Den ngay kiem ke
+    Date toDate;
+
+    // Trang thai cap nhap ket qua kiem ke
+    boolean isUpdateAudit;
+
+    // Mo ta
+    String description;
 
     // Nguoi phu trach
     @Column(name = "responsible_id")

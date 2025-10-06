@@ -305,6 +305,23 @@ public class InvAuditService {
         invAuditRepo.save(rootEntity);
     }
 
+    @Transactional
+    public void isUpdateAudit(RequestContext context, boolean updateAudit, WorkflowRequest request) {
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Long processInstanceId = Optional.ofNullable(request.getProcessInstanceId()).orElse(0L);
+
+        if (Objects.equals(rootId, 0L) && Objects.equals(processInstanceId, 0L)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+
+        InvAudit rootEntity = invAuditRepo
+                .findByCompanyIdAndIdOrProcessInstanceId(context.getCompanyId(), rootId, processInstanceId)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
+
+        rootEntity.setUpdateAudit(updateAudit);
+        invAuditRepo.save(rootEntity);
+    }
+
     @Transactional(readOnly = true)
     public Long countPending(RequestContext context) {
         return invAuditRepo.countPending(context.getCompanyId(), context.getRequester());
