@@ -63,7 +63,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     Date toDate;
 
     // Trang thai cap nhap ket qua kiem ke
-    boolean isUpdateAudit;
+    Boolean updateAudit;
 
     // Mo ta
     String description;

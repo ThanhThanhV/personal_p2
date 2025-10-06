@@ -306,7 +306,7 @@ public class InvAuditService {
     }
 
     @Transactional
-    public void isUpdateAudit(RequestContext context, boolean updateAudit, WorkflowRequest request) {
+    public void updateAudit(RequestContext context, boolean updateAudit, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
         Long processInstanceId = Optional.ofNullable(request.getProcessInstanceId()).orElse(0L);
 
