@@ -30,6 +30,8 @@ public class InvAuditInvolveResponse {
     private Long warehouseId;
     private Long siteId;
 
+    private Boolean updateAudit;
+
     // Thong tin ben Quy trinh
     String responsibleId;
     Long processInstanceId;
@@ -54,6 +56,7 @@ public class InvAuditInvolveResponse {
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())
+                .updateAudit(inv.getUpdateAudit())
                 .description(inv.getDescription())
                 .involves(involves)
                 .processInstanceId(inv.getProcessInstanceId())
