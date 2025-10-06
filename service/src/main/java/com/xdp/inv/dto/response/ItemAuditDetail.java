@@ -12,6 +12,10 @@ public interface ItemAuditDetail {
 
     String getItemName();
 
+    Integer getMinOnHand();
+
+    Integer getMaxOnHand();
+
     Long getLotId();
 
     String getItemCode();
@@ -23,10 +27,6 @@ public interface ItemAuditDetail {
     Double getAvailable();
 
     Double getDiscrepancy();
-
-    Integer minOnHand();
-
-    Integer maxOnHand();
 
     String getReason();
 
