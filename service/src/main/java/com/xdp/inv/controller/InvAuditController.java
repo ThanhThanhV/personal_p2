@@ -222,16 +222,16 @@ public class InvAuditController {
         }
     }
 
-    @PostMapping("/is-update-audit")
+    @PostMapping("/update-audit")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
-    ResponseEntity<?> isUpdateAudit(
+    ResponseEntity<?> updateAudit(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Param UpdateAudit") @RequestParam(value = "updateAudit", defaultValue = "true") boolean updateAudit,
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            invAuditService.isUpdateAudit(RequestContext.of(cid, uid), updateAudit, request);
+            invAuditService.updateAudit(RequestContext.of(cid, uid), updateAudit, request);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
