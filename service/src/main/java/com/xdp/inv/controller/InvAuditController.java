@@ -222,6 +222,22 @@ public class InvAuditController {
         }
     }
 
+    @PostMapping("/is-update-audit")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> isUpdateAudit(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param UpdateAudit") @RequestParam(value = "updateAudit", defaultValue = "true") boolean updateAudit,
+            @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            invAuditService.isUpdateAudit(RequestContext.of(cid, uid), updateAudit, request);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/count-pending")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> countPending(
