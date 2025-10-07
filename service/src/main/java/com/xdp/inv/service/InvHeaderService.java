@@ -12,6 +12,7 @@ import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
@@ -52,6 +53,8 @@ public class InvHeaderService {
     private WorkflowService<InvHeader> workflowService;
     @Autowired
     private CodeGeneratorService codeGeneratorService;
+    @Autowired
+    private SupportService supportService;
 
     private CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
@@ -117,13 +120,17 @@ public class InvHeaderService {
      */
     public String generateCode(RequestContext context, InvHeaderRequest request) {
         try {
-            return codeGeneratorService.generateCode(context, "Header", null, Map.of("transCode", request.getTransCode()));
+            return supportService.generateCode(
+                    context,
+                    ApplicationConstants.EntityType.inv_header,
+                    Map.of("TRANSCODE", request.getTransCode())
+            );
+            // return codeGeneratorService.generateCode(context, "Header", null, Map.of("transCode", request.getTransCode()));
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getTransCode(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
         }
     }
-
 
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderRequest request) {

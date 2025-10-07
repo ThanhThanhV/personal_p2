@@ -15,6 +15,7 @@ import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -57,6 +58,7 @@ public class ItemService {
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
+    private final SupportService supportService;
 
 
     // =============== CRUD Operations ===============
@@ -220,14 +222,15 @@ public class ItemService {
             // Create CategoryInfo with proper fallbacks
             CategoryInfo categoryInfo = categoryInfoService.createCategoryInfo(context, request);
             // Create dynamic key from category info
-            String dynamicKey = categoryInfo.createDynamicKey();
+            // String dynamicKey = categoryInfo.createDynamicKey();
             // Create parameters for pattern replacement
             Map<String, Object> params = categoryInfo.createPatternParams();
             // Add item-specific parameters
-            params.put("name", request.getName());
-            params.put("unit", request.getUnit());
+            // params.put("name", request.getName());
+            // params.put("unit", request.getUnit());
             // Direct call to CodeGeneratorService
-            return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+            // return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getName(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);

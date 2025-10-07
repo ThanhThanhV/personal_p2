@@ -5,6 +5,7 @@ import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -88,6 +89,9 @@ public abstract class AbstractCalculationStrategy {
     ItemExchangeService itemExchangeService;
 
     @Autowired
+    SupportService supportService;
+
+    @Autowired
     protected AbstractCalculationStrategy(TenantManager tenantManager) {
         this.dataSource = tenantManager.getCurrentDataSource();
     }
@@ -96,7 +100,12 @@ public abstract class AbstractCalculationStrategy {
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
         try {
-            return codeGeneratorService.generateCode(context, "Lot", null, request);
+            return supportService.generateCode(
+                    context,
+                    ApplicationConstants.EntityType.lot,
+                    request
+            );
+            // return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }
