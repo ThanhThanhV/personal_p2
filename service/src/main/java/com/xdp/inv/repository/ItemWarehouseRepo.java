@@ -53,7 +53,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
                     iwh.updateBy, iwh.version, iwh.status
                 )
             FROM ItemWareHouse iwh
-            WHERE iwh.companyId   = :companyId
+            WHERE iwh.companyId = :companyId
               AND (iwh.siteId IN :siteIds)
               AND (iwh.warehouseId IN :warehouseIds)
               AND (iwh.itemId IN :itemIds)
@@ -64,6 +64,27 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("itemIds") Set<Long> itemIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
+                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
+                    iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
+                    iwh.updateBy, iwh.version, iwh.status
+                )
+            FROM ItemWareHouse iwh
+                LEFT JOIN Item it ON it.id = iwh.itemId
+                LEFT JOIN Site st ON st.id = iwh.siteId
+                LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+            WHERE iwh.companyId = :companyId
+              AND (iwh.itemId = :itemId)
+              AND (-1 = :status OR iwh.status = :status)
+            """)
+    Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("status") Integer status
     );
 
 }
