@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotActionInfo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
@@ -42,9 +43,10 @@ public class LotService {
     private final LotMasterRepo lotMasterRepo;
     private final LotHistoryRepo lotHistoryRepo;
     private final LotTransactionRepo lotTransactionRepo;
+    private final ItemWarehouseRepo itemWarehouseRepo;
     private final CodeGeneratorService codeGeneratorService;
     private final ItemExchangeService itemExchangeService;
-    private final ItemWarehouseRepo itemWarehouseRepo;
+    private final SupportService supportService;
 
     @Transactional
     public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
@@ -128,7 +130,12 @@ public class LotService {
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
         try {
-            return codeGeneratorService.generateCode(context, "Lot", null, request);
+            return supportService.generateCode(
+                    context,
+                    ApplicationConstants.EntityType.lot,
+                    request
+            );
+            // return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
         }

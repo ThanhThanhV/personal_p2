@@ -240,6 +240,29 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum EntityType {
+        inv_header("inv_header"), // Phieu nhap kho
+        inv_transaction("inv_transaction"), // Giao dich kho
+        lot("lot"), // Lo
+        item("item"); // Hang hoa
+
+        private final String value;
+
+        EntityType(String value) {
+            this.value = value;
+        }
+
+        public static EntityType fromValue(String value) {
+            for (EntityType entityType : EntityType.values()) {
+                if (entityType.getValue().equalsIgnoreCase(value)) {
+                    return entityType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Entity Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum KeyMapper {
         id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),
         from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"), email("email"), status("status"), type("type"),
@@ -260,11 +283,12 @@ public class ApplicationConstants extends Constants {
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),
         data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
         data_error_when_query("0003", "common.data.error.when_query", "common.data.error.when_query"),
-        data_save_error("0004", "common.data.save.error", "common.data.save.error"),
-        data_save_error_when_delete("0005", "common.data.error.when_delete", "common.data.error.when_delete"),
-        data_refresh_table_view("0006", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
-        data_approved("0007", "common.data.approved", "common.data.approved"),
-        data_has_closed("0008", "common.data.has_closed", "common.data.has_closed"),
+        data_error_when_call_service("0004", "common.data.error.call_service", "common.data.error.call_service"),
+        data_save_error("0005", "common.data.save.error", "common.data.save.error"),
+        data_save_error_when_delete("0006", "common.data.error.when_delete", "common.data.error.when_delete"),
+        data_refresh_table_view("0007", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
+        data_approved("0008", "common.data.approved", "common.data.approved"),
+        data_has_closed("0009", "common.data.has_closed", "common.data.has_closed"),
         // Not Change
         not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
         not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),

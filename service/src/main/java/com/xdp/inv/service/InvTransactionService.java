@@ -7,6 +7,7 @@ import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
@@ -72,6 +73,9 @@ public class InvTransactionService {
 
     @Autowired
     private ItemExchangeService itemExchangeService;
+
+    @Autowired
+    private SupportService supportService;
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -193,7 +197,12 @@ public class InvTransactionService {
      */
     public String generateCode(RequestContext context, InvHeader request) {
         try {
-            return codeGeneratorService.generateCode(context, "Transaction", null, Map.of("header", request.getCode()));
+            return supportService.generateCode(
+                    context,
+                    ApplicationConstants.EntityType.inv_transaction,
+                    Map.of("INV_HEADER", request.getCode())
+            );
+            // return codeGeneratorService.generateCode(context, "Transaction", null, Map.of("header", request.getCode()));
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getCode(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
