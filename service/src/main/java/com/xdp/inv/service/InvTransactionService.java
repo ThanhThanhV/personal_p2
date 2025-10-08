@@ -13,16 +13,18 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.api.SharedPoTransactionAPI;
 import com.xdp.scm_po.sdk.dto.PoTransactionDTO;
 import com.xdp.scm_po.sdk.dto.request.PoRequest;
 import com.xdp.scm_po.sdk.dto.response.PoResponse;
+import com.xdp.scm_so.sdk.api.SharedSoTransactionAPI;
+import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
+import com.xdp.scm_so.sdk.dto.request.SoRequest;
+import com.xdp.scm_so.sdk.dto.response.SoResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.checkerframework.checker.units.qual.A;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -40,6 +42,9 @@ public class InvTransactionService {
 
     @Autowired
     private SharedPoTransactionAPI sharedPoTransactionAPI;
+
+    @Autowired
+    private SharedSoTransactionAPI sharedSoTransactionAPI;
 
     @Autowired
     private InvTransactionRepo repo;
@@ -270,7 +275,7 @@ public class InvTransactionService {
     }
 
     /**
-     * Luu danh sach Item Transaction tu nguon PO
+     * Luu danh sach Inv Transaction Nhap kho tu nguon PO
      */
     @Transactional
     public void processSaveByPO(RequestContext context, Long invHeaderId, List<InvTransactionPoRequest> requests) {
@@ -364,12 +369,110 @@ public class InvTransactionService {
         }
 
         // Tinh tong
-        BigDecimal invTotalAmount = BigDecimal.ZERO;
-        for (InvTransaction item : existTransactionByMap.values()) {
-            if (ObjectUtils.isNotEmpty(item.getTotalAmount())) {
-                invTotalAmount = invTotalAmount.add(item.getTotalAmount());
-            }
+        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
+        invHeader.setTotalAmount(invTotalAmount.doubleValue());
+
+        // Save
+        invHeaderRepo.save(invHeader);
+        repo.saveAll(existTransactionByMap.values());
+    }
+
+    /**
+     * Luu danh sach Inv Transaction Xuat kho ban hang tu nguon SO
+     */
+    @Transactional
+    public void processSaveBySO(RequestContext context, Long invHeaderId, List<InvTransactionPoRequest> requests) {
+        if (ObjectUtils.isEmpty(requests)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
+
+        InvHeader invHeader = invHeaderRepo
+                .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderId));
+
+        Map<Long, InvTransaction> existTransactionByMap =
+                repo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeaderId)
+                        .filter(item -> ObjectUtils.isNotEmpty(item.getRefId()))
+                        .collect(Collectors.toMap(InvTransaction::getRefId, item -> item));
+
+        // Chi cho phep thao tac voi Tao moi
+        if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
+        Map<Long, InvTransactionPoRequest> soHeaderRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionPoRequest> soTransactionRequestByMap = new HashMap<>();
+
+        requests.forEach(request -> {
+            if (ObjectUtils.isEmpty(request.getId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_id);
+            }
+            if (ObjectUtils.isEmpty(request.getType())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_blank_type);
+            }
+
+            if ("HEADER".equalsIgnoreCase(request.getType())) {
+                soHeaderRequestByMap.put(request.getId(), request);
+            } else if ("ITEM".equalsIgnoreCase(request.getType())) {
+                soTransactionRequestByMap.put(request.getId(), request);
+            }
+        });
+
+        SoRequest soRequest = SoRequest
+                .builder()
+                .headerIds(soHeaderRequestByMap.keySet())
+                .transactionIds(soTransactionRequestByMap.keySet())
+                .build();
+        SoResponse soResponse = sharedSoTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), soRequest);
+
+        List<SoTransactionDTO> allDTOs = new ArrayList<>();
+        if (ObjectUtils.isNotEmpty(soResponse.getListByHeaderIds())) {
+            allDTOs.addAll(soResponse.getListByHeaderIds());
+        }
+        if (ObjectUtils.isNotEmpty(soResponse.getListByTransactionIds())) {
+            allDTOs.addAll(soResponse.getListByTransactionIds());
+        }
+
+        Set<Long> itemIds = allDTOs.stream()
+                .map(SoTransactionDTO::getItemId)
+                .collect(Collectors.toSet());
+
+        // Lay thong tin Item
+        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds)
+                .collect(Collectors.toMap(Item::getId, i -> i));
+
+        // Xu ly lay ra nhung thang chua co de them moi
+        for (SoTransactionDTO dto : allDTOs) {
+            InvTransactionPoRequest req = soHeaderRequestByMap.getOrDefault(dto.getSoHeaderId(),
+                    soTransactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionPoRequest()));
+
+            BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
+            BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
+            BigDecimal totalAmount = quantity.multiply(unitCost);
+
+            InvTransaction invTransaction = existTransactionByMap.get(dto.getId());
+            if (ObjectUtils.isEmpty(invTransaction)) {
+                Item item = itemByMap.get(dto.getItemId());
+                String code = generateCode(context, invHeader);
+
+                invTransaction = buildInvTransaction(
+                        context, invHeader, dto, item,
+                        quantity, unitCost, totalAmount, code
+                );
+
+                // Validate transaction
+                validate(invTransaction);
+            } else {
+                invTransaction.setQuantity(quantity.doubleValue());
+                invTransaction.setUnitCost(unitCost.doubleValue());
+                invTransaction.setTotalAmount(totalAmount);
+            }
+
+            existTransactionByMap.put(dto.getId(), invTransaction);
+        }
+
+        // Tinh tong
+        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
 
         // Save
@@ -725,6 +828,51 @@ public class InvTransactionService {
                 .version(0L)
                 .isNew(true)
                 .build();
+    }
+
+    private InvTransaction buildInvTransaction(
+            RequestContext context,
+            InvHeader invHeader,
+            SoTransactionDTO dto,
+            Item item,
+            BigDecimal quantity,
+            BigDecimal unitCost,
+            BigDecimal totalAmount,
+            String code
+    ) {
+        return InvTransaction.builder()
+                //.id(SnowflakeId.getInstance().nextId())
+                .invHeader(invHeader.getId())
+                .code(code)
+                .itemId(dto.getItemId())
+                .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
+                .refId(dto.getId())
+                .refCode(dto.getSoHeaderCode())
+                .unit(dto.getUnit())
+                .fromWarehouse(dto.getWarehouseId())
+                .fromSite(dto.getSiteId())
+                .quantity(quantity.doubleValue())
+                .unitCost(unitCost.doubleValue())
+                .totalAmount(totalAmount)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(dto.getStatus())
+                .version(0L)
+                .isNew(true)
+                .build();
+    }
+
+    private BigDecimal getTotalAmount(List<InvTransaction> invTransactions) {
+        BigDecimal invTotalAmount = BigDecimal.ZERO;
+        for (InvTransaction item : invTransactions) {
+            if (ObjectUtils.isNotEmpty(item.getTotalAmount())) {
+                invTotalAmount = invTotalAmount.add(item.getTotalAmount());
+            }
+        }
+        return invTotalAmount;
     }
 
 }

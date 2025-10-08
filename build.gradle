@@ -64,6 +64,7 @@ subprojects {
             dependency "com.xdp:sys-share:${sysVersion}"
             dependency "com.xdp:md-sdk:${mdSdkVersion}"
             dependency "com.xdp:scm-po-sdk:${scmPoSdkVersion}"
+            dependency "com.xdp:scm-so-sdk:${scmSoSdkVersion}"
             dependency "com.xdp:workflow-sdk:${workflowSdk}"
             dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
             dependency "commons-lang:commons-lang:${commonsLangVersion}"

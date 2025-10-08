@@ -73,6 +73,21 @@ public class InvTransactionController {
         }
     }
 
+    @PutMapping("/process-save/by-so/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> processSaveBySO(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionPoRequest> requests) {
+        try {
+            itemTransactionService.processSaveBySO(RequestContext.of(cid, uid), invHeaderId, requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item transaction")
     @ActionMapping(action = ApplicationPermission.UPDATE)
