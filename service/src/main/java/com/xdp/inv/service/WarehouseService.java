@@ -7,6 +7,7 @@ import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WareHouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.repository.custom.WarehouseCustomRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -30,8 +31,12 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class WarehouseService {
+
     @Autowired
     private WarehouseRepo repo;
+
+    @Autowired
+    private WarehouseCustomRepo customRepo;
 
     @Autowired
     private SiteService siteService;
@@ -196,8 +201,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> getListBy(RequestContext context, WareHouseSearch search) {
-        return repo.getListBy(context.getCompanyId(), search.getKeyword(), search.getSiteId(), search.getTypes(), search.getStatus()).toList();
+    public List<WarehouseDTO> getListBy(RequestContext context, WareHouseSearch search) {
+        return customRepo.getListBy(context, search);
     }
 
     @Transactional(readOnly = true)
