@@ -22,6 +22,10 @@ public class WarehouseDTO extends XDPBaseDTO {
     // warehouse/zone/rack
     String type;
 
+    String parentCode;
+
+    String parentName;
+
     String name;
 
     // import,export,import_export

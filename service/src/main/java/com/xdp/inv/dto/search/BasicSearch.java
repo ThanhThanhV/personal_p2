@@ -22,6 +22,9 @@ public class BasicSearch {
     @Builder.Default
     private Integer status = -1;
 
+    @Builder.Default
+    private Long id = 1L;
+
     public String getKeyword() {
         if (keyword != null && !keyword.isEmpty()) {
             return keyword.toLowerCase();
@@ -39,6 +42,10 @@ public class BasicSearch {
 
     public void setKeyword(String keyword) {
         this.keyword = ObjectUtils.isEmpty(keyword) ? "#" : keyword;
+    }
+
+    public void setId(Long id) {
+        this.id = ObjectUtils.isEmpty(id) ? -1L : id;
     }
 
 }
