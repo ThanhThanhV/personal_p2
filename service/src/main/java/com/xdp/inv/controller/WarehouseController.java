@@ -143,6 +143,20 @@ public class WarehouseController {
         }
     }
 
+    @PostMapping("/list-by")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getListBy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody WareHouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getListBy(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/{id}/children")
     @Operation(summary = "Get direct children of a warehouse")
     @ActionMapping(action = ApplicationPermission.VIEW)

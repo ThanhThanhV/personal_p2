@@ -10,6 +10,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.GenericGenerator;
 
@@ -33,30 +34,49 @@ import java.math.BigDecimal;
         @Index(name = "inv_transaction_to_warehouse_idx", columnList = "companyId, toWarehouse"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvTransaction extends PersistableEntity<Long> {
+
     @Id
     @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
     @GeneratedValue(generator = "id")
-    private Long id;
-    private String code;
-    private Long invHeader;
-    private Long itemId;
-    private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
-    private Long refId;
-    private String refCode;
-    private Double quantity;
-    private String unit;
-    private Double unitCost;
-    //total amount = unitCost * quantity
-    private BigDecimal totalAmount;
-    //state
-    private String state;
+    Long id;
 
-    private Long lotId;
+    String code;
+
+    Long invHeader;
+
+    Long lotId;
+
+    Long itemId;
+
+    String itemCode;
+
+    Long fromSite;
+
+    Long fromWarehouse;
+
+    Long toSite;
+
+    Long toWarehouse;
+
+    Long refId;
+
+    String refCode;
+
+    Double quantity;
+
+    // Vi tri trong kho (Ke)
+    String location;
+
+    String unit;
+
+    Double unitCost;
+
+    // Total amount = unitCost * quantity
+    BigDecimal totalAmount;
+
+    String state;
 
     public static InvTransaction of(RequestContext context, InvTransactionRequest dto, Item item) {
         return InvTransaction.builder()
@@ -75,6 +95,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .toSite(dto.getToSite())
                 .toWarehouse(dto.getToWarehouse())
                 .quantity(dto.getQuantity())
+                .location(dto.getLocation())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(dto.getTotalAmount())
@@ -99,6 +120,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .toSite(dto.getToSite())
                 .toWarehouse(dto.getToWarehouse())
                 .quantity(dto.getQuantity())
+                .location(dto.getLocation())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(dto.getTotalAmount())
@@ -114,6 +136,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.toSite = dto.getToSite();
         this.toWarehouse = dto.getToWarehouse();
         this.quantity = dto.getQuantity();
+        this.location = dto.getLocation();
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
