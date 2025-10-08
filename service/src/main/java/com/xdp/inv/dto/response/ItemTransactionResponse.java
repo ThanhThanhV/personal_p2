@@ -44,6 +44,12 @@ public interface ItemTransactionResponse {
      * Lấy ID của warehouse đích
      */
     Long getToWarehouse();
+
+    /**
+     * Vi tri trong kho (Ke)
+     */
+    String getLocation();
+
     /**
      * Lấy số lượng
      */
