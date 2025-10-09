@@ -108,6 +108,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     Double getPickByTransaction(@Param("companyId") Long companyId,
                                 @Param("invTransactionId") Long invTransactionId);
 
+    @Query("""
+                SELECT la.invTransactionId, SUM(la.quantity)
+                FROM LotTransaction la
+                WHERE la.companyId = :companyId
+                  AND la.invTransactionId IN :invTransactionIds
+                  AND la.status = 5
+                GROUP BY la.invTransactionId
+            """)
+    List<Object[]> getPickByTransactionsRaw(@Param("companyId") Long companyId,
+                                            @Param("invTransactionIds") Set<Long> invTransactionIds);
 
     /**
      * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED

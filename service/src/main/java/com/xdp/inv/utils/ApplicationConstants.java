@@ -386,7 +386,8 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
         // Lot Master
-        lot_master_validate_not_found("7001", "lot_master.validate.not_found", "lot_master.validate.not_found"),
+        lot_master_validate_not_found("7000", "lot_master.validate.not_found", "lot_master.validate.not_found"),
+        lot_master_validate_not_enough_quantity("7100", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
         // Inv Header
         inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
         inv_header_validate_required_trans_code("8002", "inv_header.validate.required.trans_code", "inv_header.validate.required.trans_code"),

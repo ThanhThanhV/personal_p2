@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
@@ -13,10 +14,12 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Data
@@ -329,4 +332,48 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transactionRef("CLOSE_")
                 .build();
     }
+
+    public static LotHistory buildHistory(RequestContext context, LotMaster lotMaster, InvHeader invHeader, String command, boolean increase) {
+        LotHistory history = LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .lotMasterId(lotMaster.getId())
+                .itemId(lotMaster.getItemId())
+                .parentId(invHeader.getId())
+                .parentType(LotMaster.class.getSimpleName())
+                .transCode(invHeader.getTransCode())
+                .transDate(new Date())
+                .unitCost(lotMaster.getUnitCost())
+                .unit(lotMaster.getUnit())
+                .isNew(true)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+
+        if (ObjectUtils.isEmpty(lotMaster.getUnitCost())) {
+            double unitCost = CommonUtils.round(
+                    Optional.ofNullable(lotMaster.getTotalAmount())
+                            .map(BigDecimal::doubleValue)
+                            .orElse(0D)
+                            / Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
+            );
+            lotMaster.setUnitCost(unitCost);
+            history.setUnitCost(unitCost);
+        }
+
+        // Quantity: Neu giam thi doi dau
+        double available = lotMaster.getAvailable();
+        history.setQuantity(increase ? available : -available);
+
+        // Total amount = available * unitCost
+        history.setTotalAmount(BigDecimal.valueOf(history.getQuantity() * lotMaster.getUnitCost()));
+
+        history.setStatus(ApplicationConstants.STATE_ACTIVE);
+        history.setAction(invHeader.getTransaction());
+        history.setCommand(command);
+        return history;
+    }
+
 }

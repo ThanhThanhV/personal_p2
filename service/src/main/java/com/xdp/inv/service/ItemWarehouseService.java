@@ -1,35 +1,24 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.WarehouseRequest;
-import com.xdp.inv.dto.response.WarehouseSiteResponse;
-import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.ItemWareHouse;
+import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.MapUtils;
-import com.xdp.kafka.dto.EventRequest;
-import com.xdp.kafka.service.EventPublish;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -40,8 +29,60 @@ public class ItemWarehouseService {
     final ItemWarehouseRepo repo;
 
     @Transactional(readOnly = true)
-    public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
-        return repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status).toList();
+    public Stream<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
+        return repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status);
+    }
+
+    public Stream<ItemWareHouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
+        return repo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
+    }
+
+    public void updateWarehouseQuantity(
+            RequestContext context,
+            Map<String, ItemWareHouse> itemWarehouseByMap,
+            String baseUnit,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Double baseQuantity,
+            Double oldQuantity,
+            List<ItemWarehouseHistory> itemWarehouseHistories
+    ) {
+        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, itemId, siteId, warehouseId);
+        ItemWareHouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
+
+        if (ObjectUtils.isEmpty(itemWarehouse)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
+        }
+
+        // Chenh lech so luong can cap nhat
+        double diffQuantity = baseQuantity - oldQuantity;
+        if (diffQuantity == 0) {
+            return;
+        }
+
+        // Tao ra Lich su truoc khi thay doi
+        itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, true));
+
+        double allocated = itemWarehouse.getAllocated() + diffQuantity;
+        double available = itemWarehouse.getOnHand() - allocated;
+
+        if (available < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+        }
+
+        log.debug("---> ItemWarehouseService.updateWarehouseQuantity() ---> Key: {}, diffQuantity: {}, oldQuantity: {}, baseQuantity: {}, allocated: {}, available: {}",
+                itemWarehouseKey, diffQuantity, oldQuantity, baseQuantity, allocated, available);
+
+        itemWarehouse.setAllocated(allocated);
+        itemWarehouse.setAvailable(available);
+        itemWarehouse.setUpdateBy(context.getRequester());
+        itemWarehouse.setModifiedDate(context.getRequestTime());
+        itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);
+
+        // Tao ra Lich su sau khi thay doi
+        itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
+
     }
 
 }

@@ -152,6 +152,18 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<ItemResponse> findItemAndExchangeByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) return Stream.empty();
+
+        Map<Long, List<ItemExchange>> exchangeMap = itemExchangeRepo
+                .findActiveByItems(context.getCompanyId(), ids)
+                .collect(Collectors.groupingBy(ItemExchange::getItemId));
+
+        return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids)
+                .map(item -> ItemResponse.of(item, exchangeMap.getOrDefault(item.getId(), Collections.emptyList())));
+    }
+
+    @Transactional(readOnly = true)
     public Item findItemGoodsIssues(RequestContext context, Long id) {
         //todo xử lý join lot và item site để ra giá cho item, check available trong item warehouse
         return itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)

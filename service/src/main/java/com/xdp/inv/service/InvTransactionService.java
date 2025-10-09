@@ -3,18 +3,22 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionPoRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
+import com.xdp.inv.dto.request.InvTransactionSoRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_po.sdk.api.SharedPoTransactionAPI;
 import com.xdp.scm_po.sdk.dto.PoTransactionDTO;
 import com.xdp.scm_po.sdk.dto.request.PoRequest;
@@ -24,6 +28,7 @@ import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import com.xdp.scm_so.sdk.dto.request.SoRequest;
 import com.xdp.scm_so.sdk.dto.response.SoResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -35,6 +40,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -62,6 +68,18 @@ public class InvTransactionService {
     private ItemWarehouseRepo itemWarehouseRepo;
 
     @Autowired
+    private ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
+
+    @Autowired
+    private ItemSiteRepo itemSiteRepo;
+
+    @Autowired
+    private LotMasterRepo lotMasterRepo;
+
+    @Autowired
+    private LotHistoryRepo lotHistoryRepo;
+
+    @Autowired
     private LotService lotService;
 
     @Autowired
@@ -70,8 +88,8 @@ public class InvTransactionService {
     @Autowired
     private WarehouseService warehouseService;
 
-    @Autowired
-    private CodeGeneratorService codeGeneratorService;
+    // @Autowired
+    // private CodeGeneratorService codeGeneratorService;
 
     @Autowired
     private InvAccountingService invAccountingService;
@@ -81,6 +99,9 @@ public class InvTransactionService {
 
     @Autowired
     private SupportService supportService;
+
+    @Autowired
+    private ItemWarehouseService itemWarehouseService;
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -350,10 +371,11 @@ public class InvTransactionService {
             InvTransaction invTransaction = existTransactionByMap.get(dto.getId());
             if (ObjectUtils.isEmpty(invTransaction)) {
                 Item item = itemByMap.get(dto.getItemId());
+                String itemCode = Optional.of(item.getCode()).orElse(null);
                 String code = generateCode(context, invHeader);
 
                 invTransaction = buildInvTransaction(
-                        context, invHeader, dto, item,
+                        context, invHeader, dto, itemCode,
                         quantity, unitCost, totalAmount, code
                 );
 
@@ -381,7 +403,7 @@ public class InvTransactionService {
      * Luu danh sach Inv Transaction Xuat kho ban hang tu nguon SO
      */
     @Transactional
-    public void processSaveBySO(RequestContext context, Long invHeaderId, List<InvTransactionPoRequest> requests) {
+    public void processSaveBySO(RequestContext context, Long invHeaderId, List<InvTransactionSoRequest> requests) {
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
@@ -400,8 +422,8 @@ public class InvTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
-        Map<Long, InvTransactionPoRequest> soHeaderRequestByMap = new HashMap<>();
-        Map<Long, InvTransactionPoRequest> soTransactionRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionSoRequest> soHeaderRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionSoRequest> soTransactionRequestByMap = new HashMap<>();
 
         requests.forEach(request -> {
             if (ObjectUtils.isEmpty(request.getId())) {
@@ -425,58 +447,142 @@ public class InvTransactionService {
                 .build();
         SoResponse soResponse = sharedSoTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), soRequest);
 
-        List<SoTransactionDTO> allDTOs = new ArrayList<>();
-        if (ObjectUtils.isNotEmpty(soResponse.getListByHeaderIds())) {
-            allDTOs.addAll(soResponse.getListByHeaderIds());
-        }
-        if (ObjectUtils.isNotEmpty(soResponse.getListByTransactionIds())) {
-            allDTOs.addAll(soResponse.getListByTransactionIds());
-        }
+        List<SoTransactionDTO> allDTOs = Stream.of(
+                        soResponse.getListByHeaderIds(),
+                        soResponse.getListByTransactionIds()
+                )
+                .filter(CollectionUtils::isNotEmpty)
+                .flatMap(Collection::stream)
+                .toList();
 
-        Set<Long> itemIds = allDTOs.stream()
-                .map(SoTransactionDTO::getItemId)
-                .collect(Collectors.toSet());
+        List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
+        List<LotHistory> lotHistories = new ArrayList<>();
+        List<LotTransaction> lotTransactions = new ArrayList<>();
+
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        for (SoTransactionDTO dto : allDTOs) {
+            if (ObjectUtils.isNotEmpty(dto.getSiteId())) siteIds.add(dto.getSiteId());
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) warehouseIds.add(dto.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(dto.getItemId())) itemIds.add(dto.getItemId());
+        }
 
         // Lay thong tin Item
-        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds)
-                .collect(Collectors.toMap(Item::getId, i -> i));
+        Map<Long, ItemResponse> itemResponseByMap = getItemService().findItemAndExchangeByIds(context, itemIds)
+                .collect(Collectors.toMap(ItemResponse::getId, i -> i));
+
+        // Map du lieu voi Item Warehouse
+        Map<String, ItemWareHouse> itemWarehouseByMap = itemWarehouseRepo
+                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
+                .collect(Collectors.toMap(
+                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
+                        iw -> iw
+                ));
+
+        // Map du lieu voi Item Site
+        Map<String, ItemSite> itemSiteByMap = itemSiteRepo
+                .getItemSitesBy(context.getCompanyId(), siteIds, itemIds)
+                .collect(Collectors.toMap(
+                        is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
+                        is -> is
+                ));
+
+        // Lay thong tin Lot (Mac dinh la FIFO)
+        List<LotMaster> lotMasters = lotMasterRepo.findDataBy(context.getCompanyId(), itemIds, siteIds, warehouseIds).toList();
 
         // Xu ly lay ra nhung thang chua co de them moi
         for (SoTransactionDTO dto : allDTOs) {
-            InvTransactionPoRequest req = soHeaderRequestByMap.getOrDefault(dto.getSoHeaderId(),
-                    soTransactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionPoRequest()));
+            InvTransactionSoRequest req = soHeaderRequestByMap.getOrDefault(dto.getSoHeaderId(),
+                    soTransactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionSoRequest()));
 
+            double oldQuantity = 0D;
             BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
             BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
             BigDecimal totalAmount = quantity.multiply(unitCost);
 
             InvTransaction invTransaction = existTransactionByMap.get(dto.getId());
+            ItemResponse itemResponse = itemResponseByMap.get(dto.getItemId());
+
+            if (ObjectUtils.isEmpty(itemResponse)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+
             if (ObjectUtils.isEmpty(invTransaction)) {
-                Item item = itemByMap.get(dto.getItemId());
                 String code = generateCode(context, invHeader);
 
                 invTransaction = buildInvTransaction(
-                        context, invHeader, dto, item,
+                        context, invHeader, dto, itemResponse.getCode(),
                         quantity, unitCost, totalAmount, code
                 );
 
                 // Validate transaction
                 validate(invTransaction);
             } else {
+                if (quantity.doubleValue() == invTransaction.getQuantity()
+                        && unitCost.doubleValue() == invTransaction.getUnitCost()) {
+                    continue;
+                }
+                oldQuantity = invTransaction.getQuantity();
                 invTransaction.setQuantity(quantity.doubleValue());
                 invTransaction.setUnitCost(unitCost.doubleValue());
                 invTransaction.setTotalAmount(totalAmount);
             }
 
+            // Cap nhap du lieu giao dich
             existTransactionByMap.put(dto.getId(), invTransaction);
+
+            Double baseQuantity = quantity.doubleValue();
+            String baseUnit = dto.getUnit();
+            if (ObjectUtils.isNotEmpty(dto.getUnit())
+                    && ObjectUtils.isNotEmpty(itemResponse.getUnit())
+                    && !Objects.equals(dto.getUnit(), itemResponse.getUnit())
+            ) {
+                baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), dto.getUnit(), itemResponse.getUnit(), dto.getQuantity());
+                baseUnit = itemResponse.getUnit();
+
+                if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                            "Failed to convert quantity to base unit");
+                }
+            }
+
+            // Cap nhap so luong kho
+            itemWarehouseService.updateWarehouseQuantity(
+                    context, itemWarehouseByMap, baseUnit,
+                    dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
+                    baseQuantity, oldQuantity,
+                    itemWarehouseHistories
+            );
+
+            // Cap nhap so luong Lot
+            lotService.processUpdateLot(
+                    context, dto, itemResponse.getPricingMethod(),
+                    baseQuantity, oldQuantity, invHeader, invTransaction,
+                    lotMasters, lotHistories, lotTransactions, itemSiteByMap
+            );
         }
 
         // Tinh tong
         BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
 
-        // Save
+        // Save InvHeader
         invHeaderRepo.save(invHeader);
+        // Save List Lot Master
+        lotMasterRepo.saveAll(lotMasters);
+        // Save List Lot History
+        if (ObjectUtils.isNotEmpty(lotHistories)) {
+            lotHistoryRepo.saveAll(lotHistories);
+        }
+        // Save List Item Warehouse
+        itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
+        // Save List Item Warehouse History
+        if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
+            itemWarehouseHistoryRepo.saveAll(itemWarehouseHistories);
+        }
+        // Save List Inv Transaction
         repo.saveAll(existTransactionByMap.values());
     }
 
@@ -569,7 +675,7 @@ public class InvTransactionService {
             String code = generateCode(context, invHeader);
 
             InvTransaction invTransaction = buildInvTransaction(
-                    context, invHeader, dto, item,
+                    context, invHeader, dto, item.getCode(),
                     quantity, unitCost, totalAmount, code
             );
 
@@ -799,7 +905,7 @@ public class InvTransactionService {
             RequestContext context,
             InvHeader invHeader,
             PoTransactionDTO dto,
-            Item item,
+            String itemCode,
             BigDecimal quantity,
             BigDecimal unitCost,
             BigDecimal totalAmount,
@@ -810,7 +916,7 @@ public class InvTransactionService {
                 .invHeader(invHeader.getId())
                 .code(code)
                 .itemId(dto.getItemId())
-                .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
+                .itemCode(itemCode)
                 .refId(dto.getId())
                 .refCode(dto.getPoHeaderCode())
                 .unit(dto.getUnit())
@@ -834,7 +940,7 @@ public class InvTransactionService {
             RequestContext context,
             InvHeader invHeader,
             SoTransactionDTO dto,
-            Item item,
+            String itemCode,
             BigDecimal quantity,
             BigDecimal unitCost,
             BigDecimal totalAmount,
@@ -845,7 +951,7 @@ public class InvTransactionService {
                 .invHeader(invHeader.getId())
                 .code(code)
                 .itemId(dto.getItemId())
-                .itemCode(ObjectUtils.isNotEmpty(item) ? item.getCode() : null)
+                .itemCode(itemCode)
                 .refId(dto.getId())
                 .refCode(dto.getSoHeaderCode())
                 .unit(dto.getUnit())
@@ -874,5 +980,16 @@ public class InvTransactionService {
         }
         return invTotalAmount;
     }
+
+    private static Comparator<LotMaster> getComparatorBy(String pricingMethod) {
+        if (ApplicationConstants.PricingMethod.FEFO.name().equalsIgnoreCase(pricingMethod)) {
+            return Comparator.comparing(
+                    LotMaster::getExpiredDate,
+                    Comparator.nullsLast(Comparator.naturalOrder())
+            );
+        }
+        return (a, b) -> 0; // comparator "noop" - khong thay doi thu tu
+    }
+
 
 }

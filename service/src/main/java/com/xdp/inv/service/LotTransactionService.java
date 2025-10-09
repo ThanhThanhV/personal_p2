@@ -93,8 +93,17 @@ public class LotTransactionService {
         return processSaveByAdjust(context, invHeader, DTOs);
     }
 
-    public Double getPickQuantity(RequestContext context, Long invTransactionId){
-        return lotTransactionRepo.getPickByTransaction(context.getCompanyId(),invTransactionId);
+    public Double getPickQuantity(RequestContext context, Long invTransactionId) {
+        return lotTransactionRepo.getPickByTransaction(context.getCompanyId(), invTransactionId);
+    }
+
+    public Map<Long, Double> getPickQuantityByMap(RequestContext context, Set<Long> invTransactionIds) {
+        return lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> (Long) row[0],
+                        row -> (Double) row[1]
+                ));
     }
 
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
