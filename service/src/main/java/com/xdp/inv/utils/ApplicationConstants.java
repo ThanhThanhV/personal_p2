@@ -243,6 +243,7 @@ public class ApplicationConstants extends Constants {
     public enum EntityType {
         inv_header("inv_header"), // Phieu nhap kho
         inv_transaction("inv_transaction"), // Giao dich kho
+        inv_audit("inv_audit"), // Kiem ke
         lot("lot"), // Lo
         item("item"); // Hang hoa
 

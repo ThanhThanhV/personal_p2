@@ -15,11 +15,13 @@ import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -35,15 +37,17 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAuditService {
 
-    private final InvAuditRepo invAuditRepo;
-    private final InvAuditDetailRepo invAuditDetailRepo;
-    private final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
-    private final InvolveService involveService;
-    private final LotMasterRepo lotMasterRepo;
-    private final WorkflowConfigService workflowConfigService;
+    final InvAuditRepo invAuditRepo;
+    final InvAuditDetailRepo invAuditDetailRepo;
+    final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
+    final InvolveService involveService;
+    final LotMasterRepo lotMasterRepo;
 
+    final SupportService supportService;
+    final WorkflowConfigService workflowConfigService;
     final WorkflowService<InvAudit> workflowService;
 
     /**
@@ -51,11 +55,12 @@ public class InvAuditService {
      */
     @Transactional
     public InvAudit create(RequestContext context, InvAuditRequest request) {
-        log.info("Tạo mới invAudit với code: {}", request.getCode());
-        // Kiểm tra code đã tồn tại chưa
+        request.setCode(generateCode(context));
+
         if (invAuditRepo.existsByCodeAndCompanyId(request.getCode(), context.getCompanyId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_exists);
         }
+
         // Validate dữ liệu
         validateRequest(request);
         InvAudit invAudit = InvAudit.of(context, request);
@@ -337,6 +342,13 @@ public class InvAuditService {
         result.put("id", entity.getId());
 
         return result;
+    }
+
+    public String generateCode(RequestContext context) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_audit
+        );
     }
 
 }
