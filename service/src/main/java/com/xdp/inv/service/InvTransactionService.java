@@ -846,7 +846,7 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {
-        return repo.getByHeader(context.getCompanyId(), invHeader);
+        return repo.getByInvHeader(context.getCompanyId(), invHeader).toList();
     }
 
 
@@ -912,7 +912,7 @@ public class InvTransactionService {
             String code
     ) {
         return InvTransaction.builder()
-                //.id(SnowflakeId.getInstance().nextId())
+                .id(SnowflakeId.getInstance().nextId())
                 .invHeader(invHeader.getId())
                 .code(code)
                 .itemId(dto.getItemId())
@@ -947,7 +947,7 @@ public class InvTransactionService {
             String code
     ) {
         return InvTransaction.builder()
-                //.id(SnowflakeId.getInstance().nextId())
+                .id(SnowflakeId.getInstance().nextId())
                 .invHeader(invHeader.getId())
                 .code(code)
                 .itemId(dto.getItemId())

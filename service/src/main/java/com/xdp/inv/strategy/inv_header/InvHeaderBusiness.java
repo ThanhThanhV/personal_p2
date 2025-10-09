@@ -38,6 +38,7 @@ public class InvHeaderBusiness {
                 .siteId(Optional.ofNullable(dto.getFromSite()).orElse(dto.getToSite()))
                 .warehouseId(Optional.ofNullable(dto.getFromWarehouse()).orElse(dto.getToWarehouse()))
                 .expiredDate(expiredDate)
+                .location(dto.getLocation())
                 .quantity(dto.getQuantity())
                 .available(dto.getQuantity()) // Ban dau available = quantity
                 .unit(dto.getUnit())
@@ -53,6 +54,7 @@ public class InvHeaderBusiness {
         historyDTO.setLotMasterId(lotMasterDTO.getId());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMaster.class.getSimpleName());
+        historyDTO.setLocation(lotMasterDTO.getLocation());
         historyDTO.setTransCode(invHeader.getTransCode());
         historyDTO.setTransDate(new Date());
         historyDTO.setNew(true);

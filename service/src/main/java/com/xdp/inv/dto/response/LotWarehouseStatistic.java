@@ -18,6 +18,8 @@ public interface LotWarehouseStatistic {
 
     Long getWarehouseId();
 
+    String getLocation();
+
     Double getAvailable();
 
     String getTransType();

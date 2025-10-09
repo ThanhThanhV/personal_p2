@@ -13,6 +13,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,7 +42,9 @@ import java.util.List;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotMaster extends PersistableEntity<Long> {
+
     @Id
     private Long id;
     private String code;
@@ -60,6 +63,9 @@ public class LotMaster extends PersistableEntity<Long> {
     private Date receiverDate;
     //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     private Date expiredDate;
+
+    // Vi tri trong kho (Ke)
+    String location;
 
     //tổng số hàng nhập về
     @Builder.Default
@@ -131,6 +137,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(master.getSiteId())
                 .warehouseId(master.getWarehouseId())
                 .expiredDate(master.getExpiredDate())
+                .location(master.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(unit)
@@ -274,6 +281,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getFromSiteId() != null ? request.getFromSiteId() : request.getToSiteId())
                 .warehouseId(request.getFromWarehouseId() != null ? request.getFromWarehouseId() : request.getToWarehouseId())
                 .expiredDate(expiredDate)
+                .location(request.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
@@ -302,6 +310,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(request.getExpiredDate())
+                .location(request.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
