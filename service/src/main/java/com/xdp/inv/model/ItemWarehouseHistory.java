@@ -6,11 +6,13 @@ import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 @Entity
 @Setter
@@ -21,11 +23,8 @@ import org.hibernate.annotations.GenericGenerator;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "item_warehouse_history_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_history_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "item_warehouse_history_site_idx", columnList = "companyId, siteId"),
         @Index(name = "item_warehouse_history_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_history_item_site_idx", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_warehouse_history_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "item_warehouse_history_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,8 +32,6 @@ import org.hibernate.annotations.GenericGenerator;
 public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     Long id;
 
     Long warehouseId;
@@ -103,6 +100,33 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
                 .unit(unit)
                 .available(available) // So luong da tong hop tu tat ca Lot cung type
                 .build();
+    }
+
+    public static ItemWarehouseHistory buildHistory(RequestContext context, ItemWareHouse itemWarehouse, boolean beforeChange) {
+        ItemWarehouseHistory history = ItemWarehouseHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .itemId(itemWarehouse.getItemId())
+                .unit(itemWarehouse.getUnit())
+                .siteId(itemWarehouse.getSiteId())
+                .warehouseId(itemWarehouse.getWarehouseId())
+                .available(itemWarehouse.getAvailable())
+                .onHand(itemWarehouse.getOnHand())
+                .allocated(itemWarehouse.getAllocated())
+                .build();
+
+        if (beforeChange) {
+            history.setAvailable(-itemWarehouse.getAvailable());
+            history.setOnHand(-itemWarehouse.getOnHand());
+            history.setAllocated(-itemWarehouse.getAllocated());
+        }
+
+        return history;
     }
 
 }

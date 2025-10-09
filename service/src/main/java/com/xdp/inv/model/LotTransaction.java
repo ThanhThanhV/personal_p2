@@ -126,6 +126,28 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(request.getTransCode()).build();
     }
 
+    public static LotTransaction build(RequestContext context, InvHeader invHeader, InvTransaction invTransaction, LotMaster lotMaster, Double quantity) {
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .invHeader(invHeader.getId())
+                .invTransactionId(invTransaction.getId())
+                .transCode(invHeader.getTransCode())
+                .lotId(lotMaster.getId())
+                .itemId(invTransaction.getItemId())
+                .warehouseId(invTransaction.getFromWarehouse())
+                .siteId(invTransaction.getFromSite())
+                .unit(lotMaster.getUnit())
+                .quantity(quantity)
+                .unitCost(lotMaster.getUnitCost())
+                .status(ApplicationConstants.STATE_ACTIVE)
+                .build();
+    }
+
     public void updateFrom(RequestContext context, LotPickItem item) {
         setQuantity(item.getPick());
         setUnit(item.getUnit());

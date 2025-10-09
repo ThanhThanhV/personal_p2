@@ -89,6 +89,21 @@ public class InvHeaderBusiness {
         return history;
     }
 
+    public static ItemWarehouseHistoryDTO buildItemWarehouseHistory(ItemWarehouseDTO dto, boolean beforeChange) {
+        ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
+
+        if (beforeChange) {
+            history.setAvailable(-history.getAvailable());
+            history.setAllocated(-history.getAllocated());
+            history.setOnHand(-history.getOnHand());
+        }
+
+        history.setId(null);
+        history.setVersion(0L);
+        history.setNew(true);
+        return history;
+    }
+
     private static ItemSiteHistoryDTO buildItemSiteHistory(ItemSiteDTO dto) {
         ItemSiteHistoryDTO history = MapperUtils.copy(dto, new ItemSiteHistoryDTO());
         history.setId(null);

@@ -151,7 +151,8 @@ public class GoodsIssuesCalculationStrategy
                 return;
             }
 
-            processItemWarehouseHistories.add(InvHeaderBusiness.buildItemWarehouseHistory(itemWarehouseDTO));
+            // Tao ra lich su truoc khi thay doi
+            processItemWarehouseHistories.add(InvHeaderBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
 
             List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.getOrDefault(itemWarehouseKey, new ArrayList<>());
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
@@ -170,6 +171,9 @@ public class GoodsIssuesCalculationStrategy
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
             itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
             itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+
+            // Tao ra lich su sau khi thay doi
+            processItemWarehouseHistories.add(InvHeaderBusiness.buildItemWarehouseHistory(itemWarehouseDTO, false));
 
             // Gan lai du lieu duoc cap nhap
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);

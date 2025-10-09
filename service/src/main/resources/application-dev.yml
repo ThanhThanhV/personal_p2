@@ -222,6 +222,13 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
+    scm-so:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-so
+      cache:
+        expires: 5
+        expiresAfter: write
 
 otel:
   service:

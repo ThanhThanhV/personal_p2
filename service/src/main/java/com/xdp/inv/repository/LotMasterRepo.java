@@ -245,6 +245,24 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("status") Integer status);
 
     @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND lot.itemId IN :itemIds
+                AND lot.warehouseId IN :warehouseIds
+                AND lot.siteId IN :siteIds
+                AND lot.status = 1
+                AND lot.available > 0
+            ORDER BY lot.createDate ASC
+            """)
+    Stream<LotMaster> findDataBy(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds
+    );
+
+    @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
                     lot.index, lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate,

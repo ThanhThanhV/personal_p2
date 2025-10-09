@@ -1,15 +1,11 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotActionInfo;
-import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.ItemResponse;
-import com.xdp.inv.dto.response.LotAllocationResponse;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
-import com.xdp.inv.dto.response.LotPickResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.*;
@@ -17,12 +13,16 @@ import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -847,6 +847,99 @@ public class LotService {
         result.put("totalQuantity", expiredActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
 
         return result;
+    }
+
+    public void processUpdateLot(
+            RequestContext context,
+            SoTransactionDTO dto,
+            String pricingMethod,
+            double baseQuantity,
+            double oldQuantity,
+            InvHeader invHeader,
+            InvTransaction invTransaction,
+            List<LotMaster> lotMasters,
+            List<LotHistory> lotHistories,
+            List<LotTransaction> lotTransactions,
+            Map<String, ItemSite> itemSiteByMap
+    ) {
+        double remainQuantity = baseQuantity - oldQuantity;
+
+        // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
+        List<LotMaster> lotMasterBy = lotMasters.stream()
+                .filter(lot -> lot.getQuantity() > 0
+                        && Objects.equals(lot.getItemId(), dto.getItemId())
+                        && Objects.equals(lot.getSiteId(), dto.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), dto.getWarehouseId()))
+                .sorted(getComparatorBy(pricingMethod))
+                .toList();
+
+        for (LotMaster lot : lotMasterBy) {
+            if (remainQuantity <= 0) break;
+
+            // Lay gia theo phuong phap
+            double itemPrice = getPriceByMethod(lot, pricingMethod, itemSiteByMap);
+
+            double available = Optional.ofNullable(lot.getAvailable()).orElse(0D);
+            if (available <= 0) continue;
+
+            double deduct = Math.min(available, remainQuantity);
+
+            // Ghi lai giam truoc
+            lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
+                    ApplicationConstants.Command.DECREASE.name(), false));
+
+            if (itemPrice > 0) {
+                lot.setUnitCost(itemPrice);
+            }
+
+            // Cap nhap lot
+            double newAvailable = available - deduct;
+            lot.setAvailable(newAvailable);
+
+            remainQuantity -= deduct;
+
+            // Ghi lai tang sau
+            lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
+                    ApplicationConstants.Command.INCREASE.name(), true));
+
+            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
+            invTransaction.setLotId(lot.getId());
+        }
+
+        if (remainQuantity > 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+        }
+    }
+
+    private Double getPriceByMethod(LotMaster lot, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
+        String itemSiteKey = StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
+        ItemSite itemSite = itemSiteByMap.get(itemSiteKey);
+        if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
+
+        String method = StringUtils.upperCase(pricingMethod, Locale.ROOT);
+
+        return switch (method) {
+            case "AVG", "AVERAGE" -> itemSite.getAverageCost();
+            case "FIFO", "LIFO", "FEFO" -> itemSite.getLastCost();
+            case "SC" -> itemSite.getStandardCost();
+            default -> {
+                log.warn("---> LotService.getPriceByMethod() ---> Unknown pricing method: {}", method);
+                yield itemSite.getLastCost(); // fallback
+            }
+        };
+    }
+
+    // Comparator FEFO / FIFO / LIFO
+    private static Comparator<LotMaster> getComparatorBy(String pricingMethod) {
+        if (ObjectUtils.isEmpty(pricingMethod)) return (a, b) -> 0;
+
+        return switch (pricingMethod.toUpperCase()) {
+            case "FEFO" -> Comparator.comparing(LotMaster::getExpiredDate,
+                    Comparator.nullsLast(Comparator.naturalOrder()));
+            case "FIFO" -> Comparator.comparing(LotMaster::getCreateDate);
+            case "LIFO" -> Comparator.comparing(LotMaster::getCreateDate).reversed();
+            default -> (a, b) -> 0;
+        };
     }
 
 }

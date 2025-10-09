@@ -9,6 +9,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
@@ -20,6 +22,10 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId")
     List<ItemExchange> findActiveByItem(@Param("companyId") Long companyId,
                                         @Param("itemId") Long itemId);
+
+    @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId IN :itemIds")
+    Stream<ItemExchange> findActiveByItems(@Param("companyId") Long companyId,
+                                           @Param("itemIds") Set<Long> itemIds);
 
     @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId AND e.fromUnit = :fromUnit AND e.toUnit = :toUnit")
     Optional<ItemExchange> findByUnique(@Param("companyId") Long companyId,
