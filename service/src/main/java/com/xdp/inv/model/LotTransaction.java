@@ -100,7 +100,6 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
-                .status(ApplicationConstants.STATUS_NEW)
                 .build();
     }
 
@@ -123,10 +122,14 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .quantity(item.getQuantity())
                 .unitCost(item.getUnitCost())
                 .expiredDate(request.getPickExpiredDate())
-                .transCode(request.getTransCode()).build();
+                .transCode(request.getTransCode())
+                .build();
     }
 
-    public static LotTransaction build(RequestContext context, InvHeader invHeader, InvTransaction invTransaction, LotMaster lotMaster, Double quantity) {
+    public static LotTransaction build(
+            RequestContext context, InvHeader invHeader,
+            InvTransaction invTransaction, LotMaster lotMaster, Double quantity
+    ) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -144,7 +147,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unit(lotMaster.getUnit())
                 .quantity(quantity)
                 .unitCost(lotMaster.getUnitCost())
-                .status(ApplicationConstants.STATE_ACTIVE)
+                .status(ApplicationConstants.STATUS_NEW)
                 .build();
     }
 

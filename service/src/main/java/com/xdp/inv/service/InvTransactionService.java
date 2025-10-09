@@ -576,6 +576,10 @@ public class InvTransactionService {
         if (ObjectUtils.isNotEmpty(lotHistories)) {
             lotHistoryRepo.saveAll(lotHistories);
         }
+        // Save List Lot Transaction
+        if (ObjectUtils.isNotEmpty(lotTransactions)) {
+            lotTransactionRepo.saveAll(lotTransactions);
+        }
         // Save List Item Warehouse
         itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
         // Save List Item Warehouse History
