@@ -109,12 +109,12 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                 @Param("invTransactionId") Long invTransactionId);
 
     @Query("""
-                SELECT la.invTransactionId, SUM(la.quantity)
+                SELECT la.lotId, SUM(la.quantity)
                 FROM LotTransaction la
                 WHERE la.companyId = :companyId
                   AND la.invTransactionId IN :invTransactionIds
                   AND la.status = 5
-                GROUP BY la.invTransactionId
+                GROUP BY la.lotId
             """)
     List<Object[]> getPickByTransactionsRaw(@Param("companyId") Long companyId,
                                             @Param("invTransactionIds") Set<Long> invTransactionIds);
