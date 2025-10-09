@@ -5,14 +5,17 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
-import jakarta.persistence.*;
+import com.xdp.lib.utils.SnowflakeId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 import java.math.BigDecimal;
 
@@ -38,8 +41,6 @@ import java.math.BigDecimal;
 public class InvTransaction extends PersistableEntity<Long> {
 
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
     Long id;
 
     String code;
@@ -80,6 +81,7 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     public static InvTransaction of(RequestContext context, InvTransactionRequest dto, Item item) {
         return InvTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -105,6 +107,7 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     public static InvTransaction of(RequestContext context, InvTransactionRequest dto) {
         return InvTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

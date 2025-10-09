@@ -13,6 +13,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -39,6 +40,7 @@ import java.util.Optional;
         @Index(name = "lot_his_parent_idx", columnList = "companyId, parentType, parentId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotHistory extends PersistableEntity<Long> {
     @Id
     private Long id;
@@ -53,6 +55,8 @@ public class LotHistory extends PersistableEntity<Long> {
     private String command;
     private String type;
     private String description;
+    // Vi tri trong kho (Ke)
+    String location;
     //số lượng
     private Double quantity;
     private String transactionRef;
@@ -92,6 +96,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(master.getLocation())
                 .quantity(master.getAvailable())
                 .itemId(master.getItemId())
                 .unitCost(master.getUnitCost())
@@ -136,6 +141,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
                 .quantity(-sourceLot.getQuantity())
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -173,6 +179,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -210,6 +217,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -249,6 +257,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(unitCost)
@@ -286,6 +295,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(lot.getLocation())
                 .quantity(Math.abs(quantity))
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
@@ -321,6 +331,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(lot.getLocation())
                 .quantity(lot.getAvailable())
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
@@ -344,6 +355,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(new Date())
                 .unitCost(lotMaster.getUnitCost())
                 .unit(lotMaster.getUnit())
+                .location(lotMaster.getLocation())
                 .isNew(true)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

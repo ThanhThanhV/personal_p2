@@ -27,6 +27,7 @@ public class WarehouseTransactionStatsDTO {
     private Long fromWarehouse;
     private Long toSite;
     private Long toWarehouse;
+    private String location;
     private Double quantity;
     private String unit;
     private Double unitCost;

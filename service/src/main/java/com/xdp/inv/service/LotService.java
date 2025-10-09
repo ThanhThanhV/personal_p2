@@ -854,15 +854,15 @@ public class LotService {
             SoTransactionDTO dto,
             String pricingMethod,
             double baseQuantity,
-            double oldQuantity,
             InvHeader invHeader,
             InvTransaction invTransaction,
             List<LotMaster> lotMasters,
             List<LotHistory> lotHistories,
             List<LotTransaction> lotTransactions,
+            Map<Long, Double> lotAvailableByMap,
             Map<String, ItemSite> itemSiteByMap
     ) {
-        double remainQuantity = baseQuantity - oldQuantity;
+        double remainQuantity = baseQuantity;
 
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMaster> lotMasterBy = lotMasters.stream()
@@ -879,8 +879,15 @@ public class LotService {
             // Lay gia theo phuong phap
             double itemPrice = getPriceByMethod(lot, pricingMethod, itemSiteByMap);
 
-            double available = Optional.ofNullable(lot.getAvailable()).orElse(0D);
-            if (available <= 0) continue;
+            double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
+            double restoreAvailable = lotAvailableByMap.getOrDefault(lot.getId(), 0D);
+
+            double available = currentAvailable + restoreAvailable;
+            lot.setAvailable(available); // Gan de tao lich su ban dau
+
+            if (available <= 0) {
+                continue;
+            }
 
             double deduct = Math.min(available, remainQuantity);
 

@@ -43,6 +43,9 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
     Date expiredDate;
 
+    // Vi tri trong kho (Ke)
+    String location;
+
     // Tong so hang nhap ve
     @Builder.Default
     Double quantity = 0D;
@@ -67,7 +70,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeader, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, Double quantity, Double available, String unit, Double unitCost, BigDecimal totalAmount,
+                        Date expiredDate, String location, Double quantity, Double available, String unit, Double unitCost, BigDecimal totalAmount,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
@@ -83,9 +86,11 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.warehouseId = warehouseId;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
+        this.location = location;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
+        this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
