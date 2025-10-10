@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -17,37 +18,64 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class WarehouseTransactionStatsDTO {
-    private Long id;
-    private String code;
-    private Long invHeader;
-    private Long itemId;
-    private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
-    private String location;
-    private Double quantity;
-    private String unit;
-    private Double unitCost;
-    private BigDecimal totalAmount;
-    private String state;
-    
+
+    Long id;
+
+    String code;
+
+    Long refId;
+
+    String refCode;
+
+    Long invHeader;
+
+    Long itemId;
+
+    String itemCode;
+
+    Long fromSite;
+
+    Long fromWarehouse;
+
+    Long toSite;
+
+    Long toWarehouse;
+
+    String location;
+
+    Double quantity;
+
+    String unit;
+
+    Double unitCost;
+
+    BigDecimal totalAmount;
+
+    String state;
+
     // From InvHeader
-    private String period;
-    private String transaction;
-    private String transCode;
-    private String type;
-    
+    String period;
+
+    String transaction;
+
+    String transCode;
+
+    String type;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date transDate;
-    
+    Date transDate;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date createDate;
-    
-    private Integer status;
-    private Long companyId;
-    private String createBy;
-    private String updateBy;
+    Date createDate;
+
+    Integer status;
+
+    Long companyId;
+
+    String createBy;
+
+    String updateBy;
+
 }

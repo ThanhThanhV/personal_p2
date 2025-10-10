@@ -12,6 +12,11 @@ public interface ItemTransactionResponse {
      * Lấy ID của transaction
      */
     Long getId();
+
+    Long getRefId();
+
+    String getRefCode();
+
     /**
      * Lấy ID của item
      */
@@ -82,4 +87,5 @@ public interface ItemTransactionResponse {
     Date getCreateDate();
 
     Date getModifiedDate();
+
 }
