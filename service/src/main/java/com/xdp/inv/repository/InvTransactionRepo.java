@@ -47,6 +47,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT
                     trans.id AS id,
+                    trans.refId AS refId,
+                    trans.refCode AS refCode,
                     trans.itemId AS itemId,
                     trans.invHeader AS invHeader,
                     i.name AS itemName,
@@ -74,6 +76,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT
                     trans.id AS id,
+                    trans.refId AS refId,
+                    trans.refCode AS refCode,
                     trans.itemId AS itemId,
                     trans.invHeader AS invHeader,
                     i.name AS itemName,
@@ -101,6 +105,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT
                     trans.id AS id,
+                    trans.refId AS refId,
+                    trans.refCode AS refCode,
                     trans.itemId AS itemId,
                     trans.invHeader AS invHeader,
                     i.name AS itemName,
@@ -149,8 +155,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
-                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
-                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeader,
+                trans.itemId, trans.itemCode, it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
                 trans.location, trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
@@ -182,8 +188,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
-                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
-                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeader,
+                trans.itemId, trans.itemCode, it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
                 trans.location, trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
@@ -206,8 +212,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
-                trans.id, trans.code, header.type, trans.invHeader, trans.itemId, trans.itemCode,
-                it.unit AS unitBase, it.shelfLife AS shelfLife,
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeader,
+                trans.itemId, trans.itemCode, it.unit AS unitBase, it.shelfLife AS shelfLife,
                 it.pricingMethod, header.transaction, header.transCode, header.transDate,
                 trans.fromSite, trans.fromWarehouse, trans.toSite, trans.toWarehouse, trans.lotId,
                 trans.location, trans.quantity, trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
@@ -292,7 +298,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
      */
     @Query("""
                 SELECT NEW com.xdp.inv.dto.response.WarehouseTransactionStatsDTO(
-                    t.id, t.code, t.invHeader, t.itemId, t.itemCode, t.fromSite, t.fromWarehouse, t.toSite, t.toWarehouse,
+                    t.id, t.code, t.refId, t.refCode, t.invHeader, t.itemId, t.itemCode, t.fromSite, t.fromWarehouse, t.toSite, t.toWarehouse,
                     t.location, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
                     h.transCode, h.type, h.transDate,
                     t.createDate, t.status, t.companyId, t.createBy, t.updateBy
@@ -319,7 +325,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
      */
     @Query("""
                 SELECT NEW com.xdp.inv.dto.response.WarehouseTransactionStatsDTO(
-                    t.id, t.code, t.invHeader, t.itemId, t.itemCode, t.fromSite, t.fromWarehouse, t.toSite, t.toWarehouse,
+                    t.id, t.code, t.refId, t.refCode, t.invHeader, t.itemId, t.itemCode, t.fromSite, t.fromWarehouse, t.toSite, t.toWarehouse,
                     t.location, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
                     h.transCode, h.type, h.transDate,
                     t.createDate, t.status, t.companyId, t.createBy, t.updateBy

@@ -22,6 +22,10 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String type;
 
+    Long refId;
+
+    String refCode;
+
     Long invHeader;
 
     Long itemId;
@@ -68,7 +72,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     Integer headerStatus;
 
-    public InvTransactionDTO(Long id, String code, String type, Long invHeader,
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeader,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife,
                              String pricingMethod, String transaction, String transCode, Date transDate,
                              Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
@@ -79,6 +83,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.id = id;
         this.code = code;
         this.type = type;
+        this.refId = refId;
+        this.refCode = refCode;
         this.invHeader = invHeader;
         this.itemId = itemId;
         this.itemCode = itemCode;
