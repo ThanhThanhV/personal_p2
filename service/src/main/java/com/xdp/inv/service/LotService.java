@@ -19,7 +19,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
+import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -851,7 +851,7 @@ public class LotService {
 
     public void processUpdateLot(
             RequestContext context,
-            SoTransactionDTO dto,
+            DoTransactionDTO dto,
             String pricingMethod,
             double baseQuantity,
             InvHeader invHeader,

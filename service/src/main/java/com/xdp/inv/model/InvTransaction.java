@@ -6,6 +6,8 @@ import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_po.sdk.dto.GrnTransactionDTO;
+import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -129,6 +131,75 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .totalAmount(dto.getTotalAmount())
                 .state(dto.getState())
                 .build();
+    }
+
+    private static InvTransaction baseBuilder(
+            RequestContext context,
+            InvHeader invHeader,
+            String itemCode,
+            BigDecimal quantity,
+            BigDecimal unitCost,
+            BigDecimal totalAmount,
+            String code
+    ) {
+        return InvTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invHeader(invHeader.getId())
+                .code(code)
+                .itemCode(itemCode)
+                .quantity(quantity.doubleValue())
+                .unitCost(unitCost.doubleValue())
+                .totalAmount(totalAmount)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .version(0L)
+                .isNew(true)
+                .build();
+    }
+
+    public static InvTransaction build(
+            RequestContext context,
+            InvHeader invHeader,
+            GrnTransactionDTO dto,
+            String itemCode,
+            BigDecimal quantity,
+            BigDecimal unitCost,
+            BigDecimal totalAmount,
+            String code
+    ) {
+        InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
+        invTransaction.setItemId(dto.getItemId());
+        invTransaction.setRefId(dto.getPoHeaderId());
+        invTransaction.setRefCode(dto.getPoHeaderCode());
+        invTransaction.setUnit(dto.getUnit());
+        invTransaction.setFromWarehouse(dto.getWarehouseId());
+        invTransaction.setFromSite(dto.getSiteId());
+        invTransaction.setStatus(dto.getStatus());
+        return invTransaction;
+    }
+
+    public static InvTransaction build(
+            RequestContext context,
+            InvHeader invHeader,
+            DoTransactionDTO dto,
+            String itemCode,
+            BigDecimal quantity,
+            BigDecimal unitCost,
+            BigDecimal totalAmount,
+            String code
+    ) {
+        InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
+        invTransaction.setItemId(dto.getItemId());
+        invTransaction.setRefId(dto.getSoHeaderId());
+        invTransaction.setRefCode(dto.getSoHeaderCode());
+        invTransaction.setUnit(dto.getUnit());
+        invTransaction.setFromWarehouse(dto.getWarehouseId());
+        invTransaction.setFromSite(dto.getSiteId());
+        invTransaction.setStatus(dto.getStatus());
+        return invTransaction;
     }
 
     public void updateFrom(RequestContext context, InvTransactionRequest dto) {

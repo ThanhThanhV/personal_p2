@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.math.BigDecimal;
-
 @Setter
 @Getter
 @Builder
@@ -13,7 +11,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvTransactionSoRequest {
+public class InvTransactionGrnRequest {
 
     // Loai: HEADER/ITEM
     String type;
@@ -26,11 +24,5 @@ public class InvTransactionSoRequest {
 
     // Don gia
     Double unitCost;
-
-    // Giam gia
-    BigDecimal discount;
-
-    // Tong tien giam gia
-    BigDecimal totalAmountDiscount;
 
 }
