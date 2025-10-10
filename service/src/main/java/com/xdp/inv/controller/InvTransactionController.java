@@ -1,9 +1,9 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvTransactionPoRequest;
+import com.xdp.inv.dto.request.InvTransactionGrnRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
-import com.xdp.inv.dto.request.InvTransactionSoRequest;
+import com.xdp.inv.dto.request.InvTransactionDoRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -59,30 +59,30 @@ public class InvTransactionController {
         }
     }
 
-    @PutMapping("/process-save/by-po/{invHeaderId}")
+    @PutMapping("/process-save/by-grn/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveByPO(
+    public ResponseEntity<?> processSaveByGRN(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
-            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionPoRequest> requests) {
+            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionGrnRequest> requests) {
         try {
-            itemTransactionService.processSaveByPO(RequestContext.of(cid, uid), invHeaderId, requests);
+            itemTransactionService.processSaveByGRN(RequestContext.of(cid, uid), invHeaderId, requests);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
-    @PutMapping("/process-save/by-so/{invHeaderId}")
+    @PutMapping("/process-save/by-do/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveBySO(
+    public ResponseEntity<?> processSaveByDO(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
-            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionSoRequest> requests) {
+            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionDoRequest> requests) {
         try {
-            itemTransactionService.processSaveBySO(RequestContext.of(cid, uid), invHeaderId, requests);
+            itemTransactionService.processSaveByDO(RequestContext.of(cid, uid), invHeaderId, requests);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

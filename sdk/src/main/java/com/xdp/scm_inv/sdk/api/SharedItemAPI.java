@@ -13,7 +13,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 import java.util.List;
 
 @Service
-public class ShareItemAPI extends XDPAbstractApiClient {
+public class SharedItemAPI extends XDPAbstractApiClient {
 
     @Value("${nspace.service.scm-inv.URL:nothing}")
     private String scmInvServiceURL;
@@ -21,7 +21,7 @@ public class ShareItemAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public ShareItemAPI(RestTemplateBuilder builder) {
+    public SharedItemAPI(RestTemplateBuilder builder) {
         super(builder);
     }
 
@@ -29,12 +29,12 @@ public class ShareItemAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public List<ItemDTO> getByIds(RequestContext context, List<Long> ids) {
+    public List<ItemDTO> getByIds(Long cid, String uid, List<Long> ids) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, ids, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
