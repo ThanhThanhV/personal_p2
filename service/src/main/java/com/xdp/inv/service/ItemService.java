@@ -67,7 +67,7 @@ public class ItemService {
     public Item create(RequestContext context, ItemRequest request) {
         validateItemRequest(context, request);
         // Generate code using new architecture
-        String code = generateItemCode(context, request);
+        String code = ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
         request.setCode(code);
         // Check code uniqueness after generation
         checkCodeExists(context, request);
