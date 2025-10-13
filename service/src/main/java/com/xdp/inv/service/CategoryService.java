@@ -127,7 +127,6 @@ public class CategoryService {
         return cacheService.getCategoryById(context.getCompanyId(), id);
     }
 
-
     @Transactional(readOnly = true)
     public Page<Category> findByType(RequestContext context, String type, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);

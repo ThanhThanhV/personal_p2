@@ -299,8 +299,9 @@ public class ItemService {
             // Pre-load categories for all items to optimize performance
             Set<Long> allCategoryIds = items.stream()
                     .flatMap(item -> Stream.of(item.getGoodsTypeId(), item.getGoodsGroupId(), item.getGoodsOriginId()))
-                    .filter(id -> id != null)
+                    .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
+
             // Cache categories for batch processing
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, allCategoryIds);
             Map<Long, BaseCategory> categoryMap = categories.stream().collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
@@ -374,6 +375,7 @@ public class ItemService {
             if (!update && item.getCode() != null && !item.getCode().isEmpty() && existItems.contains(item.getCode())) {
                 error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_exists_code.getMsg()));
             }
+            // Nhom hang hoa
             if (item.getGoodsGroupId() == null) {
                 error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_group.getMsg()));
             } else {
@@ -381,11 +383,28 @@ public class ItemService {
                     error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_group.getMsg()));
                 }
             }
+            // Loai hang hoa
             if (item.getGoodsTypeId() == null) {
                 error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_type.getMsg()));
             } else {
                 if (!categoryMap.containsKey(item.getGoodsTypeId())) {
                     error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_type.getMsg()));
+                }
+            }
+            // Nguon goc hang hoa
+            if (item.getGoodsOriginId() == null) {
+                error.put("goodsOrigin", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_origin.getMsg()));
+            } else {
+                if (!categoryMap.containsKey(item.getGoodsOriginId())) {
+                    error.put("goodsOrigin", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_origin.getMsg()));
+                }
+            }
+            // Thuoc tinh hang hoa
+            if (item.getGoodsPropertyId() == null) {
+                error.put("goodsProperty", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_property.getMsg()));
+            } else {
+                if (!categoryMap.containsKey(item.getGoodsPropertyId())) {
+                    error.put("goodsProperty", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_property.getMsg()));
                 }
             }
             if (ObjectUtils.isEmpty(item.getPricingMethod())) {
@@ -398,12 +417,27 @@ public class ItemService {
             if (ObjectUtils.isEmpty(item.getUnit())) {
                 error.put("unit", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_unit.getMsg()));
             }
-            if (ObjectUtils.isEmpty(item.getMinOnHand())) {
+            if (ObjectUtils.isEmpty(item.getName())) {
+                error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_name.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getMinOnHand()) || item.getMinOnHand() < 0) {
                 error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand.getMsg()));
             }
-            if (ObjectUtils.isEmpty(item.getMaxOnHand())) {
+            if (ObjectUtils.isEmpty(item.getMaxOnHand()) || item.getMaxOnHand() < 0) {
                 error.put("maxOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand.getMsg()));
             }
+            if (ObjectUtils.isNotEmpty(item.getMinOnHand())
+                    && ObjectUtils.isNotEmpty(item.getMaxOnHand())
+                    && item.getMinOnHand() > item.getMaxOnHand()) {
+                error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getAccountId())) {
+                error.put("accountId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_account_id.getMsg()));
+            }
+            if (ObjectUtils.isEmpty(item.getLeadTime())) {
+                error.put("leadTime", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_lead_time.getMsg()));
+            }
+
             return error;
         } catch (Exception ex) {
             log.error("Failed to validate items batch", ex);
@@ -419,6 +453,21 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_unit_required);
         }
+        if (ObjectUtils.isEmpty(request.getAccountId())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
+        }
+        if (ObjectUtils.isEmpty(request.getLeadTime())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_lead_time);
+        }
+        if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand);
+        }
+        if (ObjectUtils.isEmpty(request.getMaxOnHand()) || request.getMaxOnHand() < 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand);
+        }
+        if (request.getMinOnHand() > request.getMaxOnHand()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
+        }
 
         // Additional business validations can be added here
         validateCategories(context, request);
@@ -429,8 +478,9 @@ public class ItemService {
         Set<Long> categoryIds = Stream.of(
                 request.getGoodsTypeId(),
                 request.getGoodsGroupId(),
-                request.getGoodsOriginId()
-        ).filter(id -> id != null).collect(Collectors.toSet());
+                request.getGoodsOriginId(),
+                request.getGoodsPropertyId()
+        ).filter(Objects::nonNull).collect(Collectors.toSet());
 
         if (!categoryIds.isEmpty()) {
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
