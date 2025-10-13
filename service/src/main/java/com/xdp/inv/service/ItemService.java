@@ -434,8 +434,8 @@ public class ItemService {
             if (ObjectUtils.isEmpty(item.getAccountId())) {
                 error.put("accountId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_account_id.getMsg()));
             }
-            if (ObjectUtils.isEmpty(item.getLeadTime())) {
-                error.put("leadTime", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_lead_time.getMsg()));
+            if (ObjectUtils.isEmpty(item.getShelfLife())) {
+                error.put("shelfLife", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_shelf_life.getMsg()));
             }
 
             return error;
@@ -456,8 +456,8 @@ public class ItemService {
         if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
         }
-        if (ObjectUtils.isEmpty(request.getLeadTime())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_lead_time);
+        if (ObjectUtils.isEmpty(request.getShelfLife())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_shelf_life);
         }
         if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand);
