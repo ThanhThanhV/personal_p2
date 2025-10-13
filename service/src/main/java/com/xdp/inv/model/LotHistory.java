@@ -54,7 +54,10 @@ public class LotHistory extends PersistableEntity<Long> {
     private String action;
     private String command;
     private String type;
+
+    @Column(columnDefinition = "text")
     private String description;
+
     // Vi tri trong kho (Ke)
     String location;
     //số lượng
