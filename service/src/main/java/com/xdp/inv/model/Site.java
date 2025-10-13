@@ -32,6 +32,8 @@ public class Site extends PersistableEntity<Long> {
     private String code;
     private String name;
     private String address;
+
+    @Column(columnDefinition = "text")
     private String description;
 
     public static Site of(RequestContext context, SiteRequest dto) {

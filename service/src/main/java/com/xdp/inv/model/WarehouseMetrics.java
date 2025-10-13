@@ -2,10 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.PersistableEntity;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -63,5 +60,8 @@ public class WarehouseMetrics extends PersistableEntity<Long> {
     // Additional metrics
     private Long transactionCount;
     private String unit;
+
+    @Column(columnDefinition = "text")
     private String description;
+
 }

@@ -46,6 +46,8 @@ public class Category extends PersistableEntity<Long> {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> locale;
     //person, material, function...
+
+    @Column(columnDefinition = "text")
     private String description;
 
 

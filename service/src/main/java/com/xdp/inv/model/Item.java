@@ -44,7 +44,10 @@ public class Item extends PersistableEntity<Long> {
     private String code;
     private String sku;
     private String name;
+
+    @Column(columnDefinition = "text")
     private String description;
+
     //base unit
     private String unit;
     //Loại hàng hóa
