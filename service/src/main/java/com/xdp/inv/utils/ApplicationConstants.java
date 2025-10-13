@@ -387,7 +387,7 @@ public class ApplicationConstants extends Constants {
         item_validate_required_max_on_hand("6210", "item.validate.required.max_on_hand", "item.validate.required.max_on_hand"),
         item_validate_required_standard_cost("6211", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
         item_validate_required_account_id("6212", "item.validate.required.account_id", "item.validate.required.account_id"),
-        item_validate_required_lead_time("6213", "item.validate.required.lead_time", "item.validate.required.lead_time"),
+        item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
         item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
         item_validate_not_found_origin("6302", "item.validate.not_found.origin", "item.validate.not_found.origin"),
