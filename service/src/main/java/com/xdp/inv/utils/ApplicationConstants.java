@@ -1,20 +1,26 @@
 package com.xdp.inv.utils;
 
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Optional;
 import java.util.Set;
 
 public class ApplicationConstants extends Constants {
 
     // Status Workflow
-    public static final int STATUS_APPROVED = 1;
-    public static final int STATUS_PENDING = 2;
-    public static final int STATUS_REJECTED = 3;
-    public static final int STATUS_CANCELLED = 4;
-    public static final int STATUS_NEW = 5;
-    public static final int STATUS_RE_OPEN = 6;
+    public static final Integer STATUS_APPROVED = 1;
+    public static final Integer STATUS_PENDING = 2;
+    public static final Integer STATUS_REJECTED = 3;
+    public static final Integer STATUS_CANCELLED = 4;
+    public static final Integer STATUS_NEW = 5;
+    public static final Integer STATUS_RE_OPEN = 6;
+    public static final Integer STATUS_EXPIRED = 7;
+    public static final Integer STATUS_REQUEST = 8;
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
@@ -23,16 +29,19 @@ public class ApplicationConstants extends Constants {
             STATUS_NEW,
             STATUS_RE_OPEN
     );
-    // Status Business
-    public static final int STATUS_ACTIVE = 1;
-    public static final int STATUS_INACTIVE = 0;
-    public static final int STATUS_DELETE = 0;
 
-    public static final Integer APPROVED = 1;
-    public static final Integer PENDING = 2;
-    public static final Integer REJECTED = 3;
-    public static final Integer CANCELED = 4;
-    public static final Integer INIT = 5;
+
+    /**
+     * AVERAGE
+     * FIFO: First in first out
+     * LIFO: Last in last out
+     * FEFO: First Expired first out
+     * LOT
+     */
+
+    public enum PricingMethod {
+        AVERAGE, FIFO, LIFO, FEFO, LOT, SC
+    }
 
     public enum ReaderType {
         excel, rest, list
@@ -46,6 +55,7 @@ public class ApplicationConstants extends Constants {
     public enum AuditRole {
         admin, member
     }
+
 
     /**
      * INIT: khởi tạo ,
@@ -63,23 +73,95 @@ public class ApplicationConstants extends Constants {
     }
 
     /**
-     * GRN - Goods Receipt Note Phiếu nhập kho
-     * GI - Goods Issue Xuất kho
-     * ADJUSTMENT - Điều chỉnh tồn kho
-     * TRANSFER - Điều chuyển
-     * SPLIT - Tách lot
-     * MERGE - Gộp lot
-     * CREATE - Tạo lot mới
+     * GR - Goods Receipt Phiếu nhập kho
+     * GR-DIRECT - Nhập kho trực tiếp không tham chiếu chứng từ
+     * GR-PO - Nhập kho từ đơn mua hàng -> lấy giá từ PO
+     * GR-PROD - Nhập kho thành phẩm/BTP từ sản xuất
+     * GR-RETURN Nhập kho từ khách hàng trả lại
+     * GR-SUB  Nhập kho TP/BTP/Vật tư sau gia công
+     * GR-ICR Nhập kho từ mua nội bộ
      */
-    public enum InventoryType {
-        GRN, GI, ADJUSTMENT, TRANSFER, SPLIT, MERGE, CREATE
+    public enum GR {
+        DIRECT, PO, PROD, RETURN, SUB, ICR
+    }
+
+    /**
+     * TRN      - Điều chuyển
+     * TRN-IN   - Điều chuyển kho trong nhà máy
+     */
+    public enum TRN {
+        IN
+    }
+
+    /**
+     * ADJ - Điều chỉnh
+     * ADJ-IN  - Nhập kho điều chỉnh (Điều chỉnh tăng)
+     * ADJ-OUT - Xuất  kho điều chỉnh (Điều chỉnh giảm)
+     */
+    public enum ADJ {
+        IN, OUT
+    }
+
+    @Getter
+    public enum AdjustmentType {
+        ADJ_IN("ADJ-IN") {
+            @Override
+            public void validate(BigDecimal diffQty) {
+                if (diffQty.compareTo(BigDecimal.ZERO) <= 0) {
+                    throw new BusinessException(ValidationCode.transaction_validate_adjust_increase);
+                }
+            }
+        },
+        ADJ_OUT("ADJ-OUT") {
+            @Override
+            public void validate(BigDecimal diffQty) {
+                if (diffQty.compareTo(BigDecimal.ZERO) >= 0) {
+                    throw new BusinessException(ValidationCode.transaction_validate_adjust_increase);
+                }
+            }
+        };
+
+        private final String code;
+
+        AdjustmentType(String code) {
+            this.code = code;
+        }
+
+        public abstract void validate(BigDecimal diffQty);
+
+        public static Optional<AdjustmentType> fromCode(String code) {
+            return Arrays.stream(values())
+                    .filter(t -> t.code.equals(code))
+                    .findFirst();
+        }
+    }
+
+    /**
+     * Luồng phê duyệt khi phê duyệt thì tính toán lại item warehouse quantity so = quantity so - quantity trên item transaction
+     * tính toán lại SO khi Phiếu bị hủy hoặc expired date
+     * GI - Goods Issues Phiếu xuất kho
+     * GI-CHANGE    - Xuất đổi mã vật tư
+     * GI-COST      - Xuất kho chi phí nội bộ
+     * GI-DIS       - Xuất hàng hủy
+     * GI-FA        - Xuất sửa chữa tài sản cố định (tăng nguyên giá)
+     * GI-ICR       - Xuất kho từ bán hàng nội bộ
+     * GI-PROD      - Xuất NVL sản xuất
+     * GI-PROJ      - Xuất kho hạng mục dự án
+     * GI-RETURN    - Xuất kho trả hàng cho NCC
+     * GI-SFG       - Xuất bán thành phẩm sản xuất
+     * GI-SO        - Xuất kho từ đơn bán hàng (SO)
+     * GI-SUB       - Xuất NVL đi gia công
+     * GI-TOOL      - Xuất CCDC đi sử dụng
+     */
+    public enum GI {
+        DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
     }
 
     /**
      * LOT
      */
     public enum TransactionType {
-        LOT
+        LOT, GI, GR, ADJ, TRN, TRANSFER
     }
 
     public enum Command {
@@ -93,9 +175,10 @@ public class ApplicationConstants extends Constants {
      * TRANSFER - Điều chuyển từ lô tới lô
      * CLOSE - Đóng lô
      * ADJUSTMENT - Điều chỉnh lô
+     * PICK - Lấy hàng từ lô (xuất kho)
      */
     public enum LotAction {
-        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT
+        CREATE, MERGE, SPLIT, TRANSFER, CLOSE, ADJUSTMENT, PICK, ADJ
     }
 
 
@@ -111,6 +194,74 @@ public class ApplicationConstants extends Constants {
         daily, none, over_max_sequence
     }
 
+    @Getter
+    public enum TransferType {
+        SOURCE("source"), // Nguon
+        TARGET("target"); // Dich
+
+        private final String value;
+
+        TransferType(String value) {
+            this.value = value;
+        }
+
+        public static TransferType fromValue(String value) {
+            for (TransferType transferType : TransferType.values()) {
+                if (transferType.getValue().equalsIgnoreCase(value)) {
+                    return transferType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum Symbol {
+        SLASH("/", "slash"),
+        COLON(":", "colon"),
+        DOT(".", "dot"),
+        COMMA(",", "comma"),
+        HASHTAG("#", "hashtag");
+
+        private final String value;
+        private final String name;
+
+        Symbol(String value, String name) {
+            this.value = value;
+            this.name = name;
+        }
+
+        public static Symbol fromValue(String value) {
+            for (Symbol s : values()) {
+                if (s.value.equals(value)) return s;
+            }
+            throw new IllegalArgumentException("Không tìm thấy Symbol cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum EntityType {
+        inv_header("inv_header"), // Phieu nhap kho
+        inv_transaction("inv_transaction"), // Giao dich kho
+        inv_audit("inv_audit"), // Kiem ke
+        lot("lot"), // Lo
+        item("item"); // Hang hoa
+
+        private final String value;
+
+        EntityType(String value) {
+            this.value = value;
+        }
+
+        public static EntityType fromValue(String value) {
+            for (EntityType entityType : EntityType.values()) {
+                if (entityType.getValue().equalsIgnoreCase(value)) {
+                    return entityType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Entity Type cho giá trị: " + value);
+        }
+    }
 
     @Getter
     public enum KeyMapper {
@@ -132,11 +283,13 @@ public class ApplicationConstants extends Constants {
         // Common Data
         data_not_found("0001", "common.data.not_found", "common.data.not_found"),
         data_call_not_found("0002", "common.data.call.not_found", "common.data.call.not_found"),
-        data_save_error("0003", "common.data.save.error", "common.data.save.error"),
-        data_save_error_when_delete("0004", "common.data.error.when_delete", "common.data.error.when_delete"),
-        data_refresh_table_view("0005", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
-        data_approved("0006", "common.data.approved", "common.data.approved"),
-        data_has_closed("0007", "common.data.has_closed", "common.data.has_closed"),
+        data_error_when_query("0003", "common.data.error.when_query", "common.data.error.when_query"),
+        data_error_when_call_service("0004", "common.data.error.call_service", "common.data.error.call_service"),
+        data_save_error("0005", "common.data.save.error", "common.data.save.error"),
+        data_save_error_when_delete("0006", "common.data.error.when_delete", "common.data.error.when_delete"),
+        data_refresh_table_view("0007", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
+        data_approved("0008", "common.data.approved", "common.data.approved"),
+        data_has_closed("0009", "common.data.has_closed", "common.data.has_closed"),
         // Not Change
         not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
         not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),
@@ -206,6 +359,58 @@ public class ApplicationConstants extends Constants {
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
         workflow_config_not_blank_type("2103", "workflow_config.validate.not_blank.type", "workflow_config.validate.not_blank.type"),
+        // Transaction
+        transaction_validate_adjust_increase("3001", "transaction.validate.adjust.increase", "transaction.validate.adjust.increase"),
+        transaction_validate_adjust_decrease("3002", "transaction.validate.adjust.decrease", "transaction.validate.adjust.decrease"),
+        transaction_validate_not_blank_id("3100", "transaction.validate.not_blank.id", "transaction.validate.not_blank.id"),
+        transaction_validate_not_blank_type("3101", "transaction.validate.not_blank.type", "transaction.validate.not_blank.type"),
+        transaction_validate_not_blank_quantity("3102", "transaction.validate.not_blank.quantity", "transaction.validate.not_blank.quantity"),
+        transaction_validate_not_blank_unit_cost("3103", "transaction.validate.not_blank.unit_cost", "transaction.validate.not_blank.unit_cost"),
+        // Lot Transaction
+        lot_transaction_validate_insufficient_availability("4001", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
+        lot_transaction_validate_not_found_lot_source("4002", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
+        lot_transaction_validate_not_found_lot_target("4003", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
+        // Item Warehouse
+        item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
+        item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        // Item
+        item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
+        item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
+        item_validate_required_name("6202", "item.validate.required.name", "item.validate.required.name"),
+        item_validate_required_type("6203", "item.validate.required.type", "item.validate.required.type"),
+        item_validate_required_group("6204", "item.validate.required.group", "item.validate.required.group"),
+        item_validate_required_origin("6205", "item.validate.required.origin", "item.validate.required.origin"),
+        item_validate_required_property("6206", "item.validate.required.property", "item.validate.required.property"),
+        item_validate_required_unit("6207", "item.validate.required.unit", "item.validate.required.unit"),
+        item_validate_required_pricing_method("6208", "item.validate.required.pricing_method", "item.validate.required.pricing_method"),
+        item_validate_required_min_on_hand("6209", "item.validate.required.min_on_hand", "item.validate.required.min_on_hand"),
+        item_validate_required_max_on_hand("6210", "item.validate.required.max_on_hand", "item.validate.required.max_on_hand"),
+        item_validate_required_standard_cost("6211", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
+        item_validate_required_account_id("6212", "item.validate.required.account_id", "item.validate.required.account_id"),
+        item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
+        item_validate_not_found_group("6300", "item.validate.not_found.group", "item.validate.not_found.group"),
+        item_validate_not_found_type("6301", "item.validate.not_found.type", "item.validate.not_found.type"),
+        item_validate_not_found_origin("6302", "item.validate.not_found.origin", "item.validate.not_found.origin"),
+        item_validate_not_found_property("6303", "item.validate.not_found.property", "item.validate.not_found.property"),
+        item_validate_equals_min_max_on_hand("6400", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
+        // Lot Master
+        lot_master_validate_not_found("7000", "lot_master.validate.not_found", "lot_master.validate.not_found"),
+        lot_master_validate_not_enough_quantity("7100", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
+        // Inv Header
+        inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
+        inv_header_validate_required_trans_code("8002", "inv_header.validate.required.trans_code", "inv_header.validate.required.trans_code"),
+        inv_header_validate_required_trans_date("8003", "inv_header.validate.required.trans_date", "inv_header.validate.required.trans_date"),
+        inv_header_validate_required_document_date("8004", "inv_header.validate.required.document_date", "inv_header.validate.required.document_date"),
+        inv_header_validate_required_period("8005", "inv_header.validate.required.period", "inv_header.validate.required.period"),
+        inv_header_validate_required_currency("8006", "inv_header.validate.required.currency", "inv_header.validate.required.currency"),
+        inv_header_validate_required_ref_code("8007", "inv_header.validate.required.ref_code", "inv_header.validate.required.ref_code"),
+        inv_header_validate_required_item_id("8008", "inv_header.validate.required.item_id", "inv_header.validate.required.item_id"),
+        inv_header_validate_required_site_id("8009", "inv_header.validate.required.site_id", "inv_header.validate.required.site_id"),
+        inv_header_validate_required_warehouse_id("8010", "inv_header.validate.required.warehouse_id", "inv_header.validate.required.warehouse_id"),
+        inv_header_validate_required_inv_header_id("8011", "inv_header.validate.required.inv_header_id", "inv_header.validate.required.inv_header_id"),
+        inv_header_validate_not_found_transaction("8100", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
+        inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
+        inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -224,9 +429,11 @@ public class ApplicationConstants extends Constants {
         category_not_exist_required("4007", "category_not_exist_required", "category_not_exist_required"),
 
         // Site validation codes
-        site_code_exists("4010", "site_code_exists", "site_code_exists"),
-        site_code_required("4011", "site_code_required", "site_code_required"),
-        site_name_required("4012", "site_name_required", "site_name_required"),
+        site_validate_exists_code("4010", "site_validate_exists_code", "site_validate_exists_code"),
+        site_validate_required_code("4011", "site_validate_required_code", "site_validate_required_code"),
+        site_validate_required_name("4012", "site_validate_required_name", "site_validate_required_name"),
+        site_validate_max_length_code("4013", "site_validate_max_length_code", "site_validate_max_length_code"),
+        site_validate_max_length_name("4014", "site_validate_max_length_name", "site_validate_max_length_name"),
 
         // Warehouse validation codes
         warehouse_not_in_site("4018", "warehouse_not_in_site", "warehouse_not_in_site"),
@@ -256,10 +463,7 @@ public class ApplicationConstants extends Constants {
         item_category_required("4043", "item_category_required", "item_category_required"),
         item_unit_required("4044", "item_unit_required", "item_unit_required"),
         item_code_invalid("4045", "item_code_invalid", "item_code_invalid"),
-        item_goods_type_required("4046", "item_goods_type_required", "item_goods_type_required"),
-        item_goods_group_required("4047", "item_goods_type_required", "item_goods_type_required"),
-        item_price_method_required("4048", "item_goods_type_required", "item_goods_type_required"),
-        item_not_found_or_inactive("4049", "item_not_found_or_inactive", "item_not_found_or_inactive"),
+        item_not_found_or_inactive("4046", "item_not_found_or_inactive", "item_not_found_or_inactive"),
 
         // InvHeader validation codes
         inv_header_code_exists("4050", "inv_header_code_exists", "inv_header_code_exists"),
@@ -284,6 +488,7 @@ public class ApplicationConstants extends Constants {
 
         inv_header_currency_required("4067", "inv_header_currency_required", "inv_header_currency_required"),
         trans_type_required("4068", "trans_type_required", "trans_type_required"),
+        trans_code_required("4069", "trans_code_required", "trans_code_required"),
         period_required("4069", "period_required", "period_required"),
 
 

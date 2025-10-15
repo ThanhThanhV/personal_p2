@@ -14,12 +14,14 @@ import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvAuditDetailRepo;
 import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.WorkflowConfigRepo;
+import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -35,15 +37,17 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAuditService {
 
-    private final InvAuditRepo invAuditRepo;
-    private final InvAuditDetailRepo invAuditDetailRepo;
-    private final InvolveService involveService;
-    private final LotMasterRepo lotMasterRepo;
-    private final WorkflowConfigService workflowConfigService;
-    private final LotService lotService;
+    final InvAuditRepo invAuditRepo;
+    final InvAuditDetailRepo invAuditDetailRepo;
+    final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
+    final InvolveService involveService;
+    final LotMasterRepo lotMasterRepo;
 
+    final SupportService supportService;
+    final WorkflowConfigService workflowConfigService;
     final WorkflowService<InvAudit> workflowService;
 
     /**
@@ -51,11 +55,12 @@ public class InvAuditService {
      */
     @Transactional
     public InvAudit create(RequestContext context, InvAuditRequest request) {
-        log.info("Tạo mới invAudit với code: {}", request.getCode());
-        // Kiểm tra code đã tồn tại chưa
+        request.setCode(generateCode(context));
+
         if (invAuditRepo.existsByCodeAndCompanyId(request.getCode(), context.getCompanyId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_exists);
         }
+
         // Validate dữ liệu
         validateRequest(request);
         InvAudit invAudit = InvAudit.of(context, request);
@@ -104,8 +109,7 @@ public class InvAuditService {
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
         // Tạo InvAuditDetail cho mỗi LotMaster
-        List<InvAuditDetail> auditDetails = new ArrayList<>();
-        lotMasters.stream()
+        List<InvAuditDetail> auditDetails = lotMasters.stream()
                 .map(lotMaster -> InvAuditDetail.of(context, invAudit.getId(), lotMaster))
                 .collect(Collectors.toList());
         // Lưu tất cả InvAuditDetail
@@ -163,7 +167,7 @@ public class InvAuditService {
     /**
      * Tìm invAudit entity theo ID (dùng nội bộ)
      */
-    private InvAudit findByIdEntity(RequestContext context, Long id) {
+    public InvAudit findByIdEntity(RequestContext context, Long id) {
         InvAudit invAudit = invAuditRepo.findById(id)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
 
@@ -297,6 +301,29 @@ public class InvAuditService {
         if (ObjectUtils.isEmpty(state)) {
             rootEntity.setState(state);
         }
+
+        // Lay du lieu va luu
+        List<InvAuditDetail> details = invAuditDetailRepo.findByCompanyIdAndIdIn(context.getCompanyId(), Set.of(rootId))
+                .peek(item -> item.setStatus(rootEntity.getStatus())).toList();
+        invAuditDetailCustomRepo.processSaveAll(context, details);
+
+        invAuditRepo.save(rootEntity);
+    }
+
+    @Transactional
+    public void updateAudit(RequestContext context, boolean updateAudit, WorkflowRequest request) {
+        Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Long processInstanceId = Optional.ofNullable(request.getProcessInstanceId()).orElse(0L);
+
+        if (Objects.equals(rootId, 0L) && Objects.equals(processInstanceId, 0L)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+
+        InvAudit rootEntity = invAuditRepo
+                .findByCompanyIdAndIdOrProcessInstanceId(context.getCompanyId(), rootId, processInstanceId)
+                .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
+
+        rootEntity.setUpdateAudit(updateAudit);
         invAuditRepo.save(rootEntity);
     }
 
@@ -315,6 +342,13 @@ public class InvAuditService {
         result.put("id", entity.getId());
 
         return result;
+    }
+
+    public String generateCode(RequestContext context) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_audit
+        );
     }
 
 }

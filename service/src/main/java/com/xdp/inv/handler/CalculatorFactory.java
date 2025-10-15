@@ -1,8 +1,7 @@
 package com.xdp.inv.handler;
 
-import com.xdp.inv.handler.impl.DefaultHandler;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -17,26 +16,20 @@ public class CalculatorFactory {
     @Autowired
     private List<Handler> handlers;
 
-    @Autowired
-    private DefaultHandler defaultTaskHandler;
-    private final Map<String, Handler> taskHandlerMap = new ConcurrentHashMap<>();
+    private final Map<String, Handler> handlerMap = new ConcurrentHashMap<>();
 
-    public Handler getHandler() {
-        return defaultTaskHandler;
-    }
-
-    public Handler getTaskHandler(String type) {
-        if (taskHandlerMap.isEmpty()) {
+    public Handler getHandler(String type) {
+        if (handlerMap.isEmpty()) {
             handlers.forEach(item -> {
-                taskHandlerMap.put(item.geType(), item);
+                handlerMap.put(item.geType(), item);
                 log.info("Calculator handler: {}", item.geType());
             });
         }
-        if (!taskHandlerMap.containsKey(type)) {
+        if (!handlerMap.containsKey(type)) {
             log.error("Task handler not found for groupType: {}", type);
             throw new BusinessException(ApplicationConstants.ValidationCode.calculator_method_not_found);
         }
-        return taskHandlerMap.get(type);
+        return handlerMap.get(type);
     }
 //
 //    public Handler getHandler(String type) {
@@ -47,9 +40,5 @@ public class CalculatorFactory {
 //        type = type.toLowerCase();
 //        return getTaskHandler(type);
 //    }
-
-    public Handler getDefaultHandler() {
-        return defaultTaskHandler;
-    }
 
 }

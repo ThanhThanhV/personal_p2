@@ -16,7 +16,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -87,6 +87,8 @@ public class CategoryService {
         Category category = findById(context, id);
         category.changeStatus(context, status);
         Category updatedCategory = repo.save(category);
+        // Send event notification
+        sendMd(context, category, ApplicationConstants.CMD_UPDATE);
         // Update cache với BaseCategory representation
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
 
@@ -124,7 +126,6 @@ public class CategoryService {
     public Optional<BaseCategory> getCategoryById(RequestContext context, Long id) {
         return cacheService.getCategoryById(context.getCompanyId(), id);
     }
-
 
     @Transactional(readOnly = true)
     public Page<Category> findByType(RequestContext context, String type, String keyword, Integer status, Pageable pageable) {

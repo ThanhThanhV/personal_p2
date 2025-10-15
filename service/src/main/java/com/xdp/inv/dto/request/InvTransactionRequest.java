@@ -3,10 +3,8 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.utils.ApplicationConstants;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -16,30 +14,55 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvTransactionRequest {
-    private Long index;
-    private Long id;
-    private String code;
-    private Long invHeader;
-    private Long itemId;
-    private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
-    private Double quantity;
-    //Đơn vị tính kg, chiếc, cái
-    private String unit;
-    //đơn gí
-    private Double unitCost;
-    //thành tiền  = unitCost * quantity
-    private BigDecimal totalAmount;
-    private String state;
+
+    Long index;
+
+    Long id;
+
+    String code;
+
+    Long invHeader;
+
+    Long lotId;
+
+    Long itemId;
+
+    String itemCode;
+
+    Long fromSite;
+
+    Long fromWarehouse;
+
+    Long toSite;
+
+    Long toWarehouse;
+
+    Double quantity;
+
+    // Vi tri trong kho (Ke)
+    String location;
+
+    // Đơn vị tính kg, chiếc, cái
+    String unit;
+
+    // Don gia
+    Double unitCost;
+
+    String pricingMethod;
+
+    // Thanh tien = unitCost * quantity
+    BigDecimal totalAmount;
+
+    String state;
+
+    List<LotPickItem> pickItems;
 
     List<InvAccountingRequest> account;
 
     @Builder.Default
-    private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+    Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
     public BigDecimal getTotalAmount() {
         if (unitCost != null && quantity != null) {
@@ -58,6 +81,7 @@ public class InvTransactionRequest {
                 .toSite(response.getToSite())
                 .toWarehouse(response.getToWarehouse())
                 .quantity(response.getQuantity())
+                .location(response.getLocation())
                 .unit(response.getUnit())
                 .unitCost(response.getUnitCost())
                 .totalAmount(response.getTotalAmount())
@@ -72,6 +96,5 @@ public class InvTransactionRequest {
         }
         return responses.stream().map(InvTransactionRequest::of).toList();
     }
-
 
 }

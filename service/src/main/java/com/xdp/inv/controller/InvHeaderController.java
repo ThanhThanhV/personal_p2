@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvHeaderRequest;
+import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -10,6 +11,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,7 +102,6 @@ public class InvHeaderController {
     }
 
 
-
     @PostMapping("/list/search")
     @Operation(summary = "Get all invoice headers with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -128,6 +129,20 @@ public class InvHeaderController {
             return ResponseUtils.handlerSuccess(invHeaderService.onStart(RequestContext.of(cid, uid, locale), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PutMapping("/cancel-request")
+    @ActionMapping(action = {Permission.CANCEL, Permission.ADMIN})
+    ResponseEntity<?> cancelRequest(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.cancelRequest(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

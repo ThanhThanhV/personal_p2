@@ -23,15 +23,23 @@ public class LotSplitRequest {
     private Double quantity;
     @JsonIgnore
     private Double remainder;
-
+    @Builder.Default
     private Double totalSplit = 0.0;
 
     public void calculateQuantities() {
-        this.remainder = this.quantity;
-        if (this.items != null && this.quantity != null) {
-            totalSplit=items.stream().mapToDouble(LotSplitItem::getQuantity).sum();
-            remainder = this.quantity - totalSplit;
+        if (items == null || quantity == null) {
+            return;
         }
+
+        double sum = 0.0;
+        for (LotSplitItem item : items) {
+            Double q = item.calculateQuantity(quantity); // Truyen tong goc
+            item.setQuantity(q);
+            sum += q;
+        }
+
+        this.totalSplit = sum;
+        this.remainder = quantity - sum;
     }
 
 

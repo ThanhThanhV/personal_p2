@@ -26,6 +26,10 @@ import java.util.Map;
 @Table(indexes = {
         @Index(name = "category_parent_idx", columnList = "companyId, parentId"),
         @Index(name = "category_idx", columnList = "companyId,type, code"),
+        @Index(name = "category_status_idx", columnList = "companyId, status"),
+        @Index(name = "category_type_idx", columnList = "companyId, type"),
+        @Index(name = "category_code_idx", columnList = "companyId, code"),
+        @Index(name = "category_name_idx", columnList = "companyId, name"),
 })
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -42,6 +46,8 @@ public class Category extends PersistableEntity<Long> {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> locale;
     //person, material, function...
+
+    @Column(columnDefinition = "text")
     private String description;
 
 

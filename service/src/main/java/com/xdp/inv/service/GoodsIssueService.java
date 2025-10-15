@@ -1,0 +1,873 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.LotPickItem;
+import com.xdp.inv.dto.request.LotPickRequest;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.ItemSiteRepo;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+/**
+ * Service xử lý xuất kho (GI - Goods Issue) với logic:
+ * 1. Tính toán số lượng theo đơn vị cơ sở
+ * 2. Kiểm tra tồn kho
+ * 3. Tính toán lot allocation theo phương pháp tính giá
+ * 4. Tạo/cập nhật LotTransaction
+ * 5. Cập nhật ItemWarehouse (allocated, available)
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class GoodsIssueService {
+
+    private final ItemExchangeService itemExchangeService;
+    private final ItemWarehouseRepo itemWarehouseRepo;
+    private final LotMasterRepo lotMasterRepo;
+    private final LotTransactionRepo lotTransactionRepo;
+    private final ItemSiteRepo itemSiteRepo;
+
+    /**
+     * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
+     *
+     * @param context        RequestContext
+     * @param item           Item object
+     * @param invTransaction InvTransaction cần xử lý
+     */
+    @Transactional
+    public void processGoodsIssue(RequestContext context, Item item, InvTransaction invTransaction) {
+        log.info("Processing goods issue for InvTransaction: {}, Item: {}, Quantity: {}",
+                invTransaction.getId(), invTransaction.getItemId(), invTransaction.getQuantity());
+
+        try {
+            // 1. Tính toán số lượng theo đơn vị cơ sở
+            Double baseQuantity = itemExchangeService.calculateBaseQuantity(context, invTransaction);
+            log.debug("Converted quantity to base unit: {} {}", baseQuantity, item.getUnit());
+
+            // 2. Kiểm tra và xử lý update case (nếu có LotTransaction cũ)
+            boolean needsRecalculation = handleUpdateCase(context, item, invTransaction, baseQuantity);
+
+            // Nếu cần tính toán lại (create mới hoặc update với số lượng khác)
+            if (needsRecalculation) {
+                // 3. Kiểm tra tồn kho
+                validateInventoryAvailability(context, item, invTransaction, baseQuantity);
+
+                // 4. Tìm kiếm và tính toán lot allocation
+                List<LotAllocationResult> lotAllocations = calculateLotAllocation(context, item, invTransaction, baseQuantity);
+
+                // 5. Tạo/cập nhật LotTransaction
+                createOrUpdateLotTransactions(context, item, invTransaction, lotAllocations);
+
+                // 6. Cập nhật ItemWarehouse
+                updateItemWarehouse(context, item, invTransaction, baseQuantity);
+            }
+
+            log.info("Successfully processed goods issue for InvTransaction: {}", invTransaction.getId());
+
+        } catch (Exception e) {
+            log.error("Error processing goods issue for InvTransaction {}: {}", invTransaction.getId(), e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to process goods issue: " + e.getMessage());
+        }
+    }
+
+
+    /**
+     * Tính toán và thực hiện PICK lot cho đơn mua hàng
+     *
+     * @param context RequestContext
+     * @param request LotPickRequest
+     * @return LotPickResponse
+     */
+    @Transactional(readOnly = true)
+    public List<LotPickItem> calculateLotPick(RequestContext context, LotPickRequest request) {
+        if (request == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        if (request.getItemId() == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_item_id_required);
+        }
+        if (request.getWarehouseId() == null || request.getSiteId() == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+        if (request.getQuantity() == null || request.getQuantity() <= 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_quantity_required);
+        }
+
+        try {
+            // 1) Determine base unit and convert requested quantity if needed
+            Optional<com.xdp.inv.dto.response.ItemResponse> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            if (itemOpt.isEmpty()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
+            }
+            com.xdp.inv.dto.response.ItemResponse itemInfo = itemOpt.get();
+            String baseUnit = itemInfo.getUnit();
+            String requestUnit = request.getUnit();
+
+            Double requiredQuantity = request.getQuantity();
+            if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
+                requiredQuantity = itemExchangeService.convertQuantity(
+                        context,
+                        request.getItemId(),
+                        requestUnit,
+                        baseUnit,
+                        request.getQuantity()
+                );
+                if (requiredQuantity == null || requiredQuantity <= 0) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                            "Failed to convert quantity to base unit");
+                }
+            }
+
+            // 2) Validate warehouse availability in base unit
+            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                    context.getCompanyId(),
+                    request.getSiteId(),
+                    request.getWarehouseId(),
+                    request.getItemId(),
+                    baseUnit
+            );
+            if (itemWarehouseOpt.isEmpty()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            }
+            Double available = itemWarehouseOpt.get().getAvailable() != null ? itemWarehouseOpt.get().getAvailable() : 0.0;
+            Double pickQuantity = 0.0;
+            if (request.getTransactionId() != null) {
+                pickQuantity = getLotTransactionService().getPickQuantity(context, request.getTransactionId());
+                available=available+pickQuantity;
+            }
+
+            if (available < requiredQuantity) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                        String.format("Insufficient inventory. Required: %s, Available: %s", requiredQuantity, available));
+            }
+            // 3) Find available lots by allocation method (FIFO/FEFO) in base unit
+            String method = itemInfo.getPricingMethod() != null ? itemInfo.getPricingMethod().toUpperCase() : "FIFO";
+            List<LotMaster> availableLots;
+            if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
+                availableLots = lotMasterRepo.findAvailableLotsForAllocationFefo(
+                        context.getCompanyId(),
+                        request.getItemId(),
+                        baseUnit,
+                        request.getWarehouseId(),
+                        request.getSiteId(),
+                        ApplicationConstants.ENTITY_ACTIVE
+                );
+            } else {
+                availableLots = lotMasterRepo.findAvailableLotsForAllocation(
+                        context.getCompanyId(),
+                        request.getItemId(),
+                        baseUnit,
+                        request.getWarehouseId(),
+                        request.getSiteId(),
+                        ApplicationConstants.ENTITY_ACTIVE
+                );
+            }
+            if (availableLots.isEmpty()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            }
+
+            // 4) Get item price from ItemSite based on pricing method
+            Double itemPrice = getItemPriceFromItemSite(context, request.getItemId(), request.getSiteId(), baseUnit, itemInfo.getPricingMethod());
+            
+            // 5) Calculate pick items with price
+            List<LotPickItem> pickItems = new ArrayList<>();
+            double remaining = requiredQuantity;
+            for (LotMaster lot : availableLots) {
+                if (remaining <= 0) {
+                    break;
+                }
+                double lotAvailable = lot.getAvailable() != null ? lot.getAvailable() : 0.0;
+                if (lotAvailable <= 0) {
+                    continue;
+                }
+                double pickQty = Math.min(remaining, lotAvailable);
+                LotPickItem pickItem = LotPickItem.of(lot, lotAvailable, pickQty);
+                // Override unit cost with ItemSite price if available
+                if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+                    if (itemPrice != null && itemPrice > 0) {
+                        pickItem.setUnitCost(itemPrice);
+                    }
+                }
+                pickItems.add(pickItem);
+                remaining -= pickQty;
+            }
+            return pickItems;
+        } catch (BusinessException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("Error calculating lot pick: {}", e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid, e.getMessage());
+        }
+    }
+
+    /**
+     * Lấy giá item từ ItemSite theo phương pháp tính giá
+     */
+    private Double getItemPriceFromItemSite(RequestContext context, Long itemId, Long siteId, String unit, String pricingMethod) {
+        try {
+            Optional<com.xdp.inv.model.ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(
+                    context.getCompanyId(), siteId, itemId, unit);
+            
+            if (itemSiteOpt.isEmpty()) {
+                log.debug("ItemSite not found for item {} at site {} with unit {}", itemId, siteId, unit);
+                return null;
+            }
+            
+            com.xdp.inv.model.ItemSite itemSite = itemSiteOpt.get();
+            String method = pricingMethod != null ? pricingMethod.toUpperCase() : "FIFO";
+            
+            switch (method) {
+                case "AVG":
+                    return itemSite.getAverageCost();
+                case "AVERAGE":
+                    return itemSite.getAverageCost();
+                case "FIFO":
+                case "LIFO":
+                    return itemSite.getLastCost();
+                case "FEFO":
+                    return itemSite.getLastCost(); // FEFO uses last cost as well
+                case "SC":
+                    return itemSite.getStandardCost();
+                default:
+                    log.warn("Unknown pricing method: {}, using lastCost", method);
+                    return itemSite.getLastCost();
+            }
+        } catch (Exception e) {
+            log.error("Error getting item price from ItemSite for item {}: {}", itemId, e.getMessage(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Hủy 1 item GI: hoàn lại allocated ở ItemWarehouse và chuyển LotTransaction sang CANCELLED
+     */
+    @Transactional
+    public Map<String, Object> cancelGoodsIssueItem(RequestContext context, InvHeader invHeader, InvTransaction invTransaction) {
+        try {
+            // 1) Tìm các reservation hiện tại theo header + transaction
+            List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                    context.getCompanyId(), invHeader.getId(), invTransaction.getId());
+
+            if (existingReservations.isEmpty()) {
+                return Map.of("message", "No reservations found to cancel", "cancelledCount", 0);
+            }
+
+            // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
+            Map<String, Double> allocatedReductions = new HashMap<>();
+            for (LotTransaction reservation : existingReservations) {
+                if (!ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
+                    continue;
+                }
+                String key = reservation.getItemId() + ":" + reservation.getWarehouseId() + ":" +
+                        reservation.getSiteId() + ":" + reservation.getUnit();
+                allocatedReductions.merge(key, reservation.getQuantity(), Double::sum);
+            }
+
+            // 3) Cập nhật ItemWarehouse (giảm allocated)
+            for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+                String[] parts = entry.getKey().split(":");
+                Long itemId = Long.valueOf(parts[0]);
+                Long warehouseId = Long.valueOf(parts[1]);
+                Long siteId = Long.valueOf(parts[2]);
+                String unit = parts[3];
+                Double quantity = entry.getValue();
+
+                updateItemWarehouseAllocated(context, itemId, siteId, warehouseId, unit, quantity, false);
+            }
+
+            // 4) Cập nhật trạng thái reservation -> CANCELLED
+            int affected = 0;
+            for (LotTransaction reservation : existingReservations) {
+                if (ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
+                    reservation.updateStatus(ApplicationConstants.STATUS_CANCELLED, "Cancelled by GI item");
+                    affected++;
+                }
+            }
+            if (affected > 0) {
+                lotTransactionRepo.saveAll(existingReservations);
+            }
+
+            return Map.of(
+                    "message", "Reservations cancelled successfully",
+                    "cancelledCount", affected,
+                    "totalQuantity", existingReservations.stream().mapToDouble(LotTransaction::getQuantity).sum()
+            );
+        } catch (Exception e) {
+            log.error("Error cancelling GI item reservations: {}", e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to cancel GI item: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Cập nhật allocated của ItemWarehouse, có xử lý chuyển đổi đơn vị về đơn vị cơ sở trước khi cập nhật
+     */
+    private void updateItemWarehouseAllocated(RequestContext context,
+                                              Long itemId,
+                                              Long siteId,
+                                              Long warehouseId,
+                                              String unit,
+                                              Double quantity,
+                                              boolean isAdd) {
+        if (quantity == null || Math.abs(quantity) < 0.0001) {
+            return;
+        }
+
+        try {
+            Optional<com.xdp.inv.dto.response.ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+            if (itemResponseOpt.isEmpty()) {
+                log.warn("Item not found for warehouse allocation update: {}", itemId);
+                return;
+            }
+
+            com.xdp.inv.dto.response.ItemResponse itemResponse = itemResponseOpt.get();
+            String baseUnit = itemResponse.getUnit();
+            String requestUnit = unit;
+
+            String warehouseUnit = baseUnit;
+            Double adjustedQuantity = quantity;
+
+            if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
+                adjustedQuantity = itemExchangeService.convertQuantity(
+                        context, itemId, requestUnit, baseUnit, quantity);
+                if (adjustedQuantity == null || adjustedQuantity <= 0) {
+                    log.warn("Failed to convert quantity for warehouse allocation. Using original unit {}.", requestUnit);
+                    adjustedQuantity = quantity;
+                    warehouseUnit = requestUnit;
+                }
+            }
+
+            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                    context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
+            if (itemWarehouseOpt.isPresent()) {
+                ItemWareHouse iw = itemWarehouseOpt.get();
+                double currentAllocated = iw.getAllocated() != null ? iw.getAllocated() : 0.0;
+                double newAllocated = isAdd ? currentAllocated + adjustedQuantity : currentAllocated - adjustedQuantity;
+                newAllocated = Math.max(0.0, newAllocated);
+                iw.setAllocated(newAllocated);
+                iw.setUpdateBy(context.getRequester());
+                iw.setModifiedDate(context.getRequestTime());
+                double onHand = iw.getOnHand() != null ? iw.getOnHand() : 0.0;
+                iw.setAvailable(onHand - newAllocated);
+                itemWarehouseRepo.save(iw);
+            } else {
+                log.warn("ItemWarehouse not found for allocated update: cid={}, site={}, wh={}, item={}, unit={}",
+                        context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
+            }
+        } catch (Exception e) {
+            log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Hủy toàn bộ phiếu xuất hàng (theo InvHeader):
+     * - Hoàn lại allocated ở ItemWarehouse cho tất cả reservation còn NEW
+     * - Chuyển toàn bộ LotTransaction liên quan sang trạng thái CANCELLED
+     */
+    @Transactional
+    public Map<String, Object> cancelGoodsIssue(RequestContext context, Long invHeaderId, String reason) {
+        try {
+            // 1) Lấy tất cả reservation theo invHeader ở trạng thái NEW
+            List<LotTransaction> reservedActions = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                    context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
+
+            if (reservedActions.isEmpty()) {
+                return Map.of("processedCount", 0, "message", "Không có reservation nào để hủy");
+            }
+
+            // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
+            Map<String, Double> allocatedReductions = new HashMap<>();
+            for (LotTransaction action : reservedActions) {
+                String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+                allocatedReductions.merge(key, action.getQuantity(), Double::sum);
+            }
+
+            // 3) Cập nhật ItemWarehouse allocated (trừ allocated vì hủy)
+            for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
+                String[] parts = entry.getKey().split(":");
+                Long itemId = Long.valueOf(parts[0]);
+                Long warehouseId = Long.valueOf(parts[1]);
+                Long siteId = Long.valueOf(parts[2]);
+                String unit = parts[3];
+                Double quantity = entry.getValue();
+                updateItemWarehouseAllocated(context, itemId, siteId, warehouseId, unit, quantity, false);
+            }
+
+            // 4) Chuyển trạng thái reservation -> CANCELLED
+            for (LotTransaction action : reservedActions) {
+                action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason != null ? reason : "Cancelled GI header");
+            }
+
+            lotTransactionRepo.saveAll(reservedActions);
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("processedCount", reservedActions.size());
+            result.put("totalQuantity", reservedActions.stream().mapToDouble(LotTransaction::getQuantity).sum());
+            return result;
+        } catch (Exception e) {
+            log.error("Error cancelling goods issue for header {}: {}", invHeaderId, e.getMessage(), e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    "Failed to cancel goods issue: " + e.getMessage());
+        }
+    }
+
+
+
+    /**
+     * Xử lý trường hợp update InvTransaction - tính toán chênh lệch và cập nhật
+     *
+     * @return true nếu cần tính toán lại, false nếu không cần
+     */
+    private boolean handleUpdateCase(RequestContext context, Item item, InvTransaction invTransaction, Double newBaseQuantity) {
+        // Tìm tất cả LotTransaction cũ cho InvTransaction này
+        List<LotTransaction> existingLotTransactions = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                context.getCompanyId(),
+                invTransaction.getInvHeader(),
+                invTransaction.getId()
+        );
+
+        if (!existingLotTransactions.isEmpty()) {
+            log.info("Found {} existing LotTransactions for update case", existingLotTransactions.size());
+
+            // Tính tổng số lượng cũ đã được allocate
+            Double oldTotalAllocated = existingLotTransactions.stream()
+                    .mapToDouble(LotTransaction::getQuantity)
+                    .sum();
+
+            log.debug("Old allocated quantity: {}, New required quantity: {}", oldTotalAllocated, newBaseQuantity);
+
+            // Nếu số lượng mới khác số lượng cũ, cần xử lý chênh lệch
+            if (!Objects.equals(oldTotalAllocated, newBaseQuantity)) {
+                Double quantityDifference = newBaseQuantity - oldTotalAllocated;
+
+                if (quantityDifference > 0) {
+                    // Cần thêm số lượng
+                    log.info("Need to allocate additional quantity: {}", quantityDifference);
+                    handleQuantityIncrease(context, item, invTransaction, quantityDifference);
+                } else {
+                    // Cần giảm số lượng
+                    log.info("Need to reduce allocated quantity: {}", Math.abs(quantityDifference));
+                    handleQuantityDecrease(context, item, invTransaction, existingLotTransactions, Math.abs(quantityDifference));
+                }
+
+                // Cập nhật ItemWarehouse với chênh lệch
+                updateItemWarehouseDifference(context, item, invTransaction, quantityDifference);
+
+                return false; // Đã xử lý xong, không cần tính toán lại
+            } else {
+                // Nếu số lượng không thay đổi, không cần làm gì thêm
+                log.info("Quantity unchanged ({}), no need to recalculate allocation", newBaseQuantity);
+                return false; // Không cần tính toán lại
+            }
+        }
+
+        // Không có LotTransaction cũ, cần tính toán mới
+        return true;
+    }
+
+    /**
+     * Xử lý tăng số lượng - tìm lot khả dụng và tạo LotTransaction mới
+     */
+    private void handleQuantityIncrease(RequestContext context, Item item, InvTransaction invTransaction, Double additionalQuantity) {
+        // Tìm lot khả dụng cho số lượng cần thêm
+        List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocation(
+                context.getCompanyId(),
+                invTransaction.getItemId(),
+                item.getUnit(),
+                invTransaction.getFromWarehouse(),
+                invTransaction.getFromSite(),
+                ApplicationConstants.ENTITY_ACTIVE
+        );
+
+        if (availableLots.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+
+        // Tính toán allocation cho số lượng cần thêm
+        List<LotAllocationResult> additionalAllocations = performLotAllocation(availableLots, new ArrayList<>(), additionalQuantity);
+
+        // Tạo LotTransaction mới cho số lượng thêm
+        List<LotTransaction> newLotTransactions = new ArrayList<>();
+        for (LotAllocationResult allocation : additionalAllocations) {
+            LotTransaction lotTransaction = LotTransaction.createReserve(
+                    context, invTransaction, item, allocation.getLotId(),
+                    allocation.getAllocateQuantity(), allocation.getUnitCost()
+            );
+            newLotTransactions.add(lotTransaction);
+        }
+
+        if (!newLotTransactions.isEmpty()) {
+            lotTransactionRepo.saveAll(newLotTransactions);
+            log.info("Created {} new LotTransactions for additional quantity: {}",
+                    newLotTransactions.size(), additionalQuantity);
+        }
+    }
+
+    /**
+     * Xử lý giảm số lượng - cập nhật hoặc xóa LotTransaction hiện tại
+     */
+    private void handleQuantityDecrease(RequestContext context, Item item, InvTransaction invTransaction,
+                                        List<LotTransaction> existingLotTransactions, Double reduceQuantity) {
+        Double remainingToReduce = reduceQuantity;
+
+        // Sắp xếp theo thứ tự để giảm (có thể theo LIFO hoặc FIFO)
+        existingLotTransactions.sort(Comparator.comparing(LotTransaction::getCreateDate).reversed()); // LIFO
+
+        List<LotTransaction> toUpdate = new ArrayList<>();
+        List<LotTransaction> toDelete = new ArrayList<>();
+
+        for (LotTransaction lotTransaction : existingLotTransactions) {
+            if (remainingToReduce <= 0) {
+                break;
+            }
+            Double currentQuantity = lotTransaction.getQuantity();
+            if (currentQuantity <= remainingToReduce) {
+                // Xóa LotTransaction này hoàn toàn
+                toDelete.add(lotTransaction);
+                remainingToReduce -= currentQuantity;
+            } else {
+                // Giảm số lượng của LotTransaction này
+                lotTransaction.setQuantity(currentQuantity - remainingToReduce);
+                lotTransaction.setUpdateBy(context.getRequester());
+                lotTransaction.setModifiedDate(context.getRequestTime());
+                toUpdate.add(lotTransaction);
+                remainingToReduce = 0.0;
+            }
+        }
+
+        // Thực hiện cập nhật database
+        if (!toUpdate.isEmpty()) {
+            lotTransactionRepo.saveAll(toUpdate);
+            log.info("Updated {} LotTransactions for quantity reduction", toUpdate.size());
+        }
+
+        if (!toDelete.isEmpty()) {
+            lotTransactionRepo.deleteAll(toDelete);
+            log.info("Deleted {} LotTransactions for quantity reduction", toDelete.size());
+        }
+    }
+
+    /**
+     * Cập nhật ItemWarehouse với chênh lệch số lượng
+     */
+    private void updateItemWarehouseDifference(RequestContext context, Item item, InvTransaction invTransaction, Double quantityDifference) {
+        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                context.getCompanyId(),
+                invTransaction.getFromSite(),
+                invTransaction.getFromWarehouse(),
+                invTransaction.getItemId(),
+                item.getUnit()
+        );
+
+        if (itemWarehouseOpt.isPresent()) {
+            ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+            // Cập nhật allocated quantity với chênh lệch
+            Double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
+            Double newAllocated = Math.max(0.0, currentAllocated + quantityDifference);
+            itemWarehouse.setAllocated(newAllocated);
+            itemWarehouse.setUpdateBy(context.getRequester());
+            itemWarehouse.setModifiedDate(context.getRequestTime());
+
+            // Tính lại available = onHand - allocated
+            Double onHand = itemWarehouse.getOnHand() != null ? itemWarehouse.getOnHand() : 0.0;
+            itemWarehouse.setAvailable(onHand - newAllocated);
+
+            itemWarehouseRepo.save(itemWarehouse);
+
+            log.debug("Updated ItemWarehouse with difference for item {}: allocated {} -> {}, available {} -> {}",
+                    invTransaction.getItemId(), currentAllocated, newAllocated,
+                    itemWarehouse.getAvailable() - quantityDifference, itemWarehouse.getAvailable());
+        }
+    }
+
+    /**
+     * Kiểm tra tồn kho có đủ không
+     */
+    private void validateInventoryAvailability(RequestContext context, Item item, InvTransaction invTransaction, Double requiredQuantity) {
+        // Tìm ItemWarehouse record
+        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                context.getCompanyId(),
+                invTransaction.getFromSite(),
+                invTransaction.getFromWarehouse(),
+                invTransaction.getItemId(),
+                item.getUnit()
+        );
+
+        if (itemWarehouseOpt.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+
+        ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+        Double availableQuantity = itemWarehouse.getAvailable() != null ? itemWarehouse.getAvailable() : 0.0;
+
+        if (availableQuantity < requiredQuantity) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    String.format("Insufficient inventory. Required: %s, Available: %s", requiredQuantity, availableQuantity));
+        }
+
+        log.debug("Inventory validation passed. Available: {}, Required: {}", availableQuantity, requiredQuantity);
+    }
+
+    /**
+     * Tính toán lot allocation theo phương pháp tính giá
+     */
+    private List<LotAllocationResult> calculateLotAllocation(RequestContext context, Item item, InvTransaction invTransaction, Double requiredQuantity) {
+        // Tìm tất cả LotTransaction với status = 5 (NEW) cho item này
+        List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndPickStatus(
+                context.getCompanyId(),
+                invTransaction.getInvHeader(),
+                ApplicationConstants.STATUS_NEW
+        );
+        // Tìm các lot khả dụng
+        List<LotMaster> availableLots = getAvailableLotsForPick(context, item, invTransaction);
+        if (availableLots.isEmpty()) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+        }
+        // Tính toán allocation
+        return performLotAllocation(availableLots, existingReservations, requiredQuantity);
+    }
+
+
+    private List<LotMaster> getAvailableLotsForPick(RequestContext context, Item item, InvTransaction invTransaction) {
+        String method = item.getPricingMethod() != null ? item.getPricingMethod().toUpperCase() : "FIFO";
+        List<LotMaster> results=new ArrayList<>();
+        if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
+            results= lotMasterRepo.findAvailableLotsForAllocationFefo(
+                    context.getCompanyId(),
+                    item.getId(),
+                    item.getUnit(),
+                    invTransaction.getFromWarehouse(),
+                    invTransaction.getFromSite(),
+                    ApplicationConstants.ENTITY_ACTIVE
+            );
+        }
+        // Default FIFO (receiverDate ASC)
+        results= lotMasterRepo.findAvailableLotsForAllocation(
+                context.getCompanyId(),
+                item.getId(),
+                item.getUnit(),
+                invTransaction.getFromWarehouse(),
+                invTransaction.getFromSite(),
+                ApplicationConstants.ENTITY_ACTIVE
+        );
+
+        if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getFromSite(), item.getUnit(), method);
+            results.forEach(lotMaster -> {
+                lotMaster.setUnitCost(itemPrice);
+            });
+        }
+        return results;
+    }
+
+
+    /**
+     * Thực hiện tính toán lot allocation
+     */
+    private List<LotAllocationResult> performLotAllocation(List<LotMaster> availableLots,
+                                                           List<LotTransaction> existingReservations,
+                                                           Double requiredQuantity) {
+        List<LotAllocationResult> allocations = new ArrayList<>();
+        Double remainingQuantity = requiredQuantity;
+        // Tạo map để track số lượng đã reserve cho từng lot
+        Map<Long, Double> reservedByLot = existingReservations.stream()
+                .collect(Collectors.groupingBy(
+                        LotTransaction::getLotId,
+                        Collectors.summingDouble(LotTransaction::getQuantity)
+                ));
+
+
+        for (LotMaster lot : availableLots) {
+            if (remainingQuantity <= 0) {
+                break;
+            }
+
+            // Tính số lượng khả dụng thực tế (available - reserved)
+            Double reservedQuantity = reservedByLot.getOrDefault(lot.getId(), 0.0);
+            Double actualAvailable = lot.getAvailable() - reservedQuantity;
+
+            if (actualAvailable <= 0) {
+                continue;
+            }
+
+            // Tính số lượng cần allocate từ lot này
+            Double allocateQuantity = Math.min(remainingQuantity, actualAvailable);
+
+            LotAllocationResult allocation = new LotAllocationResult();
+            allocation.setLotId(lot.getId());
+            allocation.setLotCode(lot.getCode());
+            allocation.setAvailableQuantity(actualAvailable);
+            allocation.setAllocateQuantity(allocateQuantity);
+            allocation.setUnitCost(lot.getUnitCost());
+            allocation.setExpiredDate(lot.getExpiredDate());
+            allocation.setReceiverDate(lot.getReceiverDate());
+
+            allocations.add(allocation);
+            remainingQuantity -= allocateQuantity;
+        }
+
+        if (remainingQuantity > 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
+                    String.format("Insufficient lot availability. Remaining required: %s", remainingQuantity));
+        }
+
+        return allocations;
+    }
+
+    /**
+     * Tạo hoặc cập nhật LotTransaction
+     */
+    private void createOrUpdateLotTransactions(RequestContext context, Item item, InvTransaction invTransaction, List<LotAllocationResult> allocations) {
+        List<LotTransaction> lotTransactions = new ArrayList<>();
+
+        for (LotAllocationResult allocation : allocations) {
+            // Kiểm tra xem đã có LotTransaction cho lot này chưa
+            List<LotTransaction> existingTransactions = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
+                    context.getCompanyId(),
+                    invTransaction.getInvHeader(),
+                    invTransaction.getId()
+            );
+
+            Optional<LotTransaction> existingTransaction = existingTransactions.stream()
+                    .filter(lt -> Objects.equals(lt.getLotId(), allocation.getLotId()))
+                    .findFirst();
+
+            if (existingTransaction.isPresent()) {
+                // Cập nhật LotTransaction hiện tại
+                LotTransaction lotTransaction = existingTransaction.get();
+                lotTransaction.setQuantity(allocation.getAllocateQuantity());
+                lotTransaction.setUpdateBy(context.getRequester());
+                lotTransaction.setModifiedDate(context.getRequestTime());
+                lotTransactions.add(lotTransaction);
+            } else {
+                // Tạo LotTransaction mới
+                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getAllocateQuantity(), allocation.getUnitCost());
+                lotTransactions.add(lotTransaction);
+            }
+        }
+        if (!lotTransactions.isEmpty()) {
+            lotTransactionRepo.saveAll(lotTransactions);
+            log.debug("Created/updated {} lot transactions", lotTransactions.size());
+        }
+    }
+
+    /**
+     * Cập nhật ItemWarehouse (allocated, available)
+     */
+    private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, Double allocatedQuantity) {
+        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+                context.getCompanyId(),
+                invTransaction.getFromSite(),
+                invTransaction.getFromWarehouse(),
+                invTransaction.getItemId(),
+                item.getUnit()
+        );
+
+        if (itemWarehouseOpt.isPresent()) {
+            ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+            // Tính tổng số lượng đã allocated cho item này
+            Double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
+            Double newAllocated = currentAllocated + allocatedQuantity;
+            // Cập nhật allocated
+            itemWarehouse.setAllocated(newAllocated);
+            itemWarehouse.setUpdateBy(context.getRequester());
+            itemWarehouse.setModifiedDate(context.getRequestTime());
+
+            // Tính lại available = onHand - allocated
+            Double onHand = itemWarehouse.getOnHand() != null ? itemWarehouse.getOnHand() : 0.0;
+            itemWarehouse.setAvailable(onHand - newAllocated);
+
+            itemWarehouseRepo.save(itemWarehouse);
+
+            log.debug("Updated ItemWarehouse for item {}: allocated {} -> {}, available {} -> {}",
+                    invTransaction.getItemId(), currentAllocated, newAllocated,
+                    itemWarehouse.getAvailable() + allocatedQuantity, itemWarehouse.getAvailable());
+        }
+    }
+
+    /**
+     * Inner class để lưu kết quả allocation
+     */
+    private static class LotAllocationResult {
+        private Long lotId;
+        private String lotCode;
+        private Double availableQuantity;
+        private Double allocateQuantity;
+        private Double unitCost;
+        private Date expiredDate;
+        private Date receiverDate;
+
+        // Getters and Setters
+        public Long getLotId() {
+            return lotId;
+        }
+
+        public void setLotId(Long lotId) {
+            this.lotId = lotId;
+        }
+
+        public String getLotCode() {
+            return lotCode;
+        }
+
+        public void setLotCode(String lotCode) {
+            this.lotCode = lotCode;
+        }
+
+        public Double getAvailableQuantity() {
+            return availableQuantity;
+        }
+
+        public void setAvailableQuantity(Double availableQuantity) {
+            this.availableQuantity = availableQuantity;
+        }
+
+        public Double getAllocateQuantity() {
+            return allocateQuantity;
+        }
+
+        public void setAllocateQuantity(Double allocateQuantity) {
+            this.allocateQuantity = allocateQuantity;
+        }
+
+        public Double getUnitCost() {
+            return unitCost;
+        }
+
+        public void setUnitCost(Double unitCost) {
+            this.unitCost = unitCost;
+        }
+
+        public Date getExpiredDate() {
+            return expiredDate;
+        }
+
+        public void setExpiredDate(Date expiredDate) {
+            this.expiredDate = expiredDate;
+        }
+
+        public Date getReceiverDate() {
+            return receiverDate;
+        }
+
+        public void setReceiverDate(Date receiverDate) {
+            this.receiverDate = receiverDate;
+        }
+    }
+
+    public LotTransactionService getLotTransactionService() {
+        return StaticContextAccessor.getBean(LotTransactionService.class);
+    }
+}

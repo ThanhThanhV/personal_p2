@@ -23,5 +23,6 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
     Stream<InvAccounting> findByHash(@Param("companyId") Long companyId,
                                      @Param("itemTransactionId") Long itemTransactionId);
 
+    void deleteByCompanyIdAndItemTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
 }

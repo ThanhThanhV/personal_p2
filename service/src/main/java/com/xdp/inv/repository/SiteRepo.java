@@ -23,11 +23,12 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
             "               COALESCE(s.name, ''), " +
             "               COALESCE(s.address, ''))) " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR s.status = :status) " +
-            "    ORDER BY s.status desc,s.name asc, s.createDate DESC ")
+            "    ORDER BY s.status DESC, s.createDate DESC ")
     Page<Site> findByCompanyId(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable
     );
+
 }

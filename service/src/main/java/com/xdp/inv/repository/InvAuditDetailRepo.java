@@ -22,33 +22,44 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
      * Tìm tất cả InvAuditDetail theo auditId
      */
 
-    @Query("select detail.id as id, " +
-            "       detail.auditId as auditId, " +
-            "       detail.itemId as itemId, " +
-            "       item.name as itemName, " +
-            "       detail.lotId as lotId, " +
-            "       detail.itemCode as itemCode, " +
-            "       detail.lotCode as lotCode, " +
-            "       detail.auditQuantity as auditQuantity, " +
-            "       detail.available as available, " +
-            "       detail.discrepancy as discrepancy, " +
-            "       detail.reason as reason, " +
-            "       detail.state as state, " +
-            "       detail.unit as unit, " +
-            "       detail.totalAmount as totalAmount, " +
-            "       detail.unitCost as unitCost " +
-            "from InvAuditDetail detail inner join Item item on detail.itemId=item.id" +
-            " where detail.companyId= :companyId and detail.auditId= :auditId " +
-            " AND (:lotCode='#' or detail.lotCode LIKE CONCAT('%', :lotCode, '%')) " +
-            " AND (:itemCode='#' or detail.itemCode LIKE CONCAT('%', :itemCode, '%')) " +
-            " AND (:state = '#' or detail.state= :state) AND (-1 = :status OR detail.status = :status) " +
-            " order by detail.itemCode")
-    Page<ItemAuditDetail> findByCompanyIdAndAuditId(Long companyId, Long auditId,
-                                                    String lotCode,
-                                                    String itemCode,
-                                                    String state,
-                                                    Integer status, Pageable pageable);
-
+    @Query("""
+              SELECT detail.id AS id,
+                     detail.auditId AS auditId,
+                     detail.itemId AS itemId,
+                     item.name AS itemName,
+                     item.minOnHand AS minOnHand,
+                     item.maxOnHand AS maxOnHand,
+                     detail.lotId AS lotId,
+                     detail.itemCode AS itemCode,
+                     detail.lotCode AS lotCode,
+                     detail.auditQuantity AS auditQuantity,
+                     detail.available AS available,
+                     detail.discrepancy AS discrepancy,
+                     detail.reason AS reason,
+                     detail.state AS state,
+                     detail.unit AS unit,
+                     detail.totalAmount AS totalAmount,
+                     detail.unitCost AS unitCost,
+                     detail.status AS status
+                FROM InvAuditDetail detail
+                INNER JOIN Item item ON detail.itemId = item.id
+               WHERE detail.companyId = :companyId
+                 AND detail.auditId = :auditId
+                 AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
+                 AND (:itemCode = '#' OR detail.itemCode LIKE CONCAT('%', :itemCode, '%'))
+                 AND (:state = '#' OR detail.state = :state)
+                 AND (-1 = :status OR detail.status = :status)
+            ORDER BY detail.itemCode
+            """)
+    Page<ItemAuditDetail> findByCompanyIdAndAuditId(
+            @Param("companyId") Long companyId,
+            @Param("auditId") Long auditId,
+            @Param("lotCode") String lotCode,
+            @Param("itemCode") String itemCode,
+            @Param("state") String state,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
     @Modifying
     @Query("delete InvAuditDetail detail where detail.companyId= :companyId and detail.state= :state and detail.id in :ids")
@@ -57,8 +68,10 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
 
     Stream<InvAuditDetail> findByCompanyIdAndIdIn(Long companyId, Set<Long> auditId);
 
+    List<InvAuditDetail> findByCompanyIdAndIdInAndStatus(Long companyId, Set<Long> ids, Integer status);
+
     @Query("select lot from LotMaster lot left join InvAuditDetail audit on lot.id = audit.lotId  where  " +
-            "lot.companyId= :companyId and  audit.auditId = :auditId and lot.id in :lots ")
+            "lot.companyId= :companyId and  (audit.auditId is null or audit.auditId = :auditId) and lot.id in :lots and audit.lotId IS NULL ")
     List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
                                    @Param("auditId") Long auditId,
                                    @Param("lots") Set<Long> lots);

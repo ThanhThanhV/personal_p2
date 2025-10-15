@@ -1,0 +1,98 @@
+package com.xdp.scm_inv.sdk.dto;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
+import java.util.Date;
+
+@Setter
+@Getter
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+// Lo hang hoa
+public class LotMasterDTO extends XDPBaseDTO {
+
+    Long id;
+
+    String code;
+
+    String transCode;
+
+    String type;
+
+    Long invHeader;
+
+    Long invTransactionId;
+
+    Long index;
+
+    String itemCode;
+
+    Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
+
+    Date receiverDate;
+
+    // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
+    Date expiredDate;
+
+    // Vi tri trong kho (Ke)
+    String location;
+
+    // Tong so hang nhap ve
+    @Builder.Default
+    Double quantity = 0D;
+
+    // So luong con lai
+    @Builder.Default
+    Double available = 0D;
+
+    // Don vi tinh
+    String unit;
+
+    // Don gia
+    @Builder.Default
+    Double unitCost = 0D;
+
+    // Total amount = unitCost * quantity
+    BigDecimal totalAmount;
+
+    Integer status;
+
+    boolean isNew;
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeader, Long invTransactionId,
+                        Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
+                        Date expiredDate, String location, Double quantity, Double available, String unit, Double unitCost, BigDecimal totalAmount,
+                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.transCode = transCode;
+        this.type = type;
+        this.invHeader = invHeader;
+        this.invTransactionId = invTransactionId;
+        this.index = index;
+        this.itemCode = itemCode;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.receiverDate = receiverDate;
+        this.expiredDate = expiredDate;
+        this.location = location;
+        this.quantity = quantity;
+        this.available = available;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+}

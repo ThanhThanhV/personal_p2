@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 import com.xdp.inv.model.InvAudit;
+import jakarta.persistence.Column;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.util.Date;
 import java.util.Map;
+import java.util.Optional;
 
 @Data
 @Builder
@@ -17,20 +19,30 @@ public class InvAuditInvolveResponse {
     private Long id;
     private String code;
     private String name;
-    //kỳ kiểm kê
+
+    // Kỳ kiểm kê
     private String period;
-    //ngày kiểm kê
+
+    // Ngày kiểm kê
     private Date fromDate;
     private Date toDate;
     private String description;
     private Long warehouseId;
     private Long siteId;
 
+    private Boolean updateAudit;
+
+    // Thong tin ben Quy trinh
+    String responsibleId;
+    Long processInstanceId;
+    String state;
+
     private Integer status;
     private String createBy;
     private Date createDate;
     private String updateBy;
     private Date modifiedDate;
+
     //Structure: {"role":{uid:{"title":"","org":""}}}
     private Map<String, Map<String, Object>> involves;
 
@@ -44,8 +56,12 @@ public class InvAuditInvolveResponse {
                 .period(inv.getPeriod())
                 .fromDate(inv.getFromDate())
                 .toDate(inv.getToDate())
+                .updateAudit(inv.getUpdateAudit())
                 .description(inv.getDescription())
                 .involves(involves)
+                .processInstanceId(inv.getProcessInstanceId())
+                .responsibleId(inv.getResponsibleId())
+                .state(inv.getState())
                 .status(inv.getStatus())
                 .createBy(inv.getCreateBy())
                 .createDate(inv.getCreateDate())

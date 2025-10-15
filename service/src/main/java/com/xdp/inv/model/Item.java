@@ -24,7 +24,16 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "item_code_idx", columnList = "companyId, code", unique = true),
-        @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId")
+        @Index(name = "item_category_idx", columnList = "companyId, goodsTypeId,goodsGroupId"),
+        @Index(name = "item_status_idx", columnList = "companyId, status"),
+        @Index(name = "item_goods_type_idx", columnList = "companyId, goodsTypeId"),
+        @Index(name = "item_goods_group_idx", columnList = "companyId, goodsGroupId"),
+        @Index(name = "item_goods_origin_idx", columnList = "companyId, goodsOriginId"),
+        @Index(name = "item_goods_property_idx", columnList = "companyId, goodsPropertyId"),
+        @Index(name = "item_pricing_method_idx", columnList = "companyId, pricingMethod"),
+        @Index(name = "item_unit_idx", columnList = "companyId, unit"),
+        @Index(name = "item_account_idx", columnList = "companyId, accountId"),
+        @Index(name = "item_name_idx", columnList = "companyId, name"),
 })
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -35,7 +44,11 @@ public class Item extends PersistableEntity<Long> {
     private String code;
     private String sku;
     private String name;
+
+    @Column(columnDefinition = "text")
     private String description;
+
+    //base unit
     private String unit;
     //Loại hàng hóa
     private Long goodsTypeId;
@@ -59,7 +72,8 @@ public class Item extends PersistableEntity<Long> {
     private Integer maxOnHand;
     //tài khoản hoạch toán
     private String accountId;
-
+    private Double lastCost;
+    private Double standardCost;
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
@@ -80,6 +94,7 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
+                .standardCost(dto.getStandardCost())
                 .leadTime(dto.getLeadTime())
                 .safetyStock(dto.getSafetyStock())
                 .shelfLife(dto.getShelfLife())
@@ -109,6 +124,7 @@ public class Item extends PersistableEntity<Long> {
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setGoodsGroupId(request.getGoodsGroupId());
         this.setGoodsPropertyId(request.getGoodsPropertyId());
+        this.setStandardCost(request.getStandardCost());
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());

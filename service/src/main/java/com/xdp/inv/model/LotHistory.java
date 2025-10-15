@@ -1,0 +1,394 @@
+package com.xdp.inv.model;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.LotActionInfo;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
+import jakarta.persistence.*;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
+
+import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+
+@Entity
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(indexes = {
+        @Index(name = "lot_his_lot_master_idx", columnList = "companyId, lotMasterId"),
+        @Index(name = "lot_his_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "lot_his_trans_date_idx", columnList = "companyId, transDate"),
+        @Index(name = "lot_his_trans_code_idx", columnList = "companyId, transCode"),
+        @Index(name = "lot_his_action_idx", columnList = "companyId, action"),
+        @Index(name = "lot_his_command_idx", columnList = "companyId, command"),
+        @Index(name = "lot_his_type_idx", columnList = "companyId, type"),
+        @Index(name = "lot_his_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_his_parent_idx", columnList = "companyId, parentType, parentId"),
+})
+@JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+public class LotHistory extends PersistableEntity<Long> {
+    @Id
+    private Long id;
+    private Long lotMasterId;
+    private Long itemId;
+    //ngày giao dịch
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    private Date transDate;
+    private String transCode;
+    private String action;
+    private String command;
+    private String type;
+
+    @Column(columnDefinition = "text")
+    private String description;
+
+    // Vi tri trong kho (Ke)
+    String location;
+    //số lượng
+    private Double quantity;
+    private String transactionRef;
+    //đơn vị tính
+    private String unit;
+    //giá
+    private Double unitCost;
+    //total amount = unitCost * quantity
+    private BigDecimal totalAmount;
+    //quản lý lô gốc
+    private String parentType;
+    private Long parentId;
+
+    /**
+     * Tạo LotDetail từ LotActionInfo và LotMaster
+     */
+    public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, LotMaster master) {
+        return createFromMaster(context, info, null, null, master);
+    }
+
+    /**
+     * Tạo LotDetail từ LotActionInfo, parent info và LotMaster
+     */
+    public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, String parentType, Long parentId, LotMaster master) {
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(master.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .totalAmount(master.getTotalAmount())
+                .lotMasterId(master.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(master.getLocation())
+                .quantity(master.getAvailable())
+                .itemId(master.getItemId())
+                .unitCost(master.getUnitCost())
+                .unit(master.getUnit())
+                .parentType(parentType)
+                .parentId(parentId)
+                .build();
+    }
+
+    /**
+     * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
+     */
+    public static List<LotHistory> createFromMaster(RequestContext context, LotActionInfo info, LotMaster source, List<LotMaster> masters) {
+        return masters.stream().map(item -> createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), item)).toList();
+    }
+
+    /**
+     * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
+     */
+    public static LotHistory transfer(RequestContext context, Double quantity, Double unitCost, LotActionInfo info, LotMaster source) {
+        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
+        LotHistory lotDetail = createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), source);
+        lotDetail.setQuantity(quantity);
+        lotDetail.setUnitCost(unitCost);
+        lotDetail.setTotalAmount(totalAmount);
+        return lotDetail;
+    }
+
+    public static LotHistory createHistoryPrev(RequestContext context, LotActionInfo info, LotMaster sourceLot) {
+        BigDecimal totalAmount = BigDecimal.valueOf(-sourceLot.getQuantity()).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(sourceLot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(sourceLot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
+                .quantity(-sourceLot.getQuantity())
+                .itemId(sourceLot.getItemId())
+                .unitCost(sourceLot.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(sourceLot.getUnit())
+                .parentType(sourceLot.getClass().getSimpleName())
+                .parentId(sourceLot.getId())
+                .description("HISTORY_OLD_CREATE_BY_" + sourceLot.getCode())
+                .build();
+    }
+
+    /**
+     * Tạo LotDetail cho thao tác gộp lot (merge)
+     *
+     * @param context   RequestContext
+     * @param info      LotActionInfo với action MERGE
+     * @param sourceLot Lot nguồn bị gộp
+     * @param targetLot Lot đích được gộp vào
+     * @param quantity  Số lượng được gộp
+     * @return LotDetail cho thao tác gộp
+     */
+    public static LotHistory createMergeDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(sourceLot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(sourceLot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
+                .quantity(quantity)
+                .itemId(sourceLot.getItemId())
+                .unitCost(sourceLot.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(sourceLot.getUnit())
+                .parentType(targetLot.getClass().getSimpleName())
+                .parentId(targetLot.getId())
+                .transactionRef("MERGE_TO_" + targetLot.getCode())
+                .build();
+    }
+
+    /**
+     * Tạo LotDetail cho thao tác tách lot (split)
+     *
+     * @param context   RequestContext
+     * @param info      LotActionInfo với action SPLIT
+     * @param sourceLot Lot nguồn bị tách
+     * @param targetLot Lot đích được tách ra
+     * @param quantity  Số lượng được tách
+     * @return LotDetail cho thao tác tách
+     */
+    public static LotHistory createSplitDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(sourceLot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(sourceLot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
+                .quantity(quantity)
+                .itemId(sourceLot.getItemId())
+                .unitCost(sourceLot.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(sourceLot.getUnit())
+                .parentType(targetLot.getClass().getSimpleName())
+                .parentId(targetLot.getId())
+                .transactionRef(targetLot.getCode())
+                .build();
+    }
+
+    /**
+     * Tạo LotDetail cho thao tác điều chuyển lot (transfer)
+     *
+     * @param context     RequestContext
+     * @param info        LotActionInfo với action TRANSFER
+     * @param sourceLot   Lot nguồn bị điều chuyển
+     * @param targetLot   Lot đích được điều chuyển đến
+     * @param quantity    Số lượng được điều chuyển
+     * @param newUnitCost Giá đơn vị mới (nếu có)
+     * @return LotDetail cho thao tác điều chuyển
+     */
+    public static LotHistory createTransferDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity, Double newUnitCost) {
+        Double unitCost = newUnitCost != null ? newUnitCost : sourceLot.getUnitCost();
+        BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(unitCost));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(info.getCommand())
+                .type(info.getType())
+                .transCode(sourceLot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(sourceLot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(sourceLot.getLocation())
+                .quantity(quantity)
+                .itemId(sourceLot.getItemId())
+                .unitCost(unitCost)
+                .totalAmount(totalAmount)
+                .unit(sourceLot.getUnit())
+                .parentType(targetLot.getClass().getSimpleName())
+                .parentId(targetLot.getId())
+                .transactionRef("TRANSFER_TO_" + targetLot.getCode())
+                .build();
+    }
+
+    /**
+     * Tạo LotDetail cho thao tác điều chỉnh lot (adjustment)
+     *
+     * @param context  RequestContext
+     * @param info     LotActionInfo với action ADJUSTMENT
+     * @param lot      Lot được điều chỉnh
+     * @param quantity Số lượng điều chỉnh (dương = tăng, âm = giảm)
+     * @param reason   Lý do điều chỉnh
+     * @return LotDetail cho thao tác điều chỉnh
+     */
+    public static LotHistory createAdjustmentDetail(RequestContext context, LotActionInfo info, LotMaster lot, Double quantity, String reason) {
+        BigDecimal totalAmount = BigDecimal.valueOf(Math.abs(quantity)).multiply(BigDecimal.valueOf(lot.getUnitCost()));
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(quantity > 0 ? ApplicationConstants.Command.INCREASE.name() : ApplicationConstants.Command.DECREASE.name())
+                .type(info.getType())
+                .transCode(lot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(lot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(lot.getLocation())
+                .quantity(Math.abs(quantity))
+                .itemId(lot.getItemId())
+                .unitCost(lot.getUnitCost())
+                .totalAmount(totalAmount)
+                .unit(lot.getUnit())
+                .parentType(lot.getClass().getSimpleName())
+                .parentId(lot.getId())
+                .transactionRef("ADJUSTMENT_" + reason)
+                .build();
+    }
+
+    /**
+     * Tạo LotDetail cho thao tác đóng lot (close)
+     *
+     * @param context RequestContext
+     * @param info    LotActionInfo với action CLOSE
+     * @param lot     Lot được đóng
+     * @param reason  Lý do đóng lot
+     * @return LotDetail cho thao tác đóng lot
+     */
+    public static LotHistory createCloseDetail(RequestContext context, LotActionInfo info, LotMaster lot, String reason) {
+        return LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .action(info.getAction())
+                .command(ApplicationConstants.Command.DECREASE.name())
+                .type(info.getType())
+                .transCode(lot.getTransCode())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .lotMasterId(lot.getId())
+                .transDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .location(lot.getLocation())
+                .quantity(lot.getAvailable())
+                .itemId(lot.getItemId())
+                .unitCost(lot.getUnitCost())
+                .totalAmount(lot.getTotalAmount())
+                .unit(lot.getUnit())
+                .parentType(lot.getClass().getSimpleName())
+                .parentId(lot.getId())
+                .description(reason)
+                .transactionRef("CLOSE_")
+                .build();
+    }
+
+    public static LotHistory buildHistory(RequestContext context, LotMaster lotMaster, InvHeader invHeader, String command, boolean increase) {
+        LotHistory history = LotHistory.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .lotMasterId(lotMaster.getId())
+                .itemId(lotMaster.getItemId())
+                .parentId(invHeader.getId())
+                .parentType(LotMaster.class.getSimpleName())
+                .transCode(invHeader.getTransCode())
+                .transDate(new Date())
+                .unitCost(lotMaster.getUnitCost())
+                .unit(lotMaster.getUnit())
+                .location(lotMaster.getLocation())
+                .isNew(true)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+
+        if (ObjectUtils.isEmpty(lotMaster.getUnitCost())) {
+            double unitCost = CommonUtils.round(
+                    Optional.ofNullable(lotMaster.getTotalAmount())
+                            .map(BigDecimal::doubleValue)
+                            .orElse(0D)
+                            / Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
+            );
+            lotMaster.setUnitCost(unitCost);
+            history.setUnitCost(unitCost);
+        }
+
+        // Quantity: Neu giam thi doi dau
+        double available = lotMaster.getAvailable();
+        history.setQuantity(increase ? available : -available);
+
+        // Total amount = available * unitCost
+        history.setTotalAmount(BigDecimal.valueOf(history.getQuantity() * lotMaster.getUnitCost()));
+
+        history.setStatus(ApplicationConstants.STATE_ACTIVE);
+        history.setAction(invHeader.getTransaction());
+        history.setCommand(command);
+        return history;
+    }
+
+}

@@ -1,0 +1,38 @@
+package com.xdp.inv.repository;
+
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
+import com.xdp.inv.model.ItemWarehouseHistory;
+import com.xdp.lib.repo.BaseRepo;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Set;
+
+@Repository
+public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
+                    iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
+                    iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
+                    iwh.updateBy, iwh.version, iwh.status
+                )
+            FROM ItemWarehouseHistory iwh
+            WHERE iwh.companyId   = :companyId
+              AND (iwh.siteId IN :siteIds)
+              AND (iwh.warehouseId IN :warehouseIds)
+              AND (iwh.itemId IN :itemIds)
+              AND (iwh.unit IN :units)
+              AND (iwh.status = 1)
+            """)
+    List<ItemWarehouseHistoryDTO> getItemWareHouseHistoryDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("units") Set<String> units
+    );
+
+}

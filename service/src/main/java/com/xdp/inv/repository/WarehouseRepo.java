@@ -73,7 +73,37 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status
     );
 
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND w.siteId = :siteId
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.name, w.createDate DESC
+            """)
+    Stream<Warehouse> findByCompanyIdAndSiteIdAndStatus(
+            @Param("companyId") Long companyId,
+            @Param("siteId") Long siteId,
+            @Param("status") Integer status
+    );
 
+    @Query("""
+            SELECT wh
+            FROM Warehouse wh
+            WHERE wh.companyId = :companyId
+              AND (LOWER(CONCAT(COALESCE(wh.code, ''), COALESCE(wh.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND wh.siteId = :siteId
+              AND wh.type IN (:types)
+              AND (-1 = :status OR wh.status = :status)
+            ORDER BY wh.name, wh.createDate DESC
+            """)
+    Stream<Warehouse> getListBy(
+            @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("siteId") Long siteId,
+            @Param("types") Set<String> types,
+            @Param("status") Integer status
+    );
 
     // Hierarchy related queries
     List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
@@ -83,6 +113,5 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
 
     List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
-
 
 }

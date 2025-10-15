@@ -1,0 +1,128 @@
+package com.xdp.inv.repository.custom;
+
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+@Slf4j
+public class XDPBaseBatchSaver {
+
+    @FunctionalInterface
+    public interface PreparedSetter<T> {
+        void setValues(PreparedStatement ps, RequestContext context, T entity) throws SQLException;
+    }
+
+    public static <T> void processSaveAll(
+            Connection connection,
+            RequestContext context,
+            List<T> records,
+            String label,
+            XDPBaseSqlProvider sqlProvider,
+            PreparedSetter<T> insertSetter,
+            PreparedSetter<T> updateSetter,
+            Predicate<T> isNewPredicate,
+            Consumer<T> beforeInsert
+    ) {
+        if (ObjectUtils.isEmpty(records)) {
+            log.error("---> {}.processSaveAll() ---> not_found_data_save", label);
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
+        }
+
+        int batchSize = sqlProvider.getBatchSize();
+        StringBuilder insertSql = sqlProvider.getInsertSql();
+        StringBuilder updateSql = sqlProvider.getUpdateSql();
+
+        try (
+                PreparedStatement psInsert = connection.prepareStatement(insertSql.toString());
+                PreparedStatement psUpdate = connection.prepareStatement(updateSql.toString())
+        ) {
+            int count = 0;
+
+            for (T record : records) {
+                PreparedStatement ps;
+                if (isNewPredicate.test(record)) {
+                    if (ObjectUtils.isNotEmpty(beforeInsert)) beforeInsert.accept(record);
+                    insertSetter.setValues(psInsert, context, record);
+                    ps = psInsert;
+                } else {
+                    updateSetter.setValues(psUpdate, context, record);
+                    ps = psUpdate;
+                }
+
+                ps.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    ps.executeBatch();
+                }
+            }
+
+            psInsert.executeBatch();
+            psUpdate.executeBatch();
+
+            log.info("---> {}.processSaveAll() ---> Count: {}", label, count);
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
+    public static <ID> void processDeleteAll(
+            Connection connection,
+            RequestContext context,
+            Set<ID> ids,
+            String label,
+            XDPBaseSqlProvider sqlProvider,
+            PreparedSetter<ID> deleteSetter
+    ) {
+        if (ObjectUtils.isEmpty(ids)) {
+            log.error("---> {}.processDeleteAll() ---> not_found_data_delete", label);
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
+        }
+
+        int batchSize = sqlProvider.getBatchSize();
+        StringBuilder deleteSql = sqlProvider.getDeleteSql();
+
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
+            for (ID id : ids) {
+                deleteSetter.setValues(psDelete, context, id);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
+            }
+
+            psDelete.executeBatch();
+            log.info("---> {}.processDeleteAll() ---> Count: {}", label, count);
+
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
+}

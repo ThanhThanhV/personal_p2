@@ -7,6 +7,8 @@ import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import io.dapr.client.DaprClient;
+import io.dapr.client.DaprClientBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -17,15 +19,43 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @RestController
 @RequestMapping("/category")
 @RequiredArgsConstructor
+
 public class CategoryController {
 
     @Autowired
+    private DaprClient daprClient;
+
+
+    @Autowired
     private CategoryService categoryService;
+
+
+    @PostMapping("/test")
+    @Operation(summary = "Create new category")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> test(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @Valid @RequestBody Map<String,Object> request) {
+        try {
+            String dapr =request.get("dapr").toString();
+            String topic= request.get("topic").toString();
+            Map<String,Object> payload=(Map)request.get("payload");
+            daprClient.publishEvent(dapr,topic,payload).block();
+            System.out.println("send"+ topic+ " "+ payload );
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+
 
     @PostMapping
     @Operation(summary = "Create new category")

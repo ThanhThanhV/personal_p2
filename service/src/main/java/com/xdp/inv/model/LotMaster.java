@@ -11,13 +11,9 @@ import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import jakarta.persistence.*;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 
@@ -33,15 +29,28 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "lot_master_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "lot_master_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_master_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_inv_transaction_idx", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_master_status_idx", columnList = "companyId, status"),
+        @Index(name = "lot_master_expired_date_idx", columnList = "companyId, expiredDate"),
+        @Index(name = "lot_master_receiver_date_idx", columnList = "companyId, receiverDate"),
+        @Index(name = "lot_master_item_code_idx", columnList = "companyId, itemCode"),
+        @Index(name = "lot_master_code_idx", columnList = "companyId, code"),
+        @Index(name = "lot_master_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotMaster extends PersistableEntity<Long> {
+
     @Id
     private Long id;
     private String code;
-    private String transType;
+    private String transCode;
     private String type;
+    private Long invHeader;
     private Long invTransactionId;
     private Long index;
     private String itemCode;
@@ -55,16 +64,26 @@ public class LotMaster extends PersistableEntity<Long> {
     //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     private Date expiredDate;
 
+    // Vi tri trong kho (Ke)
+    String location;
+
     //tổng số hàng nhập về
-    private Double quantity;
+    @Builder.Default
+    private Double quantity = 0D;
     //số lượng còn lại
-    private Double available;
+    @Builder.Default
+    private Double available = 0D;
     //đơn vị tính
     private String unit;
     //giá
-    private Double unitCost;
+    @Builder.Default
+    private Double unitCost = 0D;
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
+
+    @Transient
+    @Builder.Default
+    private Double oldAvailable = 0D;
 
     public void setAvailable(Double available) {
         this.available = available;
@@ -108,15 +127,17 @@ public class LotMaster extends PersistableEntity<Long> {
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(request.getCode())
                 .invTransactionId(master.getInvTransactionId())
+                .invHeader(master.getInvHeader())
                 .index(index)
                 .type(master.getType())
-                .transType(master.getTransType())
+                .transCode(master.getTransCode())
                 .itemCode(master.getItemCode())
                 .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
                 .siteId(master.getSiteId())
                 .warehouseId(master.getWarehouseId())
                 .expiredDate(master.getExpiredDate())
+                .location(master.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(unit)
@@ -125,7 +146,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .build();
     }
 
-    public LotDetail split(RequestContext context, Double quantity, LotActionInfo lotActionInfo, LotMaster source) {
+    public LotHistory split(RequestContext context, Double quantity, LotActionInfo lotActionInfo, LotMaster source) {
         if (lotActionInfo.getCommand().equals(ApplicationConstants.Command.DECREASE.name())) {
             if (this.getAvailable() >= quantity) {
                 setAvailable(getAvailable() - quantity);
@@ -134,42 +155,51 @@ public class LotMaster extends PersistableEntity<Long> {
             setAvailable(getAvailable() + quantity);
         }
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
-        return LotDetail.transfer(context, quantity, unitCost, lotActionInfo, source);
+        return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
 
-    public List<LotDetail> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
+    public List<LotHistory> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
         if (this.getAvailable() <= quantity) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
         }
-        List<LotDetail> results = new ArrayList<>();
+
+        List<LotHistory> lotHistories = new ArrayList<>();
         setAvailable(getAvailable() - quantity);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
         target.setAvailable(target.getAvailable() + quantity);
-        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
-        // Tạo LotDetail cho lot nguồn (DECREASE command)
-        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE), this, target, quantity, getUnitCost()));
-        // Tạo LotDetail cho lot đích (INCREASE command)
-        results.add(LotDetail.createTransferDetail(context, LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE), target, this, quantity, unitCost));
-        if (getAvailable().equals(0.0)) {
-            results.add(close(context, "Available is zero"));
+        if (target.isNew()) {
+            target.setQuantity(target.getAvailable());
         }
-        return results;
+        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
+
+        // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
+        LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getQuantity(), getUnitCost()));
+
+        // Tao Lot History cho du lieu moi (INCREASE command)
+        LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, target, this, quantity, unitCost));
+
+        if (getAvailable().equals(0.0)) {
+            lotHistories.add(close(context, "Available is zero"));
+        }
+
+        return lotHistories;
     }
 
-
-    public List<LotDetail> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
+    public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
-            throw new BusinessException("Số lượng lot không đủ để tách");
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
         }
         this.setAvailable(this.getAvailable() - splitItem.getQuantity());
-        List<LotDetail> lotDetails = new ArrayList<>();
+        List<LotHistory> lotDetails = new ArrayList<>();
         // Tạo LotActionInfo cho split operation
         LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotDetails.add(LotDetail.createSplitDetail(context, lotActionDec, this, this, splitItem.getQuantity()));
-        lotDetails.add(LotDetail.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+        // LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, this, this.getAvailable()));
+        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
         if (getAvailable().equals(0.0)) {
             lotDetails.add(close(context, "Available is zero"));
         }
@@ -184,10 +214,10 @@ public class LotMaster extends PersistableEntity<Long> {
      * @param quantity Số lượng điều chỉnh (dương = tăng, âm = giảm)
      * @param reason   Lý do điều chỉnh
      */
-    public LotDetail adjustQuantity(RequestContext context, Double quantity, String reason) {
+    public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
         Double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
-            throw new BusinessException("Số lượng sau điều chỉnh không thể âm");
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
         // Cập nhật số lượng
         this.setAvailable(newAvailable);
@@ -203,7 +233,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 quantity > 0 ? ApplicationConstants.Command.INCREASE : ApplicationConstants.Command.DECREASE
         );
 
-        return LotDetail.createAdjustmentDetail(context, lotActionInfo, this, quantity, reason);
+        return LotHistory.createAdjustmentDetail(context, lotActionInfo, this, quantity, reason);
     }
 
     /**
@@ -212,21 +242,21 @@ public class LotMaster extends PersistableEntity<Long> {
      * @param context RequestContext
      * @param reason  Lý do đóng lot
      */
-    public LotDetail close(RequestContext context, String reason) {
+    public LotHistory close(RequestContext context, String reason) {
         if (this.getAvailable() <= 0) {
-            throw new BusinessException("Lot đã được đóng hoặc không có số lượng khả dụng");
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed);
         }
         this.setAvailable(0.0);
         this.setStatus(ApplicationConstants.ENTITY_INACTIVE);
         this.setTotalAmount(BigDecimal.ZERO);
         LotActionInfo lotActionInfo = LotActionInfo.createClose(ApplicationConstants.Command.DECREASE);
-        return LotDetail.createCloseDetail(context, lotActionInfo, this, reason);
+        return LotHistory.createCloseDetail(context, lotActionInfo, this, reason);
     }
 
 
-    public LotDetail createHistory(RequestContext context, String parentType, Long parentId) {
+    public LotHistory createHistory(RequestContext context, String parentType, Long parentId) {
         LotActionInfo lotActionInfo = LotActionInfo.createNewLot(ApplicationConstants.Command.INCREASE);
-        return LotDetail.createFromMaster(context, lotActionInfo, parentType, parentId, this);
+        return LotHistory.createFromMaster(context, lotActionInfo, parentType, parentId, this);
     }
 
 
@@ -241,7 +271,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
-                .transType(request.getTransType())
+                .transCode(request.getTransCode())
+                .type(request.getType())
                 .invTransactionId(request.getId())
                 .index(index)
                 .itemCode(request.getItemCode())
@@ -250,6 +281,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getFromSiteId() != null ? request.getFromSiteId() : request.getToSiteId())
                 .warehouseId(request.getFromWarehouseId() != null ? request.getFromWarehouseId() : request.getToWarehouseId())
                 .expiredDate(expiredDate)
+                .location(request.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
@@ -268,7 +300,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .code(lotCode)
-                .transType(request.getTransType())
+                .transCode(request.getTransCode())
+                .type(request.getType())
                 .invTransactionId(request.getId())
                 .index(index)
                 .itemCode(request.getItemCode())
@@ -277,6 +310,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(request.getExpiredDate())
+                .location(request.getLocation())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())

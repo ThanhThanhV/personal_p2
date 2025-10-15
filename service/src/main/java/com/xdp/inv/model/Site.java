@@ -21,7 +21,9 @@ import org.hibernate.annotations.GenericGenerator;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "site_code_idx", columnList = "companyId, code")
+        @Index(name = "site_code_idx", columnList = "companyId, code"),
+        @Index(name = "site_status_idx", columnList = "companyId, status"),
+        @Index(name = "site_name_idx", columnList = "companyId, name"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class Site extends PersistableEntity<Long> {
@@ -30,6 +32,8 @@ public class Site extends PersistableEntity<Long> {
     private String code;
     private String name;
     private String address;
+
+    @Column(columnDefinition = "text")
     private String description;
 
     public static Site of(RequestContext context, SiteRequest dto) {

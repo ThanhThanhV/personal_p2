@@ -9,6 +9,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,11 +100,13 @@ public class WarehouseController {
     @Operation(summary = "Get all warehouses by site ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findBySiteId(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long siteId) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable SiteID") @PathVariable Long siteId,
+            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.findBySiteId(RequestContext.of(companyId, requester), siteId));
+            return ResponseUtils.handlerSuccess(warehouseService.findBySiteId(RequestContext.of(cid, uid), siteId, status));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -137,6 +140,20 @@ public class WarehouseController {
             return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), search.getSiteId(), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/list-by")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getListBy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody WareHouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseService.getListBy(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

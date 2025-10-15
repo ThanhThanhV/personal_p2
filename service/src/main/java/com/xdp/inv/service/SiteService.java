@@ -13,7 +13,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @Slf4j
@@ -32,17 +33,26 @@ public class SiteService {
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, SiteRequest request) {
         repo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode()).ifPresent(site -> {
-            throw new BusinessException(ApplicationConstants.ValidationCode.site_code_exists);
+            throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_exists_code);
         });
     }
 
     private void valid(SiteRequest request) {
-        if (StringUtils.isEmpty(request.getCode())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.site_code_required);
-        }
-        if (StringUtils.isEmpty(request.getName())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.site_name_required);
-        }
+        Optional.ofNullable(request.getCode())
+                .filter(StringUtils::isNotBlank)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_required_code));
+
+        Optional.of(request.getCode())
+                .filter(code -> code.length() <= 20)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_max_length_code));
+
+        Optional.ofNullable(request.getName())
+                .filter(StringUtils::isNotBlank)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_required_name));
+
+        Optional.of(request.getName())
+                .filter(name -> name.length() <= 255)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_max_length_name));
     }
 
     @Transactional
@@ -76,6 +86,8 @@ public class SiteService {
     public Site changeStatus(RequestContext context, Long id, Integer status) {
         Site site = findById(context, id);
         site.changeStatus(context, status);
+        Site updatedSite = repo.save(site);
+        sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
         return site;
     }
 

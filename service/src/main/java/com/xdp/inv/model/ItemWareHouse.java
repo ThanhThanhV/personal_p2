@@ -2,14 +2,13 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
-import com.xdp.inv.intergration.MasterDataService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.StaticContextAccessor;
-import jakarta.persistence.Column;
+import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -24,6 +23,14 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "item_warehouse_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "item_warehouse_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "item_warehouse_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "item_warehouse_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
+        @Index(name = "item_warehouse_item_site_idx", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "item_warehouse_type_idx", columnList = "companyId, type"),
+        @Index(name = "item_warehouse_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemWareHouse extends PersistableEntity<Long> {
@@ -32,27 +39,65 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     private Long warehouseId;
     private Long siteId;
     private Long itemId;
-
+    private String unit;
+    //tồn kho thực tế = onHand - allocated
     private Double available;
+    //số lượng hàng thực tế
     private Double onHand;
-    private Double onPO;
-    private Double onSO;
+    //Hàng giữ chỗ
+    private Double allocated;
 
-    @Column(columnDefinition = "text")
-    private String description;
 
     public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
-        TransactionTypeDto transactionType = StaticContextAccessor.getBean(MasterDataService.class).getTransactionType(context, statistic.getTransType());
-        Double onSO = 0.0;
-        //Nhập
-        if (transactionType.getType().equalsIgnoreCase("out")) {
-            onSO = statistic.getAvailable();
-        }
         return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(ApplicationConstants.ENTITY_ACTIVE) // Active status
                 .itemId(statistic.getItemId())
                 .siteId(statistic.getSiteId())
                 .warehouseId(statistic.getWarehouseId())
-                .available(statistic.getAvailable())
+                .available(statistic.getAvailable()) // Số lượng từ 1 lot riêng lẻ
+                .unit(statistic.getUnit()) // Unit từ lot
                 .build();
     }
+
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
+        return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .itemId(itemId)
+                .unit(unit)
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .available(available)
+                .build();
+    }
+
+    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
+        return ItemWareHouse.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .itemId(itemId)
+                .siteId(siteId)
+                .warehouseId(warehouseId)
+                .unit(unit)
+                .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
+                .build();
+    }
+
+
 }

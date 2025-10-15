@@ -1,0 +1,66 @@
+package com.xdp.inv.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+import java.util.List;
+
+@Entity
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(indexes = {
+        @Index(name = "item_exchange_idx", columnList = "companyId, itemId"),
+})
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class ItemExchange extends PersistableEntity<Long> {
+    @Id
+    private Long id;
+    private Long itemId;
+    private Long companyId;
+    private Double rate;
+    private String fromUnit;
+    private String toUnit;
+    private boolean lock;
+
+    public static List<ItemExchange> of(RequestContext context, Item item, List<ItemExchangeRequest> requests) {
+        return requests.stream().map(exchange -> of(context, item, exchange)).toList();
+    }
+
+    public static ItemExchange of(RequestContext context, Item item, ItemExchangeRequest request) {
+        return ItemExchange.builder().id(SnowflakeId.getInstance().nextId()).
+                companyId(context.getCompanyId()).createBy(context.getRequester()).updateBy(context.getRequester()).
+                createDate(context.getRequestTime()).modifiedDate(context.getRequestTime()).itemId(item.getId()).
+                rate(request.getRate()).fromUnit(request.getFromUnit()).toUnit(request.getToUnit()).
+                lock(false).build();
+    }
+
+    public void updateFrom(RequestContext context, ItemExchangeRequest request) {
+        this.setItemId(request.getItemId());
+        this.setFromUnit(request.getFromUnit());
+        this.setToUnit(request.getToUnit());
+        this.setRate(request.getRate());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+    }
+
+    public void changeStatus(RequestContext context, Integer status) {
+        this.setStatus(status);
+        this.setModifiedDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
+    }
+}

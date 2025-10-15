@@ -3,12 +3,14 @@ package com.xdp.inv.dto.response;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -18,48 +20,127 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
-
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvTransactionResponse {
-    private Long id;
-    private String code;
-    private Long invHeader;
-    private Long itemId;
-    private String itemCode;
-    private Long fromSite;
-    private Long fromWarehouse;
-    private Long toSite;
-    private Long toWarehouse;
 
-    private Double quantity;
-    private String unit;
-    private Double unitCost;
-    //total amount = unitCost * quantity
-    private BigDecimal totalAmount;
+    Long id;
+
+    String code;
+
+    Long invHeader;
+
+    Long itemId;
+
+    String itemCode;
+
+    String itemName;
+
+    Long fromSite;
+
+    Long fromWarehouse;
+
+    Long toSite;
+
+    Long toWarehouse;
+
+    // Vi tri trong kho (Ke)
+    String location;
+
+    Double quantity;
+
+    String unit;
+
+    Double unitCost;
+
+    // Total amount = unitCost * quantity
+    BigDecimal totalAmount;
+
     //state
-    private String state;
+    String state;
 
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date createDate;
+    Date createDate;
 
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date modifiedDate;
+    Date modifiedDate;
 
-    private Integer status;
+    Integer status;
 
-    private Long companyId;
-    private String createBy;
-    private String updateBy;
+    Long companyId;
 
-    private List<InvAccounting> account;
+    String createBy;
 
-    public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts) {
+    String updateBy;
+
+    List<InvAccounting> account;
+
+    List<PickItem> lot;
+
+    public static InvTransactionResponse of(InvTransaction invTransaction, Item item, List<InvAccounting> accounts) {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
                 .invHeader(invTransaction.getInvHeader())
                 .itemId(invTransaction.getItemId())
+                .itemCode(invTransaction.getItemCode())
+                .itemName(item.getName())
+                .fromSite(invTransaction.getFromSite())
+                .fromWarehouse(invTransaction.getFromWarehouse())
+                .toSite(invTransaction.getToSite())
+                .toWarehouse(invTransaction.getToWarehouse())
+                .location(invTransaction.getLocation())
+                .quantity(invTransaction.getQuantity())
+                .unit(invTransaction.getUnit())
+                .unitCost(invTransaction.getUnitCost())
+                .totalAmount(invTransaction.getTotalAmount())
+                .state(invTransaction.getState())
+                .createDate(invTransaction.getCreateDate())
+                .modifiedDate(invTransaction.getModifiedDate())
+                .status(invTransaction.getStatus())
+                .companyId(invTransaction.getCompanyId())
+                .createBy(invTransaction.getCreateBy())
+                .updateBy(invTransaction.getUpdateBy())
+                .account(accounts)
+                .build();
+    }
+
+    public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts, List<PickItem> items) {
+        return InvTransactionResponse.builder()
+                .id(invTransaction.getId())
+                .code(invTransaction.getCode())
+                .invHeader(invTransaction.getInvHeader())
+                .itemId(invTransaction.getItemId())
+                .itemCode(invTransaction.getItemCode())
+                .fromSite(invTransaction.getFromSite())
+                .fromWarehouse(invTransaction.getFromWarehouse())
+                .toSite(invTransaction.getToSite())
+                .toWarehouse(invTransaction.getToWarehouse())
+                .location(invTransaction.getLocation())
+                .quantity(invTransaction.getQuantity())
+                .unit(invTransaction.getUnit())
+                .unitCost(invTransaction.getUnitCost())
+                .totalAmount(invTransaction.getTotalAmount())
+                .state(invTransaction.getState())
+                .createDate(invTransaction.getCreateDate())
+                .modifiedDate(invTransaction.getModifiedDate())
+                .status(invTransaction.getStatus())
+                .companyId(invTransaction.getCompanyId())
+                .createBy(invTransaction.getCreateBy())
+                .updateBy(invTransaction.getUpdateBy())
+                .account(accounts)
+                .lot(items)
+                .build();
+    }
+
+    public static InvTransactionResponse of(InvTransaction invTransaction, Item item, List<InvAccounting> accounts, List<PickItem> items) {
+        return InvTransactionResponse.builder()
+                .id(invTransaction.getId())
+                .code(invTransaction.getCode())
+                .invHeader(invTransaction.getInvHeader())
+                .itemId(invTransaction.getItemId())
+                .itemName(item.getName())
                 .itemCode(invTransaction.getItemCode())
                 .fromSite(invTransaction.getFromSite())
                 .fromWarehouse(invTransaction.getFromWarehouse())
@@ -77,7 +158,9 @@ public class InvTransactionResponse {
                 .createBy(invTransaction.getCreateBy())
                 .updateBy(invTransaction.getUpdateBy())
                 .account(accounts)
+                .lot(items)
                 .build();
     }
+
 
 }

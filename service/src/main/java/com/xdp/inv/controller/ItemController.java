@@ -1,8 +1,11 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.CostItemSearch;
+import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -18,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/item")
@@ -56,6 +60,7 @@ public class ItemController {
         }
     }
 
+
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item")
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -92,32 +97,51 @@ public class ItemController {
             @RequestHeader("uid") String requester,
             @PathVariable Long id) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findById(RequestContext.of(companyId, requester), id));
+            return ResponseUtils.handlerSuccess(itemService.getById(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
 
+    @PostMapping("get-by-ids")
+    @Operation(summary = "Get item by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/gi/{id}")
+    @Operation(summary = "Get item by ID")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findItemGoodsIssues(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable Long id) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findItemGoodsIssues(RequestContext.of(companyId, requester), id));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Parameter(description = "Keyword") @RequestParam(value = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Type") @RequestParam(value = "goodsTypeId", defaultValue = "-1") Long goodsTypeId,
-            @Parameter(description = "Group") @RequestParam(value = "goodsGroupId", defaultValue = "-1") Long goodsGroupId,
-            @Parameter(description = "Origin") @RequestParam(value = "goodsOriginId", defaultValue = "-1") Long goodsOriginId,
-            @Parameter(description = "Properties") @RequestParam(value = "goodsPropertyId", defaultValue = "-1") Long goodsPropertyId,
-            @Parameter(description = "Price method") @RequestParam(value = "pricingMethod", defaultValue = "#") String pricingMethod,
-            @Parameter(description = "AccountId") @RequestParam(value = "accountId", defaultValue = "#") String accountId,
-            @Parameter(description = "Unit") @RequestParam(value = "unit", defaultValue = "#") String unit,
-            @Parameter(description = "Status") @RequestParam(name = "status", defaultValue = "-1") Integer status,
-            Pageable pageable) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
+            @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(companyId, requester), keyword,
-                    goodsTypeId, goodsGroupId,goodsOriginId,goodsPropertyId,pricingMethod,unit,accountId, status, pageable));
+            return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -130,13 +154,63 @@ public class ItemController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @RequestBody BasicSearch search,
-             Pageable pageable) {
+            Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+
+    @PostMapping("/list/suggest/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggestWarehouse(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody BasicSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouse(RequestContext.of(companyId, requester), warehouseId, search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/search/suggest/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getSuggestWarehouseNoPage(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody BasicSearch search) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(companyId, requester),warehouseId,search));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+
+    @PostMapping("/cost/{warehouseId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getStatisticItem(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @PathVariable("warehouseId") Long warehouseId,
+            @RequestBody CostItemSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester), warehouseId, search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 
     @PostMapping("/import")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
@@ -153,6 +227,5 @@ public class ItemController {
             return ResponseUtils.handlerException(e);
         }
     }
-
 
 }

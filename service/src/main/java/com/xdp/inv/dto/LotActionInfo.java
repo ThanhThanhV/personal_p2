@@ -18,7 +18,6 @@ public class LotActionInfo {
     private String command;
     private String entity;
 
-
     public static LotActionInfo of(ApplicationConstants.TransactionType type, ApplicationConstants.LotAction action, ApplicationConstants.Command command) {
         return LotActionInfo.builder().type(type.name()).action(action.name()).command(command.name()).build();
     }
@@ -48,6 +47,9 @@ public class LotActionInfo {
         return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.MERGE, command);
     }
 
+    public static LotActionInfo createPick(ApplicationConstants.Command command) {
+        return of(ApplicationConstants.TransactionType.LOT, ApplicationConstants.LotAction.PICK, command);
+    }
 
     public static LotActionInfo of(String type, String action, String command) {
         return LotActionInfo.builder().type(type).action(action).command(command).build();
@@ -55,6 +57,15 @@ public class LotActionInfo {
 
     public LotActionInfo cloneAction() {
         return of(this.getType(), this.getAction(), this.getCommand());
+    }
+
+    public static LotActionInfo createIssue(ApplicationConstants.Command command, String transType, String reason) {
+        return LotActionInfo.builder()
+            .type("ISSUE")
+            .action("ISSUE")
+            .command(command.name())
+            .entity(transType)
+            .build();
     }
 
 }

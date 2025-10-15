@@ -12,7 +12,8 @@ public interface LotMasterRequest {
     Long getId();
     String getCode();
     Long getInvHeader();
-    String getTransType();
+    String getTransCode();
+    String getType();
     Long getItemId();
     String getItemCode();
 
@@ -23,8 +24,10 @@ public interface LotMasterRequest {
     Long getSiteId();
     Long getWarehouseId();
 
+    String getLocation();
     Double getQuantity();
     String getUnit();
+    String getBaseUnit();
     Double getCost();
     BigDecimal getTotalAmount();
     String getState();

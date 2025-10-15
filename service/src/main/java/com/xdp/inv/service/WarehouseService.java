@@ -4,8 +4,10 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.dto.search.WareHouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.repository.custom.WarehouseCustomRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -13,25 +15,28 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang.StringUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class WarehouseService {
+
     @Autowired
     private WarehouseRepo repo;
+
+    @Autowired
+    private WarehouseCustomRepo customRepo;
 
     @Autowired
     private SiteService siteService;
@@ -164,6 +169,8 @@ public class WarehouseService {
     public Warehouse changeStatus(RequestContext context, Long id, Integer status) {
         Warehouse warehouse = findById(context, id);
         warehouse.changeStatus(context, status);
+        Warehouse warehouseUpdated = repo.save(warehouse);
+        sendWareHouseEvent(context, warehouseUpdated, ApplicationConstants.CMD_CREATE);
         return warehouse;
     }
 
@@ -179,8 +186,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> findBySiteId(RequestContext context, Long siteId) {
-        return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId);
+    public List<Warehouse> findBySiteId(RequestContext context, Long siteId, Integer status) {
+        return repo.findByCompanyIdAndSiteIdAndStatus(context.getCompanyId(), siteId, status).toList();
     }
 
     @Transactional(readOnly = true)
@@ -191,6 +198,11 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Page<Warehouse> getAllBySiteId(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
         return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId, search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getListBy(RequestContext context, WareHouseSearch search) {
+        return customRepo.getListBy(context, search);
     }
 
     @Transactional(readOnly = true)

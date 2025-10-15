@@ -1,11 +1,13 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.request.LotMasterRequest;
+import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,16 +30,34 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     public void deleteByHeaderId(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
-    List<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
+    Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
-    @Query("select lot.itemId as itemId, lot.itemCode as itemCode, sum(lot.available) as available,lot.warehouseId as warehouseId,lot.siteId as siteId,lot.transType as transType " +
-            " from LotMaster lot " +
-            " where lot.companyId = :companyId and lot.siteId= :siteId and lot.warehouseId= :warehouseId and lot.status=1 " +
-            " group by lot.itemId,lot.itemCode,lot.warehouseId,lot.siteId,lot.transType")
-    Stream<LotWarehouseStatistic> getAllLotActive(@Param("companyId") Long companyId,
-                                                  @Param("siteId") Long siteId,
-                                                  @Param("warehouseId") Long warehouseId);
-
+    @Query("""
+            SELECT
+                lot.itemId AS itemId,
+                item.pricingMethod AS pricingMethod,
+                lot.itemCode AS itemCode,
+                lot.available AS available,
+                lot.warehouseId AS warehouseId,
+                lot.unit AS unit,
+                lot.siteId AS siteId,
+                lot.transCode AS transCode,
+                lot.location AS location,
+                lot.type AS type,
+                lot.unitCost AS unitCost
+            FROM LotMaster lot
+                INNER JOIN Item item ON lot.itemId = item.id
+            WHERE lot.companyId = :companyId
+              AND lot.siteId = :siteId
+              AND lot.warehouseId = :warehouseId
+              AND lot.status = 1
+            ORDER BY lot.receiverDate DESC
+            """)
+    Stream<LotWarehouseStatistic> getAllLotActive(
+            @Param("companyId") Long companyId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId
+    );
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
     Optional<LotMaster> getById(@Param("companyId") Long companyId, @Param("id") Long id);
@@ -45,6 +65,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.warehouseId= :warehouseId and lot.id in :ids")
     List<LotMaster> getByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
+    @Query("SELECT lot FROM LotMaster lot " +
+            "   WHERE lot.companyId = :companyId " +
+            "       AND (-1 = :warehouseId OR lot.warehouseId= :warehouseId) " +
+            "       AND (lot.id IN :ids) ")
+    Stream<LotMaster> findByIds(@Param("companyId") Long companyId, @Param("warehouseId") Long warehouseId, @Param("ids") Set<Long> ids);
 
     @Modifying
     @Query("update LotMaster  lot set lot.available= :available, lot.status= :status where lot.companyId= :companyId and lot.id in :ids")
@@ -56,60 +81,91 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo invHeader
      */
-    @Query("SELECT " +
-            "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
-            "   item.name as itemName, lot.itemId as itemId, " +
-            "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
-            "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount as totalAmount,lot.unit as unit, lot.unitCost as unitCost, lot.status as status " +
-            "FROM LotMaster lot " +
-            "INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId " +
-            "LEFT JOIN Item item ON item.id = lot.itemId " +
-            "WHERE lot.companyId = :companyId AND tran.invHeader = :invHeaderId " +
-            " AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))" +
-            " AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))" +
-            " and  (cast(:fromExpired as timestamp) is null  or lot.expiredDate >= :fromExpired ) " +
-            " and  (cast(:toExpired as timestamp) is null or lot.expiredDate <= :toExpired)" +
-            " AND (-1 = :status OR lot.status = :status)" +
-            "ORDER BY lot.createDate DESC")
-    Page<LotMasterResponse> findAllByInvHeader(@Param("companyId") Long companyId,
-                                               @Param("invHeaderId") Long invHeaderId,
-                                               @Param("code") String code,
-                                               @Param("itemCode") String itemCode,
-                                               @Param("fromExpired") Date fromExpired,
-                                               @Param("toExpired") Date toExpired,
-                                               @Param("status") Integer status,
-                                               Pageable pageable);
+    @Query("""
+            SELECT
+                lot.id AS id,
+                lot.code AS code,
+                lot.itemCode AS itemCode,
+                item.name AS itemName,
+                lot.itemId AS itemId,
+                lot.receiverDate AS receiverDate,
+                lot.siteId AS siteId,
+                lot.warehouseId AS warehouseId,
+                lot.expiredDate AS expiredDate,
+                lot.location AS location,
+                lot.quantity AS quantity,
+                lot.available AS available,
+                lot.totalAmount AS totalAmount,
+                lot.unit AS unit,
+                lot.unitCost AS unitCost,
+                lot.status AS status
+            FROM LotMaster lot
+                INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId
+                LEFT JOIN Item item ON item.id = lot.itemId
+            WHERE lot.companyId = :companyId
+              AND tran.invHeader = :invHeaderId
+              AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))
+              AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))
+              AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate >= :fromExpired)
+              AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expiredDate <= :toExpired)
+              AND (-1 = :status OR lot.status = :status)
+            ORDER BY lot.createDate DESC
+            """)
+    Page<LotMasterResponse> findAllByInvHeader(
+            @Param("companyId") Long companyId,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("code") String code,
+            @Param("itemCode") String itemCode,
+            @Param("fromExpired") Date fromExpired,
+            @Param("toExpired") Date toExpired,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
     /**
      * Tìm kiếm lot theo warehouse theo paging với bộ lọc tùy chọn
      */
-    @Query("SELECT " +
-            "   lot.id as id, lot.code as code, lot.itemCode as itemCode, " +
-            "   item.name as itemName, lot.itemId as itemId, " +
-            "   lot.receiverDate as receiverDate, lot.siteId as siteId, lot.warehouseId as warehouseId, " +
-            "   lot.expiredDate as expiredDate, lot.quantity as quantity, " +
-            "   lot.available as available,lot.totalAmount as totalAmount,lot.unitCost as unitCost, lot.status as status " +
-            "FROM LotMaster lot " +
-            "LEFT JOIN Item item ON item.id = lot.itemId " +
-            "WHERE lot.companyId = :companyId " +
-            " AND (-1 = :siteId OR lot.siteId = :siteId)" +
-            " AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)" +
-            " AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))" +
-            " AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))" +
-            " and  (cast(:fromExpired as timestamp) is null  or lot.expiredDate >= :fromExpired ) " +
-            " and  (cast(:toExpired as timestamp) is null or lot.expiredDate <= :toExpired)" +
-            " AND (-1 = :status OR lot.status = :status)" +
-            "ORDER BY lot.createDate DESC")
-    Page<LotMasterResponse> findByWarehouse(@Param("companyId") Long companyId,
-                                            @Param("siteId") Long siteId,
-                                            @Param("warehouseId") Long warehouseId,
-                                            @Param("code") String code,
-                                            @Param("itemCode") String itemCode,
-                                            @Param("fromExpired") Date fromExpired,
-                                            @Param("toExpired") Date toExpired,
-                                            @Param("status") Integer status,
-                                            Pageable pageable);
+    @Query("""
+                SELECT
+                    lot.id AS id,
+                    lot.code AS code,
+                    lot.itemCode AS itemCode,
+                    item.name AS itemName,
+                    lot.itemId AS itemId,
+                    lot.receiverDate AS receiverDate,
+                    lot.siteId AS siteId,
+                    lot.warehouseId AS warehouseId,
+                    lot.expiredDate AS expiredDate,
+                    lot.location AS location,
+                    lot.quantity AS quantity,
+                    lot.unit AS unit,
+                    lot.available AS available,
+                    lot.totalAmount AS totalAmount,
+                    lot.unitCost AS unitCost,
+                    lot.status AS status
+                FROM LotMaster lot
+                LEFT JOIN Item item ON item.id = lot.itemId
+                WHERE lot.companyId = :companyId
+                  AND (-1 = :siteId OR lot.siteId = :siteId)
+                  AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)
+                  AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))
+                  AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))
+                  AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate >= :fromExpired)
+                  AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expiredDate <= :toExpired)
+                  AND (-1 = :status OR lot.status = :status)
+                ORDER BY lot.createDate DESC
+            """)
+    Page<LotMasterResponse> findByWarehouse(
+            @Param("companyId") Long companyId,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("code") String code,
+            @Param("itemCode") String itemCode,
+            @Param("fromExpired") Date fromExpired,
+            @Param("toExpired") Date toExpired,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
     /**
      * Tìm tất cả lot theo invHeader với status
@@ -135,25 +191,48 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      * Tìm tất cả item transaction với thông tin item và invHeader để tạo lot
      * Join với bảng Item và InvHeader để lấy thông tin cần thiết
      */
-    @Query("SELECT " +
-            "   trans.id as id, trans.code as code, trans.invHeader as invHeader, header.transType as transType, " +
-            "   trans.itemId as itemId, item.code as itemCode, trans.toSite as toSiteId, trans.toWarehouse as toWarehouseId," +
-            "   trans.fromSite as fromSiteId,trans.fromWarehouse as fromWarehouseId,null as siteId, null as warehouseId, " +
-            "   trans.quantity as quantity, trans.unit as unit, trans.unitCost as cost, trans.totalAmount as totalAmount, " +
-            "   trans.state as state, item.name as itemName, item.description as itemDescription, " +
-            "   item.shelfLife as shelfLife, item.unit as itemUnit, header.transDate as transDate, " +
-            "   header.invoiceNo as invoiceNo, header.code as invHeaderCode " +
-            "FROM InvTransaction trans " +
-            "INNER JOIN Item item ON item.id = trans.itemId " +
-            "INNER JOIN InvHeader header ON header.id = trans.invHeader " +
-            "WHERE trans.companyId = :companyId " +
-            "  AND trans.invHeader = :invHeader " +
-            "  AND trans.status = 1 " +
-            "  AND item.status = 1 " +
-            "ORDER BY trans.createDate DESC")
+    @Query("""
+                SELECT
+                    trans.id AS id,
+                    trans.code AS code,
+                    trans.invHeader AS invHeader,
+                    header.transCode AS transCode,
+                    header.type AS type,
+                    trans.itemId AS itemId,
+                    item.code AS itemCode,
+                    trans.toSite AS toSiteId,
+                    trans.toWarehouse AS toWarehouseId,
+                    trans.fromSite AS fromSiteId,
+                    trans.fromWarehouse AS fromWarehouseId,
+                    null AS siteId,
+                    null AS warehouseId,
+                    trans.location AS location,
+                    trans.quantity AS quantity,
+                    trans.unit AS unit,
+                    trans.unitCost AS cost,
+                    trans.totalAmount AS totalAmount,
+                    trans.state AS state,
+                    item.name AS itemName,
+                    item.description AS itemDescription,
+                    item.shelfLife AS shelfLife,
+                    item.unit AS itemUnit,
+                    header.transDate AS transDate,
+                    header.invoiceNo AS invoiceNo,
+                    item.unit AS baseUnit,
+                    header.code AS invHeaderCode
+                FROM InvTransaction trans
+                INNER JOIN Item item ON item.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeader
+                WHERE trans.companyId = :companyId
+                  AND trans.invHeader = :invHeader
+                  AND trans.status = 1
+                  AND item.status = 1
+                ORDER BY trans.createDate DESC
+            """)
     List<LotMasterRequest> findItemTransactionsWithItemForLot(
             @Param("companyId") Long companyId,
-            @Param("invHeader") Long invHeader);
+            @Param("invHeader") Long invHeader
+    );
 
     /**
      * Tìm tất cả lot theo siteId và warehouseId
@@ -173,15 +252,111 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status);
 
 
-
-
-
     /**
      * Tìm tất cả lot audit
      */
 
-    default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId,Long auditId) {
-        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId,auditId, ApplicationConstants.ENTITY_ACTIVE);
+    default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId, Long auditId) {
+        return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId, auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
+
+    /**
+     * Tìm tất cả lot theo itemId và warehouseId
+     */
+    @Query("SELECT lot.id AS id,lot.unit AS unit, lot.unitCost AS unitCost, lot.code AS code, lot.available AS available " +
+            " FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND (:unit = '#' or lot.unit = :unit) " +
+            " AND lot.status = :status " +
+            " ORDER BY lot.createDate DESC")
+    List<LotBasicResponse> findByCompanyIdAndItemIdAndWarehouseId(@Param("companyId") Long companyId,
+                                                                  @Param("itemId") Long itemId,
+                                                                  @Param("unit") String unit,
+                                                                  @Param("warehouseId") Long warehouseId,
+                                                                  @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả lot khả dụng cho phân bổ
+     */
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND (-1 = :siteId OR lot.siteId = :siteId) " +
+            " AND lot.unit = :unit " +
+            " AND lot.status = :status " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.receiverDate ASC")
+    List<LotMaster> findAvailableLotsForAllocation(@Param("companyId") Long companyId,
+                                                   @Param("itemId") Long itemId,
+                                                   @Param("unit") String unit,
+                                                   @Param("warehouseId") Long warehouseId,
+                                                   @Param("siteId") Long siteId,
+                                                   @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
+     */
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemId = :itemId " +
+            " AND lot.warehouseId = :warehouseId " +
+            " AND (-1 = :siteId OR lot.siteId = :siteId) " +
+            " AND lot.status = :status and lot.unit = :unit " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.expiredDate ASC")
+    List<LotMaster> findAvailableLotsForAllocationFefo(@Param("companyId") Long companyId,
+                                                       @Param("itemId") Long itemId,
+                                                       @Param("unit") String unit,
+                                                       @Param("warehouseId") Long warehouseId,
+                                                       @Param("siteId") Long siteId,
+                                                       @Param("status") Integer status);
+
+    @Query("""
+            SELECT lot
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND lot.itemId IN :itemIds
+                AND lot.warehouseId IN :warehouseIds
+                AND lot.siteId IN :siteIds
+                AND lot.status = 1
+                AND lot.available > 0
+            ORDER BY lot.createDate ASC
+            """)
+    Stream<LotMaster> findDataBy(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
+                    lot.index, lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate,
+                    lot.expiredDate, lot.location, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND (-1L IN :lotIds OR lot.id IN :lotIds)
+                AND lot.itemId IN :itemIds
+                AND lot.warehouseId IN :warehouseIds
+                AND lot.siteId IN :siteIds
+                AND lot.status = :status
+                AND lot.available > 0
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> findDataForAdjustLot(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
 
 }

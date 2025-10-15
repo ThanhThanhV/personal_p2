@@ -1,0 +1,157 @@
+package com.xdp.inv.repository;
+
+import com.xdp.inv.dto.response.PickItem;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+@Repository
+public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
+
+    Stream<LotTransaction> findByCompanyIdAndInvHeader(Long cid, Long invHeaderId);
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
+                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                    lt.updateBy, lt.version, lt.status
+                )
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                WHERE lt.companyId = :cid
+                  AND (
+                      (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(it.name) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.code) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
+                       OR COALESCE(:keyword, '#') = '#')
+                  )
+                  AND (lt.invHeader = :invHeaderId)
+                  AND (lt.itemId = :itemId OR :itemId = -1L)
+                  AND (lt.lotId = :lotId OR :lotId = -1L)
+                  AND (lt.status = :status OR :status = -1)
+                ORDER BY lt.createDate ASC
+            """)
+    Page<LotTransactionDTO> search(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("itemId") Long itemId,
+            @Param("lotId") Long lotId,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
+                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                    lt.updateBy, lt.version, lt.status
+                )
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                WHERE lt.companyId = :cid
+                    AND (lt.invHeader = :invHeader)
+                ORDER BY lt.createDate DESC
+            """)
+    Stream<LotTransactionDTO> getLotTransactionBy(
+            @Param("cid") Long cid,
+            @Param("invHeader") Long invHeader
+    );
+
+    /**
+     * Tìm tất cả LotAction theo invHeader và trạng thái PICK
+     */
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.status = :status")
+    List<LotTransaction> findByInvHeaderAndPickStatus(@Param("companyId") Long companyId,
+                                                      @Param("invHeaderId") Long invHeaderId,
+                                                      @Param("status") Integer status);
+
+    /**
+     * Tìm tất cả LotAction đã hết hạn (pickExpiredDate < now)
+     */
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.status = 0  AND la.expiredDate < :now")
+    List<LotTransaction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Date now);
+
+    /**
+     * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
+     */
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 5")
+    List<LotTransaction> findByInvHeaderAndInvTransactionId(@Param("companyId") Long companyId,
+                                                            @Param("invHeaderId") Long invHeaderId,
+                                                            @Param("invTransactionId") Long invTransactionId);
+
+    /**
+     * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
+     */
+    @Query("SELECT sum(la.quantity) FROM LotTransaction la WHERE " +
+            "la.companyId = :companyId AND la.invTransactionId = :invTransactionId AND la.status = 5")
+    Double getPickByTransaction(@Param("companyId") Long companyId,
+                                @Param("invTransactionId") Long invTransactionId);
+
+    @Query("""
+                SELECT la.lotId, SUM(la.quantity)
+                FROM LotTransaction la
+                WHERE la.companyId = :companyId
+                  AND la.invTransactionId IN :invTransactionIds
+                  AND la.status = 5
+                GROUP BY la.lotId
+            """)
+    List<Object[]> getPickByTransactionsRaw(@Param("companyId") Long companyId,
+                                            @Param("invTransactionIds") Set<Long> invTransactionIds);
+
+    /**
+     * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED
+     */
+    @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
+            "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
+            " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
+            " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId " +
+            "AND la.warehouseId = :warehouseId AND la.status = 5")
+    List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
+                                                  @Param("invTransactionId") Long invTransactionId,
+                                                  @Param("itemId") Long itemId,
+                                                  @Param("warehouseId") Long warehouseId);
+
+
+    /**
+     * Tính tổng số lượng đã reserve cho lot
+     */
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
+    Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
+
+    @Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
+            "la.lotId in :lotIds AND la.status = 5 group by la.lotId")
+    List<Map<String, Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
+
+
+    /**
+     * Tính tổng số lượng đã reserve cho item và warehouse
+     */
+    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
+    Double getTotalReservedQuantityByItemAndWarehouse(@Param("companyId") Long companyId,
+                                                      @Param("itemId") Long itemId,
+                                                      @Param("warehouseId") Long warehouseId);
+
+    void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+
+}

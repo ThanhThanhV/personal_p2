@@ -13,6 +13,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
@@ -27,25 +28,46 @@ import java.util.Optional;
 @Table(indexes = {
         @Index(name = "inv_audit_company_code_idx", columnList = "companyId, code"),
         @Index(name = "inv_audit_company_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_audit_company_period_idx", columnList = "companyId, period")
+        @Index(name = "inv_audit_company_period_idx", columnList = "companyId, period"),
+        @Index(name = "inv_audit_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_audit_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "inv_audit_from_date_idx", columnList = "companyId, fromDate"),
+        @Index(name = "inv_audit_to_date_idx", columnList = "companyId, toDate"),
+        @Index(name = "inv_audit_responsible_idx", columnList = "companyId, responsibleId"),
+        @Index(name = "inv_audit_cid_state_idx", columnList = "companyId, state"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
 
     @Id
-    private Long id;
-    private String code;
-    private String name;
+    Long id;
 
-    // Kỳ kiểm kê
-    private String period;
-    private Long warehouseId;
-    private Long siteId;
+    String code;
 
-    // Ngày kiểm kê
-    private Date fromDate;
-    private Date toDate;
-    private String description;
+    String name;
+
+    // Ky kiem ke
+    String period;
+
+    // Kho kiem ke
+    Long warehouseId;
+
+    // Co so kiem ke
+    Long siteId;
+
+    // Tu ngay kiem ke
+    Date fromDate;
+
+    // Den ngay kiem ke
+    Date toDate;
+
+    // Trang thai cap nhap ket qua kiem ke
+    Boolean updateAudit;
+
+    // Mo ta
+    @Column(columnDefinition = "text")
+    String description;
 
     // Nguoi phu trach
     @Column(name = "responsible_id")
@@ -79,7 +101,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .status(ApplicationConstants.ENTITY_DRAFT)
                 .build();
     }
 

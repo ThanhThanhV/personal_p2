@@ -1,0 +1,60 @@
+package com.xdp.inv.model;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.models.PersistableEntity;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+
+@Entity
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(indexes = {
+        @Index(name = "warehouse_stats_site_idx", columnList = "companyId, siteId"),
+        @Index(name = "warehouse_stats_warehouse_idx", columnList = "companyId, warehouseId"),
+        @Index(name = "warehouse_stats_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "warehouse_stats_period_idx", columnList = "companyId, period"),
+        @Index(name = "warehouse_stats_status_idx", columnList = "companyId, status"),
+})
+@JsonIgnoreProperties(ignoreUnknown = true)
+public class WarehouseStats extends PersistableEntity<Long> {
+    @Id
+    private Long id;
+    private Long siteId;
+    private Long warehouseId;
+    private Long itemId;
+    private String period;
+    
+    // Beginning of period values
+    private Double beginningCost;
+    private Double beginningQuantity;
+    
+    // End of period values
+    private Double endingCost;
+    private Double endingQuantity;
+    
+    // Transaction totals for the period
+    private Double totalInQuantity;
+    private Double totalOutQuantity;
+    private Double totalInCost;
+    private Double totalOutCost;
+    
+    // Transaction counts
+    private Long totalInTransactions;
+    private Long totalOutTransactions;
+    
+    // Additional metrics
+    private Double averageCost;
+    private Double turnoverRate;
+    private String lastTransactionDate;
+}

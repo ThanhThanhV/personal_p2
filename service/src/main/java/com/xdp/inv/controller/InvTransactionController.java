@@ -1,12 +1,15 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.lib.annotation.ActionMapping;
-import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.inv.dto.request.InvTransactionGrnRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
+import com.xdp.inv.dto.request.InvTransactionDoRequest;
+import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.utils.ApplicationPermission;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -15,6 +18,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Set;
 
 @RestController
 @RequestMapping("/item-transaction")
@@ -50,6 +56,36 @@ public class InvTransactionController {
             return ResponseUtils.handlerSuccess(itemTransactionService.update(RequestContext.of(companyId, requester), id, request));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PutMapping("/process-save/by-grn/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> processSaveByGRN(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionGrnRequest> requests) {
+        try {
+            itemTransactionService.processSaveByGRN(RequestContext.of(cid, uid), invHeaderId, requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/process-save/by-do/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> processSaveByDO(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionDoRequest> requests) {
+        try {
+            itemTransactionService.processSaveByDO(RequestContext.of(cid, uid), invHeaderId, requests);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -144,7 +180,7 @@ public class InvTransactionController {
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable Long invHeader,
-           @RequestBody BasicSearch search,
+            @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(itemTransactionService.getAllByInvHeader(RequestContext.of(companyId, requester), invHeader, search, pageable));
@@ -186,4 +222,20 @@ public class InvTransactionController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @PutMapping("/delete-by")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> deleteBy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody Set<Long> ids
+    ) {
+        try {
+            itemTransactionService.deleteBy(RequestContext.of(cid, uid), ids);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }

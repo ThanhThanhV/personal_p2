@@ -9,7 +9,12 @@ public interface ItemAuditDetail {
     Long getAuditId();
 
     Long getItemId();
+
     String getItemName();
+
+    Integer getMinOnHand();
+
+    Integer getMaxOnHand();
 
     Long getLotId();
 
@@ -20,6 +25,7 @@ public interface ItemAuditDetail {
     Double getAuditQuantity();
 
     Double getAvailable();
+
     Double getDiscrepancy();
 
     String getReason();
@@ -28,7 +34,11 @@ public interface ItemAuditDetail {
     String getState();
 
     String getUnit();
+
     BigDecimal getTotalAmount();
 
     Double getUnitCost();
+
+    Integer getStatus();
+
 }

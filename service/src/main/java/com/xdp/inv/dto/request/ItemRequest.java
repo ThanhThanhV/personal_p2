@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -25,7 +26,8 @@ public class ItemRequest implements Serializable {
     private Long goodsOriginId;
     private Long goodsGroupId;
     private Long goodsPropertyId;
-    private String pricingMethod;
+    @Builder.Default
+    private String pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
 
 
     //Số ngày mua tối thiểu của hàng hoá
@@ -41,15 +43,26 @@ public class ItemRequest implements Serializable {
     private Integer maxOnHand;
 
     private String accountId;
+    private Double standardCost;
+
 
     private Map<String, Object> attributes;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    private List<ItemExchangeRequest> exchanges;
 
     public String getCode() {
         if (this.code != null) {
             return this.code.toUpperCase();
         }
         return null;
+    }
+
+    public String getPricingMethod() {
+        if (this.pricingMethod == null) {
+            this.pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
+        }
+        return this.pricingMethod;
     }
 }
