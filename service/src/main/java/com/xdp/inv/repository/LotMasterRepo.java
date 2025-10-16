@@ -334,23 +334,23 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
-                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId,
-                    lot.index, lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate,
-                    lot.expiredDate, lot.location, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount,
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.location, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
                 )
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
                 AND (-1L IN :lotIds OR lot.id IN :lotIds)
-                AND lot.itemId IN :itemIds
-                AND lot.warehouseId IN :warehouseIds
-                AND lot.siteId IN :siteIds
-                AND lot.status = :status
-                AND lot.available > 0
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (lot.status = :status)
+                AND (lot.available > 0)
             ORDER BY lot.expiredDate ASC
             """)
-    Stream<LotMasterDTO> findDataForAdjustLot(
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
             @Param("companyId") Long companyId,
             @Param("lotIds") Set<Long> lotIds,
             @Param("itemIds") Set<Long> itemIds,

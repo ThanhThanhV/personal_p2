@@ -81,6 +81,9 @@ public class LotMaster extends PersistableEntity<Long> {
     //total amount = unitCost * quantity
     private BigDecimal totalAmount;
 
+    @Column(columnDefinition = "TEXT")
+    String description;
+
     @Transient
     @Builder.Default
     private Double oldAvailable = 0D;
@@ -215,7 +218,7 @@ public class LotMaster extends PersistableEntity<Long> {
      * @param reason   Lý do điều chỉnh
      */
     public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
-        Double newAvailable = this.getAvailable() + quantity;
+        double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
         }
@@ -253,12 +256,10 @@ public class LotMaster extends PersistableEntity<Long> {
         return LotHistory.createCloseDetail(context, lotActionInfo, this, reason);
     }
 
-
     public LotHistory createHistory(RequestContext context, String parentType, Long parentId) {
         LotActionInfo lotActionInfo = LotActionInfo.createNewLot(ApplicationConstants.Command.INCREASE);
         return LotHistory.createFromMaster(context, lotActionInfo, parentType, parentId, this);
     }
-
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
         Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
@@ -287,6 +288,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .unit(request.getUnit())
                 .unitCost(request.getCost())
                 .totalAmount(request.getTotalAmount())
+                .description(request.getDescription())
                 .build();
     }
 
@@ -316,6 +318,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .unit(request.getUnit())
                 .unitCost(request.getUnitCost())
                 .totalAmount(request.getTotalAmount())
+                .description(request.getDescription())
                 .build();
     }
 
