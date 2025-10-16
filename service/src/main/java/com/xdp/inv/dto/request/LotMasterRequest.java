@@ -30,6 +30,7 @@ public interface LotMasterRequest {
     String getBaseUnit();
     Double getCost();
     BigDecimal getTotalAmount();
+    String getDescription();
     String getState();
     
     // Từ Item

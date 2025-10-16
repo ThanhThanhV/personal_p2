@@ -14,6 +14,7 @@ import java.util.Date;
 public class DateUtils extends DateUtil {
 
     public static final WeekFields DEFAULT_WEEK_FIELDS = WeekFields.ISO;
+    public static final String PATTERN_DATE_FORMAT = "dd/MM/yyyy HH:mm:ss";
 
     public static LocalDateTime convertToLocalDateTime(String dateTimeString) {
         if (dateTimeString == null || dateTimeString.isEmpty()) {

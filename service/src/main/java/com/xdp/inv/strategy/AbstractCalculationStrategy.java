@@ -131,7 +131,7 @@ public abstract class AbstractCalculationStrategy {
             Set<Long> siteIds,
             Set<Long> warehouseIds
     ) {
-        return lotMasterRepo.findDataForAdjustLot(
+        return lotMasterRepo.getLotMasterDTOsBy(
                 context.getCompanyId(), lotIds, itemIds,
                 siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
         ).collect(Collectors.toList());
@@ -144,7 +144,7 @@ public abstract class AbstractCalculationStrategy {
             Set<Long> siteIds,
             Set<Long> warehouseIds
     ) {
-        return lotMasterRepo.findDataForAdjustLot(
+        return lotMasterRepo.getLotMasterDTOsBy(
                 context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
         ).collect(Collectors.toMap(
                 LotMasterDTO::getId,
@@ -159,7 +159,7 @@ public abstract class AbstractCalculationStrategy {
             Set<Long> siteIds,
             Set<Long> warehouseIds
     ) {
-        return lotMasterRepo.findDataForAdjustLot(
+        return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
                 )
                 .collect(Collectors.toMap(
@@ -175,7 +175,7 @@ public abstract class AbstractCalculationStrategy {
             Set<Long> siteIds,
             Set<Long> warehouseIds
     ) {
-        return lotMasterRepo.findDataForAdjustLot(
+        return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
                 )
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));

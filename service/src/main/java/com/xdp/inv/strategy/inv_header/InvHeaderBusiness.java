@@ -59,6 +59,9 @@ public class InvHeaderBusiness {
         historyDTO.setTransDate(new Date());
         historyDTO.setNew(true);
 
+        // Giao dich Xuat thi khong can update don gia
+        boolean ignoreUnitCost = invHeader.getTransaction().equalsIgnoreCase(ApplicationConstants.TransactionType.GI.name());
+
         if (ObjectUtils.isEmpty(historyDTO.getUnitCost())) {
             double unitCost = CommonUtils.round(
                     Optional.ofNullable(lotMasterDTO.getTotalAmount())
@@ -66,7 +69,7 @@ public class InvHeaderBusiness {
                             .orElse(0D)
                             / Optional.ofNullable(lotMasterDTO.getQuantity()).orElse(1D)
             );
-            lotMasterDTO.setUnitCost(unitCost);
+            lotMasterDTO.setUnitCost(!ignoreUnitCost ? unitCost : lotMasterDTO.getUnitCost());
             historyDTO.setUnitCost(unitCost);
         }
 
@@ -370,7 +373,6 @@ public class InvHeaderBusiness {
             List<LotHistoryDTO> processLotHistories,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
-
         double remainQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
 
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
@@ -397,6 +399,15 @@ public class InvHeaderBusiness {
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             // Cap nhap lai map de luu
+            if (lotMasterDTO.getAvailable() == 0) {
+                lotMasterDTO.setStatus(ApplicationConstants.STATE_INACTIVE);
+            }
+            String description = String.format("- Xuất kho cho phiếu: %s, Số lượng: %s, Ngày: %s",
+                    invHeader.getCode(),
+                    deduct,
+                    DateUtils.formatDate(new Date(), DateUtils.PATTERN_DATE_FORMAT)
+            );
+            lotMasterDTO.setDescription(description);
             updateLotMasterDTOByMap.put(dto.getId(), lotMasterDTO);
         }
 

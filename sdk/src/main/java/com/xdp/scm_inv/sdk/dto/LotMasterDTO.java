@@ -64,13 +64,16 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;
 
+    String description;
+
     Integer status;
 
     boolean isNew;
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeader, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, String location, Double quantity, Double available, String unit, Double unitCost, BigDecimal totalAmount,
+                        Date expiredDate, String location, Double quantity, Double available, String unit,
+                        Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
@@ -92,6 +95,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.unit = unit;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
+        this.description = description;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
