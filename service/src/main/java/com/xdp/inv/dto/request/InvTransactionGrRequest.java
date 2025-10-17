@@ -11,7 +11,7 @@ import lombok.experimental.FieldDefaults;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvTransactionGrnRequest {
+public class InvTransactionGrRequest {
 
     // Loai: HEADER/ITEM
     String type;

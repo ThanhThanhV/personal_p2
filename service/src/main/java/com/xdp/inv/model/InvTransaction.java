@@ -6,7 +6,7 @@ import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_po.sdk.dto.GrnTransactionDTO;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -163,7 +163,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     public static InvTransaction build(
             RequestContext context,
             InvHeader invHeader,
-            GrnTransactionDTO dto,
+            GrTransactionDTO dto,
             String itemCode,
             BigDecimal quantity,
             BigDecimal unitCost,
