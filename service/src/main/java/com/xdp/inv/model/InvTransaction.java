@@ -29,14 +29,14 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_transaction_inv_header_idx", columnList = "companyId, invHeader"),
-        @Index(name = "inv_transaction_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "inv_transaction_state_idx", columnList = "companyId,invHeader, state"),
-        @Index(name = "inv_transaction_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_transaction_item_code_idx", columnList = "companyId, itemCode"),
-        @Index(name = "inv_transaction_code_idx", columnList = "companyId, code"),
-        @Index(name = "inv_transaction_from_warehouse_idx", columnList = "companyId, fromWarehouse"),
-        @Index(name = "inv_transaction_to_warehouse_idx", columnList = "companyId, toWarehouse"),
+        @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
+        @Index(name = "inv_transaction_idx_code", columnList = "companyId, code"),
+        @Index(name = "inv_transaction_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "inv_transaction_idx_item_code", columnList = "companyId, itemCode"),
+        @Index(name = "inv_transaction_idx_state", columnList = "companyId,invHeader, state"),
+        @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
+        @Index(name = "inv_transaction_idx_from_warehouse", columnList = "companyId, fromWarehouse"),
+        @Index(name = "inv_transaction_idx_to_warehouse", columnList = "companyId, toWarehouse"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -47,7 +47,7 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String code;
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long lotId;
 
@@ -55,13 +55,13 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String itemCode;
 
-    Long fromSite;
+    Long siteId;
 
-    Long fromWarehouse;
+    Long warehouseId;
 
-    Long toSite;
+    // Long toSite;
 
-    Long toWarehouse;
+    // Long toWarehouse;
 
     Long refId;
 
@@ -91,13 +91,15 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
-                .invHeader(dto.getInvHeader())
+                .invHeaderId(dto.getInvHeaderId())
                 .itemId(dto.getItemId())
                 .itemCode(item.getCode())
-                .fromSite(dto.getFromSite())
-                .fromWarehouse(dto.getFromWarehouse())
-                .toSite(dto.getToSite())
-                .toWarehouse(dto.getToWarehouse())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                //.fromSite(dto.getFromSite())
+                //.fromWarehouse(dto.getFromWarehouse())
+                //.toSite(dto.getToSite())
+                //.toWarehouse(dto.getToWarehouse())
                 .quantity(dto.getQuantity())
                 .location(dto.getLocation())
                 .unit(dto.getUnit())
@@ -117,13 +119,15 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
-                .invHeader(dto.getInvHeader())
+                .invHeaderId(dto.getInvHeaderId())
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
-                .fromSite(dto.getFromSite())
-                .fromWarehouse(dto.getFromWarehouse())
-                .toSite(dto.getToSite())
-                .toWarehouse(dto.getToWarehouse())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                //.fromSite(dto.getFromSite())
+                //.fromWarehouse(dto.getFromWarehouse())
+                //.toSite(dto.getToSite())
+                //.toWarehouse(dto.getToWarehouse())
                 .quantity(dto.getQuantity())
                 .location(dto.getLocation())
                 .unit(dto.getUnit())
@@ -144,7 +148,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     ) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .invHeader(invHeader.getId())
+                .invHeaderId(invHeader.getId())
                 .code(code)
                 .itemCode(itemCode)
                 .quantity(quantity.doubleValue())
@@ -175,8 +179,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         invTransaction.setRefId(dto.getPoHeaderId());
         invTransaction.setRefCode(dto.getPoHeaderCode());
         invTransaction.setUnit(dto.getUnit());
-        invTransaction.setFromWarehouse(dto.getWarehouseId());
-        invTransaction.setFromSite(dto.getSiteId());
+        invTransaction.setSiteId(dto.getSiteId());
+        invTransaction.setWarehouseId(dto.getWarehouseId());
         invTransaction.setStatus(dto.getStatus());
         return invTransaction;
     }
@@ -196,19 +200,21 @@ public class InvTransaction extends PersistableEntity<Long> {
         invTransaction.setRefId(dto.getSoHeaderId());
         invTransaction.setRefCode(dto.getSoHeaderCode());
         invTransaction.setUnit(dto.getUnit());
-        invTransaction.setFromWarehouse(dto.getWarehouseId());
-        invTransaction.setFromSite(dto.getSiteId());
+        invTransaction.setSiteId(dto.getSiteId());
+        invTransaction.setWarehouseId(dto.getWarehouseId());
         invTransaction.setStatus(dto.getStatus());
         return invTransaction;
     }
 
     public void updateFrom(RequestContext context, InvTransactionRequest dto) {
-        this.invHeader = dto.getInvHeader();
+        this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
-        this.fromSite = dto.getFromSite();
-        this.fromWarehouse = dto.getFromWarehouse();
-        this.toSite = dto.getToSite();
-        this.toWarehouse = dto.getToWarehouse();
+        this.siteId = dto.getSiteId();
+        this.warehouseId = dto.getWarehouseId();
+        //this.fromSite = dto.getFromSite();
+        //this.fromWarehouse = dto.getFromWarehouse();
+        //this.toSite = dto.getToSite();
+        //this.toWarehouse = dto.getToWarehouse();
         this.quantity = dto.getQuantity();
         this.location = dto.getLocation();
         this.unit = dto.getUnit();

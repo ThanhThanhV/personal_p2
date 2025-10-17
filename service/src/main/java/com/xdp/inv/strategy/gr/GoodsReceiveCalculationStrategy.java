@@ -78,8 +78,8 @@ public class GoodsReceiveCalculationStrategy
         }
 
         for (InvTransactionDTO tranDTO : invTransactions) {
-            Optional.ofNullable(tranDTO.getFromSite()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getFromWarehouse()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
@@ -98,12 +98,12 @@ public class GoodsReceiveCalculationStrategy
                 tranDTO.setUnitCost(amount);
             }
 
-            lotMasterDTO.setInvHeader(invHeader.getId());
+            lotMasterDTO.setInvHeaderId(invHeader.getId());
             processLotMasters.add(lotMasterDTO);
             processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getFromSite());
+            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
 
             // Gom group theo key
             invTransactionDTOGroupByMap

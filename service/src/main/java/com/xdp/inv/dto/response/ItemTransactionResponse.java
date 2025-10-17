@@ -22,33 +22,41 @@ public interface ItemTransactionResponse {
      */
     Long getItemId();
 
-    Long getInvHeader();
+    Long getInvHeaderId();
+
     /**
      * Lấy tên của item
      */
     String getItemName();
+
     /**
      * Lấy mã của item
      */
     String getItemCode();
 
+    Long getSiteId();
+
+    Long getWarehouseId();
+
     /**
      * Lấy ID của site nguồn
      */
-    Long getFromSite();
+    // Long getFromSite();
+
     /**
      * Lấy ID của warehouse nguồn
      */
-    Long getFromWarehouse();
+    // Long getFromWarehouse();
+
     /**
      * Lấy ID của site đích
      */
-    Long getToSite();
+    // Long getToSite();
 
     /**
      * Lấy ID của warehouse đích
      */
-    Long getToWarehouse();
+    // Long getToWarehouse();
 
     /**
      * Vi tri trong kho (Ke)

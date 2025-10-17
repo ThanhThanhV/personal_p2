@@ -48,7 +48,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.companyId as companyId,wh.warehouseId as warehouseId,
                 SUM(wh.available) as available
             FROM Item i
-                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId 
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 and i.id= :itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
@@ -68,7 +68,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 i.unit as unit
             FROM Item i
-                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId 
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
@@ -86,7 +86,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name as name,
                 i.unit as unit
             FROM Item i
-                INNER JOIN ItemWareHouse wh ON i.id = wh.itemId 
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId

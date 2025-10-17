@@ -4,7 +4,7 @@ import com.xdp.inv.cache.ItemExchangeCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.response.ItemResponse;
-import com.xdp.inv.dto.response.ItemWareHouseResponse;
+import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
@@ -369,7 +369,7 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
-    public Map<String, Double> convertToAllUnits(RequestContext context, ItemWareHouseResponse itemWareHouse) {
+    public Map<String, Double> convertToAllUnits(RequestContext context, ItemWarehouseResponse itemWareHouse) {
         return convertToAllUnits(context, itemWareHouse.getId(), itemWareHouse.getAvailable(), itemWareHouse.getUnit());
     }
 

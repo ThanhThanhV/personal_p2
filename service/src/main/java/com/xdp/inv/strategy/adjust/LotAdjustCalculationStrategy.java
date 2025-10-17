@@ -162,7 +162,7 @@ public class LotAdjustCalculationStrategy
             // dto.setQuantity(quantity);
             dto.setAvailable(quantity);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
-            dto.setInvHeader(invHeader.getId());
+            dto.setInvHeaderId(invHeader.getId());
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
@@ -175,7 +175,7 @@ public class LotAdjustCalculationStrategy
             LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, invHeader, command, false);
             processLotHistories.add(oldHistoryDTO);
 
-            // Xu ly ItemWareHouse
+            // Xu ly ItemWarehouse
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
             ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);

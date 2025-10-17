@@ -1,7 +1,7 @@
 package com.xdp.inv.dto.response;
 
 
-public interface ItemWareHouseResponse {
+public interface ItemWarehouseResponse {
     Long getId();
 
     String getPricingMethod();

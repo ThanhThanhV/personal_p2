@@ -24,7 +24,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     String type;
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long invTransactionId;
 
@@ -70,7 +70,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     boolean isNew;
 
-    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeader, Long invTransactionId,
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
                         Date expiredDate, String location, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
@@ -80,7 +80,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.code = code;
         this.transCode = transCode;
         this.type = type;
-        this.invHeader = invHeader;
+        this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
         this.index = index;
         this.itemCode = itemCode;

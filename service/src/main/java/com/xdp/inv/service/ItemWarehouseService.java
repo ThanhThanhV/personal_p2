@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.model.ItemWareHouse;
+import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -33,13 +33,13 @@ public class ItemWarehouseService {
         return repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status);
     }
 
-    public Stream<ItemWareHouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
+    public Stream<ItemWarehouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
         return repo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
     }
 
     public void updateWarehouseQuantity(
             RequestContext context,
-            Map<String, ItemWareHouse> itemWarehouseByMap,
+            Map<String, ItemWarehouse> itemWarehouseByMap,
             String baseUnit,
             Long itemId,
             Long siteId,
@@ -49,7 +49,7 @@ public class ItemWarehouseService {
             List<ItemWarehouseHistory> itemWarehouseHistories
     ) {
         String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, itemId, siteId, warehouseId);
-        ItemWareHouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
+        ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
 
         if (ObjectUtils.isEmpty(itemWarehouse)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
