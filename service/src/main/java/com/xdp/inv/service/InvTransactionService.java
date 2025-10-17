@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvTransactionDoRequest;
-import com.xdp.inv.dto.request.InvTransactionGrnRequest;
+import com.xdp.inv.dto.request.InvTransactionGrRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
@@ -16,10 +16,10 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_po.sdk.api.SharedGrnTransactionAPI;
-import com.xdp.scm_po.sdk.dto.GrnTransactionDTO;
-import com.xdp.scm_po.sdk.dto.request.GrnRequest;
-import com.xdp.scm_po.sdk.dto.response.GrnResponse;
+import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
+import com.xdp.scm_po.sdk.dto.request.GrRequest;
+import com.xdp.scm_po.sdk.dto.response.GrResponse;
 import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import com.xdp.scm_so.sdk.dto.request.DoRequest;
@@ -44,7 +44,7 @@ import java.util.stream.Stream;
 public class InvTransactionService {
 
     @Autowired
-    private SharedGrnTransactionAPI sharedGrnTransactionAPI;
+    private SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
     private SharedDoTransactionAPI sharedDoTransactionAPI;
@@ -301,7 +301,7 @@ public class InvTransactionService {
      * Luu danh sach Inv Transaction Nhap kho tu nguon PO
      */
     @Transactional
-    public void processSaveByGRN(RequestContext context, Long invHeaderId, List<InvTransactionGrnRequest> requests) {
+    public void processSaveByGR(RequestContext context, Long invHeaderId, List<InvTransactionGrRequest> requests) {
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
@@ -320,8 +320,8 @@ public class InvTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
-        Map<Long, InvTransactionGrnRequest> headerRequestByMap = new HashMap<>();
-        Map<Long, InvTransactionGrnRequest> transactionRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionGrRequest> headerRequestByMap = new HashMap<>();
+        Map<Long, InvTransactionGrRequest> transactionRequestByMap = new HashMap<>();
 
         requests.forEach(request -> {
             if (ObjectUtils.isEmpty(request.getId())) {
@@ -338,23 +338,23 @@ public class InvTransactionService {
             }
         });
 
-        GrnRequest poRequest = GrnRequest
+        GrRequest poRequest = GrRequest
                 .builder()
                 .headerIds(headerRequestByMap.keySet())
                 .transactionIds(transactionRequestByMap.keySet())
                 .build();
-        GrnResponse grnResponse = sharedGrnTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), poRequest);
+        GrResponse grResponse = sharedGrTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), poRequest);
 
-        List<GrnTransactionDTO> allDTOs = new ArrayList<>();
-        if (ObjectUtils.isNotEmpty(grnResponse.getListByHeaderIds())) {
-            allDTOs.addAll(grnResponse.getListByHeaderIds());
+        List<GrTransactionDTO> allDTOs = new ArrayList<>();
+        if (ObjectUtils.isNotEmpty(grResponse.getListByHeaderIds())) {
+            allDTOs.addAll(grResponse.getListByHeaderIds());
         }
-        if (ObjectUtils.isNotEmpty(grnResponse.getListByTransactionIds())) {
-            allDTOs.addAll(grnResponse.getListByTransactionIds());
+        if (ObjectUtils.isNotEmpty(grResponse.getListByTransactionIds())) {
+            allDTOs.addAll(grResponse.getListByTransactionIds());
         }
 
         Set<Long> itemIds = allDTOs.stream()
-                .map(GrnTransactionDTO::getItemId)
+                .map(GrTransactionDTO::getItemId)
                 .collect(Collectors.toSet());
 
         // Lay thong tin Item
@@ -362,9 +362,9 @@ public class InvTransactionService {
                 .collect(Collectors.toMap(Item::getId, i -> i));
 
         // Xu ly lay ra nhung thang chua co de them moi
-        for (GrnTransactionDTO dto : allDTOs) {
-            InvTransactionGrnRequest req = headerRequestByMap.getOrDefault(dto.getPoHeaderId(),
-                    transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionGrnRequest()));
+        for (GrTransactionDTO dto : allDTOs) {
+            InvTransactionGrRequest req = headerRequestByMap.getOrDefault(dto.getPoHeaderId(),
+                    transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionGrRequest()));
 
             BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
             BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
@@ -683,18 +683,18 @@ public class InvTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code);
         }
 
-        List<GrnTransactionDTO> poTransactionDTOs = sharedGrnTransactionAPI.getByHeaderCode(context.getCompanyId(), context.getRequester(), invHeader.getRefCode());
-        if (ObjectUtils.isEmpty(poTransactionDTOs)) {
+        List<GrTransactionDTO> grTransactionDTOs = sharedGrTransactionAPI.getByHeaderCode(context.getCompanyId(), context.getRequester(), invHeader.getRefCode());
+        if (ObjectUtils.isEmpty(grTransactionDTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
         }
 
-        Set<Long> itemIds = poTransactionDTOs.stream().map(GrnTransactionDTO::getItemId).collect(Collectors.toSet());
+        Set<Long> itemIds = grTransactionDTOs.stream().map(GrTransactionDTO::getItemId).collect(Collectors.toSet());
         Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
 
         BigDecimal invTotalAmount = BigDecimal.ZERO;
         List<InvTransaction> invTransactions = new ArrayList<>();
 
-        for (GrnTransactionDTO dto : poTransactionDTOs) {
+        for (GrTransactionDTO dto : grTransactionDTOs) {
             Item item = itemByMap.getOrDefault(dto.getItemId(), new Item());
 
             BigDecimal quantity = BigDecimal.valueOf(dto.getQuantity() == null ? 0.0 : dto.getQuantity());
