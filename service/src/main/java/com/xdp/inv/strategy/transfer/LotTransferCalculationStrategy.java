@@ -232,7 +232,7 @@ public class LotTransferCalculationStrategy
 
                 boolean isDiff = key.equals(sourceItemWarehouseKey);
 
-                // Xu ly ItemWareHouse
+                // Xu ly ItemWarehouse
                 ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff);
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 

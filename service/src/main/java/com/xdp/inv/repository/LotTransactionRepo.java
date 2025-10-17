@@ -19,11 +19,11 @@ import java.util.stream.Stream;
 @Repository
 public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
-    Stream<LotTransaction> findByCompanyIdAndInvHeader(Long cid, Long invHeaderId);
+    Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
@@ -41,7 +41,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                        OR LOWER(lm.transCode) LIKE CONCAT('%', LOWER(:keyword), '%')
                        OR COALESCE(:keyword, '#') = '#')
                   )
-                  AND (lt.invHeader = :invHeaderId)
+                  AND (lt.invHeaderId = :invHeaderId)
                   AND (lt.itemId = :itemId OR :itemId = -1L)
                   AND (lt.lotId = :lotId OR :lotId = -1L)
                   AND (lt.status = :status OR :status = -1)
@@ -59,7 +59,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeader, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
                     lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
@@ -70,18 +70,18 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                 WHERE lt.companyId = :cid
-                    AND (lt.invHeader = :invHeader)
+                    AND (lt.invHeaderId = :invHeaderId)
                 ORDER BY lt.createDate DESC
             """)
     Stream<LotTransactionDTO> getLotTransactionBy(
             @Param("cid") Long cid,
-            @Param("invHeader") Long invHeader
+            @Param("invHeaderId") Long invHeaderId
     );
 
     /**
-     * Tìm tất cả LotAction theo invHeader và trạng thái PICK
+     * Tìm tất cả LotAction theo invHeaderId và trạng thái PICK
      */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.status = :status")
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeaderId = :invHeaderId AND la.status = :status")
     List<LotTransaction> findByInvHeaderAndPickStatus(@Param("companyId") Long companyId,
                                                       @Param("invHeaderId") Long invHeaderId,
                                                       @Param("status") Integer status);
@@ -93,15 +93,15 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     List<LotTransaction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Date now);
 
     /**
-     * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
+     * Tìm tất cả LotAction theo invHeaderId và invTransactionId với trạng thái RESERVED
      */
-    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeader = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 5")
+    @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.invHeaderId = :invHeaderId AND la.invTransactionId = :invTransactionId AND la.status = 5")
     List<LotTransaction> findByInvHeaderAndInvTransactionId(@Param("companyId") Long companyId,
                                                             @Param("invHeaderId") Long invHeaderId,
                                                             @Param("invTransactionId") Long invTransactionId);
 
     /**
-     * Tìm tất cả LotAction theo invHeader và invTransactionId với trạng thái RESERVED
+     * Tìm tất cả LotAction theo invHeaderId và invTransactionId với trạng thái RESERVED
      */
     @Query("SELECT sum(la.quantity) FROM LotTransaction la WHERE " +
             "la.companyId = :companyId AND la.invTransactionId = :invTransactionId AND la.status = 5")

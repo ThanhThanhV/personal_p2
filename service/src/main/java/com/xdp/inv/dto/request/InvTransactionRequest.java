@@ -23,7 +23,7 @@ public class InvTransactionRequest {
 
     String code;
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long lotId;
 
@@ -31,13 +31,13 @@ public class InvTransactionRequest {
 
     String itemCode;
 
-    Long fromSite;
+    Long siteId;
 
-    Long fromWarehouse;
+    Long warehouseId;
 
-    Long toSite;
+    // Long toSite;
 
-    Long toWarehouse;
+    // Long toWarehouse;
 
     Double quantity;
 
@@ -76,10 +76,12 @@ public class InvTransactionRequest {
                 .id(response.getId())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
-                .fromSite(response.getFromSite())
-                .fromWarehouse(response.getFromWarehouse())
-                .toSite(response.getToSite())
-                .toWarehouse(response.getToWarehouse())
+                .siteId(response.getSiteId())
+                .warehouseId(response.getWarehouseId())
+                //.fromSite(response.getFromSite())
+                //.fromWarehouse(response.getFromWarehouse())
+                //.toSite(response.getToSite())
+                //.toWarehouse(response.getToWarehouse())
                 .quantity(response.getQuantity())
                 .location(response.getLocation())
                 .unit(response.getUnit())

@@ -41,7 +41,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(27, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_master( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, code, trans_code, type, inv_header, inv_transaction_id, index, \n");
+        sql.append("id, code, trans_code, type, inv_header_id, inv_transaction_id, index, \n");
         sql.append("item_code, item_id, site_id, warehouse_id, receiver_date, expired_date, \n");
         sql.append("location, quantity, available, unit, unit_cost, total_amount, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -54,7 +54,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_master SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, \s
-                type = ?, inv_header = ?, inv_transaction_id = ?, index = ?, item_code = ?, item_id = ?, \s
+                type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_code = ?, item_id = ?, \s
                 site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
                 location = ?, quantity = ?, available = ?, unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -113,7 +113,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(9, dto.getCode());
         preparedStatement.setObject(10, dto.getTransCode());
         preparedStatement.setObject(11, dto.getType());
-        preparedStatement.setObject(12, dto.getInvHeader());
+        preparedStatement.setObject(12, dto.getInvHeaderId());
         preparedStatement.setObject(13, dto.getInvTransactionId());
         preparedStatement.setObject(14, dto.getIndex());
         preparedStatement.setObject(15, dto.getItemCode());
@@ -139,7 +139,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(5, dto.getCode());
         preparedStatement.setObject(6, dto.getTransCode());
         preparedStatement.setObject(7, dto.getType());
-        preparedStatement.setObject(8, dto.getInvHeader());
+        preparedStatement.setObject(8, dto.getInvHeaderId());
         preparedStatement.setObject(9, dto.getInvTransactionId());
         preparedStatement.setObject(10, dto.getIndex());
         preparedStatement.setObject(11, dto.getItemCode());

@@ -106,7 +106,7 @@ public class LotService {
 
 
     public void removeAllLot(RequestContext context, Long invHeaderId) {
-        lotMasterRepo.deleteByHeaderId(context.getCompanyId(), invHeaderId);
+        lotMasterRepo.deleteByInvHeaderId(context.getCompanyId(), invHeaderId);
     }
 
     /**

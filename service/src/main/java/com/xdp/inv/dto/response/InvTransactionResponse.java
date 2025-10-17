@@ -27,7 +27,7 @@ public class InvTransactionResponse {
 
     String code;
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long itemId;
 
@@ -35,13 +35,17 @@ public class InvTransactionResponse {
 
     String itemName;
 
-    Long fromSite;
+    Long siteId;
 
-    Long fromWarehouse;
+    Long warehouseId;
 
-    Long toSite;
+    // Long fromSite;
 
-    Long toWarehouse;
+    // Long fromWarehouse;
+
+    // Long toSite;
+
+    // Long toWarehouse;
 
     // Vi tri trong kho (Ke)
     String location;
@@ -82,14 +86,16 @@ public class InvTransactionResponse {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
-                .invHeader(invTransaction.getInvHeader())
+                .invHeaderId(invTransaction.getInvHeaderId())
                 .itemId(invTransaction.getItemId())
                 .itemCode(invTransaction.getItemCode())
                 .itemName(item.getName())
-                .fromSite(invTransaction.getFromSite())
-                .fromWarehouse(invTransaction.getFromWarehouse())
-                .toSite(invTransaction.getToSite())
-                .toWarehouse(invTransaction.getToWarehouse())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                //.fromSite(invTransaction.getFromSite())
+                //.fromWarehouse(invTransaction.getFromWarehouse())
+                //.toSite(invTransaction.getToSite())
+                //.toWarehouse(invTransaction.getToWarehouse())
                 .location(invTransaction.getLocation())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
@@ -110,13 +116,15 @@ public class InvTransactionResponse {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
-                .invHeader(invTransaction.getInvHeader())
+                .invHeaderId(invTransaction.getInvHeaderId())
                 .itemId(invTransaction.getItemId())
                 .itemCode(invTransaction.getItemCode())
-                .fromSite(invTransaction.getFromSite())
-                .fromWarehouse(invTransaction.getFromWarehouse())
-                .toSite(invTransaction.getToSite())
-                .toWarehouse(invTransaction.getToWarehouse())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                //.fromSite(invTransaction.getFromSite())
+                //.fromWarehouse(invTransaction.getFromWarehouse())
+                //.toSite(invTransaction.getToSite())
+                //.toWarehouse(invTransaction.getToWarehouse())
                 .location(invTransaction.getLocation())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
@@ -138,14 +146,16 @@ public class InvTransactionResponse {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
-                .invHeader(invTransaction.getInvHeader())
+                .invHeaderId(invTransaction.getInvHeaderId())
                 .itemId(invTransaction.getItemId())
                 .itemName(item.getName())
                 .itemCode(invTransaction.getItemCode())
-                .fromSite(invTransaction.getFromSite())
-                .fromWarehouse(invTransaction.getFromWarehouse())
-                .toSite(invTransaction.getToSite())
-                .toWarehouse(invTransaction.getToWarehouse())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
+                //.fromSite(invTransaction.getFromSite())
+                //.fromWarehouse(invTransaction.getFromWarehouse())
+                //.toSite(invTransaction.getToSite())
+                //.toWarehouse(invTransaction.getToWarehouse())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
                 .unitCost(invTransaction.getUnitCost())
@@ -161,6 +171,5 @@ public class InvTransactionResponse {
                 .lot(items)
                 .build();
     }
-
-
+    
 }

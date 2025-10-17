@@ -21,7 +21,7 @@ public class CostItemResponse {
     private String unit;
     private String name;
 
-    public static List<CostItemResponse> of(ItemWareHouseResponse item, Map<String,Double> exchanges){
+    public static List<CostItemResponse> of(ItemWarehouseResponse item, Map<String,Double> exchanges){
         if (item == null || exchanges == null || exchanges.isEmpty()) {
             return List.of();
         }

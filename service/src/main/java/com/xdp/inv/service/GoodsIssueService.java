@@ -145,7 +145,7 @@ public class GoodsIssueService {
             Double pickQuantity = 0.0;
             if (request.getTransactionId() != null) {
                 pickQuantity = getLotTransactionService().getPickQuantity(context, request.getTransactionId());
-                available=available+pickQuantity;
+                available = available + pickQuantity;
             }
 
             if (available < requiredQuantity) {
@@ -180,7 +180,7 @@ public class GoodsIssueService {
 
             // 4) Get item price from ItemSite based on pricing method
             Double itemPrice = getItemPriceFromItemSite(context, request.getItemId(), request.getSiteId(), baseUnit, itemInfo.getPricingMethod());
-            
+
             // 5) Calculate pick items with price
             List<LotPickItem> pickItems = new ArrayList<>();
             double remaining = requiredQuantity;
@@ -195,7 +195,7 @@ public class GoodsIssueService {
                 double pickQty = Math.min(remaining, lotAvailable);
                 LotPickItem pickItem = LotPickItem.of(lot, lotAvailable, pickQty);
                 // Override unit cost with ItemSite price if available
-                if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+                if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
                     if (itemPrice != null && itemPrice > 0) {
                         pickItem.setUnitCost(itemPrice);
                     }
@@ -219,15 +219,15 @@ public class GoodsIssueService {
         try {
             Optional<com.xdp.inv.model.ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(
                     context.getCompanyId(), siteId, itemId, unit);
-            
+
             if (itemSiteOpt.isEmpty()) {
                 log.debug("ItemSite not found for item {} at site {} with unit {}", itemId, siteId, unit);
                 return null;
             }
-            
+
             com.xdp.inv.model.ItemSite itemSite = itemSiteOpt.get();
             String method = pricingMethod != null ? pricingMethod.toUpperCase() : "FIFO";
-            
+
             switch (method) {
                 case "AVG":
                     return itemSite.getAverageCost();
@@ -424,7 +424,6 @@ public class GoodsIssueService {
     }
 
 
-
     /**
      * Xử lý trường hợp update InvTransaction - tính toán chênh lệch và cập nhật
      *
@@ -434,7 +433,7 @@ public class GoodsIssueService {
         // Tìm tất cả LotTransaction cũ cho InvTransaction này
         List<LotTransaction> existingLotTransactions = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
                 context.getCompanyId(),
-                invTransaction.getInvHeader(),
+                invTransaction.getInvHeaderId(),
                 invTransaction.getId()
         );
 
@@ -486,8 +485,8 @@ public class GoodsIssueService {
                 context.getCompanyId(),
                 invTransaction.getItemId(),
                 item.getUnit(),
-                invTransaction.getFromWarehouse(),
-                invTransaction.getFromSite(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
@@ -565,8 +564,8 @@ public class GoodsIssueService {
     private void updateItemWarehouseDifference(RequestContext context, Item item, InvTransaction invTransaction, Double quantityDifference) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getFromSite(),
-                invTransaction.getFromWarehouse(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
                 invTransaction.getItemId(),
                 item.getUnit()
         );
@@ -599,8 +598,8 @@ public class GoodsIssueService {
         // Tìm ItemWarehouse record
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getFromSite(),
-                invTransaction.getFromWarehouse(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
                 invTransaction.getItemId(),
                 item.getUnit()
         );
@@ -627,7 +626,7 @@ public class GoodsIssueService {
         // Tìm tất cả LotTransaction với status = 5 (NEW) cho item này
         List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndPickStatus(
                 context.getCompanyId(),
-                invTransaction.getInvHeader(),
+                invTransaction.getInvHeaderId(),
                 ApplicationConstants.STATUS_NEW
         );
         // Tìm các lot khả dụng
@@ -642,29 +641,29 @@ public class GoodsIssueService {
 
     private List<LotMaster> getAvailableLotsForPick(RequestContext context, Item item, InvTransaction invTransaction) {
         String method = item.getPricingMethod() != null ? item.getPricingMethod().toUpperCase() : "FIFO";
-        List<LotMaster> results=new ArrayList<>();
+        List<LotMaster> results = new ArrayList<>();
         if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
-            results= lotMasterRepo.findAvailableLotsForAllocationFefo(
+            results = lotMasterRepo.findAvailableLotsForAllocationFefo(
                     context.getCompanyId(),
                     item.getId(),
                     item.getUnit(),
-                    invTransaction.getFromWarehouse(),
-                    invTransaction.getFromSite(),
+                    invTransaction.getWarehouseId(),
+                    invTransaction.getSiteId(),
                     ApplicationConstants.ENTITY_ACTIVE
             );
         }
         // Default FIFO (receiverDate ASC)
-        results= lotMasterRepo.findAvailableLotsForAllocation(
+        results = lotMasterRepo.findAvailableLotsForAllocation(
                 context.getCompanyId(),
                 item.getId(),
                 item.getUnit(),
-                invTransaction.getFromWarehouse(),
-                invTransaction.getFromSite(),
+                invTransaction.getWarehouseId(),
+                invTransaction.getSiteId(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
-        if("AVG".equalsIgnoreCase(method) ||"AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
-            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getFromSite(), item.getUnit(), method);
+        if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
+            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getSiteId(), item.getUnit(), method);
             results.forEach(lotMaster -> {
                 lotMaster.setUnitCost(itemPrice);
             });
@@ -736,7 +735,7 @@ public class GoodsIssueService {
             // Kiểm tra xem đã có LotTransaction cho lot này chưa
             List<LotTransaction> existingTransactions = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
                     context.getCompanyId(),
-                    invTransaction.getInvHeader(),
+                    invTransaction.getInvHeaderId(),
                     invTransaction.getId()
             );
 
@@ -769,8 +768,8 @@ public class GoodsIssueService {
     private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, Double allocatedQuantity) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getFromSite(),
-                invTransaction.getFromWarehouse(),
+                invTransaction.getSiteId(),
+                invTransaction.getWarehouseId(),
                 invTransaction.getItemId(),
                 item.getUnit()
         );

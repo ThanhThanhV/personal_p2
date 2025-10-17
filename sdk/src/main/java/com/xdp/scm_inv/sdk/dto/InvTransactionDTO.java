@@ -26,7 +26,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String refCode;
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long itemId;
 
@@ -44,13 +44,17 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     Date transDate;
 
-    Long fromSite;
+    Long siteId;
 
-    Long fromWarehouse;
+    Long warehouseId;
 
-    Long toSite;
+    // Long fromSite;
 
-    Long toWarehouse;
+    // Long fromWarehouse;
+
+    // Long toSite;
+
+    // Long toWarehouse;
 
     Long lotId;
 
@@ -72,10 +76,9 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     Integer headerStatus;
 
-    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeader,
-                             Long itemId, String itemCode, String unitBase, Integer shelfLife,
-                             String pricingMethod, String transaction, String transCode, Date transDate,
-                             Long fromSite, Long fromWarehouse, Long toSite, Long toWarehouse, Long lotId,
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId,
+                             Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
+                             String transaction, String transCode, Date transDate, Long siteId, Long warehouseId, Long lotId,
                              String location, Double quantity, String unit, Double standardCost, Double unitCost, BigDecimal totalAmount,
                              String state, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -85,7 +88,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.type = type;
         this.refId = refId;
         this.refCode = refCode;
-        this.invHeader = invHeader;
+        this.invHeaderId = invHeaderId;
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.unitBase = unitBase;
@@ -94,10 +97,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.transaction = transaction;
         this.transCode = transCode;
         this.transDate = transDate;
-        this.fromSite = fromSite;
-        this.fromWarehouse = fromWarehouse;
-        this.toSite = toSite;
-        this.toWarehouse = toWarehouse;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
         this.lotId = lotId;
         this.location = location;
         this.quantity = quantity;

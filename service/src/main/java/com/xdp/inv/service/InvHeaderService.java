@@ -23,8 +23,8 @@ import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -189,7 +189,7 @@ public class InvHeaderService {
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GR.name())
                 || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.name())) {
             invTransactionRepo
-                    .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeader.getId())
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
@@ -197,7 +197,7 @@ public class InvHeaderService {
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.ADJ.name())
                 || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.TRANSFER.name())) {
             lotTransactionRepo
-                    .findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader.getId())
+                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeader.getId())
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
@@ -260,7 +260,7 @@ public class InvHeaderService {
             // Tao ra Lot Master
             // InvHeaderRecord invHeaderRecord = getLotService().createLotsFromInvHeader(context, invHeader);
 
-            // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWareHouse, ItemSite)
+            // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationStrategyFactory().calculate(context, invHeader.getTransaction(), prevStatus, invHeader, true);
         }

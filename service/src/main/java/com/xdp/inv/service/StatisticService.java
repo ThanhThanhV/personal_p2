@@ -51,7 +51,7 @@ public class StatisticService {
 
                 log.debug("Processing item-unit combination: {} ({} lots)", itemUnitKey, lots.size());
 
-                // Tạo ItemWareHouse tổng hợp cho item-unit (group theo type)
+                // Tạo ItemWarehouse tổng hợp cho item-unit (group theo type)
                 createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWarehouses);
                 // Tính toán và tạo/cập nhật ItemSite cho từng unit
                 ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, unit, lots);
@@ -65,16 +65,16 @@ public class StatisticService {
         // Lưu dữ liệu
         if (!itemWarehouses.isEmpty()) {
             itemWarehouseRepo.saveAll(itemWarehouses);
-            log.info("Saved {} ItemWareHouse records", itemWarehouses.size());
+            log.info("Saved {} ItemWarehouse records", itemWarehouses.size());
 
             // Log summary of saved data
             double totalOnHand = itemWarehouses.stream().mapToDouble(ItemWarehouse::getOnHand).sum();
             double totalAllocated = itemWarehouses.stream().mapToDouble(ItemWarehouse::getAllocated).sum();
             double totalAvailable = itemWarehouses.stream().mapToDouble(ItemWarehouse::getAvailable).sum();
-            log.info("ItemWareHouse summary - Total onHand: {}, Total allocated: {}, Total available: {}",
+            log.info("ItemWarehouse summary - Total onHand: {}, Total allocated: {}, Total available: {}",
                     totalOnHand, totalAllocated, totalAvailable);
         } else {
-            log.warn("No ItemWareHouse records to save - check if lot data exists");
+            log.warn("No ItemWarehouse records to save - check if lot data exists");
         }
 
         if (!itemSites.isEmpty()) {
@@ -125,7 +125,7 @@ public class StatisticService {
     public Map<String, Object> getWarehouseStatistic(RequestContext context, Long siteId, Long warehouseId) {
         log.info("Getting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
 
-        // TODO: Implement logic để lấy thông tin thống kê từ ItemWareHouse và ItemSite
+        // TODO: Implement logic để lấy thông tin thống kê từ ItemWarehouse và ItemSite
         // Có thể tạo DTO response để trả về thông tin tổng hợp
 
         return Map.of(
@@ -348,8 +348,8 @@ public class StatisticService {
     }
 
     /**
-     * Tạo ItemWareHouse tổng hợp theo loại từ type của lot
-     * Mỗi item-unit sẽ có 1 record ItemWareHouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type và unit
+     * Tạo ItemWarehouse tổng hợp theo loại từ type của lot
+     * Mỗi item-unit sẽ có 1 record ItemWarehouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type và unit
      */
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
                                                Long itemId, String unit, List<LotWarehouseStatistic> lots,
@@ -391,7 +391,7 @@ public class StatisticService {
                 created.setOnHand(totalOnHand);
                 created.setAllocated(totalAllocated);
                 itemWarehouses.add(created);
-                log.debug("Created ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
+                log.debug("Created ItemWarehouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
                         itemId, unit, totalOnHand, totalAllocated, availableNet);
             } else {
                 ItemWarehouse primary = existing.get();
@@ -401,11 +401,11 @@ public class StatisticService {
                 primary.setUpdateBy(context.getRequester());
                 primary.setModifiedDate(context.getRequestTime());
                 itemWarehouses.add(primary);
-                log.debug("Updated ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
+                log.debug("Updated ItemWarehouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
                         itemId, unit, totalOnHand, totalAllocated, availableNet);
             }
         } else {
-            log.debug("Skipping ItemWareHouse creation for item {} unit {} - no data (onHand: {}, allocated: {}, available: {})",
+            log.debug("Skipping ItemWarehouse creation for item {} unit {} - no data (onHand: {}, allocated: {}, available: {})",
                     itemId, unit, totalOnHand, totalAllocated, availableNet);
         }
     }
