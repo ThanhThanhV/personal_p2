@@ -16,9 +16,9 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("workflow-config")
 @RequiredArgsConstructor
 public class WorkflowConfigController {
+
     @Autowired
     private WorkflowConfigService service;
-
 
     @PostMapping()
     @ActionMapping(action = Permission.CREATE)

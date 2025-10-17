@@ -238,6 +238,9 @@ public class InvTransactionService {
         // Validate InvHeader exists
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
 
+        // Tong tien truoc khi them moi
+        Double totalAmount = repo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), -1L);
+
         if (request.getCode() == null) {
             String code = generateCode(context, invHeader);
             request.setCode(code);
@@ -245,13 +248,13 @@ public class InvTransactionService {
         // Validate Item exists
         Item item = getItemService().findById(context, request.getItemId());
         InvTransaction invTransaction = repo.save(InvTransaction.of(context, request, item));
+
         // Xử lý loại giao dịch GI (Goods Issue)
         if (ApplicationConstants.TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
             goodsIssueService.processGoodsIssue(context, item, invTransaction);
         }
 
         // Cap nhap tong so von hoa
-        Double totalAmount = repo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), -1L);
         Double newTranTotalAmount = Optional.of(invTransaction.getTotalAmount().doubleValue()).orElse(0.0);
         invHeader.setTotalAmount(totalAmount + newTranTotalAmount);
         invHeaderRepo.save(invHeader);
@@ -267,12 +270,14 @@ public class InvTransactionService {
     public InvTransactionResponse update(RequestContext context, Long id, InvTransactionRequest request) {
         InvTransaction invTransaction = findById(context, id);
 
-        valid(context, request);
         // Validate InvHeader exists
+        valid(context, request);
+
         InvHeader invHeader = getInvHeaderService().findById(context, request.getInvHeader());
         Item item = getItemService().findById(context, request.getItemId());
         invTransaction.updateFrom(context, request);
         invTransaction = repo.save(invTransaction);
+
         // Xử lý loại giao dịch GI (Goods Issue)
         if (ApplicationConstants.TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
             goodsIssueService.processGoodsIssue(context, item, invTransaction);

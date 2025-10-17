@@ -67,7 +67,7 @@ public class InvHeaderBusiness {
                     Optional.ofNullable(lotMasterDTO.getTotalAmount())
                             .map(BigDecimal::doubleValue)
                             .orElse(0D)
-                            / Optional.ofNullable(lotMasterDTO.getQuantity()).orElse(1D)
+                            / Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(1D)
             );
             lotMasterDTO.setUnitCost(!ignoreUnitCost ? unitCost : lotMasterDTO.getUnitCost());
             historyDTO.setUnitCost(unitCost);

@@ -211,7 +211,6 @@ public class ItemController {
         }
     }
 
-
     @PostMapping("/import")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(
