@@ -314,7 +314,7 @@ public class LotTransferCalculationStrategy
                 : target.getUnitCost();
 
         target.setUnitCost(unitCost);
-        target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getQuantity()));
+        target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getAvailable()));
     }
 
 }

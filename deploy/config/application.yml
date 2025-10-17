@@ -79,6 +79,10 @@ eventuatelocal:
       string: ${ZOOKEEPER_URL}
 
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
   endpoints:
     enabled-by-default: false
     web:

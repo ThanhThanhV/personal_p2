@@ -157,7 +157,7 @@ public class LotAdjustCalculationStrategy
                     .map(qty -> increase ? qty : -qty)
                     .orElse(0D);
 
-            double quantity = dto.getQuantity() + adjustQty;
+            double quantity = dto.getAvailable() + adjustQty;
 
             // dto.setQuantity(quantity);
             dto.setAvailable(quantity);

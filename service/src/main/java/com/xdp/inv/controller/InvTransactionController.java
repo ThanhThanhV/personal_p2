@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Set;
 
 @RestController
-@RequestMapping("/item-transaction")
+@RequestMapping("/inv-transaction")
 @RequiredArgsConstructor
 public class InvTransactionController {
 
