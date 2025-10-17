@@ -27,13 +27,13 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_trans_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "lot_trans_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "lot_trans_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "lot_trans_inv_transaction_idx", columnList = "companyId, invTransactionId"),
-        @Index(name = "lot_trans_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
-        @Index(name = "lot_trans_pick_status_idx", columnList = "companyId, status"),
-        @Index(name = "lot_trans_pick_expired_idx", columnList = "companyId, expiredDate"),
+        @Index(name = "lot_transaction_idx_item", columnList = "companyId, itemId"),
+        @Index(name = "lot_transaction_idx_warehouse", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_transaction_idx_site_warehouse", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_transaction_idx_inv_transaction", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_transaction_idx_item_warehouse_status", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_transaction_idx_pick_status", columnList = "companyId, status"),
+        @Index(name = "lot_transaction_idx_pick_expired", columnList = "companyId, expiredDate"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -42,7 +42,7 @@ public class LotTransaction extends PersistableEntity<Long> {
     @Id
     private Long id;
 
-    private Long invHeader;
+    private Long invHeaderId;
 
     private Long invTransactionId;
 
@@ -91,12 +91,12 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.STATUS_NEW)
-                .invHeader(invTransaction.getInvHeader())
+                .invHeaderId(invTransaction.getInvHeaderId())
                 .invTransactionId(invTransaction.getId())
                 .lotId(lotId)
                 .itemId(invTransaction.getItemId())
-                .warehouseId(invTransaction.getFromWarehouse())
-                .siteId(invTransaction.getFromSite())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
                 .unit(item.getUnit())
                 .quantity(quantity)
                 .unitCost(unitCost)
@@ -111,7 +111,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .invHeader(request.getInvHeaderId())
+                .invHeaderId(request.getInvHeaderId())
                 .invTransactionId(request.getTransactionId())
                 .itemId(request.getItemId())
                 .siteId(request.getSiteId())
@@ -137,13 +137,13 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .invHeader(invHeader.getId())
+                .invHeaderId(invHeader.getId())
                 .invTransactionId(invTransaction.getId())
                 .transCode(invHeader.getTransCode())
                 .lotId(lotMaster.getId())
                 .itemId(invTransaction.getItemId())
-                .warehouseId(invTransaction.getFromWarehouse())
-                .siteId(invTransaction.getFromSite())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
                 .unit(lotMaster.getUnit())
                 .quantity(quantity)
                 .unitCost(lotMaster.getUnitCost())

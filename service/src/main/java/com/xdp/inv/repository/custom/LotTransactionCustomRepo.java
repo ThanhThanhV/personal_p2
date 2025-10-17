@@ -51,7 +51,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
 
             String sql = ("""
                         SELECT
-                            main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                            main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
@@ -63,13 +63,13 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                             LEFT JOIN {db_schema}.lot_master lm ON lm.id = main.lot_id
                         WHERE main.company_id = :cid
                             AND (-1 IN (:ids) OR main.id IN (:ids))
-                            AND (-1 = :invHeaderId OR main.inv_header = :invHeaderId)
+                            AND (-1 = :invHeaderId OR main.inv_header_id = :invHeaderId)
                         ORDER BY main.create_date DESC
                     """);
             if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
                 sql = ("""
                             SELECT
-                                main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                                main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
                                 main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
@@ -90,10 +90,10 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
-                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                             WHERE main.company_id = :cid
                                 AND (-1 IN (:ids) OR main.id IN (:ids))
-                                AND (-1 = :invHeaderId OR main.inv_header = :invHeaderId)
+                                AND (-1 = :invHeaderId OR main.inv_header_id = :invHeaderId)
                                 AND (
                                   main.ref_type != 'target'
                                   OR main.ref_code IS NULL -- Dong du lieu thuong khong phai transfer
@@ -135,7 +135,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
 
             String sql = ("""
                         SELECT
-                            main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                            main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
@@ -155,7 +155,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                 )
                             AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                             AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
-                            AND (main.inv_header = :invHeaderId)
+                            AND (main.inv_header_id = :invHeaderId)
                             AND (main.item_id = :itemId OR :itemId = -1)
                             AND (main.lot_id = :lotId OR :lotId = -1)
                             AND (main.status = :status OR :status = -1)
@@ -166,7 +166,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
             if (Objects.equals(search.getRefType(), ApplicationConstants.LotAction.TRANSFER.name())) {
                 sql = ("""
                             SELECT
-                                main.id, main.inv_header, main.inv_transaction_id, main.lot_id,
+                                main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
                                 main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
@@ -187,7 +187,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                     AND main.ref_type = 'source'
                                     AND main.ref_code LIKE 'TRANSFER_%'
                                     AND target.id != main.id
-                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                                LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                             WHERE main.company_id = :cid
                                 AND (
                                     (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -198,7 +198,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                     )
                                 AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                                 AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
-                                AND (main.inv_header = :invHeaderId)
+                                AND (main.inv_header_id = :invHeaderId)
                                 AND (main.item_id = :itemId OR :itemId = -1)
                                 AND (main.lot_id = :lotId OR :lotId = -1)
                                 AND (main.status = :status OR :status = -1)
@@ -256,7 +256,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                             )
                         AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                         AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
-                        AND (main.inv_header = :invHeaderId)
+                        AND (main.inv_header_id = :invHeaderId)
                         AND (main.item_id = :itemId OR :itemId = -1)
                         AND (main.lot_id = :lotId OR :lotId = -1)
                         AND (main.status = :status OR :status = -1)
@@ -273,7 +273,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                 AND main.ref_type = 'source'
                                 AND main.ref_code LIKE 'TRANSFER_%'
                                 AND target.id != main.id
-                            LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header
+                            LEFT JOIN {db_schema}.inv_header ih ON ih.id = main.inv_header_id
                         WHERE main.company_id = :cid
                             AND (
                                 (LOWER(it.code) LIKE CONCAT('%', LOWER(:keyword), '%')
@@ -284,7 +284,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                 )
                             AND (LOWER(it.code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                             AND (LOWER(lm.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
-                            AND (main.inv_header = :invHeaderId)
+                            AND (main.inv_header_id = :invHeaderId)
                             AND (main.item_id = :itemId OR :itemId = -1)
                             AND (main.lot_id = :lotId OR :lotId = -1)
                             AND (main.status = :status OR :status = -1)
@@ -318,7 +318,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(23, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, \n");
+        sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -329,7 +329,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
     public StringBuilder getUpdateSql() {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
-                update_by = ?, modified_date = ?, version = ?, status = ?, inv_header = ?, inv_transaction_id = ?, \s
+                update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
                 lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -385,7 +385,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getInvHeader());
+        preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
         preparedStatement.setObject(11, dto.getLotId());
         preparedStatement.setObject(12, dto.getItemId());
@@ -407,7 +407,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getInvHeader());
+        preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
         preparedStatement.setObject(7, dto.getLotId());
         preparedStatement.setObject(8, dto.getItemId());
@@ -435,7 +435,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         LotTransactionDTO dto = new LotTransactionDTO();
 
         dto.setId(rs.getLong("id"));
-        dto.setInvHeader(rs.getLong("inv_header"));
+        dto.setInvHeaderId(rs.getLong("inv_header_id"));
         dto.setInvTransactionId(rs.getLong("inv_transaction_id"));
         dto.setLotId(rs.getLong("lot_id"));
         dto.setLotCode(rs.getString("lot_code"));

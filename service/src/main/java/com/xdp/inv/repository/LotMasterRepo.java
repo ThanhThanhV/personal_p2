@@ -26,8 +26,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
-            " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeader = :headerId)")
-    public void deleteByHeaderId(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
+            " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeaderId = :invHeaderId)")
+    void deleteByInvHeaderId(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId);
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
@@ -103,7 +103,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 INNER JOIN InvTransaction tran ON tran.id = lot.invTransactionId
                 LEFT JOIN Item item ON item.id = lot.itemId
             WHERE lot.companyId = :companyId
-              AND tran.invHeader = :invHeaderId
+              AND tran.invHeaderId = :invHeaderId
               AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))
               AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))
               AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate >= :fromExpired)
@@ -172,7 +172,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      */
     @Query("select lot from LotMaster lot " +
             "inner join InvTransaction tran on tran.id = lot.invTransactionId " +
-            "where lot.companyId = :companyId and tran.invHeader = :invHeaderId " +
+            "where lot.companyId = :companyId and tran.invHeaderId = :invHeaderId " +
             "and lot.status = :status " +
             "order by lot.createDate desc")
     List<LotMaster> findAllByInvHeaderAndStatus(@Param("companyId") Long companyId,
@@ -184,7 +184,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
      */
     @Query("select count(lot) from LotMaster lot " +
             "inner join InvTransaction tran on tran.id = lot.invTransactionId " +
-            "where lot.companyId = :companyId and tran.invHeader = :invHeaderId")
+            "where lot.companyId = :companyId and tran.invHeaderId = :invHeaderId")
     Long countByInvHeader(@Param("companyId") Long companyId, @Param("invHeaderId") Long invHeaderId);
 
     /**
@@ -195,17 +195,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 SELECT
                     trans.id AS id,
                     trans.code AS code,
-                    trans.invHeader AS invHeader,
+                    trans.invHeaderId AS invHeaderId,
                     header.transCode AS transCode,
                     header.type AS type,
                     trans.itemId AS itemId,
                     item.code AS itemCode,
-                    trans.toSite AS toSiteId,
-                    trans.toWarehouse AS toWarehouseId,
-                    trans.fromSite AS fromSiteId,
-                    trans.fromWarehouse AS fromWarehouseId,
-                    null AS siteId,
-                    null AS warehouseId,
+                    trans.siteId AS siteId,
+                    trans.warehouseId AS warehouseId,
                     trans.location AS location,
                     trans.quantity AS quantity,
                     trans.unit AS unit,
@@ -222,16 +218,16 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     header.code AS invHeaderCode
                 FROM InvTransaction trans
                 INNER JOIN Item item ON item.id = trans.itemId
-                INNER JOIN InvHeader header ON header.id = trans.invHeader
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
                 WHERE trans.companyId = :companyId
-                  AND trans.invHeader = :invHeader
+                  AND trans.invHeaderId = :invHeaderId
                   AND trans.status = 1
                   AND item.status = 1
                 ORDER BY trans.createDate DESC
             """)
     List<LotMasterRequest> findItemTransactionsWithItemForLot(
             @Param("companyId") Long companyId,
-            @Param("invHeader") Long invHeader
+            @Param("invHeaderId") Long invHeaderId
     );
 
     /**
@@ -334,7 +330,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
-                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeader, lot.invTransactionId, lot.index,
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
                     lot.location, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,

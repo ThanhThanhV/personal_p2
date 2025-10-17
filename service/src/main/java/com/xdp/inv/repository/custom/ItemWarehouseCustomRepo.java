@@ -39,7 +39,7 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
         String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(15, "?") + ")";
-        sql.append("INSERT INTO {db_schema}.item_ware_house( \n");
+        sql.append("INSERT INTO {db_schema}.item_warehouse( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, warehouse_id, site_id, item_id, unit, available, on_hand, allocated) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -50,7 +50,7 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getUpdateSql() {
         String sql = """
-                UPDATE {db_schema}.item_ware_house SET \s
+                UPDATE {db_schema}.item_warehouse SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
                 warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, \s
                 available = ?, on_hand = ?, allocated = ? \s
@@ -62,7 +62,7 @@ public class ItemWarehouseCustomRepo implements XDPBaseSqlProvider {
 
     @Override
     public StringBuilder getDeleteSql() {
-        String sql = "DELETE FROM {db_schema}.item_ware_house WHERE company_id = ? AND id = ?";
+        String sql = "DELETE FROM {db_schema}.item_warehouse WHERE company_id = ? AND id = ?";
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 

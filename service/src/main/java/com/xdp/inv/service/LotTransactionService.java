@@ -162,7 +162,7 @@ public class LotTransactionService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
             }
 
-            dto.setInvHeader(invHeader.getId());
+            dto.setInvHeaderId(invHeader.getId());
             dto.setTransCode(invHeader.getTransCode());
             dto.setSiteId(invAudit.getSiteId());
             dto.setWarehouseId(invAudit.getWarehouseId());
@@ -284,7 +284,7 @@ public class LotTransactionService {
 
             sourceDTO.setRefCode(transferCode);
             sourceDTO.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
-            sourceDTO.setInvHeader(invHeader.getId());
+            sourceDTO.setInvHeaderId(invHeader.getId());
             sourceDTO.setTransCode(invHeader.getTransCode());
             sourceDTO.setSiteId(siteId);
             sourceDTO.setWarehouseId(warehouseId);

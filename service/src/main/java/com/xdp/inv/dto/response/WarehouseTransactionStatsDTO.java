@@ -35,13 +35,17 @@ public class WarehouseTransactionStatsDTO {
 
     String itemCode;
 
-    Long fromSite;
+    Long siteId;
 
-    Long fromWarehouse;
+    Long warehouseId;
 
-    Long toSite;
+    // Long fromSite;
 
-    Long toWarehouse;
+    // Long fromWarehouse;
+
+    // Long toSite;
+
+    // Long toWarehouse;
 
     String location;
 

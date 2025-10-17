@@ -16,7 +16,7 @@ import java.util.Date;
 // Giao dich cua Lo
 public class LotTransactionDTO extends XDPBaseDTO {
 
-    Long invHeader;
+    Long invHeaderId;
 
     Long invTransactionId;
 
@@ -64,7 +64,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     LotTransactionTransferDTO lotTransactionTransferDTO;
 
-    public LotTransactionDTO(Long id, Long invHeader, Long invTransactionId, Long lotId, String lotCode,
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, String refCode, String refType, String unit,
                              Double quantity, Double standardCost, Double unitCost, String transCode,
@@ -72,7 +72,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
-        this.invHeader = invHeader;
+        this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
         this.lotId = lotId;
         this.lotCode = lotCode;

@@ -102,7 +102,7 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWarehouseHistory buildHistory(RequestContext context, ItemWareHouse itemWarehouse, boolean beforeChange) {
+    public static ItemWarehouseHistory buildHistory(RequestContext context, ItemWarehouse itemWarehouse, boolean beforeChange) {
         ItemWarehouseHistory history = ItemWarehouseHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())

@@ -11,16 +11,17 @@ public interface LotMasterRequest {
     // Từ ItemTransaction
     Long getId();
     String getCode();
-    Long getInvHeader();
+    Long getInvHeaderId();
     String getTransCode();
     String getType();
     Long getItemId();
     String getItemCode();
 
-    Long getToSiteId();
-    Long getToWarehouseId();
-    Long getFromSiteId();
-    Long getFromWarehouseId();
+    // Long getToSiteId();
+    // Long getToWarehouseId();
+    // Long getFromSiteId();
+    // Long getFromWarehouseId();
+
     Long getSiteId();
     Long getWarehouseId();
 
