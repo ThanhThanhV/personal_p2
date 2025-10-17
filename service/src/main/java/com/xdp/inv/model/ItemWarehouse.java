@@ -33,7 +33,7 @@ import lombok.experimental.SuperBuilder;
         @Index(name = "item_warehouse_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemWareHouse extends PersistableEntity<Long> {
+public class ItemWarehouse extends PersistableEntity<Long> {
     @Id
     private Long id;
     private Long warehouseId;
@@ -47,9 +47,8 @@ public class ItemWareHouse extends PersistableEntity<Long> {
     //Hàng giữ chỗ
     private Double allocated;
 
-
-    public static ItemWareHouse of(RequestContext context, LotWarehouseStatistic statistic) {
-        return ItemWareHouse.builder()
+    public static ItemWarehouse of(RequestContext context, LotWarehouseStatistic statistic) {
+        return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createDate(context.getRequestTime())
@@ -65,8 +64,8 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
-        return ItemWareHouse.builder()
+    public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
+        return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createDate(context.getRequestTime())
@@ -82,8 +81,8 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWareHouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
-        return ItemWareHouse.builder()
+    public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
+        return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createDate(context.getRequestTime())
@@ -98,6 +97,5 @@ public class ItemWareHouse extends PersistableEntity<Long> {
                 .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
                 .build();
     }
-
 
 }

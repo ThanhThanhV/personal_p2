@@ -486,7 +486,7 @@ public class InvTransactionService {
                 .collect(Collectors.toMap(ItemResponse::getId, i -> i));
 
         // Map du lieu voi Item Warehouse
-        Map<String, ItemWareHouse> itemWarehouseByMap = itemWarehouseRepo
+        Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseRepo
                 .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
                 .collect(Collectors.toMap(
                         iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
@@ -806,7 +806,7 @@ public class InvTransactionService {
                 ));
 
         // Map du lieu voi Kho
-        Map<String, ItemWareHouse> itemWarehouseByMap = itemWarehouseRepo
+        Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseRepo
                 .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
                 .collect(Collectors.toMap(
                         iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
@@ -822,7 +822,7 @@ public class InvTransactionService {
                     dto.setQuantity(baseQuantity);
                 }
                 String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getFromSite(), dto.getFromWarehouse());
-                ItemWareHouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
+                ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
                 if (ObjectUtils.isEmpty(itemWarehouse)) {
                     throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
                 }

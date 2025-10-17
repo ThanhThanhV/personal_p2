@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.model.ItemWareHouse;
+import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -41,18 +41,18 @@ public class StatisticService {
                 .collect(Collectors.groupingBy(lot -> lot.getItemId() + "_" + lot.getUnit()));
 
         log.info("Found {} item-unit combinations to process", lotGroupedByItemAndUnit.size());
-        List<ItemWareHouse> itemWareHouses = new ArrayList<>();
+        List<ItemWarehouse> itemWarehouses = new ArrayList<>();
         List<ItemSite> itemSites = new ArrayList<>();
         // Xử lý từng item-unit combination
         lotGroupedByItemAndUnit.forEach((itemUnitKey, lots) -> {
             try {
                 Long itemId = lots.get(0).getItemId();
                 String unit = lots.get(0).getUnit();
-                
+
                 log.debug("Processing item-unit combination: {} ({} lots)", itemUnitKey, lots.size());
-                
+
                 // Tạo ItemWareHouse tổng hợp cho item-unit (group theo type)
-                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWareHouses);
+                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWarehouses);
                 // Tính toán và tạo/cập nhật ItemSite cho từng unit
                 ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, unit, lots);
                 if (itemSite != null) {
@@ -63,15 +63,15 @@ public class StatisticService {
             }
         });
         // Lưu dữ liệu
-        if (!itemWareHouses.isEmpty()) {
-            itemWarehouseRepo.saveAll(itemWareHouses);
-            log.info("Saved {} ItemWareHouse records", itemWareHouses.size());
-            
+        if (!itemWarehouses.isEmpty()) {
+            itemWarehouseRepo.saveAll(itemWarehouses);
+            log.info("Saved {} ItemWareHouse records", itemWarehouses.size());
+
             // Log summary of saved data
-            double totalOnHand = itemWareHouses.stream().mapToDouble(ItemWareHouse::getOnHand).sum();
-            double totalAllocated = itemWareHouses.stream().mapToDouble(ItemWareHouse::getAllocated).sum();
-            double totalAvailable = itemWareHouses.stream().mapToDouble(ItemWareHouse::getAvailable).sum();
-            log.info("ItemWareHouse summary - Total onHand: {}, Total allocated: {}, Total available: {}", 
+            double totalOnHand = itemWarehouses.stream().mapToDouble(ItemWarehouse::getOnHand).sum();
+            double totalAllocated = itemWarehouses.stream().mapToDouble(ItemWarehouse::getAllocated).sum();
+            double totalAvailable = itemWarehouses.stream().mapToDouble(ItemWarehouse::getAvailable).sum();
+            log.info("ItemWareHouse summary - Total onHand: {}, Total allocated: {}, Total available: {}",
                     totalOnHand, totalAllocated, totalAvailable);
         } else {
             log.warn("No ItemWareHouse records to save - check if lot data exists");
@@ -80,7 +80,7 @@ public class StatisticService {
         if (!itemSites.isEmpty()) {
             itemSiteRepo.saveAll(itemSites);
             log.info("Saved {} ItemSite records", itemSites.size());
-            
+
             // Log summary of saved data
             double totalSiteAvailable = itemSites.stream().mapToDouble(ItemSite::getAvailable).sum();
             log.info("ItemSite summary - Total available: {}", totalSiteAvailable);
@@ -97,11 +97,11 @@ public class StatisticService {
     @Transactional
     public void createStatisticWarehouseForSite(RequestContext context, Long siteId) {
         log.info("Starting warehouse statistics for entire site: {}", siteId);
-        
+
         // TODO: Implement logic để lấy tất cả warehouse trong site
         // Có thể sử dụng WarehouseService hoặc WarehouseRepo để lấy danh sách warehouse
         // Sau đó gọi createStatisticWarehouse cho từng warehouse
-        
+
         log.info("Completed warehouse statistics for site: {}", siteId);
     }
 
@@ -111,11 +111,11 @@ public class StatisticService {
     @Transactional
     public void createStatisticWarehouseForAll(RequestContext context) {
         log.info("Starting warehouse statistics for entire system");
-        
+
         // TODO: Implement logic để lấy tất cả site và warehouse
         // Có thể sử dụng SiteService và WarehouseService để lấy danh sách
         // Sau đó gọi createStatisticWarehouse cho từng cặp site-warehouse
-        
+
         log.info("Completed warehouse statistics for entire system");
     }
 
@@ -124,15 +124,15 @@ public class StatisticService {
      */
     public Map<String, Object> getWarehouseStatistic(RequestContext context, Long siteId, Long warehouseId) {
         log.info("Getting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
-        
+
         // TODO: Implement logic để lấy thông tin thống kê từ ItemWareHouse và ItemSite
         // Có thể tạo DTO response để trả về thông tin tổng hợp
-        
+
         return Map.of(
-            "siteId", siteId,
-            "warehouseId", warehouseId,
-            "message", "Thống kê kho lưu trữ",
-            "timestamp", System.currentTimeMillis()
+                "siteId", siteId,
+                "warehouseId", warehouseId,
+                "message", "Thống kê kho lưu trữ",
+                "timestamp", System.currentTimeMillis()
         );
     }
 
@@ -141,14 +141,14 @@ public class StatisticService {
      */
     public Map<String, Object> getWarehouseStatisticForSite(RequestContext context, Long siteId) {
         log.info("Getting warehouse statistics for site: {}", siteId);
-        
+
         // TODO: Implement logic để lấy thông tin thống kê cho toàn bộ site
         // Có thể group theo warehouse và trả về tổng hợp
-        
+
         return Map.of(
-            "siteId", siteId,
-            "message", "Thống kê kho lưu trữ cho site",
-            "timestamp", System.currentTimeMillis()
+                "siteId", siteId,
+                "message", "Thống kê kho lưu trữ cho site",
+                "timestamp", System.currentTimeMillis()
         );
     }
 
@@ -185,9 +185,9 @@ public class StatisticService {
      */
     private void calculateQuantities(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Log để debug dữ liệu đầu vào
-        log.debug("Calculating quantities for ItemSite item {} unit {}: {} lots", 
+        log.debug("Calculating quantities for ItemSite item {} unit {}: {} lots",
                 itemSite.getItemId(), itemSite.getUnit(), lots.size());
-        
+
         // Tính tổng available (onHand) - tất cả lot có available > 0
         double totalAvailable = lots.stream()
                 .filter(lot -> lot.getAvailable() != null && lot.getAvailable() > 0)
@@ -209,7 +209,7 @@ public class StatisticService {
                 .sum();
 
         // Log thông tin để debug
-        log.debug("Item {} unit {} - Available: {}, OnPO: {}, OnSO: {}", 
+        log.debug("Item {} unit {} - Available: {}, OnPO: {}, OnSO: {}",
                 itemSite.getItemId(), itemSite.getUnit(), totalAvailable, totalOnPO, totalOnSO);
 
         // Tính tổng cho các type khác (nếu có)
@@ -232,10 +232,10 @@ public class StatisticService {
                 .map(Map.Entry::getKey)
                 .orElse("available");
         itemSite.setType(mostCommonType);
-        
+
         // Log các type khác để debug
         if (!otherTypes.isEmpty()) {
-            log.debug("Found other types for item {} unit {}: {}", 
+            log.debug("Found other types for item {} unit {}: {}",
                     itemSite.getItemId(), itemSite.getUnit(), otherTypes);
         }
     }
@@ -352,12 +352,12 @@ public class StatisticService {
      * Mỗi item-unit sẽ có 1 record ItemWareHouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type và unit
      */
     private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
-                                                Long itemId, String unit, List<LotWarehouseStatistic> lots,
-                                                List<ItemWareHouse> itemWareHouses) {
+                                               Long itemId, String unit, List<LotWarehouseStatistic> lots,
+                                               List<ItemWarehouse> itemWarehouses) {
         // Log để debug dữ liệu đầu vào
         log.debug("Processing lots for item {} unit {}: {} lots", itemId, unit, lots.size());
         for (LotWarehouseStatistic lot : lots) {
-            log.debug("Lot: type={}, available={}, itemId={}, unit={}", 
+            log.debug("Lot: type={}, available={}, itemId={}, unit={}",
                     lot.getType(), lot.getAvailable(), lot.getItemId(), lot.getUnit());
         }
 
@@ -377,30 +377,30 @@ public class StatisticService {
         // Available = onHand - allocated
         double availableNet = totalOnHand - totalAllocated;
 
-        log.debug("Calculated for item {} unit {}: onHand={}, allocated={}, available={}", 
+        log.debug("Calculated for item {} unit {}: onHand={}, allocated={}, available={}",
                 itemId, unit, totalOnHand, totalAllocated, availableNet);
 
         // Chỉ tạo/cập nhật record nếu có dữ liệu thực tế
         if (totalOnHand > 0 || totalAllocated > 0 || availableNet != 0) {
-            Optional<ItemWareHouse> existing = itemWarehouseRepo
+            Optional<ItemWarehouse> existing = itemWarehouseRepo
                     .findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                             context.getCompanyId(), siteId, warehouseId, itemId, unit);
 
             if (existing.isEmpty()) {
-                ItemWareHouse created = ItemWareHouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
+                ItemWarehouse created = ItemWarehouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
                 created.setOnHand(totalOnHand);
                 created.setAllocated(totalAllocated);
-                itemWareHouses.add(created);
+                itemWarehouses.add(created);
                 log.debug("Created ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
                         itemId, unit, totalOnHand, totalAllocated, availableNet);
             } else {
-                ItemWareHouse primary = existing.get();
+                ItemWarehouse primary = existing.get();
                 primary.setOnHand(totalOnHand);
                 primary.setAllocated(totalAllocated);
                 primary.setAvailable(availableNet);
                 primary.setUpdateBy(context.getRequester());
                 primary.setModifiedDate(context.getRequestTime());
-                itemWareHouses.add(primary);
+                itemWarehouses.add(primary);
                 log.debug("Updated ItemWareHouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
                         itemId, unit, totalOnHand, totalAllocated, availableNet);
             }

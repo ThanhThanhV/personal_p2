@@ -648,12 +648,12 @@ public class LotService {
             }
 
             // Find ItemWarehouse record with the appropriate unit
-            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(), request.getSiteId(), request.getWarehouseId(),
                     request.getItemId(), warehouseUnit);
 
             if (itemWarehouseOpt.isPresent()) {
-                ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+                ItemWarehouse itemWarehouse = itemWarehouseOpt.get();
                 double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
                 double newAllocated = isAdd ? currentAllocated + adjustedQuantity : currentAllocated - adjustedQuantity;
 

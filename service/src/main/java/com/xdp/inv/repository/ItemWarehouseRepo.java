@@ -2,7 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.inv.dto.response.ItemWareHouseResponse;
-import com.xdp.inv.model.ItemWareHouse;
+import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,18 +13,18 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
-public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
+public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
-    @Query("SELECT iw FROM ItemWareHouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
+    @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
             "iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
-    Optional<ItemWareHouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
+    Optional<ItemWarehouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
                                                                                    @Param("siteId") Long siteId,
                                                                                    @Param("warehouseId") Long warehouseId,
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
 
     @Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
-            " FROM ItemWareHouse iw inner join Item i on i.id = iw.itemId " +
+            " FROM ItemWarehouse iw inner join Item i on i.id = iw.itemId " +
             " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId ")
     Optional<ItemWareHouseResponse> getItemWareHouseBy(@Param("companyId") Long companyId,
                                                        @Param("warehouseId") Long warehouseId,
@@ -32,14 +32,14 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
 
     @Query("""
             SELECT iwh
-            FROM ItemWareHouse iwh
+            FROM ItemWarehouse iwh
             WHERE iwh.companyId   = :companyId
               AND (iwh.siteId IN :siteIds)
               AND (iwh.warehouseId IN :warehouseIds)
               AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)
             """)
-    Stream<ItemWareHouse> getItemWareHouseBy(
+    Stream<ItemWarehouse> getItemWareHouseBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
@@ -52,7 +52,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
-            FROM ItemWareHouse iwh
+            FROM ItemWarehouse iwh
             WHERE iwh.companyId = :companyId
               AND (iwh.siteId IN :siteIds)
               AND (iwh.warehouseId IN :warehouseIds)
@@ -73,7 +73,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWareHouse, Long> {
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
-            FROM ItemWareHouse iwh
+            FROM ItemWarehouse iwh
                 LEFT JOIN Item it ON it.id = iwh.itemId
                 LEFT JOIN Site st ON st.id = iwh.siteId
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId

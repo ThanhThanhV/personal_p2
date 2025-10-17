@@ -131,7 +131,7 @@ public class GoodsIssueService {
             }
 
             // 2) Validate warehouse availability in base unit
-            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(),
                     request.getSiteId(),
                     request.getWarehouseId(),
@@ -349,10 +349,10 @@ public class GoodsIssueService {
                 }
             }
 
-            Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(), siteId, warehouseId, itemId, warehouseUnit);
             if (itemWarehouseOpt.isPresent()) {
-                ItemWareHouse iw = itemWarehouseOpt.get();
+                ItemWarehouse iw = itemWarehouseOpt.get();
                 double currentAllocated = iw.getAllocated() != null ? iw.getAllocated() : 0.0;
                 double newAllocated = isAdd ? currentAllocated + adjustedQuantity : currentAllocated - adjustedQuantity;
                 newAllocated = Math.max(0.0, newAllocated);
@@ -563,7 +563,7 @@ public class GoodsIssueService {
      * Cập nhật ItemWarehouse với chênh lệch số lượng
      */
     private void updateItemWarehouseDifference(RequestContext context, Item item, InvTransaction invTransaction, Double quantityDifference) {
-        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
                 invTransaction.getFromSite(),
                 invTransaction.getFromWarehouse(),
@@ -572,7 +572,7 @@ public class GoodsIssueService {
         );
 
         if (itemWarehouseOpt.isPresent()) {
-            ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+            ItemWarehouse itemWarehouse = itemWarehouseOpt.get();
             // Cập nhật allocated quantity với chênh lệch
             Double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
             Double newAllocated = Math.max(0.0, currentAllocated + quantityDifference);
@@ -597,7 +597,7 @@ public class GoodsIssueService {
      */
     private void validateInventoryAvailability(RequestContext context, Item item, InvTransaction invTransaction, Double requiredQuantity) {
         // Tìm ItemWarehouse record
-        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
                 invTransaction.getFromSite(),
                 invTransaction.getFromWarehouse(),
@@ -609,7 +609,7 @@ public class GoodsIssueService {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
         }
 
-        ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+        ItemWarehouse itemWarehouse = itemWarehouseOpt.get();
         Double availableQuantity = itemWarehouse.getAvailable() != null ? itemWarehouse.getAvailable() : 0.0;
 
         if (availableQuantity < requiredQuantity) {
@@ -767,7 +767,7 @@ public class GoodsIssueService {
      * Cập nhật ItemWarehouse (allocated, available)
      */
     private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, Double allocatedQuantity) {
-        Optional<ItemWareHouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+        Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
                 invTransaction.getFromSite(),
                 invTransaction.getFromWarehouse(),
@@ -776,7 +776,7 @@ public class GoodsIssueService {
         );
 
         if (itemWarehouseOpt.isPresent()) {
-            ItemWareHouse itemWarehouse = itemWarehouseOpt.get();
+            ItemWarehouse itemWarehouse = itemWarehouseOpt.get();
             // Tính tổng số lượng đã allocated cho item này
             Double currentAllocated = itemWarehouse.getAllocated() != null ? itemWarehouse.getAllocated() : 0.0;
             Double newAllocated = currentAllocated + allocatedQuantity;
