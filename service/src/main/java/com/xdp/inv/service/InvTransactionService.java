@@ -219,17 +219,6 @@ public class InvTransactionService {
         return InvTransaction.of(context, dto);
     }
 
-    /**
-     * Generate item code using CategoryInfo for clear category handling
-     */
-    public String generateCode(RequestContext context, InvHeader entity) {
-        return supportService.generateCode(
-                context,
-                EntityType.inv_transaction,
-                Map.of("INV_HEADER", entity.getCode())
-        );
-    }
-
     @Transactional
     public InvTransactionResponse create(RequestContext context, InvTransactionDTO dto) {
         // Validate InvHeader exists
@@ -1024,5 +1013,12 @@ public class InvTransactionService {
         return (a, b) -> 0; // comparator "noop" - khong thay doi thu tu
     }
 
+    public String generateCode(RequestContext context, InvHeader entity) {
+        return supportService.generateCode(
+                context,
+                EntityType.inv_transaction,
+                Map.of("INV_HEADER", entity.getCode())
+        );
+    }
 
 }
