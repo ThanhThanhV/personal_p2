@@ -4,6 +4,7 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
@@ -35,6 +36,9 @@ public class InvHeaderBatch implements Serializable {
 
     // Ky hach toan
     String period;
+
+    // Nha may
+    Long siteId;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
@@ -74,13 +78,14 @@ public class InvHeaderBatch implements Serializable {
 
     List<InvTransactionRequest> goods;
 
-    public InvHeaderRequest toHeaderRequest() {
-        return InvHeaderRequest.builder()
+    public InvHeaderDTO toDTO() {
+        return InvHeaderDTO.builder()
                 .id(id)
                 .code(code)
                 .transCode(transCode)
                 .type(type)
                 .period(period)
+                .siteId(siteId)
                 .transDate(transDate)
                 .currency(currency)
                 .exchangeRate(exchangeRate)
@@ -90,7 +95,8 @@ public class InvHeaderBatch implements Serializable {
                 .documentNo(documentNo)
                 .documentDate(documentDate)
                 .totalAmount(totalAmount)
-                .description(description).build();
+                .description(description)
+                .build();
     }
 
     public static List<InvHeaderBatch> of(List<InvHeader> headers, Map<Long, List<ItemTransactionResponse>> items) {
@@ -114,6 +120,7 @@ public class InvHeaderBatch implements Serializable {
                 .code(invHeader.getCode())
                 .transCode(invHeader.getTransCode())
                 .type(invHeader.getType())
+                .siteId(invHeader.getSiteId())
                 .period(invHeader.getPeriod())
                 .transDate(invHeader.getTransDate())
                 .currency(invHeader.getCurrency())
@@ -127,6 +134,5 @@ public class InvHeaderBatch implements Serializable {
                 .description(invHeader.getDescription())
                 .build();
     }
-
 
 }
