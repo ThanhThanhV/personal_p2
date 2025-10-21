@@ -163,7 +163,7 @@ public class InvHeaderService {
         InvHeader invHeader = findById(context, id);
         validate(invHeader);
 
-        if (!CompareUtil.compare(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
+        if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
 
@@ -370,11 +370,20 @@ public class InvHeaderService {
     }
 
     private void validateRequired(Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
-        if (ObjectUtils.isEmpty(siteId)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
-        }
         if (ObjectUtils.isEmpty(transCode)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_code);
+        } else {
+            // Chi cho phep GR, GI can phai co Site
+            Set<String> allowedTransactions = Set.of(
+                    ApplicationConstants.TransactionType.GI.name(),
+                    ApplicationConstants.TransactionType.GR.name()
+            );
+            String transaction = transCode.toString().split("-")[0];
+            if (ObjectUtils.isNotEmpty(transaction)
+                    && allowedTransactions.contains(transaction)
+                    && ObjectUtils.isEmpty(siteId)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+            }
         }
         if (ObjectUtils.isEmpty(transDate)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_date);

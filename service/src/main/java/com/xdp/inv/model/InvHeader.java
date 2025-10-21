@@ -51,7 +51,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String code;
 
     // Nha may
-    @Column(nullable = false)
     Long siteId;
 
     // Ma loai giao dich lay tu MD transactionType
