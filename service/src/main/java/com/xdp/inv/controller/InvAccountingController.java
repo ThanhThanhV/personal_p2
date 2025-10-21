@@ -1,20 +1,26 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvAccountingRequest;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-@RestController
-@RequestMapping("/accounting")
-@RequiredArgsConstructor
 @Slf4j
+@RestController
+@RequestMapping("/inv-accounting")
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Tag(name = "InvAccountingController", description = "Inv Accounting Controller")
 public class InvAccountingController {
 
     private final InvAccountingService invAccountingService;
@@ -22,16 +28,16 @@ public class InvAccountingController {
     /**
      * Tạo mới InvAccounting
      */
-    @PostMapping("/{invTranId}")
+    @PostMapping("/{invTransactionId}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable("invTranId") Long invTranId,
-            @RequestBody InvAccountingRequest request) {
-        log.info("Nhận yêu cầu tạo InvAccounting");
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvTransactionId") @PathVariable("invTransactionId") Long invTransactionId,
+            @Parameter(description = "Payload DTO") @RequestBody InvAccountingDTO dto
+    ) {
         try {
-            var response = invAccountingService.create(RequestContext.of(companyId, requester), invTranId, request);
+            var response = invAccountingService.create(RequestContext.of(cid, uid), invTransactionId, dto);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -44,13 +50,13 @@ public class InvAccountingController {
     @PutMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id,
-            @RequestBody InvAccountingRequest request) {
-        log.info("Nhận yêu cầu cập nhật InvAccounting: {}", id);
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable Long id,
+            @Parameter(description = "Payload DTO") @RequestBody InvAccountingDTO dto
+    ) {
         try {
-            var response = invAccountingService.update(RequestContext.of(companyId, requester), id, request);
+            var response = invAccountingService.update(RequestContext.of(cid, uid), id, dto);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -63,12 +69,12 @@ public class InvAccountingController {
     @GetMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
-        log.info("Nhận yêu cầu tìm InvAccounting: {}", id);
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable Long id
+    ) {
         try {
-            var response = invAccountingService.findById(RequestContext.of(companyId, requester), id);
+            var response = invAccountingService.findById(RequestContext.of(cid, uid), id);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -78,15 +84,15 @@ public class InvAccountingController {
     /**
      * Tìm tất cả InvAccounting theo ItemTransaction
      */
-    @GetMapping("/transaction/{itemTransactionId}")
+    @GetMapping("/transaction/{invTransactionId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findByItemTransaction(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long itemTransactionId) {
-        log.info("Nhận yêu cầu tìm InvAccounting theo ItemTransaction: {}", itemTransactionId);
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvTransactionId") @PathVariable("invTransactionId") Long invTransactionId
+    ) {
         try {
-            var response = invAccountingService.findByItemTransaction(RequestContext.of(companyId, requester), itemTransactionId);
+            var response = invAccountingService.findByItemTransaction(RequestContext.of(cid, uid), invTransactionId);
             return ResponseUtils.handlerSuccess(response);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -99,12 +105,12 @@ public class InvAccountingController {
     @DeleteMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> deleteById(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
-        log.info("Nhận yêu cầu xóa InvAccounting: {}", id);
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable Long id
+    ) {
         try {
-            invAccountingService.deleteById(RequestContext.of(companyId, requester), id);
+            invAccountingService.deleteById(RequestContext.of(cid, uid), id);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

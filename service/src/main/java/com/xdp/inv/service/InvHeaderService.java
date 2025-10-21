@@ -94,6 +94,7 @@ public class InvHeaderService {
         // Lay thong tin don vi tien te mac dinh
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(unitInfo.getCode());
+        dto.setExchangeRate(1.0);
 
         // Validate du lieu
         validate(dto, null, false);

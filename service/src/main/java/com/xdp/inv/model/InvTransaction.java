@@ -2,10 +2,10 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import jakarta.persistence.Entity;
@@ -81,7 +81,7 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String state;
 
-    public static InvTransaction of(RequestContext context, InvTransactionRequest dto, Item item) {
+    public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -109,7 +109,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction of(RequestContext context, InvTransactionRequest dto) {
+    public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -206,7 +206,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         return invTransaction;
     }
 
-    public void updateFrom(RequestContext context, InvTransactionRequest dto) {
+    public void update(RequestContext context, InvTransactionDTO dto) {
         this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
         this.siteId = dto.getSiteId();

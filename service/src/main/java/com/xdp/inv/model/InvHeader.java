@@ -3,7 +3,6 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -24,7 +23,7 @@ import java.util.Date;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_header_idx_ref_type", columnList = "companyId, refType"),
+        @Index(name = "inv_header_idx_ref_type", columnList = "companyId, refType, refCode"),
         @Index(name = "inv_header_idx_application", columnList = "companyId, application"),
         @Index(name = "inv_header_idx_item", columnList = "companyId, itemId"),
         @Index(name = "inv_header_idx_document_date", columnList = "companyId, documentDate"),
@@ -89,11 +88,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // So hoa don
     String invoiceNo;
 
-    // Ngay hoa don
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date invoiceDate;
-
     // So chung tu
     String documentNo;
 
@@ -142,7 +136,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
-                .invoiceDate(dto.getInvoiceDate())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
@@ -164,11 +157,12 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.exchangeRate = dto.getExchangeRate();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
-        this.invoiceDate = dto.getInvoiceDate();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
+
+        // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }

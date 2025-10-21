@@ -63,11 +63,6 @@ public class InvHeaderDTO {
     // So hoa don
     String invoiceNo;
 
-    // Ngay hoa don
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date invoiceDate;
-
     // So chung tu
     String documentNo;
 
