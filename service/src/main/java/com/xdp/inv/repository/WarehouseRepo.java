@@ -16,9 +16,12 @@ import java.util.stream.Stream;
 
 @Repository
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
+
     Optional<Warehouse> findByCompanyIdAndCode(Long cid, String code);
 
     Optional<Warehouse> findByCompanyIdAndId(Long cid, Long id);
+
+    Stream<Warehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     List<Warehouse> findByCompanyIdAndSiteId(Long cid, Long siteId);
 
