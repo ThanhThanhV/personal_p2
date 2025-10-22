@@ -47,6 +47,12 @@ public class WarehouseTransactionStatsDTO {
 
     // Long toWarehouse;
 
+    // Khu vuc trong kho
+    String zone;
+
+    // Ke trong kho
+    String shelf;
+
     String location;
 
     Double quantity;

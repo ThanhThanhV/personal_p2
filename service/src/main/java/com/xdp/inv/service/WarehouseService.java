@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -183,6 +184,11 @@ public class WarehouseService {
     public Warehouse findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<Warehouse> findByIds(RequestContext context, Set<Long> ids) {
+        return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
     }
 
     @Transactional(readOnly = true)

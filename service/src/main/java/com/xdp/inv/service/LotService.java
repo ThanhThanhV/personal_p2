@@ -851,7 +851,9 @@ public class LotService {
 
     public void processUpdateLot(
             RequestContext context,
-            DoTransactionDTO dto,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
             String pricingMethod,
             double baseQuantity,
             InvHeader invHeader,
@@ -867,9 +869,9 @@ public class LotService {
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMaster> lotMasterBy = lotMasters.stream()
                 .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), dto.getItemId())
-                        && Objects.equals(lot.getSiteId(), dto.getSiteId())
-                        && Objects.equals(lot.getWarehouseId(), dto.getWarehouseId()))
+                        && Objects.equals(lot.getItemId(), itemId)
+                        && Objects.equals(lot.getSiteId(), siteId)
+                        && Objects.equals(lot.getWarehouseId(), warehouseId))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
