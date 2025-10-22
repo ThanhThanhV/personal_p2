@@ -34,6 +34,7 @@ public class WarehouseCustomRepo {
             String sql = ("""
                       WITH RECURSIVE WarehouseTree AS
                           (SELECT x.id,
+                              x.status,
                               x.company_id,
                               x.parent_id,
                               x.code,
@@ -56,6 +57,7 @@ public class WarehouseCustomRepo {
                              AND (x.site_id = :siteId)
                            UNION ALL
                            SELECT xx.id,
+                                  xx.status,
                                   xx.company_id,
                                   xx.parent_id,
                                   xx.code,
@@ -99,6 +101,7 @@ public class WarehouseCustomRepo {
 
         dto.setId(rs.getLong("id"));
         dto.setCompanyId(rs.getLong("company_id"));
+        dto.setStatus(rs.getInt("status"));
         dto.setParentId(rs.getLong("parent_id"));
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
@@ -111,7 +114,6 @@ public class WarehouseCustomRepo {
         dto.setDescription(rs.getString("description"));
         dto.setCreateDate(rs.getDate("create_date"));
         dto.setModifiedDate(rs.getDate("modified_date"));
-        dto.setStatus(rs.getInt("status"));
         dto.setUpdateBy(rs.getString("update_by"));
         dto.setCreateBy(rs.getString("create_by"));
         dto.setVersion(rs.getLong("version"));*/
