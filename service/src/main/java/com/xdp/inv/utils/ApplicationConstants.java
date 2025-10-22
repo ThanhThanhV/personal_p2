@@ -157,11 +157,33 @@ public class ApplicationConstants extends Constants {
         DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
     }
 
-    /**
-     * LOT
-     */
+    @Getter
     public enum TransactionType {
-        LOT, GI, GR, ADJ, TRN, TRANSFER
+        LOT("LOT"),
+        GI("GI"),
+        GR("GR"),
+        ADJ("ADJ"),
+        TRN("TRN"),
+        TRANSFER("TRANSFER");
+
+        private final String value;
+
+        TransactionType(String value) {
+            this.value = value;
+        }
+
+        public static TransactionType fromValue(String value) {
+            for (TransactionType type : TransactionType.values()) {
+                if (type.getValue().equalsIgnoreCase(value)) {
+                    return type;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
+        }
+    }
+
+    public enum AccountType {
+        DEBIT, CREDIT
     }
 
     public enum Command {
@@ -343,6 +365,7 @@ public class ApplicationConstants extends Constants {
         not_found_data_save("1214", "common.validate.not_found.data.save", "common.validate.not_found.data.save"),
         not_found_data_delete("1215", "common.validate.not_found.data.delete", "common.validate.not_found.data.delete"),
         not_found_data_parent("1216", "common.validate.not_found.data.parent", "common.validate.not_found.data.parent"),
+        not_found_data_transaction_type("1217", "common.validate.not_found.data.transaction_type", "common.validate.not_found.data.transaction_type"),
         // Not Support
         not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),
@@ -412,7 +435,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
+        // Inv Accounting
 
+        //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
         code_not_update("3002", "code_not_update", "code_not_update"),

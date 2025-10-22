@@ -6,6 +6,8 @@ import com.xdp.lib.dto.RequestContext;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @Builder
@@ -28,12 +30,14 @@ public class InvAccountingDTO {
     String type;
 
     // Ban te
-    Double amount;
+    BigDecimal amount;
 
     String period;
 
     @Builder.Default
     Integer status = 1;
+
+    String description;
 
     @JsonIgnore
     public String getHash(Long cid) {

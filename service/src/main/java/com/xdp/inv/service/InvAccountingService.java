@@ -2,12 +2,18 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvAccounting;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.AccountType;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +21,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -23,8 +30,10 @@ import java.util.stream.Collectors;
 @Slf4j
 public class InvAccountingService {
 
-    private final InvAccountingRepo invAccountingRepo;
-    private final InvTransactionRepo invTransactionRepo;
+    final InvAccountingRepo invAccountingRepo;
+    final InvTransactionRepo invTransactionRepo;
+
+    final TransactionTypeSharedService transactionTypeSharedService;
 
     /**
      * Tạo mới InvAccounting
@@ -102,6 +111,65 @@ public class InvAccountingService {
         return invAccountingRepo.save(invAccounting);
     }
 
+    @Transactional
+    public void processInvAccounting(
+            RequestContext context, InvHeader invHeader,
+            List<InvTransaction> invTransactions,
+            Map<Long, Item> itemByMap
+    ) {
+        String transCode = invHeader.getTransCode();
+        String transaction = invHeader.getTransaction();
+        Long companyId = context.getCompanyId();
+
+        Set<Long> invTransactionIds = new HashSet<>();
+
+        // Xác định loại tài khoản (credit/debit)
+        boolean isCreditAccount = false;
+
+        switch (ApplicationConstants.TransactionType.fromValue(transaction)) {
+            case GR -> isCreditAccount = true;
+            case ADJ -> {
+                if (StringUtils.startsWith(transCode, "IN")) {
+                    isCreditAccount = true;
+                }
+            }
+        }
+
+        // Lay thong tin Loai giao dich
+        TransactionTypeDTO transactionTypeDTO = transactionTypeSharedService
+                .getList(companyId, context.getRequester(), "#", 1)
+                .stream()
+                .filter(item -> item.getType().equalsIgnoreCase(transCode))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found_data_transaction_type));
+
+        // Tao ban ghi InvAccounting
+        List<InvAccounting> invAccountings = new ArrayList<>();
+
+        for (InvTransaction invTransaction : invTransactions) {
+            invTransactionIds.add(invTransaction.getId());
+            BigDecimal amount = invTransaction.getTotalAmount();
+            Long transactionId = invTransaction.getId();
+
+            String type = isCreditAccount ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
+            String typeOpposite = isCreditAccount ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
+            String account = isCreditAccount ? transactionTypeDTO.getCreditAccount() : transactionTypeDTO.getDebitAccount();
+            String description = String.format("Auto create accounting for transaction: %s, type: %s", invTransaction.getCode(), type);
+            String descriptionOpposite = String.format("Auto create accounting for transaction: %s, type: %s", invTransaction.getCode(), typeOpposite);
+
+            // Ban ghi chinh
+            invAccountings.add(InvAccounting.of(context, transactionId, type, account, amount, description));
+
+            // Ban ghi doi ung
+            Item item = itemByMap.get(invTransaction.getItemId());
+            String itemAccountId = ObjectUtils.isNotEmpty(item) ? item.getAccountId() : "ERROR";
+            invAccountings.add(InvAccounting.of(context, transactionId, typeOpposite, itemAccountId, amount, descriptionOpposite));
+        }
+
+        invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(companyId, invTransactionIds);
+        invAccountingRepo.saveAll(invAccountings);
+    }
+
     /**
      * Tìm InvAccounting theo ID
      */
@@ -148,7 +216,7 @@ public class InvAccountingService {
         if (dto.getType() == null || dto.getType().trim().isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_type_required);
         }
-        if (dto.getAmount() == null || dto.getAmount() <= 0) {
+        if (dto.getAmount() == null || dto.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_amount_required);
         }
         if (!dto.getType().equals("DEBIT") && !dto.getType().equals("CREDIT")) {

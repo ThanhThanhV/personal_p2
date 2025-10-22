@@ -18,6 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 
@@ -52,7 +53,9 @@ public class InvAccounting extends PersistableEntity<Long> {
     String type;
 
     // Ban te
-    Double amount;
+    BigDecimal amount;
+
+    String description;
 
     @JsonIgnore
     String hash;
@@ -64,18 +67,40 @@ public class InvAccounting extends PersistableEntity<Long> {
     public static InvAccounting of(RequestContext context, InvAccountingDTO dto) {
         return InvAccounting.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .invTransactionId(dto.getInvTransactionId())
                 .accounting(dto.getAccounting())
                 .hash(createHash(context, dto))
                 .segmentId(dto.getSegmentId())
                 .type(dto.getType())
                 .amount(dto.getAmount())
+                .description(dto.getDescription())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .build();
+    }
+
+    public static InvAccounting of(
+            RequestContext context, Long invTransactionId, String type,
+            String accounting, BigDecimal amount, String description
+    ) {
+        return InvAccounting.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invTransactionId(invTransactionId)
+                .accounting(accounting)
+                .hash(createHash(context.getCompanyId(), invTransactionId, type, accounting, null))
+                .type(type)
+                .amount(amount)
+                .description(description)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
     }
 
@@ -98,6 +123,10 @@ public class InvAccounting extends PersistableEntity<Long> {
         if (dto.getAmount() != null) {
             this.amount = dto.getAmount();
         }
+    }
+
+    public static String createHash(Long cid, Long invTransactionId, String type, String accounting, Long segmentId) {
+        return cid + "#" + invTransactionId + "#" + type + "#" + accounting + "#" + segmentId;
     }
 
     public static String createHash(RequestContext context, InvAccountingDTO dto) {

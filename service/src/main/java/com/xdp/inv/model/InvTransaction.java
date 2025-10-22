@@ -8,10 +8,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -35,8 +32,8 @@ import java.math.BigDecimal;
         @Index(name = "inv_transaction_idx_item_code", columnList = "companyId, itemCode"),
         @Index(name = "inv_transaction_idx_state", columnList = "companyId,invHeader, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
-        @Index(name = "inv_transaction_idx_from_warehouse", columnList = "companyId, fromWarehouse"),
-        @Index(name = "inv_transaction_idx_to_warehouse", columnList = "companyId, toWarehouse"),
+        @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -45,6 +42,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    @Column(length = 50)
     String code;
 
     Long invHeaderId;
@@ -62,6 +60,14 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Long toSite;
 
     // Long toWarehouse;
+
+    // Khu vuc trong kho
+    @Column(length = 50)
+    String zone;
+
+    // Ke trong kho
+    @Column(length = 50)
+    String shelf;
 
     Long refId;
 
@@ -100,6 +106,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
                 //.toWarehouse(dto.getToWarehouse())
+                .zone(dto.getZone())
+                .shelf(dto.getShelf())
                 .quantity(dto.getQuantity())
                 .location(dto.getLocation())
                 .unit(dto.getUnit())
@@ -128,6 +136,8 @@ public class InvTransaction extends PersistableEntity<Long> {
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
                 //.toWarehouse(dto.getToWarehouse())
+                .zone(dto.getZone())
+                .shelf(dto.getShelf())
                 .quantity(dto.getQuantity())
                 .location(dto.getLocation())
                 .unit(dto.getUnit())
@@ -215,6 +225,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         //this.fromWarehouse = dto.getFromWarehouse();
         //this.toSite = dto.getToSite();
         //this.toWarehouse = dto.getToWarehouse();
+        this.zone = dto.getZone();
+        this.shelf = dto.getShelf();
         this.quantity = dto.getQuantity();
         this.location = dto.getLocation();
         this.unit = dto.getUnit();
