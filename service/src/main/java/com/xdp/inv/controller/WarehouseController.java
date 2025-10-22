@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.inv.dto.search.WareHouseSearch;
+import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -134,7 +134,7 @@ public class WarehouseController {
     public ResponseEntity<?> getList(
             @RequestHeader("cid") Long companyId,
             @RequestHeader("uid") String requester,
-            @RequestBody WareHouseSearch search,
+            @RequestBody WarehouseSearch search,
             Pageable pageable) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(companyId, requester), search.getSiteId(), search, pageable));
@@ -148,7 +148,7 @@ public class WarehouseController {
     public ResponseEntity<?> getListBy(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Search") @RequestBody WareHouseSearch search
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search
     ) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.getListBy(RequestContext.of(cid, uid), search));

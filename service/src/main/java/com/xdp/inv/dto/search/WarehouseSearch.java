@@ -2,6 +2,7 @@ package com.xdp.inv.dto.search;
 
 import lombok.*;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Set;
 
@@ -10,11 +11,18 @@ import java.util.Set;
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
-public class WareHouseSearch extends BasicSearch {
+public class WarehouseSearch extends BasicSearch {
 
     @Builder.Default
     private Set<String> types = Set.of("#");
 
     private Long siteId;
+
+    public Set<String> setTypes(Set<String> types) {
+        if (ObjectUtils.isEmpty(types)) {
+            this.types = Set.of("#");
+        }
+        return this.types;
+    }
 
 }

@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.search.WareHouseSearch;
+import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
@@ -29,10 +29,10 @@ public class WarehouseCustomRepo {
 
     final NamedParameterJdbcTemplate jdbcTemplate;
 
-    public List<WarehouseDTO> getListBy(RequestContext context, WareHouseSearch search) {
+    public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         try {
             String sql = ("""
-                      WITH RECURSIVE WarehouseTree AS 
+                      WITH RECURSIVE WarehouseTree AS
                           (SELECT x.id,
                               x.company_id,
                               x.parent_id,
@@ -42,15 +42,6 @@ public class WarehouseCustomRepo {
                               NULL::text AS parent_code,
                               NULL::text AS parent_name_x,
                               x.site_id,
-                              x.is_leaf,
-                              x.policy,
-                              x.description,
-                              x.create_date,
-                              x.modified_date,
-                              x.status,
-                              x.update_by,
-                              x.create_by,
-                              x.version,
                               1          AS level
                            FROM {db_schema}.warehouse x
                            WHERE x.company_id = :cid
@@ -61,6 +52,7 @@ public class WarehouseCustomRepo {
                                )
                              AND (x.status = :status OR :status = -1)
                              AND (x.id = :id OR '-1' = :id)
+                             AND ('#' IN (:types) OR x.type IN (:types))
                              AND (x.site_id = :siteId)
                            UNION ALL
                            SELECT xx.id,
@@ -72,15 +64,6 @@ public class WarehouseCustomRepo {
                                   ct.code AS parent_code,
                                   ct.name AS parent_name_x,
                                   xx.site_id,
-                                  xx.is_leaf,
-                                  xx.policy,
-                                  xx.description,
-                                  xx.create_date,
-                                  xx.modified_date,
-                                  xx.status,
-                                  xx.update_by,
-                                  xx.create_by,
-                                  xx.version,
                                   ct.level + 1
                            FROM {db_schema}.warehouse xx
                                     INNER JOIN WarehouseTree ct ON ct.id = xx.parent_id
@@ -101,6 +84,7 @@ public class WarehouseCustomRepo {
             parameters.addValue("keyword", search.getKeyword());
             parameters.addValue("siteId", search.getSiteId());
             parameters.addValue("id", search.getId());
+            parameters.addValue("types", search.getTypes());
             parameters.addValue("status", search.getStatus());
 
             return jdbcTemplate.query(sql, parameters, (rs, rowNum) -> fromResultSet(rs));
@@ -122,7 +106,7 @@ public class WarehouseCustomRepo {
         dto.setParentCode(rs.getString("parent_code"));
         dto.setParentName(rs.getString("parent_name"));
         dto.setSiteId(rs.getLong("site_id"));
-        dto.setIsLeaf(rs.getBoolean("is_leaf"));
+        /*dto.setIsLeaf(rs.getBoolean("is_leaf"));
         dto.setPolicy(rs.getString("policy"));
         dto.setDescription(rs.getString("description"));
         dto.setCreateDate(rs.getDate("create_date"));
@@ -130,7 +114,7 @@ public class WarehouseCustomRepo {
         dto.setStatus(rs.getInt("status"));
         dto.setUpdateBy(rs.getString("update_by"));
         dto.setCreateBy(rs.getString("create_by"));
-        dto.setVersion(rs.getLong("version"));
+        dto.setVersion(rs.getLong("version"));*/
 
         return dto;
     }
