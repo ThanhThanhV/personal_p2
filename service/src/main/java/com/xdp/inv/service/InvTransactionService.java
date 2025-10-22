@@ -311,20 +311,45 @@ public class InvTransactionService {
             return;
         }
 
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+
+        DTOs.forEach(dto -> {
+            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+        });
+
         List<InvTransaction> processEntities = new ArrayList<>();
 
         // Lay du lieu cu de cap nhap
         Map<Long, InvTransaction> existingByMap = invTransactionRepo.getInvTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)
                 .collect(Collectors.toMap(InvTransaction::getId, transaction -> transaction));
 
-        // Validate & Map du lieu moi (Item, Site, Warehouse)... tu ScmInvService... lam sau
+        // Lay du lieu Item
+        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds)
+                        .collect(Collectors.toMap(Item::getId, item -> item));
+
+        // Lay du lieu Warehouse
+        Map<Long, Warehouse> warehouseByMap = warehouseService.findByIds(context, warehouseIds)
+                        .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
 
         DTOs.forEach(dto -> {
             // Validate du lieu
             validate(dto);
 
+            Item item = itemByMap.get(dto.getItemId());
+            if (ObjectUtils.isEmpty(item)) {
+                throw new BusinessException(ValidationCode.item_not_found_or_inactive);
+            }
+
+            Warehouse warehouse = warehouseByMap.get(dto.getWarehouseId());
+            if (ObjectUtils.isEmpty(warehouse)) {
+                throw new BusinessException(ValidationCode.warehouse_not_found_or_inactive);
+            }
+
             if (ObjectUtils.isEmpty(dto.getId())) {
                 dto.setCode(generateCode(context, invHeader));
+                dto.setSiteId(invHeader.getSiteId());
                 processEntities.add(InvTransaction.of(context, dto));
             } else {
                 InvTransaction existing = existingByMap.get(dto.getId());
