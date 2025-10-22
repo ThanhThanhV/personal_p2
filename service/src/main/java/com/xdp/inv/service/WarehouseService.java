@@ -4,7 +4,7 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
-import com.xdp.inv.dto.search.WareHouseSearch;
+import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.repository.custom.WarehouseCustomRepo;
@@ -18,7 +18,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -207,7 +206,7 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseDTO> getListBy(RequestContext context, WareHouseSearch search) {
+    public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         return customRepo.getListBy(context, search);
     }
 
