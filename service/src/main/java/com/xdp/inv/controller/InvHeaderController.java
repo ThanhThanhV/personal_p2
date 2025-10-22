@@ -2,7 +2,6 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderBatch;
-import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.service.InvHeaderService;
@@ -10,11 +9,15 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,25 +25,28 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 @RestController
 @RequestMapping("/inv-header")
 @RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Tag(name = "InvHeaderController", description = "Inv Header Controller")
 public class InvHeaderController {
 
-    @Autowired
-    private InvHeaderService invHeaderService;
+    final InvHeaderService invHeaderService;
 
     @PostMapping
     @Operation(summary = "Create new invoice header")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> create(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Valid @RequestBody InvHeaderRequest request) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload DTO") @Valid @RequestBody InvHeaderDTO dto
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.create(RequestContext.of(companyId, requester), request));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.create(RequestContext.of(cid, uid), dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -48,14 +54,15 @@ public class InvHeaderController {
     @Operation(summary = "Update existing invoice header")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> update(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id,
-            @Valid @RequestBody InvHeaderRequest request) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id,
+            @Parameter(description = "Payload DTO") @Valid @RequestBody InvHeaderDTO dto
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.update(RequestContext.of(companyId, requester), id, request));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.update(RequestContext.of(cid, uid), id, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -63,13 +70,14 @@ public class InvHeaderController {
     @Operation(summary = "Enable invoice header")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> enable(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.enable(RequestContext.of(companyId, requester), id));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.enable(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -77,13 +85,14 @@ public class InvHeaderController {
     @Operation(summary = "Disable invoice header")
     @ActionMapping(action = ApplicationPermission.DELETE)
     public ResponseEntity<?> disable(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.disable(RequestContext.of(companyId, requester), id));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.disable(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -91,44 +100,45 @@ public class InvHeaderController {
     @Operation(summary = "Get invoice header by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> findById(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @PathVariable Long id) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.findById(RequestContext.of(companyId, requester), id));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.findById(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
-
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all invoice headers with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getList(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody InvHeaderSearch searchRequest,
-            Pageable pageable) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InvHeaderSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.search(RequestContext.of(companyId, requester), searchRequest, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
-    @PutMapping("/on-start/{id}")
+    @PutMapping("/start-request/{id}")
     @ActionMapping(action = Permission.UPDATE)
-    public ResponseEntity<?> onStart(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "") String uid,
-            @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
-            @PathVariable("id") Long id,
-            @Valid @RequestBody InvHeaderRequest request) {
+    public ResponseEntity<?> start(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.onStart(RequestContext.of(cid, uid, locale), id));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(invHeaderService.startRequest(RequestContext.of(cid, uid, locale), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -146,31 +156,32 @@ public class InvHeaderController {
         }
     }
 
-    @PostMapping("/on-finish")
+    @PostMapping("/finish-request")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> finishRequest(
-            @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @RequestHeader(name = "uid", defaultValue = "") String uid,
-            @RequestParam(name = "status", required = true) Integer status,
-            @Valid @RequestBody Map<String, Object> request) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Status") @RequestParam(value = "status") Integer status,
+            @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
+    ) {
         try {
             invHeaderService.finishRequest(RequestContext.of(cid, uid), request, status);
             return ResponseUtils.handlerSuccess();
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
-
 
     @PostMapping("/import")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestParam(value = "update", defaultValue = "0") boolean update,
-            @RequestBody List<InvHeaderBatch> raws) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Update") @RequestParam(value = "update", defaultValue = "0") boolean update,
+            @Parameter(description = "Payload Batch") @RequestBody List<InvHeaderBatch> raws
+    ) {
         try {
-            Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(companyId, requester), update, raws);
+            Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(cid, uid), update, raws);
             return ResponseUtils.handlerSuccess(result);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
@@ -180,11 +191,12 @@ public class InvHeaderController {
     @PostMapping("/export")
     @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
     public ResponseEntity<?> importFromList(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody InvHeaderSearch payload) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InvHeaderSearch search
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.export(RequestContext.of(companyId, requester), payload));
+            return ResponseUtils.handlerSuccess(invHeaderService.export(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -411,6 +411,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_found_transaction("8100", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
+        inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
 
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

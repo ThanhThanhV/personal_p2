@@ -228,6 +228,19 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("ids") Set<Long> ids
     );
 
+    @Query("""
+            SELECT it
+            FROM InvTransaction it
+            WHERE it.companyId = :companyId
+              AND (it.invHeaderId= :invHeaderId)
+              AND (-1 IN :ignoreIds OR it.id NOT IN :ignoreIds)
+            """)
+    Stream<InvTransaction> getInvTransactionBy(
+            @Param("companyId") Long companyId,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("ignoreIds") Set<Long> ignoreIds
+    );
+
     void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     /**

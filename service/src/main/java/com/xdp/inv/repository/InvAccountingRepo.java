@@ -2,7 +2,6 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.lib.repo.BaseRepo;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,12 +16,12 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
     Optional<InvAccounting> findByCompanyIdAndId(Long companyId, Long id);
 
-    List<InvAccounting> findByCompanyIdAndItemTransactionId(Long companyId, Long itemTransactionId);
+    List<InvAccounting> findByCompanyIdAndInvTransactionId(Long companyId, Long invTransactionId);
 
-    @Query("select acc from InvAccounting acc where acc.companyId= :companyId and acc.itemTransactionId= :itemTransactionId")
+    @Query("SELECT acc FROM InvAccounting acc WHERE acc.companyId= :companyId AND acc.invTransactionId = :invTransactionId")
     Stream<InvAccounting> findByHash(@Param("companyId") Long companyId,
-                                     @Param("itemTransactionId") Long itemTransactionId);
+                                     @Param("invTransactionId") Long invTransactionId);
 
-    void deleteByCompanyIdAndItemTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+    void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
 }

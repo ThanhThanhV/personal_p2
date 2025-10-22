@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 
 @Repository
 public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
+
     Optional<InvHeader> findByCompanyIdAndId(Long cid, Long id);
 
     List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
@@ -83,9 +84,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("statuses") Set<Integer> statuses
     );
 
-
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
     Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
-
 
 }

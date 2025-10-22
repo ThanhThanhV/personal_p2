@@ -3,10 +3,10 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvHeaderRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.*;
@@ -23,15 +23,15 @@ import java.util.Date;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_header_ref_type_idx", columnList = "companyId, refType"),
-        @Index(name = "inv_header_application_idx", columnList = "companyId, application"),
-        @Index(name = "inv_header_document_date_idx", columnList = "companyId, documentDate"),
-        @Index(name = "inv_header_trans_date_idx", columnList = "companyId, transDate"),
-        @Index(name = "inv_header_trans_code_idx", columnList = "companyId, transCode"),
-        @Index(name = "inv_header_code_idx", columnList = "companyId, code"),
-        @Index(name = "inv_header_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_header_transaction_idx", columnList = "companyId, transaction"),
-        @Index(name = "inv_header_invoice_date_idx", columnList = "companyId, invoiceDate"),
+        @Index(name = "inv_header_idx_ref_type", columnList = "companyId, refType, refCode"),
+        @Index(name = "inv_header_idx_application", columnList = "companyId, application"),
+        @Index(name = "inv_header_idx_item", columnList = "companyId, itemId"),
+        @Index(name = "inv_header_idx_document_date", columnList = "companyId, documentDate"),
+        @Index(name = "inv_header_idx_trans_date", columnList = "companyId, transDate"),
+        @Index(name = "inv_header_idx_trans_code", columnList = "companyId, transCode"),
+        @Index(name = "inv_header_idx_code", columnList = "companyId, code"),
+        @Index(name = "inv_header_idx_status", columnList = "companyId, status"),
+        @Index(name = "inv_header_idx_transaction", columnList = "companyId, transaction"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -49,6 +49,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Ma giao dich (La so chung tu)
     @Column(nullable = false, length = 30)
     String code;
+
+    // Nha may
+    Long siteId;
 
     // Ma loai giao dich lay tu MD transactionType
     @Column(nullable = false, length = 15)
@@ -84,11 +87,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // So hoa don
     String invoiceNo;
 
-    // Ngay hoa don
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date invoiceDate;
-
     // So chung tu
     String documentNo;
 
@@ -113,7 +111,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     String state;
 
-    public static InvHeader of(RequestContext context, InvHeaderRequest dto) {
+    public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         return InvHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -126,6 +124,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
+                .siteId(dto.getSiteId())
                 .transCode(dto.getTransCode())
                 .transaction(dto.getType().toUpperCase().split("-")[0])
                 .type(dto.getType())
@@ -136,7 +135,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
-                .invoiceDate(dto.getInvoiceDate())
                 .documentNo(dto.getDocumentNo())
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
@@ -144,24 +142,26 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .build();
     }
 
-    public void updateFrom(RequestContext context, InvHeaderRequest dto) {
+    public void update(RequestContext context, InvHeaderDTO dto) {
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
         this.transCode = dto.getTransCode();
         this.type = dto.getType();
         this.code = dto.getCode();
+        this.siteId = dto.getSiteId();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();
         this.exchangeRate = dto.getExchangeRate();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
-        this.invoiceDate = dto.getInvoiceDate();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
+
+        // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }

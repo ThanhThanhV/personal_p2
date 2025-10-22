@@ -6,6 +6,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 @Setter
 @Getter
@@ -75,6 +76,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
     String state;
 
     Integer headerStatus;
+
+    List<InvAccountingDTO> invAccountingDTOs;
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,

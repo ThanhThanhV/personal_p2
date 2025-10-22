@@ -3,10 +3,10 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvAccountingRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -15,9 +15,11 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
+
 
 @Entity
 @Data
@@ -26,31 +28,40 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_accounting_idx", columnList = "companyId, itemTransactionId"),
-        @Index(name = "inv_accounting_type_idx", columnList = "companyId, type"),
-        @Index(name = "inv_accounting_accounting_idx", columnList = "companyId, accounting"),
-        @Index(name = "inv_accounting_segment_idx", columnList = "companyId, segmentId")
+        @Index(name = "inv_accounting_idx", columnList = "companyId, invTransactionId"),
+        @Index(name = "inv_accounting_idx_type", columnList = "companyId, type"),
+        @Index(name = "inv_accounting_idx_accounting", columnList = "companyId, accounting"),
+        @Index(name = "inv_accounting_idx_segment", columnList = "companyId, segmentId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAccounting extends PersistableEntity<Long> {
-    @Id
-    private Long id;
-    private Long companyId;
-    private Long itemTransactionId;
-    private String accounting;
-    private String segmentId;
-    //debit, credit
-    private String type;
-    //bản tệ
-    private Double amount;
-    @JsonIgnore
-    private String hash;
 
-    public static List<InvAccounting> of(RequestContext context, List<InvAccountingRequest> requests) {
-        return requests.stream().map(item -> InvAccounting.of(context, item)).toList();
+    @Id
+    Long id;
+
+    Long companyId;
+
+    Long invTransactionId;
+
+    String accounting;
+
+    String segmentId;
+
+    // Debit, credit
+    String type;
+
+    // Ban te
+    Double amount;
+
+    @JsonIgnore
+    String hash;
+
+    public static List<InvAccounting> of(RequestContext context, List<InvAccountingDTO> DTOs) {
+        return DTOs.stream().map(item -> InvAccounting.of(context, item)).toList();
     }
 
-    public static InvAccounting of(RequestContext context, InvAccountingRequest request) {
+    public static InvAccounting of(RequestContext context, InvAccountingDTO dto) {
         return InvAccounting.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -59,37 +70,38 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .itemTransactionId(request.getItemTransactionId())
-                .accounting(request.getAccounting())
-                .hash(createHash(context, request))
-                .segmentId(request.getSegmentId())
-                .type(request.getType())
-                .amount(request.getAmount())
+                .invTransactionId(dto.getInvTransactionId())
+                .accounting(dto.getAccounting())
+                .hash(createHash(context, dto))
+                .segmentId(dto.getSegmentId())
+                .type(dto.getType())
+                .amount(dto.getAmount())
                 .build();
     }
 
-    public void updateFrom(RequestContext context, InvAccountingRequest request) {
+    public void update(RequestContext context, InvAccountingDTO dto) {
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
-        if (request.getItemTransactionId() != null) {
-            this.itemTransactionId = request.getItemTransactionId();
+
+        if (dto.getInvTransactionId() != null) {
+            this.invTransactionId = dto.getInvTransactionId();
         }
-        if (request.getAccounting() != null) {
-            this.accounting = request.getAccounting();
+        if (dto.getAccounting() != null) {
+            this.accounting = dto.getAccounting();
         }
-        if (request.getSegmentId() != null) {
-            this.segmentId = request.getSegmentId();
+        if (dto.getSegmentId() != null) {
+            this.segmentId = dto.getSegmentId();
         }
-        if (request.getType() != null) {
-            this.type = request.getType();
+        if (dto.getType() != null) {
+            this.type = dto.getType();
         }
-        if (request.getAmount() != null) {
-            this.amount = request.getAmount();
+        if (dto.getAmount() != null) {
+            this.amount = dto.getAmount();
         }
     }
 
-    public static String createHash(RequestContext context, InvAccountingRequest request) {
-        return context.getCompanyId() + "#" + request.getItemTransactionId() + "#" + request.getType() + "#" + request.getAccounting() + "#" + request.getSegmentId();
+    public static String createHash(RequestContext context, InvAccountingDTO dto) {
+        return context.getCompanyId() + "#" + dto.getInvTransactionId() + "#" + dto.getType() + "#" + dto.getAccounting() + "#" + dto.getSegmentId();
     }
 
 }

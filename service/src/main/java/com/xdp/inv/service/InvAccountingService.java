@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.InvAccountingRequest;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
@@ -9,8 +8,10 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,62 +30,60 @@ public class InvAccountingService {
      * Tạo mới InvAccounting
      */
     @Transactional
-    public InvAccounting create(RequestContext context, Long invTransactionId, InvAccountingRequest request) {
-        validateRequest(request);
-        InvTransaction invTransaction = validateItemTransaction(context, invTransactionId);
-        request.setItemTransactionId(invTransaction.getId());
-        InvAccounting invAccounting = InvAccounting.of(context, request);
+    public InvAccounting create(RequestContext context, Long invTransactionId, InvAccountingDTO dto) {
+        validate(dto);
+        InvTransaction invTransaction = validateInvTransaction(context, invTransactionId);
+        dto.setInvTransactionId(invTransaction.getId());
+        InvAccounting invAccounting = InvAccounting.of(context, dto);
         return invAccountingRepo.save(invAccounting);
     }
-
 
     /**
      * Tạo nhiều InvAccounting cùng lúc
      */
     @Transactional
-    public List<InvAccounting> createOrUpdateBatch(RequestContext context, InvTransaction invTransaction, List<InvAccountingRequest> requests) {
-        Map<String,InvAccounting> mapper=  invAccountingRepo.findByHash(context.getCompanyId(),invTransaction.getId()).collect(Collectors.toMap(InvAccounting::getHash,item -> item ));
-        List<InvAccounting> accounts=new ArrayList<>();
-        Set<String> hashInUse=new HashSet<>();
-        requests.forEach(request->{
-            request.setItemTransactionId(invTransaction.getId());
-            //update
-            if(mapper.containsKey(request.getHash(context))){
-                InvAccounting exits= mapper.get(request.getHash(context));
-                exits.updateFrom(context,request);
+    public List<InvAccounting> createOrUpdateBatch(RequestContext context, InvTransaction invTransaction, List<InvAccountingDTO> DTOs) {
+        Map<String, InvAccounting> mapper = invAccountingRepo.findByHash(context.getCompanyId(), invTransaction.getId()).collect(Collectors.toMap(InvAccounting::getHash, item -> item));
+        List<InvAccounting> accounts = new ArrayList<>();
+        Set<String> hashInUse = new HashSet<>();
+        DTOs.forEach(dto -> {
+            dto.setInvTransactionId(invTransaction.getId());
+            // Update
+            if (mapper.containsKey(dto.getHash(context.getCompanyId()))) {
+                InvAccounting exits = mapper.get(dto.getHash(context.getCompanyId()));
+                exits.update(context, dto);
                 hashInUse.add(exits.getHash());
                 accounts.add(exits);
-            // create
-            }else {
-                validateRequest(request);
-                request.setItemTransactionId(invTransaction.getId());
-                InvAccounting insert= InvAccounting.of(context, request);
+                // create
+            } else {
+                validate(dto);
+                dto.setInvTransactionId(invTransaction.getId());
+                InvAccounting insert = InvAccounting.of(context, dto);
                 accounts.add(insert);
                 hashInUse.add(insert.getHash());
             }
         });
-        List<InvAccounting> saved= invAccountingRepo.saveAll(accounts);
+        List<InvAccounting> saved = invAccountingRepo.saveAll(accounts);
         mapper.keySet().removeAll(hashInUse);
         invAccountingRepo.deleteAll(mapper.values());
         return saved;
     }
 
-
     /**
      * Tạo nhiều InvAccounting cùng lúc
      */
     @Transactional
-    public List<InvAccounting> createBatch(RequestContext context, Long invTransactionId, List<InvAccountingRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
+    public List<InvAccounting> createBatch(RequestContext context, Long invTransactionId, List<InvAccountingDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_list_empty);
         }
-        validateItemTransaction(context, invTransactionId);
+        validateInvTransaction(context, invTransactionId);
         List<InvAccounting> accounts = new ArrayList<>();
         // Validate tất cả requests
-        for (InvAccountingRequest request : requests) {
-            validateRequest(request);
-            request.setItemTransactionId(invTransactionId);
-            accounts.add(InvAccounting.of(context, request));
+        for (InvAccountingDTO dto : DTOs) {
+            validate(dto);
+            dto.setInvTransactionId(invTransactionId);
+            accounts.add(InvAccounting.of(context, dto));
         }
         return invAccountingRepo.saveAll(accounts);
     }
@@ -93,13 +92,13 @@ public class InvAccountingService {
      * Cập nhật InvAccounting
      */
     @Transactional
-    public InvAccounting update(RequestContext context, Long id, InvAccountingRequest request) {
+    public InvAccounting update(RequestContext context, Long id, InvAccountingDTO dto) {
         InvAccounting invAccounting = findById(context, id);
-        validateRequest(request);
-        if (!invAccounting.getItemTransactionId().equals(request.getItemTransactionId())) {
-            validateItemTransaction(context, request.getItemTransactionId());
+        validate(dto);
+        if (!invAccounting.getInvTransactionId().equals(dto.getInvTransactionId())) {
+            validateInvTransaction(context, dto.getInvTransactionId());
         }
-        invAccounting.updateFrom(context, request);
+        invAccounting.update(context, dto);
         return invAccountingRepo.save(invAccounting);
     }
 
@@ -116,18 +115,16 @@ public class InvAccountingService {
      * Tìm tất cả InvAccounting theo ItemTransaction
      */
     @Transactional(readOnly = true)
-    public List<InvAccounting> findByItemTransaction(RequestContext context, Long itemTransactionId) {
-        validateItemTransaction(context, itemTransactionId);
-        return invAccountingRepo.findByCompanyIdAndItemTransactionId(context.getCompanyId(), itemTransactionId);
+    public List<InvAccounting> findByItemTransaction(RequestContext context, Long invTransactionId) {
+        validateInvTransaction(context, invTransactionId);
+        return invAccountingRepo.findByCompanyIdAndInvTransactionId(context.getCompanyId(), invTransactionId);
     }
 
 
     @Transactional(readOnly = true)
     public List<InvAccounting> findByItemTransaction(RequestContext context, InvTransaction invTransaction) {
-        return invAccountingRepo.findByCompanyIdAndItemTransactionId(context.getCompanyId(), invTransaction.getId());
+        return invAccountingRepo.findByCompanyIdAndInvTransactionId(context.getCompanyId(), invTransaction.getId());
     }
-
-
 
     /**
      * Xóa InvAccounting theo ID
@@ -141,35 +138,37 @@ public class InvAccountingService {
     /**
      * Validate request
      */
-    private void validateRequest(InvAccountingRequest request) {
-        if (request.getItemTransactionId() == null) {
+    private void validate(InvAccountingDTO dto) {
+        if (dto.getInvTransactionId() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_item_transaction_required);
         }
-        if (request.getAccounting() == null || request.getAccounting().trim().isEmpty()) {
+        if (dto.getAccounting() == null || dto.getAccounting().trim().isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_accounting_required);
         }
-        if (request.getType() == null || request.getType().trim().isEmpty()) {
+        if (dto.getType() == null || dto.getType().trim().isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_type_required);
         }
-        if (request.getAmount() == null || request.getAmount() <= 0) {
+        if (dto.getAmount() == null || dto.getAmount() <= 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_amount_required);
         }
-        if (!request.getType().equals("DEBIT") && !request.getType().equals("CREDIT")) {
+        if (!dto.getType().equals("DEBIT") && !dto.getType().equals("CREDIT")) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_type_invalid);
         }
     }
+
     /**
      * Validate ItemTransaction tồn tại
      */
-    private InvTransaction validateItemTransaction(RequestContext context, Long itemTransactionId) {
-        if (itemTransactionId == null) {
+    private InvTransaction validateInvTransaction(RequestContext context, Long invTransactionId) {
+        if (invTransactionId == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_item_transaction_required);
         }
         try {
-            return invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), itemTransactionId)
+            return invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), invTransactionId)
                     .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_item_transaction_not_found));
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_item_transaction_not_found);
         }
     }
+
 }

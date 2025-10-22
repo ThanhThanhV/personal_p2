@@ -4,6 +4,9 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
@@ -36,6 +39,9 @@ public class InvHeaderBatch implements Serializable {
     // Ky hach toan
     String period;
 
+    // Nha may
+    Long siteId;
+
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
@@ -55,11 +61,6 @@ public class InvHeaderBatch implements Serializable {
     // So hoa don
     String invoiceNo;
 
-    // Ngay hoa don
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date invoiceDate;
-
     // So chung tu
     String documentNo;
 
@@ -72,25 +73,26 @@ public class InvHeaderBatch implements Serializable {
 
     String description;
 
-    List<InvTransactionRequest> goods;
+    List<InvTransactionDTO> goods;
 
-    public InvHeaderRequest toHeaderRequest() {
-        return InvHeaderRequest.builder()
+    public InvHeaderDTO toDTO() {
+        return InvHeaderDTO.builder()
                 .id(id)
                 .code(code)
                 .transCode(transCode)
                 .type(type)
                 .period(period)
+                .siteId(siteId)
                 .transDate(transDate)
                 .currency(currency)
                 .exchangeRate(exchangeRate)
                 .exchangeEffectDate(exchangeEffectDate)
                 .invoiceNo(invoiceNo)
-                .invoiceDate(invoiceDate)
                 .documentNo(documentNo)
                 .documentDate(documentDate)
                 .totalAmount(totalAmount)
-                .description(description).build();
+                .description(description)
+                .build();
     }
 
     public static List<InvHeaderBatch> of(List<InvHeader> headers, Map<Long, List<ItemTransactionResponse>> items) {
@@ -101,11 +103,35 @@ public class InvHeaderBatch implements Serializable {
         headers.forEach(header -> {
             InvHeaderBatch headerBatch = InvHeaderBatch.of(header);
             if (items.containsKey(header.getId())) {
-                headerBatch.setGoods(InvTransactionRequest.of(items.get(header.getId())));
+                headerBatch.setGoods(InvHeaderBatch.of(items.get(header.getId())));
             }
             results.add(headerBatch);
         });
         return results;
+    }
+
+    public static InvTransactionDTO of(ItemTransactionResponse response) {
+        return InvTransactionDTO.builder()
+                .id(response.getId())
+                .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
+                .siteId(response.getSiteId())
+                .warehouseId(response.getWarehouseId())
+                .quantity(response.getQuantity())
+                .location(response.getLocation())
+                .unit(response.getUnit())
+                .unitCost(response.getUnitCost())
+                .totalAmount(response.getTotalAmount())
+                .state(response.getState())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .build();
+    }
+
+    public static List<InvTransactionDTO> of(List<ItemTransactionResponse> responses) {
+        if (responses == null || responses.isEmpty()) {
+            return List.of();
+        }
+        return responses.stream().map(InvHeaderBatch::of).toList();
     }
 
     public static InvHeaderBatch of(InvHeader invHeader) {
@@ -114,19 +140,18 @@ public class InvHeaderBatch implements Serializable {
                 .code(invHeader.getCode())
                 .transCode(invHeader.getTransCode())
                 .type(invHeader.getType())
+                .siteId(invHeader.getSiteId())
                 .period(invHeader.getPeriod())
                 .transDate(invHeader.getTransDate())
                 .currency(invHeader.getCurrency())
                 .exchangeRate(invHeader.getExchangeRate())
                 .exchangeEffectDate(invHeader.getExchangeEffectDate())
                 .invoiceNo(invHeader.getInvoiceNo())
-                .invoiceDate(invHeader.getInvoiceDate())
                 .documentNo(invHeader.getDocumentNo())
                 .documentDate(invHeader.getDocumentDate())
                 .totalAmount(invHeader.getTotalAmount())
                 .description(invHeader.getDescription())
                 .build();
     }
-
 
 }
