@@ -93,7 +93,7 @@ public class InvHeaderService {
     public InvHeader create(RequestContext context, InvHeaderDTO dto) {
         // Lay thong tin don vi tien te mac dinh
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
-        dto.setCurrency(unitInfo.getCode());
+        dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(1.0);
 
         // Validate du lieu
