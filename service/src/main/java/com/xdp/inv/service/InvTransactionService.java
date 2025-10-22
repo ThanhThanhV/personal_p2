@@ -9,6 +9,7 @@ import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -76,6 +77,9 @@ public class InvTransactionService {
 
     @Autowired
     private LotService lotService;
+
+    @Autowired
+    private SiteService siteService;
 
     @Autowired
     private GoodsIssueService goodsIssueService;
@@ -291,6 +295,23 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.not_support_state);
         }
 
+        Long invHeaderSiteId = invHeader.getSiteId();
+        String invHeaderTransaction = invHeader.getTransCode().split("-")[0];
+
+        Set<String> allowedTransactions = Set.of(
+                ApplicationConstants.TransactionType.GI.name(),
+                ApplicationConstants.TransactionType.GR.name()
+        );
+
+        if (allowedTransactions.contains(invHeaderTransaction)) {
+            if (ObjectUtils.isEmpty(invHeaderSiteId)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+            }
+
+            // Kiem tra ton tai SiteId
+            siteService.findById(context, invHeaderSiteId);
+        }
+
         boolean processTransGI = TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction());
 
         Set<Long> deleteIds = request.getDeleteIds();
@@ -313,7 +334,7 @@ public class InvTransactionService {
         Set<Long> invTransactionIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> siteIds = Set.of(invHeader.getSiteId());
+        Set<Long> siteIds = Set.of(invHeaderSiteId);
 
         DTOs.forEach(dto -> {
             Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
@@ -381,8 +402,7 @@ public class InvTransactionService {
         Set<Long> deleteLotByTranIds = new HashSet<>();
 
         for (InvTransactionDTO dto : DTOs) {
-            // Validate du lieu
-            validate(dto);
+            boolean isNew = ObjectUtils.isEmpty(dto.getId());
 
             Long itemId = dto.getItemId();
             Long siteId = dto.getSiteId();
@@ -401,9 +421,11 @@ public class InvTransactionService {
             double oldQuantity = 0D;
             InvTransaction invTransaction;
 
-            if (ObjectUtils.isEmpty(dto.getId())) {
+            if (isNew) {
                 dto.setCode(generateCode(context, invHeader));
                 dto.setSiteId(invHeader.getSiteId());
+                dto.setInvHeaderId(invHeaderId);
+
                 invTransaction = InvTransaction.of(context, dto);
             } else {
                 invTransaction = existTransactionByMap.get(dto.getId());
@@ -416,6 +438,10 @@ public class InvTransactionService {
                 // Xoa du lieu Lot Transaction cu neu co
                 deleteLotByTranIds.add(invTransaction.getId());
             }
+
+            // Validate du lieu
+            validate(invTransaction);
+
             processEntities.add(invTransaction);
 
             // Cap nhap du lieu giao dich

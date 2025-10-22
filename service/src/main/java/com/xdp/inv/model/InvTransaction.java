@@ -142,7 +142,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .location(dto.getLocation())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
-                .totalAmount(dto.getTotalAmount())
+                .totalAmount(BigDecimal.valueOf(dto.getQuantity() * dto.getUnitCost()))
                 .state(dto.getState())
                 .build();
     }
