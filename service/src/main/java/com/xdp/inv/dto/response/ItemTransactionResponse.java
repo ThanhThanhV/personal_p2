@@ -63,10 +63,14 @@ public interface ItemTransactionResponse {
      */
     String getZone();
 
+    String getZoneName();
+
     /**
      * Ke trong kho
      */
     String getShelf();
+
+    String getShelfName();
 
     /**
      * Vi tri trong kho (Ke)

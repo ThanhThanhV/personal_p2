@@ -40,7 +40,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Pageable pageable
     );
 
-
     @Query("SELECT i FROM InvTransaction i WHERE i.companyId = :companyId and i.code in :codes")
     Stream<InvTransaction> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
@@ -56,14 +55,18 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.siteId AS siteId,
                     trans.warehouseId AS warehouseId,
                     trans.zone AS zone,
+                    whz.name AS zoneName,
                     trans.shelf AS shelf,
+                    whs.name AS shelfName,
                     trans.location AS location,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
                     trans.unit AS unit
                 FROM InvTransaction trans
-                INNER JOIN Item i ON i.id = trans.itemId
+                    INNER JOIN Item i ON i.id = trans.itemId
+                    INNER JOIN Warehouse whz ON whz.code = trans.zone
+                    INNER JOIN Warehouse whs ON whs.code = trans.shelf
                 WHERE i.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                 ORDER BY trans.createDate DESC

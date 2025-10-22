@@ -62,8 +62,12 @@ public class InvTransactionDTO extends XDPBaseDTO {
     // Khu vuc trong kho
     String zone;
 
+    String zoneName;
+
     // Ke trong kho
     String shelf;
+
+    String shelfName;
 
     // Vi tri trong kho (Ke)
     String location;

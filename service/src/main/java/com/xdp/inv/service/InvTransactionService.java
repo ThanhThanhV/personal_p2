@@ -1084,7 +1084,6 @@ public class InvTransactionService {
         return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader).toList();
     }
 
-
     @Transactional(readOnly = true)
     public Map<Long, List<ItemTransactionResponse>> getByHeaders(RequestContext context, Set<Long> invHeaders) {
         return invTransactionRepo.getByHeaders(context.getCompanyId(), invHeaders).collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeaderId));
