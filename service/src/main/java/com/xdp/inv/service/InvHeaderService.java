@@ -52,6 +52,9 @@ public class InvHeaderService {
     private LotTransactionRepo lotTransactionRepo;
 
     @Autowired
+    private SiteService siteService;
+
+    @Autowired
     private WorkflowConfigService workflowConfigService;
 
     @Autowired
@@ -97,7 +100,7 @@ public class InvHeaderService {
         dto.setExchangeRate(1.0);
 
         // Validate du lieu
-        validate(dto, null, false);
+        validate(context, dto, null, false);
 
         dto.setCode(generateCode(context, dto));
         checkExists(context, dto);
@@ -117,7 +120,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
-        validate(dto, entity, true);
+        validate(context, dto, entity, true);
         entity.update(context, dto);
         return repo.save(entity);
     }
@@ -161,7 +164,7 @@ public class InvHeaderService {
     @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
-        validate(invHeader);
+        validate(context, invHeader);
 
         if (!Objects.equals(invHeader.getStatus(), ApplicationConstants.STATUS_NEW)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
@@ -349,8 +352,8 @@ public class InvHeaderService {
         return InvHeaderBatch.of(invHeaders, items);
     }
 
-    private void validate(InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
-        validateRequired(dto.getSiteId(), dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod());
+    private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
+        validateRequired(context, dto.getSiteId(), dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod());
 
         if (isUpdate) {
             if (!Objects.equals(dto.getCode(), entity.getCode())) {
@@ -365,26 +368,31 @@ public class InvHeaderService {
         }
     }
 
-    private void validate(InvHeader entity) {
-        validateRequired(entity.getSiteId(), entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod());
+    private void validate(RequestContext context, InvHeader entity) {
+        validateRequired(context, entity.getSiteId(), entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod());
     }
 
-    private void validateRequired(Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
+    private void validateRequired(RequestContext context, Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
         if (ObjectUtils.isEmpty(transCode)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_code);
-        } else {
-            // Chi cho phep GR, GI can phai co Site
-            Set<String> allowedTransactions = Set.of(
-                    ApplicationConstants.TransactionType.GI.name(),
-                    ApplicationConstants.TransactionType.GR.name()
-            );
-            String transaction = transCode.toString().split("-")[0];
-            if (ObjectUtils.isNotEmpty(transaction)
-                    && allowedTransactions.contains(transaction)
-                    && ObjectUtils.isEmpty(siteId)) {
+        }
+
+        String transaction = transCode.toString().split("-")[0];
+
+        Set<String> allowedTransactions = Set.of(
+                ApplicationConstants.TransactionType.GI.name(),
+                ApplicationConstants.TransactionType.GR.name()
+        );
+
+        if (allowedTransactions.contains(transaction)) {
+            if (ObjectUtils.isEmpty(siteId)) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
             }
+
+            // Kiem tra ton tai SiteId
+            siteService.findById(context, Long.valueOf(siteId.toString()));
         }
+
         if (ObjectUtils.isEmpty(transDate)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_date);
         }
