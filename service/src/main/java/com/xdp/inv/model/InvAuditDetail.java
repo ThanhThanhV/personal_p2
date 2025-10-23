@@ -10,10 +10,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
@@ -25,41 +23,44 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_audit_detail_idx", columnList = "companyId, auditId"),
-        @Index(name = "inv_audit_detail_item_code_idx", columnList = "companyId, itemCode"),
-        @Index(name = "inv_audit_detail_lot_code_idx", columnList = "companyId, lotCode"),
-        @Index(name = "inv_audit_detail_state_idx", columnList = "companyId,state")
+        @Index(name = "inv_audit_detail_idx_audit_id", columnList = "companyId, auditId"),
+        @Index(name = "inv_audit_detail_idx_item_code", columnList = "companyId, itemCode"),
+        @Index(name = "inv_audit_detail_idx_lot_code", columnList = "companyId, lotCode"),
+        @Index(name = "inv_audit_detail_idx_state", columnList = "companyId, state")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvAuditDetail extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
+    Long id;
 
-    private Long auditId;
+    Long auditId;
 
-    private Long itemId;
+    Long itemId;
 
-    private Long lotId;
+    Long lotId;
 
-    private String itemCode;
+    String itemCode;
 
-    private String lotCode;
+    String lotCode;
 
-    private Double auditQuantity;
+    Double auditQuantity;
 
-    private Double available;
-    private Double discrepancy;
+    Double available;
 
-    private String reason;
+    Double discrepancy;
+
+    String reason;
 
     //INIT, PENDING, Audited ,Missing,Canceled
-    private String state;
+    String state;
 
-    private String unit;
+    String unit;
 
-    private Double unitCost;
+    Double unitCost;
 
-    private BigDecimal totalAmount;
+    BigDecimal totalAmount;
 
     /**
      * Tạo mới InvAuditDetail từ RequestContext và LotMaster

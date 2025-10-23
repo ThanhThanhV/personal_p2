@@ -27,10 +27,10 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_transaction_idx_item", columnList = "companyId, itemId"),
-        @Index(name = "lot_transaction_idx_warehouse", columnList = "companyId, warehouseId"),
-        @Index(name = "lot_transaction_idx_site_warehouse", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "lot_transaction_idx_inv_transaction", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_transaction_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "lot_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_transaction_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_transaction_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_transaction_idx_item_warehouse_status", columnList = "companyId, itemId, warehouseId, status"),
         @Index(name = "lot_transaction_idx_pick_status", columnList = "companyId, status"),
         @Index(name = "lot_transaction_idx_pick_expired", columnList = "companyId, expiredDate"),
@@ -40,37 +40,37 @@ import java.util.List;
 public class LotTransaction extends PersistableEntity<Long> {
 
     @Id
-    private Long id;
+    Long id;
 
-    private Long invHeaderId;
+    Long invHeaderId;
 
-    private Long invTransactionId;
+    Long invTransactionId;
 
-    private Long lotId;
+    Long lotId;
 
-    private Long itemId;
+    Long itemId;
 
-    private Long siteId;
+    Long siteId;
 
-    private Long warehouseId;
+    Long warehouseId;
 
-    private String refCode;
+    String refCode;
 
-    private String refType;
+    String refType;
 
-    private String unit;
+    String unit;
 
-    private Double quantity;
+    Double quantity;
 
-    private Double unitCost;
+    Double unitCost;
 
-    private String transCode;
+    String transCode;
 
-    private Date expiredDate;
+    Date expiredDate;
 
-    private String reason;
+    String reason;
 
-    private String action;
+    String action;
 
     public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
         List<LotTransaction> actions = new ArrayList<>();

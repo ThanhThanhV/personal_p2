@@ -29,10 +29,10 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_accounting_idx", columnList = "companyId, invTransactionId"),
+        @Index(name = "inv_accounting_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "inv_accounting_idx_type", columnList = "companyId, type"),
         @Index(name = "inv_accounting_idx_accounting", columnList = "companyId, accounting"),
-        @Index(name = "inv_accounting_idx_segment", columnList = "companyId, segmentId")
+        @Index(name = "inv_accounting_idx_segment_id", columnList = "companyId, segmentId")
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
