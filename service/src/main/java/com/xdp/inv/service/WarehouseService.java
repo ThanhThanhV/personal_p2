@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
@@ -17,6 +16,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -42,43 +42,42 @@ public class WarehouseService {
     private SiteService siteService;
 
     @Transactional(readOnly = true)
-    public void checkExists(RequestContext context, WarehouseRequest request) {
-        repo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode()).ifPresent(warehouse -> {
+    public void checkExists(RequestContext context, WarehouseDTO dto) {
+        repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(warehouse -> {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_exists);
         });
     }
 
-    private void valid(RequestContext context, WarehouseRequest request) {
-        if (StringUtils.isEmpty(request.getCode())) {
+    private void valid(RequestContext context, WarehouseDTO dto) {
+        if (StringUtils.isEmpty(dto.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_required);
         }
-        if (StringUtils.isEmpty(request.getName())) {
+        if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (request.getSiteId() == null) {
+        if (ObjectUtils.isEmpty(dto.getSiteId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_site_required);
         }
-        if (StringUtils.isEmpty(request.getType())) {
+        if (StringUtils.isEmpty(dto.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
 
-
         // Validate dimensions if provided
-        if (request.getLength() != null || request.getWidth() != null || request.getHeight() != null) {
-            if (request.getDimensionUnit() == null) {
+        if (dto.getLength() != null || dto.getWidth() != null || dto.getHeight() != null) {
+            if (dto.getDimensionUnit() == null) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_dimension_unit_required);
             }
         }
         // Validate capacity if provided
-        if (request.getMaxWeight() != null && request.getWeightUnit() == null) {
+        if (dto.getMaxWeight() != null && dto.getWeightUnit() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
         }
 
         // Check if site exists
-        siteService.findById(context, request.getSiteId());
+        siteService.findById(context, dto.getSiteId());
     }
 
-    private void validateParentChild(Warehouse parent, WarehouseRequest child) {
+    private void validateParentChild(Warehouse parent, WarehouseDTO child) {
         // Validate warehouse type hierarchy
         switch (parent.getType().toLowerCase()) {
             case "warehouse":
@@ -124,15 +123,17 @@ public class WarehouseService {
     }
 
     @Transactional
-    public Warehouse create(RequestContext context, WarehouseRequest request) {
-        valid(context, request);
+    public Warehouse create(RequestContext context, WarehouseDTO dto) {
+        valid(context, dto);
         // Validate parent if specified
-        if (request.getParentId() != null && !request.getParentId().equals(0L)) {
-            Warehouse parent = findById(context, request.getParentId());
-            validateParentChild(parent, request);
+        if (dto.getParentId() != null && !dto.getParentId().equals(0L)) {
+            Warehouse parent = findById(context, dto.getParentId());
+            validateParentChild(parent, dto);
         }
-        checkExists(context, request);
-        Warehouse warehouse = repo.save(Warehouse.of(context, request));
+        checkExists(context, dto);
+        // Xu ly path
+        processPath(context, dto);
+        Warehouse warehouse = repo.save(Warehouse.of(context, dto));
         updateHierarchyFields(context, warehouse);
         // Send event notification
         warehouse = repo.save(warehouse);
@@ -141,14 +142,14 @@ public class WarehouseService {
     }
 
     @Transactional
-    public Warehouse update(RequestContext context, Long id, WarehouseRequest request) {
+    public Warehouse update(RequestContext context, Long id, WarehouseDTO dto) {
         Warehouse warehouse = findById(context, id);
 
         // Store old parent ID to check if it changed
         Long oldParentId = warehouse.getParentId();
 
-        valid(context, request);
-        warehouse.updateFrom(context, request);
+        valid(context, dto);
+        warehouse.update(context, dto);
 
         // If parent changed, update hierarchy
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
@@ -267,5 +268,21 @@ public class WarehouseService {
         return repo.getAllWarehouseByIds(context.getCompanyId(), ids, ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId, item -> item));
     }
 
+    private void processPath(RequestContext context, WarehouseDTO dto) {
+        Long parentId = dto.getParentId();
+        if (ObjectUtils.isEmpty(parentId) || parentId == 0L) {
+            return;
+        }
+
+        Map<Long, Object[]> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
+                .stream()
+                .collect(Collectors.toMap(r -> ((Number) r[0]).longValue(), r -> r));
+
+        Object[] data = dataByMap.get(parentId);
+        if (ObjectUtils.isNotEmpty(data)) {
+            dto.setPathCode(data[1] != null ? data[1].toString() : StringUtils.EMPTY);
+            dto.setPathName(data[2] != null ? data[2].toString() : StringUtils.EMPTY);
+        }
+    }
 
 }

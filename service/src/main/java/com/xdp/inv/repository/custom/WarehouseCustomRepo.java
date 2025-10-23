@@ -40,6 +40,8 @@ public class WarehouseCustomRepo {
                               x.code,
                               x.name,
                               x.type,
+                              x.path_code,
+                              x.path_name,
                               NULL::text AS parent_code,
                               NULL::text AS parent_name_x,
                               x.site_id,
@@ -63,6 +65,8 @@ public class WarehouseCustomRepo {
                                   xx.code,
                                   xx.name,
                                   xx.type,
+                                  xx.path_code,
+                                  xx.path_name,
                                   ct.code AS parent_code,
                                   ct.name AS parent_name_x,
                                   xx.site_id,
@@ -106,6 +110,8 @@ public class WarehouseCustomRepo {
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
+        dto.setPathCode(rs.getString("path_code"));
+        dto.setPathName(rs.getString("path_name"));
         dto.setParentCode(rs.getString("parent_code"));
         dto.setParentName(rs.getString("parent_name"));
         dto.setSiteId(rs.getLong("site_id"));
