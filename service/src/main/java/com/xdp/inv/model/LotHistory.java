@@ -58,8 +58,6 @@ public class LotHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     private String description;
 
-    // Vi tri trong kho (Ke)
-    String location;
     //số lượng
     private Double quantity;
     private String transactionRef;
@@ -99,7 +97,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(master.getLocation())
                 .quantity(master.getAvailable())
                 .itemId(master.getItemId())
                 .unitCost(master.getUnitCost())
@@ -144,7 +141,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(sourceLot.getLocation())
                 .quantity(-sourceLot.getQuantity())
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -182,7 +178,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -220,7 +215,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(sourceLot.getUnitCost())
@@ -260,7 +254,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(sourceLot.getLocation())
                 .quantity(quantity)
                 .itemId(sourceLot.getItemId())
                 .unitCost(unitCost)
@@ -298,7 +291,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(lot.getLocation())
                 .quantity(Math.abs(quantity))
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
@@ -334,7 +326,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .location(lot.getLocation())
                 .quantity(lot.getAvailable())
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
@@ -358,7 +349,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .transDate(new Date())
                 .unitCost(lotMaster.getUnitCost())
                 .unit(lotMaster.getUnit())
-                .location(lotMaster.getLocation())
                 .isNew(true)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

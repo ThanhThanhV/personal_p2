@@ -43,8 +43,11 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
     Date expiredDate;
 
-    // Vi tri trong kho (Ke)
-    String location;
+    // ID Vi tri trong Kho
+    Long locationId;
+
+    // Ma Vi tri trong Kho
+    String locationCode;
 
     // Tong so hang nhap ve
     @Builder.Default
@@ -72,7 +75,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, String location, Double quantity, Double available, String unit,
+                        Date expiredDate, Long locationId, String locationCode, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -89,7 +92,8 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.warehouseId = warehouseId;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.location = location;
+        this.locationId = locationId;
+        this.locationCode = locationCode;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;

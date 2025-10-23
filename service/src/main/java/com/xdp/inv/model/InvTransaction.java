@@ -61,22 +61,17 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     // Long toWarehouse;
 
-    // Khu vuc trong kho
-    @Column(length = 50)
-    String zone;
+    // ID Vi tri trong kho
+    Long locationId;
 
-    // Ke trong kho
-    @Column(length = 50)
-    String shelf;
+    // Ma Vi tri trong kho
+    String locationCode;
 
     Long refId;
 
     String refCode;
 
     Double quantity;
-
-    // Vi tri trong kho (Ke)
-    String location;
 
     String unit;
 
@@ -106,10 +101,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
                 //.toWarehouse(dto.getToWarehouse())
-                .zone(dto.getZone())
-                .shelf(dto.getShelf())
+                .locationId(dto.getLocationId())
+                .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())
-                .location(dto.getLocation())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(dto.getTotalAmount())
@@ -136,10 +130,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
                 //.toWarehouse(dto.getToWarehouse())
-                .zone(dto.getZone())
-                .shelf(dto.getShelf())
+                .locationId(dto.getLocationId())
+                .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())
-                .location(dto.getLocation())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(BigDecimal.valueOf(dto.getQuantity() * dto.getUnitCost()))
@@ -225,10 +218,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         //this.fromWarehouse = dto.getFromWarehouse();
         //this.toSite = dto.getToSite();
         //this.toWarehouse = dto.getToWarehouse();
-        this.zone = dto.getZone();
-        this.shelf = dto.getShelf();
+        this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
         this.quantity = dto.getQuantity();
-        this.location = dto.getLocation();
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();

@@ -64,8 +64,11 @@ public class LotMaster extends PersistableEntity<Long> {
     //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     private Date expiredDate;
 
-    // Vi tri trong kho (Ke)
-    String location;
+    // ID Vi tri trong Kho
+    Long locationId;
+
+    // Ma Vi tri trong Kho
+    String locationCode;
 
     //tổng số hàng nhập về
     @Builder.Default
@@ -140,7 +143,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(master.getSiteId())
                 .warehouseId(master.getWarehouseId())
                 .expiredDate(master.getExpiredDate())
-                .location(master.getLocation())
+                .locationId(master.getLocationId())
+                .locationCode(master.getLocationCode())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(unit)
@@ -282,7 +286,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(expiredDate)
-                .location(request.getLocation())
+                .locationId(request.getLocationId())
+                .locationCode(request.getLocationCode())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
@@ -312,7 +317,8 @@ public class LotMaster extends PersistableEntity<Long> {
                 .siteId(request.getSiteId())
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(request.getExpiredDate())
-                .location(request.getLocation())
+                .locationId(request.getLocationId())
+                .locationCode(request.getLocationCode())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())

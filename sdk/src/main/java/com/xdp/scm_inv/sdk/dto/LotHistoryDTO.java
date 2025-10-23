@@ -38,8 +38,6 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     String description;
 
-    String location;
-
     @Builder.Default
     Double quantity = 0D;
 

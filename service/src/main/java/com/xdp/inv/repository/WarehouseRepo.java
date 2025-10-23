@@ -117,4 +117,37 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
 
+    @Query(value = """
+             WITH RECURSIVE warehouse_tree AS (
+                -- Bắt đầu từ các node con được truyền vào
+                SELECT \s
+                    wh1.id,
+                    wh1.code,
+                    wh1.parent_id,
+                    wh1.code::TEXT AS full_path,
+                    wh1.id AS root_id
+                FROM scm_inv_service.warehouse wh1
+                WHERE wh1.company_id = :cid
+                  AND wh1.id IN (:ids)
+                       
+                UNION ALL
+                       
+                -- Đệ quy tìm cha và nối code
+                SELECT \s
+                    wh2.id,
+                    wh2.code,
+                    wh2.parent_id,
+                    (wh2.code || '||' || wt.full_path) AS full_path,
+                    wt.root_id
+                FROM scm_inv_service.warehouse wh2
+                JOIN warehouse_tree wt ON wt.parent_id = wh2.id
+            )
+            SELECT DISTINCT ON (root_id)
+                root_id AS id,
+                full_path
+            FROM warehouse_tree
+            ORDER BY root_id, LENGTH(full_path) DESC
+             """, nativeQuery = true)
+    List<Object[]> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") List<Long> ids);
+
 }
