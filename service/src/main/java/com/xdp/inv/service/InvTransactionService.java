@@ -340,6 +340,7 @@ public class InvTransactionService {
             Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(dto.getLocationId()).ifPresent(warehouseIds::add);
         });
 
         // Lay du lieu cu de cap nhap
@@ -407,6 +408,7 @@ public class InvTransactionService {
             Long itemId = dto.getItemId();
             Long siteId = dto.getSiteId();
             Long warehouseId = dto.getWarehouseId();
+            Long locationId = dto.getLocationId();
 
             Item item = itemByMap.get(itemId);
             if (ObjectUtils.isEmpty(item)) {
@@ -416,6 +418,17 @@ public class InvTransactionService {
             Warehouse warehouse = warehouseByMap.get(warehouseId);
             if (ObjectUtils.isEmpty(warehouse)) {
                 throw new BusinessException(ValidationCode.warehouse_not_found_or_inactive);
+            }
+
+            if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(dto.getLocationCode())) {
+                Warehouse location = warehouseByMap.get(locationId);
+                if (ObjectUtils.isNotEmpty(location)) {
+                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                    String locationCode = pathCode.isEmpty()
+                            ? location.getCode()
+                            : pathCode + "||" + location.getCode();
+                    dto.setLocationCode(locationCode);
+                }
             }
 
             double oldQuantity = 0D;
