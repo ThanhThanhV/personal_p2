@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.PathResponse;
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
@@ -275,6 +276,11 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Map<Long, WarehouseSiteResponse> getWareHouseActive(RequestContext context, Set<Long> ids) {
         return repo.getAllWarehouseByIds(context.getCompanyId(), ids, ApplicationConstants.ENTITY_ACTIVE).collect(Collectors.toMap(WarehouseSiteResponse::getId, item -> item));
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findWarehouseByIds(RequestContext context, Set<Long> findIds) {
+        return repo.findWarehouseByIds(context.getCompanyId(), findIds);
     }
 
     private void processPath(RequestContext context, WarehouseDTO dto) {

@@ -36,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -331,16 +332,30 @@ public class InvTransactionService {
             return;
         }
 
+        Set<Long> locationIds = DTOs.stream().map(InvTransactionDTO::getLocationId).collect(Collectors.toSet());
+        Map<Long, WarehouseResponse> warehouseResponseByMap = warehouseService
+                .findWarehouseByIds(context, locationIds)
+                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()));
+
         Set<Long> invTransactionIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = Set.of(invHeaderSiteId);
 
         DTOs.forEach(dto -> {
+            Long locationId = dto.getLocationId();
+
             Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
             Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(dto.getLocationId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(locationId).ifPresent(warehouseIds::add);
+
+            WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+            if (ObjectUtils.isNotEmpty(warehouseResponse)) {
+                Long warehouseId = warehouseResponse.getId();
+                dto.setWarehouseId(warehouseId);
+                warehouseIds.add(warehouseId);
+            }
         });
 
         // Lay du lieu cu de cap nhap
@@ -413,11 +428,6 @@ public class InvTransactionService {
             Item item = itemByMap.get(itemId);
             if (ObjectUtils.isEmpty(item)) {
                 throw new BusinessException(ValidationCode.item_not_found_or_inactive);
-            }
-
-            Warehouse warehouse = warehouseByMap.get(warehouseId);
-            if (ObjectUtils.isEmpty(warehouse)) {
-                throw new BusinessException(ValidationCode.warehouse_not_found_or_inactive);
             }
 
             if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(dto.getLocationCode())) {

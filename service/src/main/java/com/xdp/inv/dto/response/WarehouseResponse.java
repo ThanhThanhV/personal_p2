@@ -1,23 +1,19 @@
 package com.xdp.inv.dto.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+public interface WarehouseResponse {
 
-/**
- * Response DTO cho Warehouse
- */
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class WarehouseResponse {
-    
-    private Long id;
-    private String code;
-    private String name;
-    private Long siteId;
-    private String type;
-    private Integer status;
+    Long getId();
+
+    String getCode();
+
+    String getName();
+
+    String getType();
+
+    Long getParentId();
+
+    Long getLocationId();
+
+    Integer getStatus();
+
 }
