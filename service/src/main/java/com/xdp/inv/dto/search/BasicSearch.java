@@ -23,7 +23,7 @@ public class BasicSearch {
     private Integer status = -1;
 
     @Builder.Default
-    private Long id = 1L;
+    private Long id = -1L;
 
     public String getKeyword() {
         if (keyword != null && !keyword.isEmpty()) {
