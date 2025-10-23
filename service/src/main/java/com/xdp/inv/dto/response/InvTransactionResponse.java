@@ -47,8 +47,11 @@ public class InvTransactionResponse {
 
     // Long toWarehouse;
 
-    // Vi tri trong kho (Ke)
-    String location;
+    // ID Vi tri trong Kho
+    Long locationId;
+
+    // Ma Vi tri trong Kho
+    String locationCode;
 
     Double quantity;
 
@@ -96,7 +99,8 @@ public class InvTransactionResponse {
                 //.fromWarehouse(invTransaction.getFromWarehouse())
                 //.toSite(invTransaction.getToSite())
                 //.toWarehouse(invTransaction.getToWarehouse())
-                .location(invTransaction.getLocation())
+                .locationId(invTransaction.getLocationId())
+                .locationCode(invTransaction.getLocationCode())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
                 .unitCost(invTransaction.getUnitCost())
@@ -125,7 +129,8 @@ public class InvTransactionResponse {
                 //.fromWarehouse(invTransaction.getFromWarehouse())
                 //.toSite(invTransaction.getToSite())
                 //.toWarehouse(invTransaction.getToWarehouse())
-                .location(invTransaction.getLocation())
+                .locationId(invTransaction.getLocationId())
+                .locationCode(invTransaction.getLocationCode())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
                 .unitCost(invTransaction.getUnitCost())
@@ -171,5 +176,5 @@ public class InvTransactionResponse {
                 .lot(items)
                 .build();
     }
-    
+
 }

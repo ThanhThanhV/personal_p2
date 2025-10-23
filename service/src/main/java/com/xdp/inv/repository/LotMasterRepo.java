@@ -42,7 +42,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lot.unit AS unit,
                 lot.siteId AS siteId,
                 lot.transCode AS transCode,
-                lot.location AS location,
+                lot.locationId AS locationId,
+                lot.locationCode AS locationCode,
                 lot.type AS type,
                 lot.unitCost AS unitCost
             FROM LotMaster lot
@@ -92,7 +93,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lot.siteId AS siteId,
                 lot.warehouseId AS warehouseId,
                 lot.expiredDate AS expiredDate,
-                lot.location AS location,
+                lot.locationId AS locationId,
+                lot.locationCode AS locationCode,
                 lot.quantity AS quantity,
                 lot.available AS available,
                 lot.totalAmount AS totalAmount,
@@ -136,7 +138,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.siteId AS siteId,
                     lot.warehouseId AS warehouseId,
                     lot.expiredDate AS expiredDate,
-                    lot.location AS location,
+                    lot.locationId AS locationId,
+                    lot.locationCode AS locationCode,
                     lot.quantity AS quantity,
                     lot.unit AS unit,
                     lot.available AS available,
@@ -202,7 +205,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     item.code AS itemCode,
                     trans.siteId AS siteId,
                     trans.warehouseId AS warehouseId,
-                    trans.location AS location,
+                    trans.locationId AS locationId,
+                    trans.locationCode AS locationCode,
                     trans.quantity AS quantity,
                     trans.unit AS unit,
                     trans.unitCost AS cost,
@@ -332,7 +336,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.location, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
                 )

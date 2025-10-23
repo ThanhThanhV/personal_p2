@@ -38,12 +38,12 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(27, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(28, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_master( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, trans_code, type, inv_header_id, inv_transaction_id, index, \n");
         sql.append("item_code, item_id, site_id, warehouse_id, receiver_date, expired_date, \n");
-        sql.append("location, quantity, available, unit, unit_cost, total_amount, description) \n");
+        sql.append("location_id, location_code, quantity, available, unit, unit_cost, total_amount, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -56,7 +56,7 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, \s
                 type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_code = ?, item_id = ?, \s
                 site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
-                location = ?, quantity = ?, available = ?, unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
+                location_id = ?, location_code = ?, quantity = ?, available = ?, unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -122,13 +122,14 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(18, dto.getWarehouseId());
         preparedStatement.setObject(19, dto.getReceiverDate(), Types.TIMESTAMP);
         preparedStatement.setObject(20, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(21, dto.getLocation());
-        preparedStatement.setObject(22, dto.getQuantity());
-        preparedStatement.setObject(23, dto.getAvailable());
-        preparedStatement.setObject(24, dto.getUnit());
-        preparedStatement.setObject(25, dto.getUnitCost());
-        preparedStatement.setObject(26, dto.getTotalAmount());
-        preparedStatement.setObject(27, dto.getDescription());
+        preparedStatement.setObject(21, dto.getLocationId());
+        preparedStatement.setObject(22, dto.getLocationCode());
+        preparedStatement.setObject(23, dto.getQuantity());
+        preparedStatement.setObject(24, dto.getAvailable());
+        preparedStatement.setObject(25, dto.getUnit());
+        preparedStatement.setObject(26, dto.getUnitCost());
+        preparedStatement.setObject(27, dto.getTotalAmount());
+        preparedStatement.setObject(28, dto.getDescription());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
@@ -148,15 +149,16 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(14, dto.getWarehouseId());
         preparedStatement.setObject(15, dto.getReceiverDate(), Types.TIMESTAMP);
         preparedStatement.setObject(16, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(17, dto.getLocation());
-        preparedStatement.setObject(18, dto.getQuantity());
-        preparedStatement.setObject(19, dto.getAvailable());
-        preparedStatement.setObject(20, dto.getUnit());
-        preparedStatement.setObject(21, dto.getUnitCost());
-        preparedStatement.setObject(22, dto.getTotalAmount());
-        preparedStatement.setObject(23, dto.getDescription());
-        preparedStatement.setObject(24, context.getCompanyId());
-        preparedStatement.setObject(25, dto.getId());
+        preparedStatement.setObject(17, dto.getLocationId());
+        preparedStatement.setObject(18, dto.getLocationCode());
+        preparedStatement.setObject(19, dto.getQuantity());
+        preparedStatement.setObject(20, dto.getAvailable());
+        preparedStatement.setObject(21, dto.getUnit());
+        preparedStatement.setObject(22, dto.getUnitCost());
+        preparedStatement.setObject(23, dto.getTotalAmount());
+        preparedStatement.setObject(24, dto.getDescription());
+        preparedStatement.setObject(25, context.getCompanyId());
+        preparedStatement.setObject(26, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

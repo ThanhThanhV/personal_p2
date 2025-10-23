@@ -59,23 +59,14 @@ public interface ItemTransactionResponse {
     // Long getToWarehouse();
 
     /**
-     * Khu vuc trong kho
+     * ID Vi tri trong kho
      */
-    String getZone();
-
-    String getZoneName();
+    Long getLocationId();
 
     /**
-     * Ke trong kho
+     * Ma Vi tri trong kho
      */
-    String getShelf();
-
-    String getShelfName();
-
-    /**
-     * Vi tri trong kho (Ke)
-     */
-    String getLocation();
+    String getLocationCode();
 
     /**
      * Lấy số lượng
