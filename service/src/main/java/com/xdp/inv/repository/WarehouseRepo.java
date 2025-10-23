@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.PathResponse;
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
@@ -153,5 +154,35 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             ORDER BY root_id, LENGTH(full_path_code) DESC
              """, nativeQuery = true)
     List<PathResponse> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
+
+    @Query(value = """
+            WITH RECURSIVE warehouse_path AS (
+                -- Bắt đầu từ node hiện tại
+                SELECT\s
+                    wh1.id,
+                    wh1.name,
+                    wh1.parent_id,
+                    wh1.type,
+                    wh1.id AS location_id
+                FROM scm_inv_service.warehouse wh1
+                WHERE wh1.company_id = :cid AND wh1.id in (:ids)
+                        
+                UNION ALL
+                        
+                -- Đi ngược lên theo parent_id
+                SELECT\s
+                    wh2.id,
+                    wh2.name,
+                    wh2.parent_id,
+                    wh2.type,
+                    wp.location_id
+                FROM scm_inv_service.warehouse wh2
+                INNER JOIN warehouse_path wp ON wh2.id = wp.parent_id
+            )
+            SELECT *
+                FROM warehouse_path
+                WHERE type = 'warehouse'
+             """, nativeQuery = true)
+    Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
 }
