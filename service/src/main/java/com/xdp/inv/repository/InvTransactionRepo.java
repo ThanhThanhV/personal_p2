@@ -99,38 +99,87 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("headerIds") Set<Long> headerIds
     );
 
-    @Query("""
+    @Query(value = """
                 SELECT
-                    trans.id AS id,
-                    trans.refId AS refId,
-                    trans.refCode AS refCode,
-                    trans.itemId AS itemId,
-                    trans.invHeaderId AS invHeaderId,
-                    i.name AS itemName,
-                    i.code AS itemCode,
-                    trans.siteId AS siteId,
-                    trans.warehouseId AS warehouseId,
-                    trans.locationId AS locationId,
-                    trans.locationCode AS locationCode,
-                    trans.quantity AS quantity,
-                    trans.totalAmount AS totalAmount,
-                    trans.unitCost AS unitCost,
-                    trans.unit AS unit,
-                    trans.createBy AS createBy,
-                    trans.createDate AS createDate,
-                    trans.modifiedDate AS modifiedDate,
-                    trans.updateBy AS updateBy
-                FROM InvTransaction trans
-                INNER JOIN Item i ON i.id = trans.itemId
-                WHERE trans.companyId = :companyId
-                  AND trans.invHeaderId = :invHeader
-                  AND (trans.itemCode LIKE CONCAT('%', :keyword, '%') OR :keyword = '#')
-                  AND (-1 = :status OR i.status = :status)
-                ORDER BY trans.createDate DESC
-            """)
+                   trans.id AS id,
+                   trans.ref_id AS refId,
+                   trans.ref_code AS refCode,
+                   trans.item_id AS itemId,
+                   trans.inv_header_id AS invHeaderId,
+                   i.name AS itemName,
+                   i.code AS itemCode,
+                   trans.site_id AS siteId,
+                   trans.warehouse_id AS warehouseId,
+                   trans.location_id AS locationId,
+                   trans.location_code AS locationCode,
+                   trans.quantity AS quantity,
+                   trans.total_amount AS totalAmount,
+                   trans.unit_cost AS unitCost,
+                   trans.unit AS unit,
+                   trans.create_by AS createBy,
+                   trans.create_date AS createDate,
+                   trans.modified_date AS modifiedDate,
+                   trans.update_by AS updateBy,
+                   ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                    ) AS exchanges
+               FROM scm_inv_service.inv_transaction trans
+               INNER JOIN scm_inv_service.item i ON i.id = trans.item_id
+               LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+               WHERE (trans.company_id = :cid)
+                 AND (trans.inv_header_id = :invHeaderId)
+                 AND (
+                      LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                      LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                 )
+                 AND (-1 = :status OR i.status = :status)
+               GROUP BY
+                   trans.id,
+                   trans.ref_id,
+                   trans.ref_code,
+                   trans.item_id,
+                   trans.inv_header_id,
+                   i.name,
+                   i.code,
+                   trans.site_id,
+                   trans.warehouse_id,
+                   trans.location_id,
+                   trans.location_code,
+                   trans.quantity,
+                   trans.total_amount,
+                   trans.unit_cost,
+                   trans.unit,
+                   trans.create_by,
+                   trans.create_date,
+                   trans.modified_date,
+                   trans.update_by,
+                   i.unit
+               ORDER BY trans.create_date DESC
+            """,
+            countQuery = """
+               SELECT COUNT(*)
+               FROM scm_inv_service.inv_transaction trans
+               INNER JOIN scm_inv_service.item i ON i.id = trans.item_id
+               LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+               WHERE (trans.company_id = :cid)
+                 AND (trans.inv_header_id = :invHeaderId)
+                 AND (
+                      LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                      LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                 )
+                 AND (-1 = :status OR i.status = :status)
+             """,
+            nativeQuery = true)
     Page<ItemTransactionResponse> findByCompanyIdAndInvHeader(
-            @Param("companyId") Long companyId,
-            @Param("invHeader") Long invHeader,
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable

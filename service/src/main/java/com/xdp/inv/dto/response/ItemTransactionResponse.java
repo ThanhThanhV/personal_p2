@@ -2,6 +2,7 @@ package com.xdp.inv.dto.response;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.List;
 
 /**
  * Interface cho response của ItemTransaction
@@ -100,5 +101,7 @@ public interface ItemTransactionResponse {
     Date getCreateDate();
 
     Date getModifiedDate();
+
+    List<String> getExchanges();
 
 }
