@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -274,14 +276,14 @@ public class WarehouseService {
             return;
         }
 
-        Map<Long, Object[]> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
+        Map<Long, PathResponse> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
                 .stream()
-                .collect(Collectors.toMap(r -> ((Number) r[0]).longValue(), r -> r));
+                .collect(Collectors.toMap(PathResponse::getId, Function.identity()));
 
-        Object[] data = dataByMap.get(parentId);
+        PathResponse data = dataByMap.get(parentId);
         if (ObjectUtils.isNotEmpty(data)) {
-            dto.setPathCode(data[1] != null ? data[1].toString() : StringUtils.EMPTY);
-            dto.setPathName(data[2] != null ? data[2].toString() : StringUtils.EMPTY);
+            dto.setPathCode(data.getPathCode());
+            dto.setPathName(data.getPathName());
         }
     }
 
