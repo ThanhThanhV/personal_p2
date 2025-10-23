@@ -157,6 +157,12 @@ public class WarehouseService {
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
             updateHierarchyFields(context, warehouse);
         }
+
+        if (ObjectUtils.isEmpty(dto.getPathCode())) {
+            // Xu ly path
+            processPath(context, dto);
+        }
+
         warehouse = repo.save(warehouse);
         // Send event notification
         sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_UPDATE);
