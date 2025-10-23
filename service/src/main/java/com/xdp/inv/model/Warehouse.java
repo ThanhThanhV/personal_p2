@@ -6,13 +6,13 @@ import com.xdp.inv.dto.request.WarehouseRequest;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
+
+import java.util.Optional;
 
 @Entity
 @Data
@@ -21,74 +21,91 @@ import org.hibernate.annotations.GenericGenerator;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "warehouse_code_idx", columnList = "companyId, code"),
-        @Index(name = "warehouse_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "warehouse_status_idx", columnList = "companyId, status"),
-        @Index(name = "warehouse_type_idx", columnList = "companyId, type"),
-        @Index(name = "warehouse_parent_idx", columnList = "companyId, parentId"),
-        @Index(name = "warehouse_name_idx", columnList = "companyId, name"),
+        @Index(name = "warehouse_idx_code", columnList = "companyId, code"),
+        @Index(name = "warehouse_idx_name", columnList = "companyId, name"),
+        @Index(name = "warehouse_idx_type", columnList = "companyId, type"),
+        @Index(name = "warehouse_idx_site", columnList = "companyId, siteId"),
+        @Index(name = "warehouse_idx_parent", columnList = "companyId, parentId"),
+        @Index(name = "warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class Warehouse extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
-    private Long parentId;
-    private Long siteId;
-    private String code;
-    //warehouse/zone/rack
-    private String type;
-    private String name;
+    Long id;
+
+    Long parentId;
+
+    Long siteId;
+
+    String code;
+
+    // Loai: warehouse/zone/rack
+    String type;
+
+    String name;
+
+    String pathCode;
+
+    String pathName;
+
     //import,export,import_export
-    private String policy;
-    private String capacityCode;
-    private String capacity;
+    String policy;
+
+    String capacityCode;
+
+    String capacity;
 
     // Hierarchy fields
-    private Integer level;
-    private Boolean isLeaf;
+    Integer level;
+
+    Boolean isLeaf;
 
     @Column(columnDefinition = "text")
-    private String description;
+    String description;
 
-    public static Warehouse of(RequestContext context, WarehouseRequest dto) {
+    public static Warehouse of(RequestContext context, WarehouseDTO dto) {
         Warehouse warehouse = Warehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
+                .code(dto.getCode())
+                .name(dto.getName())
+                .pathCode(dto.getPathCode())
+                .pathName(dto.getPathName())
+                .siteId(dto.getSiteId())
+                .description(dto.getDescription())
+                .type(dto.getType())
+                .parentId(dto.getParentId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
-                .code(dto.getCode())
-                .name(dto.getName())
-                .siteId(dto.getSiteId())
-                .description(dto.getDescription())
-                .type(dto.getType())
-                .parentId(dto.getParentId())
                 .build();
-                
+
         // Set hierarchy fields
         warehouse.initializeHierarchy(dto.getParentId());
         return warehouse;
     }
 
-    public void updateFrom(RequestContext context, WarehouseRequest request) {
-        this.setName(request.getName());
-        this.setSiteId(request.getSiteId());
-        this.setDescription(request.getDescription());
-        this.setType(request.getType());
-        
+    public void update(RequestContext context, WarehouseDTO dto) {
+        this.setName(dto.getName());
+        this.setSiteId(dto.getSiteId());
+        this.setDescription(dto.getDescription());
+        this.setType(dto.getType());
+
         // Update parent relationship if changed
-        if (!java.util.Objects.equals(this.parentId, request.getParentId())) {
-            this.initializeHierarchy(request.getParentId());
+        if (!java.util.Objects.equals(this.parentId, dto.getParentId())) {
+            this.initializeHierarchy(dto.getParentId());
         }
-        
+
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+        this.setStatus(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_INACTIVE));
     }
-    
-    private void initializeHierarchy(Long parentId) {
+
+    void initializeHierarchy(Long parentId) {
         this.parentId = parentId;
     }
 
@@ -97,4 +114,5 @@ public class Warehouse extends PersistableEntity<Long> {
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
     }
+
 }

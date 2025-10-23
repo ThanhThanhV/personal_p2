@@ -124,7 +124,8 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     wh1.id,
                     wh1.code,
                     wh1.parent_id,
-                    wh1.code::TEXT AS full_path,
+                    wh1.code::TEXT AS full_path_code,
+                    wh1.name::TEXT AS full_path_name,
                     wh1.id AS root_id
                 FROM scm_inv_service.warehouse wh1
                 WHERE wh1.company_id = :cid
@@ -137,17 +138,19 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     wh2.id,
                     wh2.code,
                     wh2.parent_id,
-                    (wh2.code || '||' || wt.full_path) AS full_path,
+                    (wh2.code || '||' || wt.full_path_code) AS full_path_code,
+                    (wh2.name || '||' || wt.full_path_name) AS full_path_name,
                     wt.root_id
                 FROM scm_inv_service.warehouse wh2
                 JOIN warehouse_tree wt ON wt.parent_id = wh2.id
             )
             SELECT DISTINCT ON (root_id)
                 root_id AS id,
-                full_path
+                full_path_code,
+                full_path_name
             FROM warehouse_tree
             ORDER BY root_id, LENGTH(full_path) DESC
              """, nativeQuery = true)
-    List<Object[]> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") List<Long> ids);
+    List<Object[]> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
 }

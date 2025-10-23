@@ -4,6 +4,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.Map;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -13,13 +15,14 @@ import lombok.experimental.SuperBuilder;
 // Danh muc Kho
 public class WarehouseDTO extends XDPBaseDTO {
 
-    Long parentId;
+    @Builder.Default
+    Long parentId = 0L;
 
     Long siteId;
 
     String code;
 
-    // warehouse/zone/rack
+    // Loai: warehouse/zone/rack
     String type;
 
     String parentCode;
@@ -27,6 +30,10 @@ public class WarehouseDTO extends XDPBaseDTO {
     String parentName;
 
     String name;
+
+    String pathCode;
+
+    String pathName;
 
     // import,export,import_export
     String policy;
@@ -39,6 +46,22 @@ public class WarehouseDTO extends XDPBaseDTO {
     Integer level;
 
     Boolean isLeaf;
+
+    // Dimension fields
+    Double length;
+    Double width;
+    Double height;
+    String dimensionUnit;
+
+    // Capacity fields
+    Double maxWeight;
+    String weightUnit;
+    Double maxVolume;
+    String volumeUnit;
+    Integer maxItems;
+
+    // Location information
+    Map<String, Object> location;
 
     String description;
 
