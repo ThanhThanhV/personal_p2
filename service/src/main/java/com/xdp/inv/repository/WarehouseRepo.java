@@ -150,7 +150,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 full_path_code AS path_code,
                 full_path_name AS path_name
             FROM warehouse_tree
-            ORDER BY root_id, LENGTH(full_path) DESC
+            ORDER BY root_id, LENGTH(full_path_code) DESC
              """, nativeQuery = true)
     List<PathResponse> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
