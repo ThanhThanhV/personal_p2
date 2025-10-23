@@ -29,16 +29,16 @@ import java.util.List;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_master_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "lot_master_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "lot_master_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "lot_master_inv_transaction_idx", columnList = "companyId, invTransactionId"),
-        @Index(name = "lot_master_status_idx", columnList = "companyId, status"),
-        @Index(name = "lot_master_expired_date_idx", columnList = "companyId, expiredDate"),
-        @Index(name = "lot_master_receiver_date_idx", columnList = "companyId, receiverDate"),
-        @Index(name = "lot_master_item_code_idx", columnList = "companyId, itemCode"),
-        @Index(name = "lot_master_code_idx", columnList = "companyId, code"),
-        @Index(name = "lot_master_item_warehouse_status_idx", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_master_idx_code", columnList = "companyId, code"),
+        @Index(name = "lot_master_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "lot_master_idx_item_code", columnList = "companyId, itemCode"),
+        @Index(name = "lot_master_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_master_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
+        @Index(name = "lot_master_idx_status", columnList = "companyId, status"),
+        @Index(name = "lot_master_idx_expired_date", columnList = "companyId, expiredDate"),
+        @Index(name = "lot_master_idx_receiver_date", columnList = "companyId, receiverDate"),
+        @Index(name = "lot_master_idx_item_warehouse_status", columnList = "companyId, itemId, warehouseId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
@@ -46,23 +46,33 @@ import java.util.List;
 public class LotMaster extends PersistableEntity<Long> {
 
     @Id
-    private Long id;
-    private String code;
-    private String transCode;
-    private String type;
-    private Long invHeaderId;
-    private Long invTransactionId;
-    private Long index;
-    private String itemCode;
-    private Long itemId;
-    //site nhập
-    private Long siteId;
-    //kho nhập
-    private Long warehouseId;
-    //Ngày nhập hàng default = ngày giao dịch của inv header
-    private Date receiverDate;
-    //Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
-    private Date expiredDate;
+    Long id;
+
+    String code;
+
+    String transCode;
+
+    String type;
+
+    Long invHeaderId;
+
+    Long invTransactionId;
+
+    Long index;
+
+    String itemCode;
+
+    Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
+
+    // Ngày nhập hàng default = ngày giao dịch của inv header
+    Date receiverDate;
+
+    // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
+    Date expiredDate;
 
     // ID Vi tri trong Kho
     Long locationId;
@@ -70,26 +80,30 @@ public class LotMaster extends PersistableEntity<Long> {
     // Ma Vi tri trong Kho
     String locationCode;
 
-    //tổng số hàng nhập về
+    // Tổng số hàng nhập về
     @Builder.Default
-    private Double quantity = 0D;
-    //số lượng còn lại
+    Double quantity = 0D;
+
+    // Số lượng còn lại
     @Builder.Default
-    private Double available = 0D;
-    //đơn vị tính
-    private String unit;
-    //giá
+    Double available = 0D;
+
+    // Đơn vị tính
+    String unit;
+
+    // Giá
     @Builder.Default
-    private Double unitCost = 0D;
-    //total amount = unitCost * quantity
-    private BigDecimal totalAmount;
+    Double unitCost = 0D;
+
+    // Total amount = unitCost * quantity
+    BigDecimal totalAmount;
 
     @Column(columnDefinition = "TEXT")
     String description;
 
     @Transient
     @Builder.Default
-    private Double oldAvailable = 0D;
+    Double oldAvailable = 0D;
 
     public void setAvailable(Double available) {
         this.available = available;

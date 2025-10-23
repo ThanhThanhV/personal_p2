@@ -9,10 +9,7 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
@@ -29,47 +26,61 @@ import java.util.Optional;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "lot_his_lot_master_idx", columnList = "companyId, lotMasterId"),
-        @Index(name = "lot_his_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "lot_his_trans_date_idx", columnList = "companyId, transDate"),
-        @Index(name = "lot_his_trans_code_idx", columnList = "companyId, transCode"),
-        @Index(name = "lot_his_action_idx", columnList = "companyId, action"),
-        @Index(name = "lot_his_command_idx", columnList = "companyId, command"),
-        @Index(name = "lot_his_type_idx", columnList = "companyId, type"),
-        @Index(name = "lot_his_status_idx", columnList = "companyId, status"),
-        @Index(name = "lot_his_parent_idx", columnList = "companyId, parentType, parentId"),
+        @Index(name = "lot_history_idx_lot_master_id", columnList = "companyId, lotMasterId"),
+        @Index(name = "lot_history_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "lot_history_idx_trans_date", columnList = "companyId, transDate"),
+        @Index(name = "lot_history_idx_trans_code", columnList = "companyId, transCode"),
+        @Index(name = "lot_history_idx_action", columnList = "companyId, action"),
+        @Index(name = "lot_history_idx_command", columnList = "companyId, command"),
+        @Index(name = "lot_history_idx_type", columnList = "companyId, type"),
+        @Index(name = "lot_history_idx_status", columnList = "companyId, status"),
+        @Index(name = "lot_history_idx_parent", columnList = "companyId, parentType, parentId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
-@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotHistory extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
-    private Long lotMasterId;
-    private Long itemId;
-    //ngày giao dịch
+    Long id;
+
+    Long lotMasterId;
+
+    Long itemId;
+
+    // Ngày giao dịch
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date transDate;
-    private String transCode;
-    private String action;
-    private String command;
-    private String type;
+    Date transDate;
+
+    String transCode;
+
+    String action;
+
+    String command;
+
+    String type;
 
     @Column(columnDefinition = "text")
-    private String description;
+    String description;
 
-    //số lượng
-    private Double quantity;
-    private String transactionRef;
-    //đơn vị tính
-    private String unit;
-    //giá
-    private Double unitCost;
-    //total amount = unitCost * quantity
-    private BigDecimal totalAmount;
-    //quản lý lô gốc
-    private String parentType;
-    private Long parentId;
+    // Số lượng
+    Double quantity;
+
+    String transactionRef;
+
+    // Đơn vị tính
+    String unit;
+
+    // Giá
+    Double unitCost;
+
+    // Total amount = unitCost * quantity
+    BigDecimal totalAmount;
+
+    // Quản lý lô gốc
+    String parentType;
+
+    Long parentId;
 
     /**
      * Tạo LotDetail từ LotActionInfo và LotMaster

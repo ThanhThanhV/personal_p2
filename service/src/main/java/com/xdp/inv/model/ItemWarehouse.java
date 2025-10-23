@@ -10,10 +10,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 @Entity
@@ -23,29 +21,37 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_warehouse_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "item_warehouse_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "item_warehouse_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
-        @Index(name = "item_warehouse_item_site_idx", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_warehouse_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "item_warehouse_type_idx", columnList = "companyId, type"),
-        @Index(name = "item_warehouse_status_idx", columnList = "companyId, status"),
+        @Index(name = "item_warehouse_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "item_warehouse_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "item_warehouse_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "item_warehouse_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
+        @Index(name = "item_warehouse_idx_item_site_id", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouse extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
-    private Long warehouseId;
-    private Long siteId;
-    private Long itemId;
-    private String unit;
-    //tồn kho thực tế = onHand - allocated
-    private Double available;
-    //số lượng hàng thực tế
-    private Double onHand;
-    //Hàng giữ chỗ
-    private Double allocated;
+    Long id;
+
+    Long warehouseId;
+
+    Long siteId;
+
+    Long itemId;
+
+    String unit;
+
+    // Tồn kho thực tế = onHand - allocated
+    Double available;
+
+    // Số lượng hàng thực tế
+    Double onHand;
+
+    // Hàng giữ chỗ
+    Double allocated;
 
     public static ItemWarehouse of(RequestContext context, LotWarehouseStatistic statistic) {
         return ItemWarehouse.builder()

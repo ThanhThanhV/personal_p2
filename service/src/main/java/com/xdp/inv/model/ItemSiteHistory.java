@@ -18,11 +18,11 @@ import org.hibernate.annotations.GenericGenerator;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_site_history_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "item_site_history_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "item_site_history_item_site_idx", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_site_history_type_idx", columnList = "companyId, type"),
-        @Index(name = "item_site_history_status_idx", columnList = "companyId, status"),
+        @Index(name = "item_site_history_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "item_site_history_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "item_site_history_idx_item_site", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_site_history_idx_type", columnList = "companyId, type"),
+        @Index(name = "item_site_history_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)

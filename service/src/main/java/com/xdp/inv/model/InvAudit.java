@@ -26,15 +26,15 @@ import java.util.Optional;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "inv_audit_company_code_idx", columnList = "companyId, code"),
-        @Index(name = "inv_audit_company_status_idx", columnList = "companyId, status"),
-        @Index(name = "inv_audit_company_period_idx", columnList = "companyId, period"),
-        @Index(name = "inv_audit_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "inv_audit_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "inv_audit_from_date_idx", columnList = "companyId, fromDate"),
-        @Index(name = "inv_audit_to_date_idx", columnList = "companyId, toDate"),
-        @Index(name = "inv_audit_responsible_idx", columnList = "companyId, responsibleId"),
-        @Index(name = "inv_audit_cid_state_idx", columnList = "companyId, state"),
+        @Index(name = "inv_audit_idx_company_code", columnList = "companyId, code"),
+        @Index(name = "inv_audit_idx_company_status", columnList = "companyId, status"),
+        @Index(name = "inv_audit_idx_company_period", columnList = "companyId, period"),
+        @Index(name = "inv_audit_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_audit_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "inv_audit_idx_from_date", columnList = "companyId, fromDate"),
+        @Index(name = "inv_audit_idx_to_date", columnList = "companyId, toDate"),
+        @Index(name = "inv_audit_idx_responsible_id", columnList = "companyId, responsibleId"),
+        @Index(name = "inv_audit_idx_state", columnList = "companyId, state"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
