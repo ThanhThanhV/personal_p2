@@ -151,16 +151,17 @@ public class WarehouseService {
         Long oldParentId = warehouse.getParentId();
 
         valid(context, dto);
+
+        if (ObjectUtils.isEmpty(dto.getPathCode())) {
+            // Xu ly path
+            processPath(context, dto);
+        }
+
         warehouse.update(context, dto);
 
         // If parent changed, update hierarchy
         if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
             updateHierarchyFields(context, warehouse);
-        }
-
-        if (ObjectUtils.isEmpty(dto.getPathCode())) {
-            // Xu ly path
-            processPath(context, dto);
         }
 
         warehouse = repo.save(warehouse);
