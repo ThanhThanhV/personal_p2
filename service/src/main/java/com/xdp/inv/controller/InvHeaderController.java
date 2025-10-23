@@ -129,7 +129,7 @@ public class InvHeaderController {
 
     @PutMapping("/start-request/{id}")
     @ActionMapping(action = Permission.UPDATE)
-    public ResponseEntity<?> start(
+    public ResponseEntity<?> startRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Id of Locate") @RequestHeader(value = "Accept-Language", defaultValue = "vi") String locale,

@@ -126,7 +126,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .code(dto.getCode())
                 .siteId(dto.getSiteId())
                 .transCode(dto.getTransCode())
-                .transaction(dto.getType().toUpperCase().split("-")[0])
+                .transaction(dto.getTransCode().toUpperCase().split("-")[0])
                 .type(dto.getType())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
