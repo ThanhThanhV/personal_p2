@@ -29,7 +29,6 @@ import lombok.experimental.SuperBuilder;
         @Index(name = "item_warehouse_item_warehouse_idx", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_item_site_idx", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_warehouse_site_warehouse_idx", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "item_warehouse_type_idx", columnList = "companyId, type"),
         @Index(name = "item_warehouse_status_idx", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)

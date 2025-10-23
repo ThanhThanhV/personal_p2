@@ -25,7 +25,6 @@ import java.util.Date;
 @Table(indexes = {
         @Index(name = "inv_header_idx_ref_type", columnList = "companyId, refType, refCode"),
         @Index(name = "inv_header_idx_application", columnList = "companyId, application"),
-        @Index(name = "inv_header_idx_item", columnList = "companyId, itemId"),
         @Index(name = "inv_header_idx_document_date", columnList = "companyId, documentDate"),
         @Index(name = "inv_header_idx_trans_date", columnList = "companyId, transDate"),
         @Index(name = "inv_header_idx_trans_code", columnList = "companyId, transCode"),

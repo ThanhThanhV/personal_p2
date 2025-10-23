@@ -30,7 +30,7 @@ import java.math.BigDecimal;
         @Index(name = "inv_transaction_idx_code", columnList = "companyId, code"),
         @Index(name = "inv_transaction_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "inv_transaction_idx_item_code", columnList = "companyId, itemCode"),
-        @Index(name = "inv_transaction_idx_state", columnList = "companyId,invHeader, state"),
+        @Index(name = "inv_transaction_idx_state", columnList = "companyId, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
