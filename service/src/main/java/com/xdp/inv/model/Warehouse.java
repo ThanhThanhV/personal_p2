@@ -94,6 +94,8 @@ public class Warehouse extends PersistableEntity<Long> {
         this.setSiteId(dto.getSiteId());
         this.setDescription(dto.getDescription());
         this.setType(dto.getType());
+        this.setPathCode(dto.getPathCode());
+        this.setPathName(dto.getPathName());
 
         // Update parent relationship if changed
         if (!java.util.Objects.equals(this.parentId, dto.getParentId())) {
