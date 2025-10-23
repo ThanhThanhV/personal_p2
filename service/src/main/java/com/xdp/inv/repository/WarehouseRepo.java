@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
@@ -146,11 +147,11 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             )
             SELECT DISTINCT ON (root_id)
                 root_id AS id,
-                full_path_code,
-                full_path_name
+                full_path_code AS path_code,
+                full_path_name AS path_name
             FROM warehouse_tree
             ORDER BY root_id, LENGTH(full_path) DESC
              """, nativeQuery = true)
-    List<Object[]> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
+    List<PathResponse> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
 }
