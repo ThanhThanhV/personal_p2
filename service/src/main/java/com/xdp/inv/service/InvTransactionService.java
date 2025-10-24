@@ -342,23 +342,33 @@ public class InvTransactionService {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = Set.of(invHeaderSiteId);
 
+        // Gan du lieu va Validate
         DTOs.forEach(dto -> {
-            Long locationId = dto.getLocationId();
+            Long id = dto.getId();
+            if (ObjectUtils.isNotEmpty(id)) {
+                invTransactionIds.add(id);
+            }
 
-            Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
-            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(locationId).ifPresent(warehouseIds::add);
+            Long itemId = dto.getItemId();
+            if (ObjectUtils.isEmpty(itemId)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+            }
+            itemIds.add(itemId);
+
+            Long locationId = dto.getLocationId();
+            if (ObjectUtils.isNotEmpty(locationId)) {
+                warehouseIds.add(locationId);
+            }
 
             WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                 Long warehouseId = warehouseResponse.getId();
+                if (ObjectUtils.isEmpty(warehouseId)) {
+                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                }
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
             }
-
-            // Validate
-            validate(dto);
         });
 
         // Lay du lieu cu de cap nhap
