@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.cache.WarehouseCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
@@ -17,6 +18,9 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -31,18 +35,19 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-@Service
 @Slf4j
+@Service
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseService {
 
-    @Autowired
-    private WarehouseRepo repo;
+    final WarehouseRepo repo;
 
-    @Autowired
-    private WarehouseCustomRepo customRepo;
+    final WarehouseCustomRepo customRepo;
 
-    @Autowired
-    private SiteService siteService;
+    final WarehouseCacheService warehouseCacheService;
+
+    final SiteService siteService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -218,7 +223,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
-        return customRepo.getListBy(context, search);
+        return warehouseCacheService.getListBy(context, search);
     }
 
     @Transactional(readOnly = true)

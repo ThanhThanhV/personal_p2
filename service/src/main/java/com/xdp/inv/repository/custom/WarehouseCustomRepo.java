@@ -45,6 +45,7 @@ public class WarehouseCustomRepo {
                               NULL::text AS parent_code,
                               NULL::text AS parent_name_x,
                               x.site_id,
+                              x.modified_date,
                               1          AS level
                            FROM {db_schema}.warehouse x
                            WHERE x.company_id = :cid
@@ -70,6 +71,7 @@ public class WarehouseCustomRepo {
                                   ct.code AS parent_code,
                                   ct.name AS parent_name_x,
                                   xx.site_id,
+                                  xx.modified_date,
                                   ct.level + 1
                            FROM {db_schema}.warehouse xx
                                     INNER JOIN WarehouseTree ct ON ct.id = xx.parent_id
@@ -115,6 +117,7 @@ public class WarehouseCustomRepo {
         dto.setParentCode(rs.getString("parent_code"));
         dto.setParentName(rs.getString("parent_name"));
         dto.setSiteId(rs.getLong("site_id"));
+        dto.setModifiedDate(rs.getTimestamp("modified_date"));
         /*dto.setIsLeaf(rs.getBoolean("is_leaf"));
         dto.setPolicy(rs.getString("policy"));
         dto.setDescription(rs.getString("description"));
