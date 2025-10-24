@@ -130,7 +130,7 @@ public abstract class BaseCacheService<T, ID> {
         RMapCache<ID, CacheEntry<T>> map = entityCache(context);
         CacheEntry<T> entry = map.get(id);
 
-        if (entry != null && !isOutdated(context, entry)) {
+        if (entry != null) {
             return entry.getData();
         }
 
@@ -174,7 +174,7 @@ public abstract class BaseCacheService<T, ID> {
         Map<ID, CacheEntry<T>> cached = map.getAll(new HashSet<>(ids));
 
         Set<ID> missing = ids.stream()
-                .filter(id -> !cached.containsKey(id) || isOutdated(context, cached.get(id)))
+                .filter(id -> !cached.containsKey(id))
                 .collect(Collectors.toSet());
 
         if (!missing.isEmpty()) {
@@ -250,8 +250,7 @@ public abstract class BaseCacheService<T, ID> {
     // ================ HELPER ==============================
     // ======================================================
 
-    public boolean isOutdated(RequestContext context, CacheEntry<?> entry) {
-        String key = getCacheName() + context.getCompanyId();
+    public boolean isOutdated(RequestContext context, CacheEntry<?> entry, String key) {
         Date now = normalizeDate(new Date());
 
         // Lấy thời điểm kiểm tra gần nhất

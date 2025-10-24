@@ -67,12 +67,12 @@ public class WarehouseCacheService extends BaseCacheService<WarehouseDTO, Long> 
 
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         if (ObjectUtils.isEmpty(search)) return List.of();
-        String payloadKey = getCacheName() + search.buildKey(context.getCompanyId());
+        String key = getCacheName() + search.buildKey(context.getCompanyId());
 
         RMapCache<String, CacheEntry<List<WarehouseDTO>>> cache = searchCache(context);
-        CacheEntry<List<WarehouseDTO>> entry = cache.get(payloadKey);
+        CacheEntry<List<WarehouseDTO>> entry = cache.get(key);
 
-        if (ObjectUtils.isEmpty(entry) || isOutdated(context, entry)) {
+        if (ObjectUtils.isEmpty(entry) || isOutdated(context, entry, key)) {
             List<WarehouseDTO> dbData = warehouseCustomRepo.getListBy(context, search);
             Date modifiedDate = dbData.stream()
                     .map(this::getLastModified)
@@ -80,7 +80,7 @@ public class WarehouseCacheService extends BaseCacheService<WarehouseDTO, Long> 
                     .max(Date::compareTo)
                     .orElse(new Date());
 
-            cache.put(payloadKey, new CacheEntry<>(dbData, null, modifiedDate),
+            cache.put(key, new CacheEntry<>(dbData, null, modifiedDate),
                     getTtl().toSeconds(), TimeUnit.SECONDS);
             dbData.forEach(i -> put(context, i));
             return dbData;
