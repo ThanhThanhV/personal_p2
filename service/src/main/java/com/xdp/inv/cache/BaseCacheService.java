@@ -278,9 +278,9 @@ public abstract class BaseCacheService<T, ID> {
 
         // Nếu DB mới hơn => cache đã lỗi thời
         boolean outdated = dbLast.after(entryLast);
-        if (outdated) {
+        /*if (outdated) {
             outdated = dbLast.after(entry.getCacheTime());
-        }
+        }*/
 
         // Nếu không lỗi thời => cập nhật snapshot = entryLast để lần sau khỏi bị lệch
         if (!outdated) {
