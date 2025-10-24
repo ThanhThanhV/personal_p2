@@ -615,6 +615,10 @@ public class InvTransactionService {
             allDTOs.addAll(grResponse.getListByTransactionIds());
         }
 
+        if (ObjectUtils.isEmpty(allDTOs)) {
+            throw new BusinessException(ValidationCode.not_found_data_save);
+        }
+
         Set<Long> itemIds = allDTOs.stream()
                 .map(GrTransactionDTO::getItemId)
                 .collect(Collectors.toSet());
