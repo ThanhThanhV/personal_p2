@@ -441,6 +441,7 @@ public class InvTransactionService {
                 }
             }
 
+            dto.setItemCode(item.getCode());
             double oldQuantity = 0D;
             InvTransaction invTransaction;
 
