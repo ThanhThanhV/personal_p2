@@ -29,6 +29,8 @@ public interface LotMasterResponse {
 
     String getLocationCode();
 
+    String getLocationName();
+
     Double getQuantity();
 
     Double getAvailable();
