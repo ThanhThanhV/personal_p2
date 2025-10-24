@@ -119,7 +119,7 @@ public class InvAccountingService {
     ) {
         String transCode = invHeader.getTransCode();
         String transaction = invHeader.getTransaction();
-        Long companyId = context.getCompanyId();
+        Long cid = context.getCompanyId();
 
         Set<Long> invTransactionIds = new HashSet<>();
 
@@ -127,19 +127,14 @@ public class InvAccountingService {
         boolean isCreditAccount = false;
 
         switch (ApplicationConstants.TransactionType.fromValue(transaction)) {
-            case GR -> isCreditAccount = true;
-            case ADJ -> {
-                if (StringUtils.startsWith(transCode, "IN")) {
-                    isCreditAccount = true;
-                }
-            }
+            case GR, ADJ_IN -> isCreditAccount = true;
         }
 
         // Lay thong tin Loai giao dich
         TransactionTypeDTO transactionTypeDTO = transactionTypeSharedService
-                .getList(companyId, context.getRequester(), "#", 1)
+                .getList(cid, context.getRequester(), "#", 1)
                 .stream()
-                .filter(item -> item.getType().equalsIgnoreCase(transCode))
+                .filter(item -> item.getCode().equalsIgnoreCase(transCode))
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found_data_transaction_type));
 
@@ -166,7 +161,7 @@ public class InvAccountingService {
             invAccountings.add(InvAccounting.of(context, transactionId, typeOpposite, itemAccountId, amount, descriptionOpposite));
         }
 
-        invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(companyId, invTransactionIds);
+        invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(cid, invTransactionIds);
         invAccountingRepo.saveAll(invAccountings);
     }
 
