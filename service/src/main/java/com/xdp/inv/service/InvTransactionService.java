@@ -1194,7 +1194,7 @@ public class InvTransactionService {
         if (ObjectUtils.isEmpty(invHeaderId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_inv_header_id);
         }
-        if (ObjectUtils.isEmpty(itemId) || ObjectUtils.isNotEmpty(itemCode)) {
+        if (ObjectUtils.isEmpty(itemId) || ObjectUtils.isEmpty(itemCode)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
         }
         if (ObjectUtils.isEmpty(siteId)) {
