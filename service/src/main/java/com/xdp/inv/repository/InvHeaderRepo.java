@@ -35,7 +35,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' IN :transactions OR ih.transaction IN :transaction)
+                AND ('#' IN :transactions OR ih.transaction IN :transactions)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
