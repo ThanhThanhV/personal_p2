@@ -250,44 +250,58 @@ public abstract class BaseCacheService<T, ID> {
     // ================ HELPER ==============================
     // ======================================================
 
-    public boolean isOutdated(RequestContext context, CacheEntry<?> entry) {
-        String key = getCacheName() + context.getCompanyId();
+    /**
+     * Kiểm tra cache có lỗi thời không.
+     * - Ưu tiên dùng snapshot trong 60s để tránh query DB liên tục.
+     * - Chỉ query DB khi hết 60s kể từ lần kiểm tra cuối cùng.
+     * - Cache chỉ bị coi là lỗi thời nếu DB có lastModified mới hơn.
+     */
+    public boolean isOutdated(RequestContext context, CacheEntry<?> entry, String key) {
         Date now = normalizeDate(new Date());
 
-        // Lấy thời điểm kiểm tra gần nhất
+        // Nếu entry hoặc lastModified rỗng => không thể so sánh => coi như hợp lệ
+        if (entry == null || entry.getLastModified() == null) return false;
+
+        // Lấy thời điểm kiểm tra gần nhất, mặc định là rất xa nếu chưa có
         Date lastCheck = lastCheckTime.getOrDefault(key, new Date(0));
         long diffSeconds = (now.getTime() - lastCheck.getTime()) / 1000;
 
-        // --- B1. Nếu mới check trong 60 giây => dùng snapshot ---
+        // --- B1. Trong vòng 60 giây => dùng snapshot ---
         if (diffSeconds < 60) {
             Date dbLastKnown = lastModifiedSnapshot.get(key);
-            if (dbLastKnown == null || entry.getLastModified() == null) return false;
-            // So sánh snapshot (dbLastKnown) với cache entry
-            return dbLastKnown.after(entry.getCacheTime());
+            if (dbLastKnown == null) return false;
+            // Nếu snapshot DB mới hơn thời điểm cache => cache lỗi thời
+            return dbLastKnown.after(entry.getLastModified());
         }
 
-        // --- B2. Nếu quá 60 giây => check lại DB ---
+        // --- B2. Hết hạn 60s => query DB thật ---
         Date dbLast = normalizeDate(getMaxLastModifiedDateInDB(context));
+        if (dbLast == null) {
+            // Không có dữ liệu DB => cập nhật check time để tránh spam
+            lastCheckTime.put(key, now);
+            return false;
+        }
 
         // Cập nhật snapshot và thời điểm check
         lastCheckTime.put(key, now);
         lastModifiedSnapshot.put(key, dbLast);
 
-        Date entryLast = normalizeDate(entry.getLastModified());
-        if (dbLast == null || entryLast == null) return false;
+        // --- B3. So sánh DB và cache ---
+        boolean outdated = dbLast.after(entry.getLastModified());
 
-        // Nếu DB mới hơn => cache đã lỗi thời
-        boolean outdated = dbLast.after(entryLast);
-        /*if (outdated) {
-            outdated = dbLast.after(entry.getCacheTime());
-        }*/
-
-        // Nếu không lỗi thời => cập nhật snapshot = entryLast để lần sau khỏi bị lệch
+        // Nếu không outdated => cập nhật snapshot bằng entry để đồng bộ
         if (!outdated) {
-            lastModifiedSnapshot.put(key, entryLast);
+            lastModifiedSnapshot.put(key, entry.getLastModified());
         }
 
         return outdated;
+    }
+
+    /**
+     * Overload mặc định dùng companyId làm key cache.
+     */
+    public boolean isOutdated(RequestContext context, CacheEntry<?> entry) {
+        return isOutdated(context, entry, getCacheName() + context.getCompanyId());
     }
 
     /**
