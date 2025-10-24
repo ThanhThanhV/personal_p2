@@ -285,6 +285,9 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public Stream<WarehouseResponse> findWarehouseByIds(RequestContext context, Set<Long> findIds) {
+        if (ObjectUtils.isEmpty(findIds)) {
+            return Stream.empty();
+        }
         return repo.findWarehouseByIds(context.getCompanyId(), findIds);
     }
 

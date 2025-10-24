@@ -343,6 +343,9 @@ public class InvTransactionService {
         Set<Long> siteIds = Set.of(invHeaderSiteId);
 
         DTOs.forEach(dto -> {
+            // Validate
+            validate(dto);
+
             Long locationId = dto.getLocationId();
 
             Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
@@ -463,8 +466,8 @@ public class InvTransactionService {
                 deleteLotByTranIds.add(invTransaction.getId());
             }
 
-            // Validate du lieu
-            validate(invTransaction);
+            // 1 lan nua Validate du lieu
+            validateConfirm(invTransaction);
 
             processEntities.add(invTransaction);
 
@@ -1171,30 +1174,43 @@ public class InvTransactionService {
     }
 
     private void validate(InvTransactionDTO dto) {
+        if (ObjectUtils.isEmpty(dto.getItemCode())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+        }
         validateBase(
                 dto.getInvHeaderId(),
                 dto.getItemId(),
-                dto.getItemCode(),
                 dto.getSiteId(),
                 dto.getWarehouseId()
         );
     }
 
-    private void validate(InvTransaction entity) {
+    private void validateConfirm(InvTransaction entity) {
         validateBase(
                 entity.getInvHeaderId(),
                 entity.getItemId(),
-                entity.getItemCode(),
                 entity.getSiteId(),
                 entity.getWarehouseId()
         );
     }
 
-    private void validateBase(Object invHeaderId, Object itemId, Object itemCode, Object siteId, Object warehouseId) {
+    private void validate(InvTransaction entity) {
+        if (ObjectUtils.isEmpty(entity.getItemCode())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+        }
+        validateBase(
+                entity.getInvHeaderId(),
+                entity.getItemId(),
+                entity.getSiteId(),
+                entity.getWarehouseId()
+        );
+    }
+
+    private void validateBase(Object invHeaderId, Object itemId, Object siteId, Object warehouseId) {
         if (ObjectUtils.isEmpty(invHeaderId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_inv_header_id);
         }
-        if (ObjectUtils.isEmpty(itemId) || ObjectUtils.isEmpty(itemCode)) {
+        if (ObjectUtils.isEmpty(itemId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
         }
         if (ObjectUtils.isEmpty(siteId)) {
