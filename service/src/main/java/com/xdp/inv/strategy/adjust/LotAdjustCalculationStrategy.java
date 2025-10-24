@@ -182,7 +182,7 @@ public class LotAdjustCalculationStrategy
 
             // Update totalAvailableByMap
             String itemSiteKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
-            double newAvailable = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
+            double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
 
