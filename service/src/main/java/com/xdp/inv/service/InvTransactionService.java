@@ -343,9 +343,6 @@ public class InvTransactionService {
         Set<Long> siteIds = Set.of(invHeaderSiteId);
 
         DTOs.forEach(dto -> {
-            // Validate
-            validate(dto);
-
             Long locationId = dto.getLocationId();
 
             Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
@@ -359,6 +356,9 @@ public class InvTransactionService {
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
             }
+
+            // Validate
+            validate(dto);
         });
 
         // Lay du lieu cu de cap nhap
