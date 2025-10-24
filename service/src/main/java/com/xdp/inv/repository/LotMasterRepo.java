@@ -127,39 +127,78 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm kiếm lot theo warehouse theo paging với bộ lọc tùy chọn
      */
-    @Query("""
-                SELECT
-                    lot.id AS id,
-                    lot.code AS code,
-                    lot.itemCode AS itemCode,
-                    item.name AS itemName,
-                    lot.itemId AS itemId,
-                    lot.receiverDate AS receiverDate,
-                    lot.siteId AS siteId,
-                    lot.warehouseId AS warehouseId,
-                    lot.expiredDate AS expiredDate,
-                    lot.locationId AS locationId,
-                    lot.locationCode AS locationCode,
-                    lot.quantity AS quantity,
-                    lot.unit AS unit,
-                    lot.available AS available,
-                    lot.totalAmount AS totalAmount,
-                    lot.unitCost AS unitCost,
-                    lot.status AS status
-                FROM LotMaster lot
-                LEFT JOIN Item item ON item.id = lot.itemId
-                WHERE lot.companyId = :companyId
-                  AND (-1 = :siteId OR lot.siteId = :siteId)
-                  AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)
-                  AND ('#' = :code OR lot.code LIKE CONCAT('%', :code, '%'))
-                  AND ('#' = :itemCode OR lot.itemCode LIKE CONCAT('%', :itemCode, '%'))
-                  AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expiredDate >= :fromExpired)
-                  AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expiredDate <= :toExpired)
-                  AND (-1 = :status OR lot.status = :status)
-                ORDER BY lot.createDate DESC
-            """)
+    @Query(
+            value = """
+                    SELECT
+                        lot.id AS id,
+                        lot.code AS code,
+                        lot.item_code AS itemCode,
+                        item.name AS itemName,
+                        lot.item_id AS itemId,
+                        lot.receiver_date AS receiverDate,
+                        lot.site_id AS siteId,
+                        lot.warehouse_id AS warehouseId,
+                        lot.expired_date AS expiredDate,
+                        lot.location_id AS locationId,
+                        lot.location_code AS locationCode,
+                        lot.quantity AS quantity,
+                        lot.unit AS unit,
+                        lot.available AS available,
+                        lot.total_amount AS totalAmount,
+                        lot.unit_cost AS unitCost,
+                        lot.status AS status,
+                        CASE
+                            WHEN w.path_name IS NOT NULL THEN
+                                CASE
+                                    WHEN POSITION('||' IN w.path_name) > 0 THEN
+                                        -- Lấy phần sau || đầu tiên, thay các || còn lại bằng ' > ', rồi nối ' > ' + w.name
+                                        CONCAT(
+                                            REPLACE(
+                                                SUBSTRING(w.path_name FROM POSITION('||' IN w.path_name) + 2),
+                                                '||',
+                                                ' > '
+                                            ),
+                                            ' > ',
+                                            w.name
+                                        )
+                                    ELSE
+                                        -- Không có '||' -> chỉ lấy w.name (đã cắt hết phần đầu)
+                                        w.name
+                                END
+                            ELSE
+                                w.name
+                        END AS locationName
+                    FROM scm_inv_service.lot_master lot
+                    LEFT JOIN scm_inv_service.item ON item.id = lot.item_id
+                    LEFT JOIN scm_inv_service.warehouse w ON w.id = lot.location_id
+                    WHERE lot.company_id = :cid
+                      AND (-1 = :siteId OR lot.site_id = :siteId)
+                      AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
+                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
+                      AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (-1 = :status OR lot.status = :status)
+                    ORDER BY lot.create_date DESC
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM scm_inv_service.lot_master lot
+                    LEFT JOIN scm_inv_service.item ON item.id = lot.item_id
+                    LEFT JOIN scm_inv_service.warehouse w ON w.id = lot.location_id
+                    WHERE lot.company_id = :cid
+                      AND (-1 = :siteId OR lot.site_id = :siteId)
+                      AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
+                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
+                      AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (-1 = :status OR lot.status = :status)
+                    """,
+            nativeQuery = true
+    )
     Page<LotMasterResponse> findByWarehouse(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("code") String code,
