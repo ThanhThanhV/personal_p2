@@ -238,7 +238,7 @@ public class LotTransferCalculationStrategy
 
                 // Update totalAvailableByMap
                 // String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
-                // double available = Optional.ofNullable(itemWarehouseDTO.getAvailable()).orElse(0D);
+                // double available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
                 // totalAvailableByMap.merge(itemSiteKey, available, Double::sum);
             }
         });
