@@ -212,6 +212,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     public void update(RequestContext context, InvTransactionDTO dto) {
         this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
+        this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
         //this.fromSite = dto.getFromSite();
