@@ -35,7 +35,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' = :transaction OR ih.transaction = :transaction)
+                AND ('#' IN :transactions OR ih.transaction IN :transaction)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
@@ -45,7 +45,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     Page<InvHeader> search(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("transaction") String transaction,
+            @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
@@ -65,7 +65,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                 )
-                AND ('#' = :transaction OR ih.transaction = :transaction)
+                AND ('#' IN :transactions OR ih.transaction IN :transactions)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
@@ -75,7 +75,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeader> search(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("transaction") String transaction,
+            @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,

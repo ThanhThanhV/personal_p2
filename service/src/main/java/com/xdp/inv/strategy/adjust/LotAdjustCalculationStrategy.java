@@ -70,7 +70,7 @@ public class LotAdjustCalculationStrategy
         Set<Long> warehouseIds = new HashSet<>();
 
         // Lay command tu transCode
-        String command = ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransCode())
+        String command = ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction())
                 .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
                         ? ApplicationConstants.Command.INCREASE.name()
                         : ApplicationConstants.Command.DECREASE.name())
