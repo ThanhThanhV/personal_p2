@@ -5,12 +5,14 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -118,6 +120,47 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
 
     List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
+
+    @Query("""
+                SELECT MAX(wh.modifiedDate)
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+            """)
+    Date getMaxLastModifiedDate(@Param("cid") Long cid);
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
+                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+                  AND (wh.id IN :ids)
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getByIds(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
+                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+                  AND (wh.code IN :codes)
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getByCodes(
+            @Param("cid") Long cid,
+            @Param("codes") Set<String> codes
+    );
 
     @Query(value = """
              WITH RECURSIVE warehouse_tree AS (

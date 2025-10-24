@@ -4,6 +4,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.Date;
 import java.util.Map;
 
 @Setter
@@ -64,5 +65,22 @@ public class WarehouseDTO extends XDPBaseDTO {
     Map<String, Object> location;
 
     String description;
+
+    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, Long parentId,
+                        String pathCode, String pathName, Integer level, String description,
+                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.name = name;
+        this.type = type;
+        this.siteId = siteId;
+        this.parentId = parentId;
+        this.pathCode = pathCode;
+        this.pathName = pathName;
+        this.level = level;
+        this.description = description;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
 
 }
