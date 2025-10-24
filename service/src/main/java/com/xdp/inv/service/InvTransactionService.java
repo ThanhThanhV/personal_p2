@@ -1174,9 +1174,6 @@ public class InvTransactionService {
     }
 
     private void validate(InvTransactionDTO dto) {
-        if (ObjectUtils.isEmpty(dto.getItemCode())) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
-        }
         validateBase(
                 dto.getInvHeaderId(),
                 dto.getItemId(),
