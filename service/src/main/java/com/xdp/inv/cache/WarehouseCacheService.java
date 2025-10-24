@@ -74,11 +74,7 @@ public class WarehouseCacheService extends BaseCacheService<WarehouseDTO, Long> 
 
         if (ObjectUtils.isEmpty(entry) || isOutdated(context, entry, key)) {
             List<WarehouseDTO> dbData = warehouseCustomRepo.getListBy(context, search);
-            Date modifiedDate = dbData.stream()
-                    .map(this::getLastModified)
-                    .filter(Objects::nonNull)
-                    .max(Date::compareTo)
-                    .orElse(new Date());
+            Date modifiedDate = getMaxLastModifiedDateInDB(context);
 
             cache.put(key, new CacheEntry<>(dbData, null, modifiedDate),
                     getTtl().toSeconds(), TimeUnit.SECONDS);
