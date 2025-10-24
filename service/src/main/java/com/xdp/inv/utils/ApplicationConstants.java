@@ -163,6 +163,8 @@ public class ApplicationConstants extends Constants {
         GI("GI"),
         GR("GR"),
         ADJ("ADJ"),
+        ADJ_IN("ADJ-IN"),
+        ADJ_OUT("ADJ-OUT"),
         TRN("TRN"),
         TRANSFER("TRANSFER");
 

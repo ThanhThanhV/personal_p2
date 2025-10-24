@@ -1,6 +1,7 @@
 package com.xdp.inv.strategy;
 
 import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -28,6 +30,10 @@ public class CalculationStrategyFactory {
             String type,
             Function<CalculationStrategy<T>, Map<String, Object>> action
     ) {
+        if (Objects.equals(type, ApplicationConstants.TransactionType.ADJ_IN.getValue())
+                || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
+            type = type.split("-")[0];
+        }
         CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
         if (ObjectUtils.isEmpty(strategy)) {
             throw new BusinessException("---> Unsupported type: " + type);

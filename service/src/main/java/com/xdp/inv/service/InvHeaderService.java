@@ -154,7 +154,7 @@ public class InvHeaderService {
         InvHeaderSearch.setDefaultData(search);
         return repo.search(
                 context.getCompanyId(), search.getKeyword(),
-                search.getTransaction(), search.getTranTypes(),
+                search.getTransactions(), search.getTranTypes(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
                 pageable
@@ -340,7 +340,7 @@ public class InvHeaderService {
         } else {
             invHeaders = repo.search(
                     context.getCompanyId(), search.getKeyword(),
-                    search.getTransaction(), search.getTranTypes(),
+                    search.getTransactions(), search.getTranTypes(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
             );

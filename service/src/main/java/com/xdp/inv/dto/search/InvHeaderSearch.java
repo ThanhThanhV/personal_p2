@@ -20,7 +20,7 @@ public class InvHeaderSearch {
     @Builder.Default
     String keyword = "#";
 
-    String transaction;
+    Set<String> transactions;
 
     // Ma loai giao dich
     @Builder.Default
@@ -67,10 +67,10 @@ public class InvHeaderSearch {
         }
 
         // transaction
-        if (search.getTransaction() == null || search.getTransaction().isEmpty()) {
-            search.setTransaction(ApplicationConstants.Symbol.HASHTAG.getValue());
+        if (search.getTransactions() == null || search.getTransactions().isEmpty()) {
+            search.setTransactions(Set.of(ApplicationConstants.Symbol.HASHTAG.getValue()));
         } else {
-            search.setTransaction(search.getTransaction());
+            search.setTransactions(search.getTransactions());
         }
 
         // transCode
