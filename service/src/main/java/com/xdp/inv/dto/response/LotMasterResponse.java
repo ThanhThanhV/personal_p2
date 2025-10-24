@@ -25,7 +25,9 @@ public interface LotMasterResponse {
 
     Date getExpiredDate();
 
-    String getLocation();
+    Long getLocationId();
+
+    String getLocationCode();
 
     Double getQuantity();
 
@@ -38,4 +40,5 @@ public interface LotMasterResponse {
     String getUnit();
 
     Double getUnitCost();
+
 }
