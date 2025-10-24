@@ -183,7 +183,7 @@ public class GoodsIssuesCalculationStrategy
         List<LotMasterDTO> processLotMasters = new ArrayList<>(updateLotMasterDTOByMap.values());
 
         // Du lieu ItemWarehouse can xu ly
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
         boolean isError = result.get("status").equals("error");
         if (isError) {

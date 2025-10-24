@@ -140,7 +140,7 @@ public class GoodsReceiveCalculationStrategy
         });
 
         // Du lieu ItemWarehouse can xu ly
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
         // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {

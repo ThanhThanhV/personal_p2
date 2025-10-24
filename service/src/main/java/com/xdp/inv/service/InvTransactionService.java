@@ -1174,6 +1174,7 @@ public class InvTransactionService {
         validateBase(
                 dto.getInvHeaderId(),
                 dto.getItemId(),
+                dto.getItemCode(),
                 dto.getSiteId(),
                 dto.getWarehouseId()
         );
@@ -1183,16 +1184,17 @@ public class InvTransactionService {
         validateBase(
                 entity.getInvHeaderId(),
                 entity.getItemId(),
+                entity.getItemCode(),
                 entity.getSiteId(),
                 entity.getWarehouseId()
         );
     }
 
-    private void validateBase(Object invHeaderId, Object itemId, Object siteId, Object warehouseId) {
+    private void validateBase(Object invHeaderId, Object itemId, Object itemCode, Object siteId, Object warehouseId) {
         if (ObjectUtils.isEmpty(invHeaderId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_inv_header_id);
         }
-        if (ObjectUtils.isEmpty(itemId)) {
+        if (ObjectUtils.isEmpty(itemId) || ObjectUtils.isNotEmpty(itemCode)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
         }
         if (ObjectUtils.isEmpty(siteId)) {

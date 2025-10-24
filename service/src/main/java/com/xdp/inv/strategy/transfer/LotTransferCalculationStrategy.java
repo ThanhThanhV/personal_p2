@@ -244,7 +244,7 @@ public class LotTransferCalculationStrategy
         });
 
         // Du lieu ItemWarehouse can xu ly
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
         // Xu ly InvTransaction de tinh gia trung binh
         // Cung nha may vi the thang nay co the khong xu ly

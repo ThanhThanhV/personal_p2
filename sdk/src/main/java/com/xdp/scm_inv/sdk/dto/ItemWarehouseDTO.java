@@ -5,6 +5,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.Objects;
 
 @Setter
 @Getter
@@ -82,6 +83,21 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.maxOnHand = maxOnHand;
         this.allocated = allocated;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof ItemWarehouseDTO that)) return false;
+        return Objects.equals(unit, that.unit)
+                && Objects.equals(itemId, that.itemId)
+                && Objects.equals(siteId, that.siteId)
+                && Objects.equals(warehouseId, that.warehouseId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(unit, itemId, siteId, warehouseId);
     }
 
 }
