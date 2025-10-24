@@ -342,17 +342,30 @@ public class InvTransactionService {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = Set.of(invHeaderSiteId);
 
+        // Gan du lieu va Validate
         DTOs.forEach(dto -> {
-            Long locationId = dto.getLocationId();
+            Long id = dto.getId();
+            if (ObjectUtils.isNotEmpty(id)) {
+                invTransactionIds.add(id);
+            }
 
-            Optional.ofNullable(dto.getId()).ifPresent(invTransactionIds::add);
-            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(locationId).ifPresent(warehouseIds::add);
+            Long itemId = dto.getItemId();
+            if (ObjectUtils.isEmpty(itemId)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+            }
+            itemIds.add(itemId);
+
+            Long locationId = dto.getLocationId();
+            if (ObjectUtils.isNotEmpty(locationId)) {
+                warehouseIds.add(locationId);
+            }
 
             WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                 Long warehouseId = warehouseResponse.getId();
+                if (ObjectUtils.isEmpty(warehouseId)) {
+                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                }
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
             }
@@ -463,8 +476,8 @@ public class InvTransactionService {
                 deleteLotByTranIds.add(invTransaction.getId());
             }
 
-            // Validate du lieu
-            validate(invTransaction);
+            // 1 lan nua Validate du lieu
+            validateConfirm(invTransaction);
 
             processEntities.add(invTransaction);
 
@@ -1174,27 +1187,37 @@ public class InvTransactionService {
         validateBase(
                 dto.getInvHeaderId(),
                 dto.getItemId(),
-                dto.getItemCode(),
                 dto.getSiteId(),
                 dto.getWarehouseId()
         );
     }
 
-    private void validate(InvTransaction entity) {
+    private void validateConfirm(InvTransaction entity) {
         validateBase(
                 entity.getInvHeaderId(),
                 entity.getItemId(),
-                entity.getItemCode(),
                 entity.getSiteId(),
                 entity.getWarehouseId()
         );
     }
 
-    private void validateBase(Object invHeaderId, Object itemId, Object itemCode, Object siteId, Object warehouseId) {
+    private void validate(InvTransaction entity) {
+        if (ObjectUtils.isEmpty(entity.getItemCode())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+        }
+        validateBase(
+                entity.getInvHeaderId(),
+                entity.getItemId(),
+                entity.getSiteId(),
+                entity.getWarehouseId()
+        );
+    }
+
+    private void validateBase(Object invHeaderId, Object itemId, Object siteId, Object warehouseId) {
         if (ObjectUtils.isEmpty(invHeaderId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_inv_header_id);
         }
-        if (ObjectUtils.isEmpty(itemId) || ObjectUtils.isEmpty(itemCode)) {
+        if (ObjectUtils.isEmpty(itemId)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
         }
         if (ObjectUtils.isEmpty(siteId)) {
