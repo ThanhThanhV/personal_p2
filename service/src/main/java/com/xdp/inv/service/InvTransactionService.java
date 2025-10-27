@@ -312,7 +312,7 @@ public class InvTransactionService {
 
         if (allowedTransactions.contains(invHeaderTransaction)) {
             if (ObjectUtils.isEmpty(invHeaderSiteId)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+                throw new BusinessException(ValidationCode.inv_header_validate_required_site_id);
             }
 
             // Kiem tra ton tai SiteId
@@ -447,8 +447,6 @@ public class InvTransactionService {
             Long id = dto.getId();
 
             Long itemId = dto.getItemId();
-            Long siteId = dto.getSiteId();
-            Long warehouseId = dto.getWarehouseId();
             Long locationId = dto.getLocationId();
 
             Item item = itemByMap.get(itemId);
@@ -458,17 +456,7 @@ public class InvTransactionService {
                         ValidationCode.item_not_found_or_inactive
                 );
             }
-
-            Long lotId = dto.getLotId();
-            if (processTransGI && ObjectUtils.isNotEmpty(lotId)) {
-                LotMaster lotMaster = lotMasterByMap.get(itemId);
-                if (ObjectUtils.isEmpty(lotMaster)) {
-                    handleInfoMessages(
-                            showError, infoMessages, id, "lotMaster",
-                            ValidationCode.lot_master_validate_not_found
-                    );
-                }
-            }
+            String pricingMethod = item.getPricingMethod();
 
             if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(dto.getLocationCode())) {
                 Warehouse location = warehouseByMap.get(locationId);
@@ -531,6 +519,23 @@ public class InvTransactionService {
                     }
                 }
 
+                Long lotId = dto.getLotId();
+                if (ObjectUtils.isNotEmpty(lotId)) {
+                    LotMaster lotMaster = lotMasterByMap.get(lotId);
+                    if (ObjectUtils.isEmpty(lotMaster)) {
+                        handleInfoMessages(
+                                showError, infoMessages, id, "lotMaster",
+                                ValidationCode.lot_master_validate_not_found
+                        );
+                    }
+                    if (!Objects.equals(pricingMethod, PricingMethod.LOT.name())) {
+                        handleInfoMessages(
+                                showError, infoMessages, id, "item",
+                                ValidationCode.item_validate_check_with_pricing_method_lot
+                        );
+                    }
+                }
+
                 // Cap nhap so luong kho
                 itemWarehouseService.updateWarehouseQuantity(
                         context, showError, infoMessages, itemWarehouseByMap, id, baseUnit,
@@ -541,7 +546,7 @@ public class InvTransactionService {
 
                 // Cap nhap so luong Lot
                 lotService.processUpdateLot(
-                        context, showError, infoMessages, id, itemId, siteId, warehouseId, item.getPricingMethod(),
+                        context, showError, infoMessages, dto, pricingMethod,
                         baseQuantity, invHeader, invTransaction, lotMasters,
                         lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
                 );
@@ -888,12 +893,15 @@ public class InvTransactionService {
             );
 
             // Cap nhap so luong Lot
-            lotService.processUpdateLot(
-                    context, false, new HashMap<>(), invTransaction.getId(),
-                    itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
+            double remainQuantity = lotService.processUpdateLot(
+                    context, itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
                     baseQuantity, invHeader, invTransaction, lotMasters,
                     lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
             );
+
+            if (remainQuantity > 0) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+            }
         }
 
         // Tinh tong

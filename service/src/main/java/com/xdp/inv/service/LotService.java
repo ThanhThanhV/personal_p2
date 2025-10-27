@@ -16,10 +16,12 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -65,7 +67,7 @@ public class LotService {
         List<LotMasterRequest> itemTransactions = lotMasterRepo.findItemTransactionsWithItemForLot(context.getCompanyId(), invHeader.getId());
         List<LotHistory> histories = new ArrayList<>();
         if (itemTransactions.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_item_not_found);
+            throw new BusinessException(ValidationCode.lot_item_not_found);
         }
         List<LotMaster> lotMasters = new ArrayList<>();
         itemTransactions.forEach(transaction -> {
@@ -118,7 +120,7 @@ public class LotService {
         try {
             return generateCode(context, Map.of("ITEM", request.getItemCode()));
         } catch (Exception e) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+            throw new BusinessException(ValidationCode.code_generator_not_found);
         }
     }
 
@@ -126,7 +128,7 @@ public class LotService {
         try {
             return generateCode(context, Map.of("ITEM", request.getItemCode()));
         } catch (Exception e) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+            throw new BusinessException(ValidationCode.code_generator_not_found);
         }
     }
 
@@ -139,7 +141,7 @@ public class LotService {
             );
             // return codeGeneratorService.generateCode(context, "Lot", null, request);
         } catch (Exception e) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.code_generator_not_found);
+            throw new BusinessException(ValidationCode.code_generator_not_found);
         }
     }
 
@@ -150,7 +152,7 @@ public class LotService {
     public Map<String, Object> splitLot(RequestContext context, List<LotSplitRequest> requests) {
         // Validate split sources
         if (requests == null || requests.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_split_sources_required);
+            throw new BusinessException(ValidationCode.lot_split_sources_required);
         }
         Map<Long, Object> error = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
@@ -162,7 +164,7 @@ public class LotService {
             splitRequest.setQuantity(sourceLot.getAvailable());
             splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
-                error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ApplicationConstants.ValidationCode.lot_insufficient_quantity.getMsg())));
+                error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ValidationCode.lot_insufficient_quantity.getMsg())));
             }
             // Create split lot master
             List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest, histories);
@@ -197,7 +199,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public LotMaster getLotById(RequestContext context, Long id) throws BusinessException {
-        return lotMasterRepo.getById(context.getCompanyId(), id).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.lot_not_found));
+        return lotMasterRepo.getById(context.getCompanyId(), id).orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
     }
 
     @Transactional(readOnly = true)
@@ -216,7 +218,7 @@ public class LotService {
     @Transactional
     public void transferLots(RequestContext context, LotTransferRequest request) {
         if (request.getSources().size() < 2) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_minimum_required);
+            throw new BusinessException(ValidationCode.lot_merge_minimum_required);
         }
         Set<String> codes = new HashSet<>();
         List<LotHistory> lotHistories = new ArrayList<>();
@@ -242,7 +244,7 @@ public class LotService {
             // Tính toán số lượng transfer dựa trên type (UNIT hoặc PERCENT)
             Long transferQuantity = calculateTransferQuantity(source, transferItem);
             if (source.getAvailable() < transferQuantity) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
+                throw new BusinessException(ValidationCode.lot_transfer_not_enough);
             }
             Double newUnitCost = calculateTransferUnitCost(sources, sourceMapping, request.getPriceMethod());
             if (newUnitCost == null) {
@@ -253,7 +255,7 @@ public class LotService {
             codes.add(source.getItemCode());
         });
         if (codes.size() > 1) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
+            throw new BusinessException(ValidationCode.lot_merge_incompatible);
         }
 
         // Tao lich su cho lot dich
@@ -312,7 +314,7 @@ public class LotService {
                 // Trường hợp PERCENT: quantity là phần trăm (0-100)
                 double percent = transferItem.getQuantity();
                 if (percent <= 0 || percent > 100) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request, "Percent must be between 0 and 100");
+                    throw new BusinessException(ValidationCode.invalid_request, "Percent must be between 0 and 100");
                 }
                 // Tính số lượng dựa trên phần trăm của available
                 long percentQuantity = Math.round(lot.getOldAvailable() * percent / 100.0);
@@ -475,7 +477,7 @@ public class LotService {
     @Transactional
     public void adjustMultipleLots(RequestContext context, List<LotAdjustmentRequest> adjustments) {
         if (adjustments == null || adjustments.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            throw new BusinessException(ValidationCode.request_required);
         }
 
         List<LotMaster> lotsToUpdate = new ArrayList<>();
@@ -503,7 +505,7 @@ public class LotService {
     @Transactional
     public void closeMultipleLots(RequestContext context, List<LotCloseRequest> closeRequests) {
         if (closeRequests == null || closeRequests.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            throw new BusinessException(ValidationCode.request_required);
         }
 
         List<LotMaster> lotsToClose = new ArrayList<>();
@@ -540,7 +542,7 @@ public class LotService {
         if (validationRules.isSameItemRequired()) {
             Set<Long> itemIds = lots.stream().map(LotMaster::getItemId).collect(Collectors.toSet());
             if (itemIds.size() > 1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_merge_incompatible);
+                throw new BusinessException(ValidationCode.lot_merge_incompatible);
             }
         }
 
@@ -548,7 +550,7 @@ public class LotService {
         if (validationRules.isSameSiteRequired()) {
             Set<Long> siteIds = lots.stream().map(LotMaster::getSiteId).collect(Collectors.toSet());
             if (siteIds.size() > 1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.request_invalid);
             }
         }
 
@@ -556,7 +558,7 @@ public class LotService {
         if (validationRules.isSameWarehouseRequired()) {
             Set<Long> warehouseIds = lots.stream().map(LotMaster::getWarehouseId).collect(Collectors.toSet());
             if (warehouseIds.size() > 1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.request_invalid);
             }
         }
 
@@ -564,7 +566,7 @@ public class LotService {
         if (validationRules.isActiveStatusRequired()) {
             boolean hasInactiveLot = lots.stream().anyMatch(lot -> lot.getStatus().equals(ApplicationConstants.ENTITY_INACTIVE));
             if (hasInactiveLot) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.request_invalid);
             }
         }
     }
@@ -698,7 +700,7 @@ public class LotService {
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            throw new BusinessException(ValidationCode.lot_not_found);
         }
 
         List<LotHistory> lotHistories = new ArrayList<>();
@@ -775,7 +777,7 @@ public class LotService {
                 context.getCompanyId(), invHeaderId, ApplicationConstants.STATUS_NEW);
 
         if (reservedActions.isEmpty()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            throw new BusinessException(ValidationCode.lot_not_found);
         }
 
         // Group by item/warehouse/site/unit for ItemWarehouse updates
@@ -851,11 +853,8 @@ public class LotService {
         return result;
     }
 
-    public void processUpdateLot(
+    public double processUpdateLot(
             RequestContext context,
-            boolean showError,
-            Map<Long, List<InfoMessageDTO>> infoMessages,
-            Long id,
             Long itemId,
             Long siteId,
             Long warehouseId,
@@ -920,13 +919,62 @@ public class LotService {
             invTransaction.setLotId(lot.getId());
         }
 
-        if (remainQuantity > 0) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "quantity",
-                    ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+        return remainQuantity;
+    }
+
+    public void processUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO dto,
+            String pricingMethod,
+            double baseQuantity,
+            InvHeader invHeader,
+            InvTransaction invTransaction,
+            List<LotMaster> lotMasters,
+            List<LotHistory> lotHistories,
+            List<LotTransaction> lotTransactions,
+            Map<Long, Double> lotAvailableByMap,
+            Map<String, ItemSite> itemSiteByMap
+    ) {
+        Long lotId = dto.getLotId();
+        Long id = dto.getId();
+
+        // Neu co du lieu thi la Dich danh
+        if (ObjectUtils.isNotEmpty(lotId)) {
+            if (!Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name())) {
+                return;
+            }
+            lotMasters.forEach(lot -> {
+                if (!Objects.equals(lot.getId(), lotId)) {
+                    return;
+                }
+
+                double available = lot.getAvailable();
+                double newAvailable = available - baseQuantity;
+                if (newAvailable < 0) {
+                    handleInfoMessages(
+                            showError, infoMessages, id, "remainQuantity",
+                            ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+                    );
+                }
+            });
+        } else {
+            double remainQuantity = processUpdateLot(
+                    context, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
+                    baseQuantity, invHeader, invTransaction, lotMasters,
+                    lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
             );
+
+            if (remainQuantity > 0) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "remainQuantity",
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+                );
+            }
         }
     }
+
 
     private Double getPriceByMethod(LotMaster lot, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
         String itemSiteKey = StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
