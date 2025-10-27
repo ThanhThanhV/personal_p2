@@ -15,6 +15,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
@@ -41,6 +42,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ApplicationConstants.*;
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
 @Slf4j
@@ -288,7 +290,11 @@ public class InvTransactionService {
     }
 
     @Transactional
-    public void processSave(RequestContext context, Long invHeaderId, InvTransactionRequest request) {
+    public Map<Long, List<InfoMessageDTO>> processSave(RequestContext context, Long invHeaderId, InvTransactionRequest request) {
+        boolean showError = request.isShowError();
+        // Thong tin loi
+        Map<Long, List<InfoMessageDTO>> infoMessages = new LinkedHashMap<>();
+
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
 
         // Chi xoa duoc khi PO Header o trang thai MOI
@@ -306,7 +312,7 @@ public class InvTransactionService {
 
         if (allowedTransactions.contains(invHeaderTransaction)) {
             if (ObjectUtils.isEmpty(invHeaderSiteId)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+                throw new BusinessException(ValidationCode.inv_header_validate_required_site_id);
             }
 
             // Kiem tra ton tai SiteId
@@ -322,14 +328,12 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        // Xoa du lieu InvTransaction va InvAccounting
-        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
+        // Xoa du lieu InvTransaction va InvAccounting (Xu ly chi xoa thi xoa xong dung ham luon)
+        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L) && ObjectUtils.isEmpty(DTOs)) {
             invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
             invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
-        }
 
-        if (ObjectUtils.isEmpty(DTOs)) {
-            return;
+            return new HashMap<>();
         }
 
         Set<Long> locationIds = DTOs.stream().map(InvTransactionDTO::getLocationId).collect(Collectors.toSet());
@@ -351,7 +355,10 @@ public class InvTransactionService {
 
             Long itemId = dto.getItemId();
             if (ObjectUtils.isEmpty(itemId)) {
-                throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
+                handleInfoMessages(
+                        showError, infoMessages, id, "item",
+                        ValidationCode.inv_header_validate_required_item_id
+                );
             }
             itemIds.add(itemId);
 
@@ -364,7 +371,10 @@ public class InvTransactionService {
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                 Long warehouseId = warehouseResponse.getId();
                 if (ObjectUtils.isEmpty(warehouseId)) {
-                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                    handleInfoMessages(
+                            showError, infoMessages, id, "warehouse",
+                            ValidationCode.inv_header_validate_required_warehouse_id
+                    );
                 }
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
@@ -391,6 +401,7 @@ public class InvTransactionService {
 
         // Lay thong tin Lot (Mac dinh la FIFO)
         List<LotMaster> lotMasters = new ArrayList<>();
+        Map<Long, LotMaster> lotMasterByMap = new HashMap<>();
 
         // Lay thong tin So kha dung cua Lot dang Pick
         Map<Long, Double> lotAvailableByMap = new HashMap<>();
@@ -413,7 +424,9 @@ public class InvTransactionService {
                     ));
 
             // Lay thong tin Lot (Mac dinh la FIFO)
-            lotMasters = lotMasterRepo.findDataBy(context.getCompanyId(), itemIds, siteIds, warehouseIds).toList();
+            lotMasterByMap = lotMasterRepo.findDataBy(context.getCompanyId(), itemIds, siteIds, warehouseIds)
+                    .peek(lotMasters::add)
+                    .collect(Collectors.toMap(LotMaster::getId, Function.identity(), (a, b) -> a));
 
             // Lay thong tin So kha dung cua Lot dang Pick
             lotAvailableByMap = lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
@@ -431,17 +444,19 @@ public class InvTransactionService {
         Set<Long> deleteLotByTranIds = new HashSet<>();
 
         for (InvTransactionDTO dto : DTOs) {
-            boolean isNew = ObjectUtils.isEmpty(dto.getId());
+            Long id = dto.getId();
 
             Long itemId = dto.getItemId();
-            Long siteId = dto.getSiteId();
-            Long warehouseId = dto.getWarehouseId();
             Long locationId = dto.getLocationId();
 
             Item item = itemByMap.get(itemId);
             if (ObjectUtils.isEmpty(item)) {
-                throw new BusinessException(ValidationCode.item_not_found_or_inactive);
+                handleInfoMessages(
+                        showError, infoMessages, id, "item",
+                        ValidationCode.item_not_found_or_inactive
+                );
             }
+            String pricingMethod = item.getPricingMethod();
 
             if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(dto.getLocationCode())) {
                 Warehouse location = warehouseByMap.get(locationId);
@@ -456,19 +471,15 @@ public class InvTransactionService {
 
             dto.setItemCode(item.getCode());
             double oldQuantity = 0D;
-            InvTransaction invTransaction;
 
-            if (isNew) {
+            InvTransaction invTransaction = existTransactionByMap.get(id);
+            if (ObjectUtils.isEmpty(invTransaction)) {
                 dto.setCode(generateCode(context, invHeader));
                 dto.setSiteId(invHeader.getSiteId());
                 dto.setInvHeaderId(invHeaderId);
 
                 invTransaction = InvTransaction.of(context, dto);
             } else {
-                invTransaction = existTransactionByMap.get(dto.getId());
-                if (ObjectUtils.isEmpty(invTransaction)) {
-                    throw new BusinessException(ValidationCode.not_found);
-                }
                 oldQuantity = invTransaction.getQuantity();
                 invTransaction.update(context, dto);
 
@@ -477,7 +488,7 @@ public class InvTransactionService {
             }
 
             // 1 lan nua Validate du lieu
-            validateConfirm(invTransaction);
+            validateConfirm(showError, infoMessages, invTransaction);
 
             processEntities.add(invTransaction);
 
@@ -501,14 +512,33 @@ public class InvTransactionService {
                     baseUnit = item.getUnit();
 
                     if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
-                        throw new BusinessException(ValidationCode.request_invalid,
-                                "Failed to convert quantity to base unit");
+                        handleInfoMessages(
+                                showError, infoMessages, id, "quantity",
+                                ValidationCode.request_invalid
+                        );
+                    }
+                }
+
+                Long lotId = dto.getLotId();
+                if (ObjectUtils.isNotEmpty(lotId)) {
+                    LotMaster lotMaster = lotMasterByMap.get(lotId);
+                    if (ObjectUtils.isEmpty(lotMaster)) {
+                        handleInfoMessages(
+                                showError, infoMessages, id, "lotMaster",
+                                ValidationCode.lot_master_validate_not_found
+                        );
+                    }
+                    if (!Objects.equals(pricingMethod, PricingMethod.LOT.name())) {
+                        handleInfoMessages(
+                                showError, infoMessages, id, "item",
+                                ValidationCode.item_validate_check_with_pricing_method_lot
+                        );
                     }
                 }
 
                 // Cap nhap so luong kho
                 itemWarehouseService.updateWarehouseQuantity(
-                        context, itemWarehouseByMap, baseUnit,
+                        context, showError, infoMessages, itemWarehouseByMap, id, baseUnit,
                         dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
                         baseQuantity, oldQuantity,
                         itemWarehouseHistories
@@ -516,11 +546,16 @@ public class InvTransactionService {
 
                 // Cap nhap so luong Lot
                 lotService.processUpdateLot(
-                        context, itemId, siteId, warehouseId, item.getPricingMethod(),
+                        context, showError, infoMessages, dto, pricingMethod,
                         baseQuantity, invHeader, invTransaction, lotMasters,
                         lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
                 );
             }
+        }
+
+        // Neu co loi tra ra loi
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            return infoMessages;
         }
 
         // Xu ly luu thong tin account
@@ -531,6 +566,12 @@ public class InvTransactionService {
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
         // Save InvHeader
         invHeaderRepo.save(invHeader);
+
+        // Xoa du lieu InvTransaction va InvAccounting
+        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L) && ObjectUtils.isNotEmpty(DTOs)) {
+            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+            invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
+        }
 
         if (processTransGI) {
             // Xoa du lieu Lot Transactionn neu co (Danh cho xuat kho)
@@ -557,6 +598,8 @@ public class InvTransactionService {
         }
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
+
+        return infoMessages;
     }
 
     /**
@@ -843,18 +886,22 @@ public class InvTransactionService {
 
             // Cap nhap so luong kho
             itemWarehouseService.updateWarehouseQuantity(
-                    context, itemWarehouseByMap, baseUnit,
-                    dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
+                    context, false, new HashMap<>(), itemWarehouseByMap, invTransaction.getId(),
+                    baseUnit, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
                     baseQuantity, oldQuantity,
                     itemWarehouseHistories
             );
 
             // Cap nhap so luong Lot
-            lotService.processUpdateLot(
+            double remainQuantity = lotService.processUpdateLot(
                     context, itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
                     baseQuantity, invHeader, invTransaction, lotMasters,
                     lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
             );
+
+            if (remainQuantity > 0) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+            }
         }
 
         // Tinh tong
@@ -1196,13 +1243,30 @@ public class InvTransactionService {
         );
     }
 
-    private void validateConfirm(InvTransaction entity) {
-        validateBase(
-                entity.getInvHeaderId(),
-                entity.getItemId(),
-                entity.getSiteId(),
-                entity.getWarehouseId()
-        );
+    private void validateConfirm(
+            boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransaction entity
+    ) {
+        Long id = entity.getId();
+
+        if (ObjectUtils.isEmpty(entity.getItemId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "item",
+                    ValidationCode.inv_header_validate_required_item_id
+            );
+        }
+        if (ObjectUtils.isEmpty(entity.getSiteId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "site",
+                    ValidationCode.inv_header_validate_required_site_id
+            );
+        }
+        if (ObjectUtils.isEmpty(entity.getWarehouseId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "warehouse",
+                    ValidationCode.inv_header_validate_required_warehouse_id
+            );
+        }
     }
 
     private void validate(InvTransaction entity) {

@@ -22,6 +22,8 @@ public class InvTransactionRequest {
 
     List<InvTransactionDTO> transactions;
 
+    boolean showError;
+
     public Set<Long> getDeleteIds() {
         return ObjectUtils.isEmpty(deleteIds) ? Set.of(-1L) : deleteIds;
     }
