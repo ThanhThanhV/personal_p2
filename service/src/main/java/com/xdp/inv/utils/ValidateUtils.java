@@ -3,6 +3,7 @@ package com.xdp.inv.utils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.ArrayList;
@@ -15,6 +16,28 @@ public class ValidateUtils {
     public static <K, V> void checkExists(Map<K, V> map, K key, BusinessState error) {
         if (ObjectUtils.isNotEmpty(key) && !map.containsKey(key)) {
             throw new BusinessException(error);
+        }
+    }
+
+    public static void handleInfoMessages(
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id,
+            String field,
+            ApplicationConstants.ValidationCode validationCode
+    ) {
+        if (showError) {
+            InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
+                    .field(field)
+                    .message(MessageContext.getMessage(validationCode.getMsg()))
+                    .build();
+
+            List<InfoMessageDTO> infoMessageDTOs = infoMessages.getOrDefault(id, new ArrayList<>());
+            infoMessageDTOs.add(infoMessageDTO);
+
+            infoMessages.put(id, infoMessageDTOs);
+        } else {
+            throw new BusinessException(validationCode);
         }
     }
 
