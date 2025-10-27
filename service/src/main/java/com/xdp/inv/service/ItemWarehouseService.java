@@ -6,7 +6,7 @@ import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
-import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
 @Slf4j
@@ -39,7 +41,10 @@ public class ItemWarehouseService {
 
     public void updateWarehouseQuantity(
             RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
             Map<String, ItemWarehouse> itemWarehouseByMap,
+            Long id,
             String baseUnit,
             Long itemId,
             Long siteId,
@@ -52,7 +57,10 @@ public class ItemWarehouseService {
         ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
 
         if (ObjectUtils.isEmpty(itemWarehouse)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
+            handleInfoMessages(
+                    showError, infoMessages, id, "itemWarehouse",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
+            );
         }
 
         // Chenh lech so luong can cap nhat
@@ -68,7 +76,10 @@ public class ItemWarehouseService {
         double available = itemWarehouse.getOnHand() - allocated;
 
         if (available < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
+            handleInfoMessages(
+                    showError, infoMessages, id, "available",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
+            );
         }
 
         log.debug("---> ItemWarehouseService.updateWarehouseQuantity() ---> Key: {}, diffQuantity: {}, oldQuantity: {}, baseQuantity: {}, allocated: {}, available: {}",

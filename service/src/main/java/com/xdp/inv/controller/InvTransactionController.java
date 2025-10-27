@@ -76,8 +76,7 @@ public class InvTransactionController {
             @Parameter(description = "Payload Request") @Valid @RequestBody InvTransactionRequest request
     ) {
         try {
-            invTransactionService.processSave(RequestContext.of(cid, uid), invHeaderId, request);
-            return ResponseUtils.handlerSuccess();
+            return ResponseUtils.handlerSuccess(invTransactionService.processSave(RequestContext.of(cid, uid), invHeaderId, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

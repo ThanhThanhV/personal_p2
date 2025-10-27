@@ -19,7 +19,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -32,6 +32,8 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
 @RequiredArgsConstructor
@@ -851,6 +853,9 @@ public class LotService {
 
     public void processUpdateLot(
             RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id,
             Long itemId,
             Long siteId,
             Long warehouseId,
@@ -916,7 +921,10 @@ public class LotService {
         }
 
         if (remainQuantity > 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+            handleInfoMessages(
+                    showError, infoMessages, id, "quantity",
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+            );
         }
     }
 

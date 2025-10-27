@@ -15,8 +15,10 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 
 @Entity
@@ -112,8 +114,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     }
 
     public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
+        Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
         return InvTransaction.builder()
-                .id(SnowflakeId.getInstance().nextId())
+                .id(id)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -122,6 +125,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeaderId(dto.getInvHeaderId())
+                .lotId(dto.getLotId())
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
                 .siteId(dto.getSiteId())
