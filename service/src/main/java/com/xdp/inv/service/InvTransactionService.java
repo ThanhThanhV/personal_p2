@@ -14,6 +14,7 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -444,16 +445,16 @@ public class InvTransactionService {
         Set<Long> deleteLotByTranIds = new HashSet<>();
 
         for (InvTransactionDTO dto : DTOs) {
-            Long id = dto.getId();
+            Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
 
             Long itemId = dto.getItemId();
             Long locationId = dto.getLocationId();
 
-            Item item = itemByMap.get(itemId);
-            if (ObjectUtils.isEmpty(item)) {
+            Item item = itemByMap.getOrDefault(itemId, new Item());
+            if (ObjectUtils.isEmpty(item.getId())) {
                 handleInfoMessages(
                         showError, infoMessages, id, "item",
-                        ValidationCode.item_not_found_or_inactive
+                        ValidationCode.item_validate_not_found
                 );
             }
             String pricingMethod = item.getPricingMethod();
@@ -521,8 +522,8 @@ public class InvTransactionService {
 
                 Long lotId = dto.getLotId();
                 if (ObjectUtils.isNotEmpty(lotId)) {
-                    LotMaster lotMaster = lotMasterByMap.get(lotId);
-                    if (ObjectUtils.isEmpty(lotMaster)) {
+                    LotMaster lotMaster = lotMasterByMap.getOrDefault(lotId, new LotMaster());
+                    if (ObjectUtils.isEmpty(lotMaster.getId())) {
                         handleInfoMessages(
                                 showError, infoMessages, id, "lotMaster",
                                 ValidationCode.lot_master_validate_not_found
