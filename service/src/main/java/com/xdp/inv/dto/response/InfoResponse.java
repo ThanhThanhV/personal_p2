@@ -19,7 +19,7 @@ import java.util.Map;
 public class InfoResponse {
 
     @Builder.Default
-    String key = "success";
+    boolean error = false;
 
     @Builder.Default
     Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
