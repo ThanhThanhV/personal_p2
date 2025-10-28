@@ -35,6 +35,11 @@ public interface ItemTransactionResponse {
      */
     String getItemCode();
 
+    /**
+     * Phuong thuc tinh gia
+     */
+    String getPricingMethod();
+
     Long getSiteId();
 
     Long getWarehouseId();
