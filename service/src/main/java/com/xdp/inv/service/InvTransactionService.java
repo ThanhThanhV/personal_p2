@@ -292,7 +292,7 @@ public class InvTransactionService {
     }
 
     @Transactional
-    public Map<Long, List<InfoMessageDTO>> processSave(RequestContext context, Long invHeaderId, InvTransactionRequest request) {
+    public InfoResponse processSave(RequestContext context, Long invHeaderId, InvTransactionRequest request) {
         // Thong tin loi
         Map<Long, List<InfoMessageDTO>> infoMessages;
 
@@ -329,7 +329,14 @@ public class InvTransactionService {
             default -> throw new BusinessException(ValidationCode.not_found_data_save);
         }
 
-        return infoMessages;
+        InfoResponse response = InfoResponse.builder()
+                .build();
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            response.setKey("error");
+            response.setInfoMessages(infoMessages);
+        }
+
+        return response;
     }
 
     public Map<Long, List<InfoMessageDTO>> processSaveByGR(RequestContext context, InvHeader invHeader, InvTransactionRequest request) {
@@ -525,9 +532,9 @@ public class InvTransactionService {
             }
             itemIds.add(itemId);
 
-            Long locationId = dto.getLocationId();
-            if (ObjectUtils.isNotEmpty(locationId)) {
-                warehouseIds.add(locationId);
+            Long warehouseId = dto.getWarehouseId();
+            if (ObjectUtils.isNotEmpty(warehouseId)) {
+                warehouseIds.add(warehouseId);
             }
 
             List<LotMasterDTO> lotMasterDTOs = dto.getLotMasterDTOs();
@@ -598,7 +605,7 @@ public class InvTransactionService {
         for (InvTransactionDTO dto : DTOs) {
             Long id = dto.getId();
             Long itemId = dto.getItemId();
-            Long locationId = dto.getLocationId();
+            Long warehouseId = dto.getWarehouseId();
 
             Item item = itemByMap.getOrDefault(itemId, new Item());
             if (ObjectUtils.isEmpty(item.getId())) {
@@ -607,19 +614,16 @@ public class InvTransactionService {
                         ValidationCode.item_validate_not_found
                 );
             }
-            String pricingMethod = item.getPricingMethod();
 
-            if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(dto.getLocationCode())) {
-                Warehouse location = warehouseByMap.get(locationId);
-                if (ObjectUtils.isNotEmpty(location)) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                    String locationCode = pathCode.isEmpty()
-                            ? location.getCode()
-                            : pathCode + "||" + location.getCode();
-                    dto.setLocationCode(locationCode);
-                }
+            Warehouse warehouse = warehouseByMap.getOrDefault(warehouseId, new Warehouse());
+            if (ObjectUtils.isEmpty(warehouse.getId())) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "warehouse",
+                        ValidationCode.warehouse_not_found_or_inactive
+                );
             }
 
+            String pricingMethod = item.getPricingMethod();
             dto.setItemCode(item.getCode());
             double oldQuantity = 0D;
 
@@ -669,14 +673,6 @@ public class InvTransactionService {
                 }
             }
 
-            // Cap nhap so luong kho
-            itemWarehouseService.updateWarehouseQuantity(
-                    context, showError, infoMessages, itemWarehouseByMap, id, baseUnit,
-                    dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
-                    baseQuantity, oldQuantity,
-                    itemWarehouseHistories
-            );
-
             // Xu ly theo phuong thuc Dich danh
             if (Objects.equals(pricingMethod, PricingMethod.LOT.name())) {
                 lotService.processUpdateLot(
@@ -698,6 +694,14 @@ public class InvTransactionService {
                     );
                 }
             }
+
+            // Cap nhap so luong kho
+            itemWarehouseService.updateWarehouseQuantity(
+                    context, showError, infoMessages, itemWarehouseByMap, id, baseUnit,
+                    dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
+                    baseQuantity, oldQuantity,
+                    itemWarehouseHistories
+            );
         }
 
         // Neu co loi tra ra loi
