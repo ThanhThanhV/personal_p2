@@ -391,6 +391,8 @@ public class ApplicationConstants extends Constants {
         transaction_validate_not_blank_type("3101", "transaction.validate.not_blank.type", "transaction.validate.not_blank.type"),
         transaction_validate_not_blank_quantity("3102", "transaction.validate.not_blank.quantity", "transaction.validate.not_blank.quantity"),
         transaction_validate_not_blank_unit_cost("3103", "transaction.validate.not_blank.unit_cost", "transaction.validate.not_blank.unit_cost"),
+        transaction_validate_check_value_total_quantity_gi_lot_exceed("3200", "transaction.validate.check_value.total_quantity.gi_lot.exceed", "transaction.validate.check_value.total_quantity.gi_lot.exceed"),
+        transaction_validate_check_value_lot_quantity_negative("3201", "transaction.validate.check_value.lot_quantity.negative", "transaction.validate.check_value.lot_quantity.negative"),
         // Lot Transaction
         lot_transaction_validate_insufficient_availability("4001", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         lot_transaction_validate_not_found_lot_source("4002", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
@@ -421,8 +423,9 @@ public class ApplicationConstants extends Constants {
         item_validate_equals_min_max_on_hand("6400", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6500", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
         // Lot Master
-        lot_master_validate_not_found("7000", "lot_master.validate.not_found", "lot_master.validate.not_found"),
-        lot_master_validate_not_enough_quantity("7100", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
+        lot_master_validate_required_data("7000", "lot_master.validate.required.data", "lot_master.validate.required.data"),
+        lot_master_validate_not_found("7100", "lot_master.validate.not_found", "lot_master.validate.not_found"),
+        lot_master_validate_not_enough_quantity("7200", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
         // Inv Header
         inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
         inv_header_validate_required_trans_code("8002", "inv_header.validate.required.trans_code", "inv_header.validate.required.trans_code"),
