@@ -357,15 +357,17 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT lot
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
-                AND lot.itemId IN :itemIds
-                AND lot.warehouseId IN :warehouseIds
-                AND lot.siteId IN :siteIds
-                AND lot.status = 1
-                AND lot.available > 0
+                AND (-1 IN (:lotIds) OR lot.id IN :lotIds)
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (lot.status = 1)
+                AND (lot.available > 0)
             ORDER BY lot.createDate ASC
             """)
     Stream<LotMaster> findDataBy(
             @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
             @Param("itemIds") Set<Long> itemIds,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds

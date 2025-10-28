@@ -22,6 +22,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -926,55 +927,86 @@ public class LotService {
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
-            InvTransactionDTO dto,
-            String pricingMethod,
             double baseQuantity,
+            String baseUnit,
             InvHeader invHeader,
             InvTransaction invTransaction,
+            List<LotMasterDTO> lotMasterDTOs,
             List<LotMaster> lotMasters,
             List<LotHistory> lotHistories,
             List<LotTransaction> lotTransactions,
-            Map<Long, Double> lotAvailableByMap,
-            Map<String, ItemSite> itemSiteByMap
+            Map<Long, LotMaster> lotMasterByMap
     ) {
-        Long lotId = dto.getLotId();
-        Long id = dto.getId();
+        Long id = invTransaction.getId();
 
-        // Neu co du lieu thi la Dich danh
-        if (ObjectUtils.isNotEmpty(lotId)) {
-            if (!Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name())) {
-                return;
-            }
-            lotMasters.forEach(lot -> {
-                if (!Objects.equals(lot.getId(), lotId)) {
-                    return;
-                }
-
-                double available = lot.getAvailable();
-                double newAvailable = available - baseQuantity;
-                if (newAvailable < 0) {
-                    handleInfoMessages(
-                            showError, infoMessages, id, "remainQuantity",
-                            ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
-                    );
-                }
-            });
-        } else {
-            double remainQuantity = processUpdateLot(
-                    context, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
-                    baseQuantity, invHeader, invTransaction, lotMasters,
-                    lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
+        if (ObjectUtils.isEmpty(lotMasterDTOs)) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "lotMasters",
+                    ValidationCode.lot_master_validate_required_data
             );
-
-            if (remainQuantity > 0) {
-                handleInfoMessages(
-                        showError, infoMessages, id, "remainQuantity",
-                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
-                );
-            }
+            return;
         }
-    }
 
+        double totalBaseQuantity = 0.0D;
+        for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
+            // Kiem tra lo
+            LotMaster lotMaster = lotMasterByMap.get(lotMasterDTO.getId());
+            if (ObjectUtils.isEmpty(lotMaster)) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "lotMasters",
+                        ValidationCode.lot_master_validate_not_found
+                );
+                continue;
+            }
+
+            // Bo qua lo da het hang
+            if (lotMaster.getAvailable() <= 0) {
+                continue;
+            }
+
+            totalBaseQuantity += itemExchangeService.convertQuantity(context, lotMaster.getItemId(), lotMaster.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            if (totalBaseQuantity > baseQuantity) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "lotMasters",
+                        ValidationCode.transaction_validate_check_value_total_quantity_gi_lot_exceed
+                );
+                continue;
+            }
+
+            // Ghi lai giam truoc
+            lotHistories.add(LotHistory.buildHistory(context, lotMaster, invHeader,
+                    ApplicationConstants.Command.DECREASE.name(), false));
+
+            double newAvailable = lotMaster.getAvailable() - lotMasterDTO.getQuantity();
+            lotMaster.setAvailable(newAvailable);
+
+            if (newAvailable <= 0) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "lotMasters",
+                        ValidationCode.transaction_validate_check_value_lot_quantity_negative
+                );
+                continue;
+            }
+
+            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lotMaster, lotMaster.getQuantity()));
+            invTransaction.setLotId(lotMaster.getId());
+        }
+
+        // Cap nhap du lieu vao List de luu
+        /*for (int i = 0; i < lotMasters.size(); i++) {
+            LotMaster origin = lotMasters.get(i);
+            LotMaster updated = lotMasterByMap.get(origin.getId());
+            if (ObjectUtils.isNotEmpty(updated)) {
+                lotMasters.set(i, updated);
+            }
+        }*/
+        lotMasters.forEach(lotMaster -> {
+            LotMaster update = lotMasterByMap.get(lotMaster.getId());
+            if (ObjectUtils.isEmpty(update)) {
+                lotMaster.updateAvailable(context, update);
+            }
+        });
+    }
 
     private Double getPriceByMethod(LotMaster lot, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
         String itemSiteKey = StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
