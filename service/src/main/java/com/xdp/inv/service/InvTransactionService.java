@@ -332,7 +332,7 @@ public class InvTransactionService {
         InfoResponse response = InfoResponse.builder()
                 .build();
         if (ObjectUtils.isNotEmpty(infoMessages)) {
-            response.setKey("error");
+            response.setError(true);
             response.setInfoMessages(infoMessages);
         }
 
@@ -619,7 +619,7 @@ public class InvTransactionService {
             if (ObjectUtils.isEmpty(warehouse.getId())) {
                 handleInfoMessages(
                         showError, infoMessages, id, "warehouse",
-                        ValidationCode.warehouse_not_found_or_inactive
+                        ValidationCode.warehouse_validate_not_found
                 );
             }
 
