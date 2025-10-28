@@ -942,7 +942,7 @@ public class LotService {
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             handleInfoMessages(
                     showError, infoMessages, id, "lotMasters",
-                    ValidationCode.lot_master_validate_required_data
+                    ValidationCode.lot_master_validate_required_data_lot
             );
             return;
         }
