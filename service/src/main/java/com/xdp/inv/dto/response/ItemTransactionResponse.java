@@ -38,7 +38,7 @@ public interface ItemTransactionResponse {
     /**
      * Phuong thuc tinh gia
      */
-    String getPricingMethod();
+    String getItemPricingMethod();
 
     Long getSiteId();
 
