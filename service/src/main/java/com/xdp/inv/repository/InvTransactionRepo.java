@@ -284,7 +284,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT it
             FROM InvTransaction it
             WHERE it.companyId = :companyId
-              AND (it.invHeaderId= :invHeaderId)
+              AND (it.invHeaderId = :invHeaderId)
               AND (-1 IN :ignoreIds OR it.id NOT IN :ignoreIds)
             """)
     Stream<InvTransaction> getInvTransactionBy(

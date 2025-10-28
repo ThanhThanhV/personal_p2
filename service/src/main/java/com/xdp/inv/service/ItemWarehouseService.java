@@ -61,6 +61,7 @@ public class ItemWarehouseService {
                     showError, infoMessages, id, "itemWarehouse",
                     ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
             );
+            return;
         }
 
         // Chenh lech so luong can cap nhat
@@ -80,6 +81,7 @@ public class ItemWarehouseService {
                     showError, infoMessages, id, "available",
                     ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
             );
+            return;
         }
 
         log.debug("---> ItemWarehouseService.updateWarehouseQuantity() ---> Key: {}, diffQuantity: {}, oldQuantity: {}, baseQuantity: {}, allocated: {}, available: {}",

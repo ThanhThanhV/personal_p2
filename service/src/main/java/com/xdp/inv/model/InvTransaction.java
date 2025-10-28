@@ -47,6 +47,7 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(length = 50)
     String code;
 
+    @Column(nullable = false)
     Long invHeaderId;
 
     Long lotId;
@@ -214,15 +215,15 @@ public class InvTransaction extends PersistableEntity<Long> {
     }
 
     public void update(RequestContext context, InvTransactionDTO dto) {
-        this.invHeaderId = dto.getInvHeaderId();
+        // this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
-        //this.fromSite = dto.getFromSite();
-        //this.fromWarehouse = dto.getFromWarehouse();
-        //this.toSite = dto.getToSite();
-        //this.toWarehouse = dto.getToWarehouse();
+        // this.fromSite = dto.getFromSite();
+        // this.fromWarehouse = dto.getFromWarehouse();
+        // this.toSite = dto.getToSite();
+        // this.toWarehouse = dto.getToWarehouse();
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
         this.quantity = dto.getQuantity();
