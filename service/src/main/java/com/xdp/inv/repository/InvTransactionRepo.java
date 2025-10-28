@@ -151,7 +151,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                    trans.inv_header_id,
                    i.name,
                    i.code,
-                   i.pricingMethod,
+                   i.pricing_method,
                    trans.site_id,
                    trans.warehouse_id,
                    trans.location_id,
