@@ -747,11 +747,11 @@ public class InvTransactionService {
         }
 
         // Save List Lot Master
-        lotMasterRepo.saveAll(lotMasters);
+        // lotMasterRepo.saveAll(lotMasters);
         // Save List Lot History
-        if (ObjectUtils.isNotEmpty(lotHistories)) {
+        /*if (ObjectUtils.isNotEmpty(lotHistories)) {
             lotHistoryRepo.saveAll(lotHistories);
-        }
+        }*/
         // Save List Lot Transaction
         if (ObjectUtils.isNotEmpty(lotTransactions)) {
             lotTransactionRepo.saveAll(lotTransactions);
@@ -759,9 +759,9 @@ public class InvTransactionService {
         // Save List Item Warehouse
         itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
         // Save List Item Warehouse History
-        if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
+        /*if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
             itemWarehouseHistoryRepo.saveAll(itemWarehouseHistories);
-        }
+        }*/
 
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
@@ -1083,11 +1083,11 @@ public class InvTransactionService {
         // Save InvHeader
         invHeaderRepo.save(invHeader);
         // Save List Lot Master
-        lotMasterRepo.saveAll(lotMasters);
+        // lotMasterRepo.saveAll(lotMasters);
         // Save List Lot History
-        if (ObjectUtils.isNotEmpty(lotHistories)) {
+        /*if (ObjectUtils.isNotEmpty(lotHistories)) {
             lotHistoryRepo.saveAll(lotHistories);
-        }
+        }*/
         // Save List Lot Transaction
         if (ObjectUtils.isNotEmpty(lotTransactions)) {
             lotTransactionRepo.saveAll(lotTransactions);
@@ -1095,9 +1095,9 @@ public class InvTransactionService {
         // Save List Item Warehouse
         itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
         // Save List Item Warehouse History
-        if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
+        /*if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
             itemWarehouseHistoryRepo.saveAll(itemWarehouseHistories);
-        }
+        }*/
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
     }
