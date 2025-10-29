@@ -369,8 +369,12 @@ public class InvTransactionService {
 
         // Gan du lieu va Validate
         DTOs.forEach(dto -> {
-            Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+            Long newId = SnowflakeId.getInstance().nextId();
+            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
+            if (id < 0) {
+                dto.setId(newId);
+            }
 
             Long itemId = dto.getItemId();
             if (ObjectUtils.isEmpty(itemId)) {
@@ -522,10 +526,13 @@ public class InvTransactionService {
 
         // Gan du lieu va Validate
         DTOs.forEach(dto -> {
-            Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+            Long newId = SnowflakeId.getInstance().nextId();
+            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
             if (id > 0) {
                 invTransactionIds.add(id);
+            } else {
+                dto.setId(newId);
             }
 
             Long itemId = dto.getItemId();

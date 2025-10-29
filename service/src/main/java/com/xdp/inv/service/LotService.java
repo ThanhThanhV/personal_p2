@@ -886,7 +886,7 @@ public class LotService {
         if (ObjectUtils.isEmpty(lotMasterBy)) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "lotMasters",
-                    ValidationCode.lot_master_validate_required_data
+                    ValidationCode.lot_master_validate_not_found
             );
             return -1; // Bo qua khong check nua
         }
