@@ -370,6 +370,7 @@ public class InvTransactionService {
         // Gan du lieu va Validate
         DTOs.forEach(dto -> {
             Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+            dto.setCheckId(id);
 
             Long itemId = dto.getItemId();
             if (ObjectUtils.isEmpty(itemId)) {
@@ -377,8 +378,9 @@ public class InvTransactionService {
                         showError, infoMessages, id, "item",
                         ValidationCode.inv_header_validate_required_item_id
                 );
+            } else {
+                itemIds.add(itemId);
             }
-            itemIds.add(itemId);
 
             Long locationId = dto.getLocationId();
             if (ObjectUtils.isNotEmpty(locationId)) {
@@ -399,6 +401,10 @@ public class InvTransactionService {
             }
         });
 
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            return infoMessages;
+        }
+
         // Lay du lieu cu de cap nhap
         Map<Long, InvTransaction> existTransactionByMap = invTransactionRepo.getInvTransactionBy(context.getCompanyId(), invHeader.getId(), deleteIds)
                 .collect(Collectors.toMap(InvTransaction::getId, transaction -> transaction));
@@ -415,13 +421,14 @@ public class InvTransactionService {
 
         for (InvTransactionDTO dto : DTOs) {
             Long id = dto.getId();
+            Long checkId = dto.getCheckId();
             Long itemId = dto.getItemId();
             Long locationId = dto.getLocationId();
 
             Item item = itemByMap.getOrDefault(itemId, new Item());
             if (ObjectUtils.isEmpty(item.getId())) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "item",
+                        showError, infoMessages, checkId, "item",
                         ValidationCode.item_validate_not_found
                 );
             }
@@ -515,12 +522,10 @@ public class InvTransactionService {
 
         // Gan du lieu va Validate
         DTOs.forEach(dto -> {
-            Long id = dto.getId();
-            if (ObjectUtils.isNotEmpty(id)) {
+            Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+            dto.setCheckId(id);
+            if (id > 0) {
                 invTransactionIds.add(id);
-            } else {
-                id = SnowflakeId.getInstance().nextId();
-                dto.setId(id);
             }
 
             Long itemId = dto.getItemId();
@@ -548,6 +553,10 @@ public class InvTransactionService {
                 }
             }
         });
+
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            return infoMessages;
+        }
 
         // Gan gia tri default
         if (ObjectUtils.isEmpty(lotIds)) {
@@ -604,13 +613,14 @@ public class InvTransactionService {
 
         for (InvTransactionDTO dto : DTOs) {
             Long id = dto.getId();
+            Long checkId = dto.getCheckId();
             Long itemId = dto.getItemId();
             Long warehouseId = dto.getWarehouseId();
 
             Item item = itemByMap.getOrDefault(itemId, new Item());
             if (ObjectUtils.isEmpty(item.getId())) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "item",
+                        showError, infoMessages, checkId, "item",
                         ValidationCode.item_validate_not_found
                 );
             }
@@ -618,7 +628,7 @@ public class InvTransactionService {
             Warehouse warehouse = warehouseByMap.getOrDefault(warehouseId, new Warehouse());
             if (ObjectUtils.isEmpty(warehouse.getId())) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "warehouse",
+                        showError, infoMessages, checkId, "warehouse",
                         ValidationCode.warehouse_validate_not_found
                 );
             }
@@ -676,13 +686,13 @@ public class InvTransactionService {
             // Xu ly theo phuong thuc Dich danh
             if (Objects.equals(pricingMethod, PricingMethod.LOT.name())) {
                 lotService.processUpdateLot(
-                        context, showError, infoMessages, baseQuantity, baseUnit,
+                        context, showError, infoMessages, checkId, baseQuantity, baseUnit,
                         invHeader, invTransaction, dto.getLotMasterDTOs(), lotMasters,
                         lotHistories, lotTransactions, lotMasterByMap
                 );
             } else {
                 double remainQuantity = lotService.processUpdateLot(
-                        context, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
+                        context, showError, infoMessages, checkId, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
                         baseQuantity, invHeader, invTransaction, lotMasters,
                         lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
                 );
@@ -1044,7 +1054,7 @@ public class InvTransactionService {
 
             // Cap nhap so luong Lot
             double remainQuantity = lotService.processUpdateLot(
-                    context, itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
+                    context, false, new HashMap<>(), invTransaction.getId(), itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
                     baseQuantity, invHeader, invTransaction, lotMasters,
                     lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
             );
