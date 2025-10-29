@@ -856,6 +856,9 @@ public class LotService {
 
     public double processUpdateLot(
             RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long checkId,
             Long itemId,
             Long siteId,
             Long warehouseId,
@@ -879,6 +882,14 @@ public class LotService {
                         && Objects.equals(lot.getWarehouseId(), warehouseId))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
+
+        if (ObjectUtils.isEmpty(lotMasterBy)) {
+            handleInfoMessages(
+                    showError, infoMessages, checkId, "lotMasters",
+                    ValidationCode.lot_master_validate_required_data
+            );
+            return -1; // Bo qua khong check nua
+        }
 
         for (LotMaster lot : lotMasterBy) {
             if (remainQuantity <= 0) break;
@@ -927,6 +938,7 @@ public class LotService {
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long checkId,
             double baseQuantity,
             String baseUnit,
             InvHeader invHeader,
@@ -937,11 +949,9 @@ public class LotService {
             List<LotTransaction> lotTransactions,
             Map<Long, LotMaster> lotMasterByMap
     ) {
-        Long id = invTransaction.getId();
-
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             handleInfoMessages(
-                    showError, infoMessages, id, "lotMasters",
+                    showError, infoMessages, checkId, "lotMasters",
                     ValidationCode.lot_master_validate_required_data_lot
             );
             return;
@@ -953,7 +963,7 @@ public class LotService {
             LotMaster lotMaster = lotMasterByMap.get(lotMasterDTO.getId());
             if (ObjectUtils.isEmpty(lotMaster)) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "lotMasters",
+                        showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.lot_master_validate_not_found
                 );
                 continue;
@@ -967,7 +977,7 @@ public class LotService {
             totalBaseQuantity += itemExchangeService.convertQuantity(context, lotMaster.getItemId(), lotMaster.getUnit(), baseUnit, lotMasterDTO.getQuantity());
             if (totalBaseQuantity > baseQuantity) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "lotMasters",
+                        showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.transaction_validate_check_value_total_quantity_gi_lot_exceed
                 );
                 continue;
@@ -982,7 +992,7 @@ public class LotService {
 
             if (newAvailable <= 0) {
                 handleInfoMessages(
-                        showError, infoMessages, id, "lotMasters",
+                        showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.transaction_validate_check_value_lot_quantity_negative
                 );
                 continue;

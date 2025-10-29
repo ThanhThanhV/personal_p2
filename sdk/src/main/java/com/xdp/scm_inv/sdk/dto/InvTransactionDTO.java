@@ -19,6 +19,8 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     Long id;
 
+    Long checkId;
+
     String code;
 
     String type;

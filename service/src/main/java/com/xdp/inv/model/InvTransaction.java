@@ -115,6 +115,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     }
 
     public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
+        double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
+        double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
         Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
         return InvTransaction.builder()
                 .id(id)
@@ -140,7 +142,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
-                .totalAmount(BigDecimal.valueOf(dto.getQuantity() * dto.getUnitCost()))
+                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
                 .state(dto.getState())
                 .build();
     }
