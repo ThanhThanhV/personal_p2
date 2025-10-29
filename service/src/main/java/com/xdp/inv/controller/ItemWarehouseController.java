@@ -41,7 +41,7 @@ public class ItemWarehouseController {
             @Parameter(description = "Param Status") @RequestParam(value = "status", defaultValue = "-1") Integer status
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.findByItemId(RequestContext.of(cid, uid), itemId, status).toList());
+            return ResponseUtils.handlerSuccess(service.findByItemId(RequestContext.of(cid, uid), itemId, status));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

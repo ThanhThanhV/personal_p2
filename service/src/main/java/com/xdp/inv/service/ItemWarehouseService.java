@@ -31,8 +31,10 @@ public class ItemWarehouseService {
     final ItemWarehouseRepo repo;
 
     @Transactional(readOnly = true)
-    public Stream<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
-        return repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status);
+    public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
+        try (Stream<ItemWarehouseDTO> stream = repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status)) {
+            return stream.toList();
+        }
     }
 
     public Stream<ItemWarehouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {

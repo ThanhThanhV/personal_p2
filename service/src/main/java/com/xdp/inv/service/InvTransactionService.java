@@ -1102,7 +1102,7 @@ public class InvTransactionService {
         invTransactionRepo.saveAll(existTransactionByMap.values());
     }
 
-    @Transactional
+    /*@Transactional
     public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionDTO> transactionRequests) {
         if (ObjectUtils.isEmpty(invHeader)) {
             throw new BusinessException(ValidationCode.item_transaction_inv_header_required);
@@ -1153,12 +1153,12 @@ public class InvTransactionService {
         if (ObjectUtils.isNotEmpty(invTransactions)) {
             invTransactionRepo.saveAll(invTransactions);
         }
-    }
+    }*/
 
     /**
      * Tao danh sach Item Transaction tu nguon PO
      */
-    @Transactional
+    /*@Transactional
     public void createList(RequestContext context, InvHeader invHeader) {
         if (ObjectUtils.isEmpty(invHeader)) {
             throw new BusinessException(ValidationCode.item_transaction_inv_header_required);
@@ -1203,7 +1203,7 @@ public class InvTransactionService {
 
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
         invTransactionRepo.saveAll(invTransactions);
-    }
+    }*/
 
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
