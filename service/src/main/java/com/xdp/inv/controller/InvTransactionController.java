@@ -84,14 +84,14 @@ public class InvTransactionController {
 
     @PutMapping("/process-save/by-gr/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveByGRN(
+    public ResponseEntity<?> processSaveByGR(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
             @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionGrRequest> requests) {
         try {
-            invTransactionService.processSaveByGR(RequestContext.of(cid, uid), invHeaderId, requests);
-            return ResponseUtils.handlerSuccess();
+            return ResponseUtils.handlerSuccess(invTransactionService.processSaveByGR(RequestContext.of(cid, uid), invHeaderId, showError, requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -103,10 +103,10 @@ public class InvTransactionController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
             @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionDoRequest> requests) {
         try {
-            invTransactionService.processSaveByDO(RequestContext.of(cid, uid), invHeaderId, requests);
-            return ResponseUtils.handlerSuccess();
+            return ResponseUtils.handlerSuccess(invTransactionService.processSaveByDO(RequestContext.of(cid, uid), invHeaderId, showError, requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

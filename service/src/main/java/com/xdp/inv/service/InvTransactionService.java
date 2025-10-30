@@ -773,10 +773,13 @@ public class InvTransactionService {
      * Luu danh sach Inv Transaction Nhap kho tu nguon PO
      */
     @Transactional
-    public void processSaveByGR(RequestContext context, Long invHeaderId, List<InvTransactionGrRequest> requests) {
+    public InfoResponse processSaveByGR(RequestContext context, Long invHeaderId, boolean showError, List<InvTransactionGrRequest> requests) {
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ValidationCode.request_required);
         }
+
+        InfoResponse response = InfoResponse.builder().error(false).build();
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
         InvHeader invHeader = invHeaderRepo
                 .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
@@ -839,6 +842,8 @@ public class InvTransactionService {
 
         // Xu ly lay ra nhung thang chua co de them moi
         for (GrTransactionDTO dto : allDTOs) {
+            Long id = dto.getId();
+
             InvTransactionGrRequest req = headerRequestByMap.getOrDefault(dto.getPoHeaderId(),
                     transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionGrRequest()));
 
@@ -857,15 +862,29 @@ public class InvTransactionService {
                         quantity, unitCost, totalAmount, code
                 );
 
-                // Validate transaction
-                validate(invTransaction);
+                // 1 lan nua Validate du lieu
+                validateConfirm(showError, infoMessages, invTransaction);
             } else {
                 invTransaction.setQuantity(quantity.doubleValue());
                 invTransaction.setUnitCost(unitCost.doubleValue());
                 invTransaction.setTotalAmount(totalAmount);
             }
 
+            // Kiem tra lai cho chac chan
+            if (ObjectUtils.isEmpty(invTransaction.getItemCode())) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "item",
+                        ValidationCode.inv_header_validate_required_item_id
+                );
+            }
+
             existTransactionByMap.put(dto.getId(), invTransaction);
+        }
+
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            response.setError(true);
+            response.setInfoMessages(infoMessages);
+            return response;
         }
 
         // Tinh tong
@@ -875,16 +894,21 @@ public class InvTransactionService {
         // Save
         invHeaderRepo.save(invHeader);
         invTransactionRepo.saveAll(existTransactionByMap.values());
+
+        return response;
     }
 
     /**
      * Luu danh sach Inv Transaction Xuat kho ban hang tu nguon SO
      */
     @Transactional
-    public void processSaveByDO(RequestContext context, Long invHeaderId, List<InvTransactionDoRequest> requests) {
+    public InfoResponse processSaveByDO(RequestContext context, Long invHeaderId, boolean showError, List<InvTransactionDoRequest> requests) {
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ValidationCode.request_required);
         }
+
+        InfoResponse response = InfoResponse.builder().error(false).build();
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
         InvHeader invHeader = invHeaderRepo
                 .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
@@ -990,6 +1014,7 @@ public class InvTransactionService {
 
         // Xu ly lay ra nhung thang chua co de them moi
         for (DoTransactionDTO dto : allDTOs) {
+            Long id = dto.getId();
             Long itemId = dto.getItemId();
             Long siteId = dto.getSiteId();
             Long warehouseId = dto.getWarehouseId();
@@ -1006,7 +1031,10 @@ public class InvTransactionService {
             ItemResponse itemResponse = itemResponseByMap.get(itemId);
 
             if (ObjectUtils.isEmpty(itemResponse)) {
-                throw new BusinessException(ValidationCode.item_not_found_or_inactive);
+                handleInfoMessages(
+                        showError, infoMessages, id, "item",
+                        ValidationCode.item_not_found_or_inactive
+                );
             }
 
             if (ObjectUtils.isEmpty(invTransaction)) {
@@ -1018,7 +1046,7 @@ public class InvTransactionService {
                 );
 
                 // Validate transaction
-                validate(invTransaction);
+                validateConfirm(showError, infoMessages, invTransaction);
             } else {
                 if (quantity.doubleValue() == invTransaction.getQuantity()
                         && unitCost.doubleValue() != invTransaction.getUnitCost()) {
@@ -1046,14 +1074,16 @@ public class InvTransactionService {
                 baseUnit = itemResponse.getUnit();
 
                 if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
-                    throw new BusinessException(ValidationCode.request_invalid,
-                            "Failed to convert quantity to base unit");
+                    handleInfoMessages(
+                            showError, infoMessages, id, "quantity",
+                            ValidationCode.request_invalid
+                    );
                 }
             }
 
             // Cap nhap so luong kho
             itemWarehouseService.updateWarehouseQuantity(
-                    context, false, new HashMap<>(), itemWarehouseByMap, invTransaction.getId(),
+                    context, showError, infoMessages, itemWarehouseByMap, invTransaction.getId(),
                     baseUnit, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
                     baseQuantity, oldQuantity,
                     itemWarehouseHistories
@@ -1061,14 +1091,23 @@ public class InvTransactionService {
 
             // Cap nhap so luong Lot
             double remainQuantity = lotService.processUpdateLot(
-                    context, false, new HashMap<>(), invTransaction.getId(), itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
+                    context, showError, infoMessages, invTransaction.getId(), itemId, siteId, warehouseId, itemResponse.getPricingMethod(),
                     baseQuantity, invHeader, invTransaction, lotMasters,
                     lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
             );
 
             if (remainQuantity > 0) {
-                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+                handleInfoMessages(
+                        showError, infoMessages, id, "remainQuantity",
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
+                );
             }
+        }
+
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            response.setError(true);
+            response.setInfoMessages(infoMessages);
+            return response;
         }
 
         // Tinh tong
@@ -1100,6 +1139,8 @@ public class InvTransactionService {
         }*/
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
+
+        return response;
     }
 
     /*@Transactional
@@ -1204,7 +1245,6 @@ public class InvTransactionService {
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
         invTransactionRepo.saveAll(invTransactions);
     }*/
-
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
         invTransactionRepo.saveAll(transactions);
