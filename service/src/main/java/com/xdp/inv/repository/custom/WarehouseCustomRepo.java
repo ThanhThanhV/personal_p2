@@ -76,7 +76,9 @@ public class WarehouseCustomRepo {
                            FROM {db_schema}.warehouse xx
                                     INNER JOIN WarehouseTree ct ON ct.id = xx.parent_id
                            WHERE ct.level < 10
-                             AND (xx.status = :status OR :status = -1))
+                             AND (xx.status = :status OR :status = -1)
+                             AND ('#' IN (:types) OR xx.type IN (:types))
+                           )  
                       SELECT DISTINCT ON (ct.id) ct.*,
                                                  CASE
                                                      WHEN ct.parent_code IS NOT NULL THEN CONCAT(ct.parent_code, ' - ', ct.parent_name_x)
