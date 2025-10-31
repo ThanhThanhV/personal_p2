@@ -1,21 +1,25 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.*;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
+import com.xdp.inv.dto.response.InfoResponse;
 import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +38,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
 @Service
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -43,6 +49,7 @@ public class LotTransactionService {
 
     final DataSource dataSource;
 
+    final InvHeaderRepo invHeaderRepo;
     final LotTransactionRepo lotTransactionRepo;
     final LotTransactionCustomRepo customRepo;
 
@@ -55,7 +62,7 @@ public class LotTransactionService {
     final CalculationStrategyFactory strategyFactory;
 
     @Autowired
-    public LotTransactionService(DataSource dataSource,
+    public LotTransactionService(DataSource dataSource, InvHeaderRepo invHeaderRepo,
                                  LotTransactionRepo lotTransactionRepo,
                                  LotTransactionCustomRepo customRepo,
                                  InvHeaderService invHeaderService,
@@ -66,6 +73,7 @@ public class LotTransactionService {
                                  WarehouseService warehouseService,
                                  CalculationStrategyFactory strategyFactory) {
         this.dataSource = dataSource;
+        this.invHeaderRepo = invHeaderRepo;
         this.lotTransactionRepo = lotTransactionRepo;
         this.customRepo = customRepo;
         this.invHeaderService = invHeaderService;
@@ -108,12 +116,12 @@ public class LotTransactionService {
 
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, InvHeader invHeader, List<LotTransactionDTO> DTOs) {
         if (ObjectUtils.isEmpty(DTOs) || ObjectUtils.isEmpty(invHeader) || ObjectUtils.isEmpty(invHeader.getId())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            throw new BusinessException(ValidationCode.request_required);
         }
 
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+            throw new BusinessException(ValidationCode.not_support_state);
         }
 
         // Thong tin kiem ke
@@ -126,7 +134,7 @@ public class LotTransactionService {
             if (Objects.equals(ApplicationConstants.LotAction.ADJ.name(), invHeader.getTransaction())) {
                 BigDecimal diffQty = Optional.ofNullable(dto.getDifferentQuantity()).orElse(BigDecimal.ZERO);
 
-                ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransCode()).ifPresent(type -> {
+                ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction()).ifPresent(type -> {
                     type.validate(diffQty);
                     dto.setAction(type.getCode());
                 });
@@ -159,7 +167,7 @@ public class LotTransactionService {
             dto.setNew(true);
             String key = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId());
             if (existKey.contains(key)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
+                throw new BusinessException(ValidationCode.exists_data);
             }
 
             dto.setInvHeaderId(invHeader.getId());
@@ -168,8 +176,8 @@ public class LotTransactionService {
             dto.setWarehouseId(invAudit.getWarehouseId());
             dto.setQuantity(dto.getDifferentQuantity().doubleValue());
 
-            ValidateUtils.checkExists(itemByMap, dto.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
-            ValidateUtils.checkExists(lotByMap, dto.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
+            ValidateUtils.checkExists(itemByMap, dto.getItemId(), ValidationCode.item_not_found_or_inactive);
+            ValidateUtils.checkExists(lotByMap, dto.getLotId(), ValidationCode.lot_not_found);
 
             // Lay lai thong tin Unit
             LotMaster lotMaster = lotByMap.getOrDefault(dto.getLotId(), new LotMaster());
@@ -218,7 +226,7 @@ public class LotTransactionService {
 
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+            throw new BusinessException(ValidationCode.not_support_state);
         }
 
         List<LotTransactionDTO> sourceDTOs = transferRequest.getLotTransactionDTOs();
@@ -229,7 +237,7 @@ public class LotTransactionService {
         Long toWarehouseId = transferRequest.getToWarehouseId();
 
         if (ObjectUtils.isEmpty(sourceDTOs)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+            throw new BusinessException(ValidationCode.request_required);
         }
 
         siteService.findById(context, siteId);
@@ -262,9 +270,9 @@ public class LotTransactionService {
         // Lay va xu lu danh sach Lot
         Map<Long, LotMaster> lotByMap = lotService.findByIds(context, warehouseId, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
         if (ObjectUtils.isEmpty(lotByMap)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            throw new BusinessException(ValidationCode.lot_not_found);
         } else if (lotByMap.size() != lotIds.size()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+            throw new BusinessException(ValidationCode.lot_not_found);
         }
 
         sourceDTOs.forEach(sourceDTO -> {
@@ -276,11 +284,11 @@ public class LotTransactionService {
                     sourceDTO.getLotId(), sourceDTO.getItemId()
             );
             if (existKey.contains(key)) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.exists_data);
+                throw new BusinessException(ValidationCode.exists_data);
             }
 
-            ValidateUtils.checkExists(itemByMap, sourceDTO.getItemId(), ApplicationConstants.ValidationCode.item_not_found_or_inactive);
-            ValidateUtils.checkExists(lotByMap, sourceDTO.getLotId(), ApplicationConstants.ValidationCode.lot_not_found);
+            ValidateUtils.checkExists(itemByMap, sourceDTO.getItemId(), ValidationCode.item_not_found_or_inactive);
+            ValidateUtils.checkExists(lotByMap, sourceDTO.getLotId(), ValidationCode.lot_not_found);
 
             sourceDTO.setRefCode(transferCode);
             sourceDTO.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
@@ -331,6 +339,143 @@ public class LotTransactionService {
     }
 
     @Transactional
+    public InfoResponse processSave(RequestContext context, Long invHeaderId, LotTransactionRequest request) {
+        if (ObjectUtils.isEmpty(request)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+
+        boolean showError = request.isShowError();
+        InfoResponse response = InfoResponse.builder().error(false).build();
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+
+        InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
+
+        // Chi cho phep thao tac voi kiem ke Tao moi
+        if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
+            throw new BusinessException(ValidationCode.not_support_state);
+        }
+
+        Set<Long> deleteIds = request.getDeleteIds();
+        List<LotTransactionDTO> DTOs = request.getTransactions();
+
+        if (ObjectUtils.isEmpty(DTOs) && ObjectUtils.isEmpty(deleteIds)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+
+        if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L)) {
+            invHeaderService.calculateTotalAmountByLotTrans(context, invHeader, deleteIds);
+            lotTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+        }
+
+        if (ObjectUtils.isEmpty(DTOs)) {
+            return response;
+        }
+
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+
+        DTOs.forEach(dto -> {
+            Long newId = SnowflakeId.getInstance().nextId();
+            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
+            dto.setCheckId(id);
+            if (id < 0) {
+                dto.setId(newId);
+            }
+
+            if (ObjectUtils.isNotEmpty(dto.getItemId())) {
+                itemIds.add(dto.getItemId());
+            }
+
+            if (ObjectUtils.isNotEmpty(dto.getLotId())) {
+                lotIds.add(dto.getLotId());
+            }
+        });
+
+        // Thong tin kiem ke
+        InvAudit invAudit = invAuditService.findByIdEntity(context, Long.parseLong(invHeader.getRefCode()));
+
+        // Lay du lieu cu de cap nhap
+        /*Map<String, LotTransaction> existTransactionByMap = new HashMap<>();
+        lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)
+                .forEach(entity -> {
+                    String key = StringUtils.buildMultiKey(entity.getLotId(), entity.getItemId());
+                    existTransactionByMap.put(key, entity);
+                });*/
+
+        Map<Long, LotTransaction> existTransactionByMap = lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), invHeaderId, deleteIds)
+                .collect(Collectors.toMap(LotTransaction::getId, transaction -> transaction));
+
+        // Lay va xu lu danh sach Item
+        Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+
+        // Lay va xu lu danh sach Lot
+        Map<Long, LotMaster> lotByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
+
+        List<LotTransaction> processEntities = new ArrayList<>();
+
+        DTOs.forEach(dto -> {
+            Long id = dto.getId();
+
+            LotTransaction transaction = existTransactionByMap.get(id);
+            if (ObjectUtils.isEmpty(transaction)) {
+                Item item = itemByMap.get(dto.getItemId());
+                if (ObjectUtils.isEmpty(item)) {
+                    handleInfoMessages(
+                            showError, infoMessages, id, "item",
+                            ValidationCode.item_not_found_or_inactive
+                    );
+                }
+
+                LotMaster lotMaster = lotByMap.get(dto.getLotId());
+                if (ObjectUtils.isEmpty(lotMaster)) {
+                    handleInfoMessages(
+                            showError, infoMessages, id, "lotMaster",
+                            ValidationCode.lot_not_found
+                    );
+                } else {
+                    dto.setLotId(lotMaster.getId());
+                    dto.setLotCode(lotMaster.getCode());
+                    dto.setUnit(Optional.ofNullable(dto.getUnit()).orElse(lotMaster.getUnit()));
+                    dto.setUnitCost(Optional.ofNullable(dto.getUnitCost()).orElse(lotMaster.getUnitCost()));
+                }
+
+                dto.setAction(invHeader.getTransaction());
+                dto.setInvHeaderId(invHeader.getId());
+                dto.setTransCode(invHeader.getTransCode());
+                dto.setSiteId(invAudit.getSiteId());
+                dto.setWarehouseId(invAudit.getWarehouseId());
+                dto.setQuantity(dto.getDifferentQuantity().doubleValue());
+                transaction = LotTransaction.create(context, invHeader, dto);
+            } else {
+                transaction.setUnitCost(dto.getUnitCost());
+                transaction.setUpdateBy(context.getRequester());
+                transaction.setModifiedDate(new Date());
+            }
+
+            // Xac nhan 1 lan nua
+            validateConfirm(showError, infoMessages, id, transaction);
+
+            processEntities.add(transaction);
+
+            // Cap nhap du lieu giao dich
+            existTransactionByMap.put(transaction.getId(), transaction);
+        });
+
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            response.setError(true);
+            response.setInfoMessages(infoMessages);
+            return response;
+        }
+
+        // Xu ly tong tien
+        processTotalAmount(existTransactionByMap.values().stream().toList(), invHeader);
+
+        lotTransactionRepo.saveAll(processEntities);
+
+        return response;
+    }
+
+    @Transactional
     public void deleteBy(RequestContext context, LotTransactionRequest request) {
         InvHeader invHeader = invHeaderService.findById(context, request.getInvHeaderId());
 
@@ -340,13 +485,13 @@ public class LotTransactionService {
 
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+            throw new BusinessException(ValidationCode.not_support_state);
         }
 
         List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, invHeader.getId(), refType, request.getIds());
 
         if (ObjectUtils.isEmpty(existDTOs)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
+            throw new BusinessException(ValidationCode.not_found_data_delete);
         }
 
         Set<Long> deleteIds = existDTOs.stream()
@@ -358,6 +503,36 @@ public class LotTransactionService {
                 .collect(Collectors.toSet());
 
         customRepo.deleteByIds(context, deleteIds);
+    }
+
+    public void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {
+        double totalAmount = 0.0;
+        for (LotTransaction transaction : transactions) {
+            Double unitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+            Double quantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+            totalAmount += (unitCost * quantity);
+        }
+        header.setTotalAmount(totalAmount);
+
+        invHeaderRepo.save(header);
+    }
+
+    private void validateConfirm(
+            boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id, LotTransaction entity
+    ) {
+        if (ObjectUtils.isEmpty(entity.getSiteId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "site",
+                    ValidationCode.lot_transaction_not_blank_site_id
+            );
+        }
+        if (ObjectUtils.isEmpty(entity.getWarehouseId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "warehouse",
+                    ValidationCode.lot_transaction_not_blank_warehouse_id
+            );
+        }
     }
 
     /*@Transactional

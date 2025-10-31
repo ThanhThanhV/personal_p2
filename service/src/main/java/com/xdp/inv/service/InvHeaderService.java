@@ -162,6 +162,26 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public void calculateTotalAmountByLotTrans(RequestContext context, InvHeader header, Set<Long> ignoreTransactionIds) {
+        if (ObjectUtils.isEmpty(header)) {
+            return;
+        }
+
+        Double totalAmount = lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), header.getId(), ignoreTransactionIds)
+                .map(item -> {
+                    double quantity = Optional.ofNullable(item.getQuantity()).orElse(0.0);
+                    double unitCost = Optional.ofNullable(item.getUnitCost()).orElse(0.0);
+                    return quantity * unitCost;
+                })
+                .reduce(0.0, Double::sum);
+
+        header.setTotalAmount(totalAmount);
+
+        repo.save(header);
+    }
+
+    @Transactional
     public InvHeader startRequest(RequestContext context, Long id) {
         InvHeader invHeader = findById(context, id);
         validate(context, invHeader);

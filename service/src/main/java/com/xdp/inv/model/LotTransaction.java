@@ -8,6 +8,7 @@ import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -19,6 +20,7 @@ import lombok.experimental.SuperBuilder;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Data
@@ -123,6 +125,29 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .unitCost(item.getUnitCost())
                 .expiredDate(request.getPickExpiredDate())
                 .transCode(request.getTransCode())
+                .build();
+    }
+
+    public static LotTransaction create(RequestContext context, InvHeader invHeader, LotTransactionDTO dto) {
+        return LotTransaction.builder()
+                .id(Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId()))
+                .invHeaderId(invHeader.getId())
+                .transCode(invHeader.getTransCode())
+                .action(invHeader.getTransaction())
+                .invTransactionId(Optional.ofNullable(dto.getInvTransactionId()).orElse(0L))
+                .lotId(dto.getLotId())
+                .itemId(dto.getItemId())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .unit(dto.getUnit())
+                .quantity(dto.getQuantity())
+                .unitCost(dto.getUnitCost())
+                .status(ApplicationConstants.STATUS_NEW)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
                 .build();
     }
 

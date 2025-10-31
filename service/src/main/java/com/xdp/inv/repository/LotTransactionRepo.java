@@ -58,6 +58,22 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     );
 
     @Query("""
+                SELECT lt
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                WHERE lt.companyId = :cid
+                    AND (lt.invHeaderId = :invHeaderId)
+                    AND (-1 IN :ignoreIds OR lt.id NOT IN (:ignoreIds))
+                ORDER BY lt.createDate DESC
+            """)
+    Stream<LotTransaction> getLotTransactionBy(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("ignoreIds") Set<Long> ignoreIds
+    );
+
+    @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
@@ -153,5 +169,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                                       @Param("warehouseId") Long warehouseId);
 
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+
+    void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
 }

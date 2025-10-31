@@ -90,6 +90,21 @@ public class LotTransactionController {
         }
     }
 
+    @PutMapping("/process-save/{invHeaderId}")
+    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
+    ResponseEntity<?> processSave(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Request") @RequestBody LotTransactionRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.processSave(RequestContext.of(cid, uid), invHeaderId, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/delete-by")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> deleteBy(
