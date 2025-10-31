@@ -785,15 +785,15 @@ public class InvTransactionService {
                 .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderId));
 
-        Map<Long, InvTransaction> existTransactionByMap =
-                invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeaderId)
-                        .filter(item -> ObjectUtils.isNotEmpty(item.getRefId()))
-                        .collect(Collectors.toMap(InvTransaction::getRefId, item -> item));
-
         // Chi cho phep thao tac voi Tao moi
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
             throw new BusinessException(ValidationCode.not_support_state);
         }
+
+        Map<Long, InvTransaction> existTransactionByMap =
+                invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeaderId)
+                        .filter(item -> ObjectUtils.isNotEmpty(item.getRefId()))
+                        .collect(Collectors.toMap(InvTransaction::getRefId, item -> item));
 
         Map<Long, InvTransactionGrRequest> headerRequestByMap = new HashMap<>();
         Map<Long, InvTransactionGrRequest> transactionRequestByMap = new HashMap<>();

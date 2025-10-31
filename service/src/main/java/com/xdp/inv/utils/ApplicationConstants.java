@@ -108,7 +108,7 @@ public class ApplicationConstants extends Constants {
             @Override
             public void validate(BigDecimal diffQty) {
                 if (diffQty.compareTo(BigDecimal.ZERO) <= 0) {
-                    throw new BusinessException(ValidationCode.transaction_validate_adjust_increase);
+                    throw new BusinessException(ValidationCode.transaction_validate_adjust_decrease);
                 }
             }
         },
@@ -394,9 +394,12 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_value_total_quantity_gi_lot_exceed("3200", "transaction.validate.check_value.total_quantity.gi_lot.exceed", "transaction.validate.check_value.total_quantity.gi_lot.exceed"),
         transaction_validate_check_value_lot_quantity_negative("3201", "transaction.validate.check_value.lot_quantity.negative", "transaction.validate.check_value.lot_quantity.negative"),
         // Lot Transaction
-        lot_transaction_validate_insufficient_availability("4001", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
-        lot_transaction_validate_not_found_lot_source("4002", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
-        lot_transaction_validate_not_found_lot_target("4003", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
+        lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
+        lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),
+        lot_transaction_not_blank_warehouse_id("4002", "lot_transaction.validate.not_blank.warehouse_id", "lot_transaction.validate.not_blank.warehouse_id"),
+        lot_transaction_validate_not_found_lot_source("4100", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
+        lot_transaction_validate_not_found_lot_target("4101", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
+        lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         // Item Warehouse
         item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),

@@ -16,6 +16,8 @@ import java.util.Date;
 // Giao dich cua Lo
 public class LotTransactionDTO extends XDPBaseDTO {
 
+    Long checkId;
+
     Long invHeaderId;
 
     Long invTransactionId;
