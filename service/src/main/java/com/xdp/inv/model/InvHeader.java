@@ -111,6 +111,13 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String state;
 
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
+        String transCode = dto.getTransCode().toUpperCase();
+        String transaction =
+                (transCode.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                        transCode.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                        ? transCode
+                        : transCode.split("-")[0];
+
         return InvHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -125,7 +132,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .code(dto.getCode())
                 .siteId(dto.getSiteId())
                 .transCode(dto.getTransCode())
-                .transaction(dto.getTransCode().toUpperCase().split("-")[0])
+                .transaction(transaction)
                 .type(dto.getType())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
