@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
@@ -28,17 +29,17 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ItemWarehouseService {
 
-    final ItemWarehouseRepo repo;
+    final ItemWarehouseRepo itemWarehouseRepo;
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
-        try (Stream<ItemWarehouseDTO> stream = repo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status)) {
+        try (Stream<ItemWarehouseDTO> stream = itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status)) {
             return stream.toList();
         }
     }
 
     public Stream<ItemWarehouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
-        return repo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
+        return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
     }
 
     public void updateWarehouseQuantity(
@@ -98,6 +99,54 @@ public class ItemWarehouseService {
         // Tao ra Lich su sau khi thay doi
         itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
 
+    }
+
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
+            RequestContext context,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds,
+            Set<Long> itemIds
+    ) {
+        Set<Long> defaultValues = Set.of(-1L);
+        if (ObjectUtils.isEmpty(siteIds)) {
+            siteIds = defaultValues;
+        }
+        if (ObjectUtils.isEmpty(warehouseIds)) {
+            warehouseIds = defaultValues;
+        }
+        if (ObjectUtils.isEmpty(itemIds)) {
+            itemIds = defaultValues;
+        }
+        return itemWarehouseRepo
+                .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
+                .collect(Collectors.toMap(
+                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
+                        iw -> iw
+                ));
+    }
+
+    public Map<String, ItemWarehouse> getItemWarehouseByMap(
+            RequestContext context,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds,
+            Set<Long> itemIds
+    ) {
+        Set<Long> defaultValues = Set.of(-1L);
+        if (ObjectUtils.isEmpty(siteIds)) {
+            siteIds = defaultValues;
+        }
+        if (ObjectUtils.isEmpty(warehouseIds)) {
+            warehouseIds = defaultValues;
+        }
+        if (ObjectUtils.isEmpty(itemIds)) {
+            itemIds = defaultValues;
+        }
+        return itemWarehouseRepo
+                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
+                .collect(Collectors.toMap(
+                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
+                        iw -> iw
+                ));
     }
 
 }

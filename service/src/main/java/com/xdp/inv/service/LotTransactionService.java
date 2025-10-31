@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
-import com.xdp.inv.dto.response.InfoResponse;
+import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;

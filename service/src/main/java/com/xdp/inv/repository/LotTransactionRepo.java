@@ -172,4 +172,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    void deleteByCompanyIdAndRefCodeIn(Long cid, Set<String> refCodes);
+
 }

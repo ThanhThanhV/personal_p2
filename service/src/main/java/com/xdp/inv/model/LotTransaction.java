@@ -9,6 +9,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -173,6 +174,32 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .quantity(quantity)
                 .unitCost(lotMaster.getUnitCost())
                 .status(ApplicationConstants.STATUS_NEW)
+                .build();
+    }
+
+    public static LotTransaction build(
+            RequestContext context, SoTransactionDTO dto
+    ) {
+        return LotTransaction.builder()
+                .invHeaderId(null)
+                .invTransactionId(null)
+                .transCode(null)
+                .lotId(null)
+                .refCode(dto.getCode())
+                .refType("SO_TRANSACTION")
+                .itemId(dto.getItemId())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .unit(dto.getUnit())
+                .quantity(dto.getQuantity())
+                .unitCost(dto.getUnitCost().doubleValue())
+                .status(ApplicationConstants.STATUS_REQUEST)
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
                 .build();
     }
 
