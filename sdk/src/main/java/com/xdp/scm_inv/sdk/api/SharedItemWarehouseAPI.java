@@ -3,7 +3,6 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.ParameterizedTypeReference;
@@ -32,7 +31,7 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public Map<Long, List<InfoMessageDTO>> processInventoryBySoTransaction(Long cid, String uid, TransactionRequest<SoTransactionDTO> request) {
+    public Map<Long, List<InfoMessageDTO>> processInventoryBySoTransaction(Long cid, String uid, TransactionRequest<?> request) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item-warehouse/process-inventory/so-transaction")
