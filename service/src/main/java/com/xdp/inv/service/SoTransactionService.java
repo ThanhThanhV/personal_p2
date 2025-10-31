@@ -1,0 +1,153 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.RequestContext;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.ItemWarehouse;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.StringUtils;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.stereotype.Service;
+
+import java.util.*;
+import java.util.stream.Collectors;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
+@Service
+@Slf4j
+@RequiredArgsConstructor
+public class SoTransactionService {
+
+    final LotTransactionRepo lotTransactionRepo;
+    final ItemWarehouseRepo itemWarehouseRepo;
+
+    final ItemService itemService;
+    final ItemWarehouseService itemWarehouseService;
+    final ItemExchangeService itemExchangeService;
+
+    public Map<Long, List<InfoMessageDTO>> processInventory(
+            RequestContext context, TransactionRequest<SoTransactionDTO> request
+    ) {
+        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+
+        boolean showError = request.isShowError();
+        boolean restore = request.isRestore();
+        List<SoTransactionDTO> DTOs = request.getTransactions();
+
+        if (ObjectUtils.isEmpty(DTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+        }
+
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<String> refCodes = new HashSet<>();
+
+        List<LotTransaction> lotTransactions = new ArrayList<>();
+
+        DTOs.forEach(dto -> {
+            if (ObjectUtils.isNotEmpty(dto.getItemId())) {
+                itemIds.add(dto.getItemId());
+            }
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) {
+                warehouseIds.add(dto.getWarehouseId());
+            }
+            if (ObjectUtils.isNotEmpty(dto.getSiteId())) {
+                siteIds.add(dto.getSiteId());
+            }
+            refCodes.add(dto.getCode());
+        });
+
+        // Lay thong tin Hang hoa
+        Map<Long, Item> itemByByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
+
+        // Lay thong tin Ton kho
+        Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseService.getItemWarehouseByMap(context, siteIds, warehouseIds, itemIds);
+
+        DTOs.forEach(dto -> {
+            Long id = dto.getId();
+
+            Item item = itemByByMap.get(dto.getItemId());
+            if (ObjectUtils.isEmpty(item)) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "item",
+                        ApplicationConstants.ValidationCode.lot_transaction_not_blank_item_id
+                );
+                return;
+            }
+
+            // Neu khac don vi co so thi quy doi
+            if (!Objects.equals(item.getUnit(), dto.getUnit())) {
+                Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), item.getUnit(), dto.getUnit(), dto.getQuantity());
+                // dto.setUnitBase(item.getUnit());
+                dto.setQuantity(baseQuantity);
+            }
+
+            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            ItemWarehouse itemWarehouse = itemWarehouseByMap.get(key);
+            if (ObjectUtils.isEmpty(itemWarehouse)) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "itemWarehouse",
+                        ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
+                );
+                return;
+            }
+
+            double allocated = itemWarehouse.getAllocated(); // VD: dang co 20, 1 ong khac
+            double onHand = itemWarehouse.getOnHand(); // VD: dang co 50
+            double available = itemWarehouse.getAvailable(); // VD: dang co 30
+            double quantity = dto.getQuantity(); // xuat di 30
+
+            double newAvailable = available + (restore ? quantity : -quantity);
+
+            if (newAvailable < 0) {
+                handleInfoMessages(
+                        showError, infoMessages, id, "itemWarehouse",
+                        ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
+                );
+                return;
+            }
+
+            // Huy, xoa ---> Khoi phuc lai
+            if (!restore) {
+                allocated += quantity;
+
+                LotTransaction lotTransaction = LotTransaction.build(context, dto);
+                lotTransactions.add(lotTransaction);
+            }
+
+            // Xu ly cap nhap ton kho
+            itemWarehouse.setAllocated(allocated);
+            itemWarehouse.setAvailable(newAvailable);
+            itemWarehouse.setOnHand(onHand);
+            itemWarehouse.setUpdateBy(context.getRequester());
+            itemWarehouse.setModifiedDate(context.getRequestTime());
+            itemWarehouseByMap.put(key, itemWarehouse);
+
+            // Phe duyet Xuat kho 30
+            // allocated = 50 - 30 = 20
+            // onHand = 50 - 30 = 20
+            // available = 0
+        });
+
+        if (!restore) {
+            lotTransactionRepo.saveAll(lotTransactions);
+        } else {
+            lotTransactionRepo.deleteByCompanyIdAndRefCodeIn(context.getCompanyId(), refCodes);
+        }
+
+        itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
+
+        return infoMessages;
+    }
+
+}

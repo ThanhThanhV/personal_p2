@@ -1,4 +1,4 @@
-version '1.0.1'
+version '1.0.2'
 apply plugin: 'maven-publish'
 
 dependencies {
@@ -9,6 +9,8 @@ dependencies {
     implementation 'com.xdp:ns-cache'
     implementation "com.xdp:ns-utils"
     implementation 'com.xdp:md-sdk'
+    implementation 'com.xdp:scm-po-sdk'
+    implementation 'com.xdp:scm-so-sdk'
     implementation "org.apache.commons:commons-lang3"
     implementation("org.springframework.boot:spring-boot-starter-undertow")
     implementation "org.springframework.boot:spring-boot-starter-data-jpa"
