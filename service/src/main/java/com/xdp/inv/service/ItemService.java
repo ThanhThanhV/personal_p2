@@ -25,6 +25,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -143,7 +144,24 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
-        return itemRepo.getItemDTOsBy(context.getCompanyId(), ids).toList();
+        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeRepo
+                .getItemExchangeDTOByIds(context.getCompanyId(), ids)
+                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
+        return itemRepo.getItemDTOByIds(context.getCompanyId(), ids)
+                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
+        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeRepo
+                .getItemExchangeDTOByCodes(context.getCompanyId(), codes)
+                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
+        return itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)
+                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
+                .toList();
     }
 
     @Transactional(readOnly = true)

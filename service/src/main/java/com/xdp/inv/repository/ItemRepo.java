@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +38,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Stream<Item> findItemByCodes(@Param("companyId") Long cid,
                                  @Param("codes") Set<String> codes);
 
+    @Query("""
+                SELECT MAX(it.modifiedDate)
+                FROM Item it
+                WHERE it.companyId = :cid
+            """)
+    Date getMaxLastModifiedDate(@Param("cid") Long cid);
 
     @Query("""
             SELECT 
@@ -145,9 +152,28 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.status = 1)
             ORDER BY it.createDate DESC
             """)
-    Stream<ItemDTO> getItemDTOsBy(
+    Stream<ItemDTO> getItemDTOByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids
+    );
+
+    @Query("""
+             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
+                    it.leadTime, it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                    it.updateBy, it.version, it.status
+                )
+            FROM Item it
+            WHERE it.companyId = :companyId
+              AND (it.code IN :codes)
+              AND (it.status = 1)
+            ORDER BY it.createDate DESC
+            """)
+    Stream<ItemDTO> getItemDTOByCodes(
+            @Param("companyId") Long companyId,
+            @Param("codes") Set<String> codes
     );
 
     @Query(value = """

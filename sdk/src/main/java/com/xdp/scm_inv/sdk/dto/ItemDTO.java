@@ -5,6 +5,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 @Setter
@@ -64,6 +65,8 @@ public class ItemDTO extends XDPBaseDTO {
     String accountId;
 
     Map<String, Object> attributes;
+
+    List<ItemExchangeDTO> itemExchangeDTOs;
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost,

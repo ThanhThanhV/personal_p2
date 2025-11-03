@@ -39,4 +39,14 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<ItemDTO> getByCodes(Long cid, String uid, List<String> codes) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item/get-by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, codes, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
 }

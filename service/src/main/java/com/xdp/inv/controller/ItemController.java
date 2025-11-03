@@ -1,7 +1,6 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.RequestContext;
-import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -118,6 +117,21 @@ public class ItemController {
         }
     }
 
+    @PostMapping("get-by-codes")
+    @Operation(summary = "Get item by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/gi/{id}")
     @Operation(summary = "Get item by ID")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -188,7 +202,7 @@ public class ItemController {
             @PathVariable("warehouseId") Long warehouseId,
             @RequestBody BasicSearch search) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(companyId, requester),warehouseId,search));
+            return ResponseUtils.handlerSuccess(itemService.searchItemWarehouseNoPage(RequestContext.of(companyId, requester), warehouseId, search));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }

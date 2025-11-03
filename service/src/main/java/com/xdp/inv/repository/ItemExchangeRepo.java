@@ -2,11 +2,14 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +40,48 @@ public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
     @Query("delete ItemExchange e WHERE e.companyId = :companyId AND e.itemId = :itemId")
     void removeAllByItem(@Param("companyId") Long companyId,
                          @Param("itemId") Long itemId);
+
+    @Query("""
+                SELECT MAX(ite.modifiedDate)
+                FROM ItemExchange ite
+                WHERE ite.companyId = :cid
+            """)
+    Date getMaxLastModifiedDate(@Param("cid") Long cid);
+
+    @Query("""
+             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
+                    ite.id, ite.itemId, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
+                    ite.updateBy, ite.version, ite.status
+                )
+            FROM ItemExchange ite
+            WHERE ite.companyId = :companyId
+              AND (ite.itemId IN :itemIds)
+              AND (ite.status = 1)
+            ORDER BY ite.createDate DESC
+            """)
+    Stream<ItemExchangeDTO> getItemExchangeDTOByIds(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds
+    );
+
+    @Query("""
+             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemExchangeDTO(
+                    ite.id, ite.itemId, ite.rate, ite.fromUnit, ite.toUnit, ite.lock,
+                    ite.companyId, ite.createDate, ite.createBy, ite.modifiedDate,
+                    ite.updateBy, ite.version, ite.status
+                )
+            FROM ItemExchange ite
+            INNER JOIN Item it ON it.id = ite.itemId
+            WHERE ite.companyId = :companyId
+              AND (it.code IN :itemCodes)
+              AND (ite.status = 1)
+            ORDER BY ite.createDate DESC
+            """)
+    Stream<ItemExchangeDTO> getItemExchangeDTOByCodes(
+            @Param("companyId") Long companyId,
+            @Param("itemCodes") Set<String> itemCodes
+    );
 
 }
 
