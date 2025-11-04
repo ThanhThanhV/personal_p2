@@ -393,6 +393,9 @@ public class ApplicationConstants extends Constants {
         transaction_validate_not_blank_unit_cost("3103", "transaction.validate.not_blank.unit_cost", "transaction.validate.not_blank.unit_cost"),
         transaction_validate_check_value_total_quantity_gi_lot_exceed("3200", "transaction.validate.check_value.total_quantity.gi_lot.exceed", "transaction.validate.check_value.total_quantity.gi_lot.exceed"),
         transaction_validate_check_value_lot_quantity_negative("3201", "transaction.validate.check_value.lot_quantity.negative", "transaction.validate.check_value.lot_quantity.negative"),
+        transaction_validate_check_value_gr_quantity_exceed("3202", "transaction.validate.check_value.gr.quantity.exceed", "transaction.validate.check_value.gr.quantity.exceed"),
+        transaction_validate_check_value_do_quantity_exceed("3203", "transaction.validate.check_value.do.quantity.exceed", "transaction.validate.check_value.do.quantity.exceed"),
+        transaction_validate_check_unit_gr_with_inv("3203", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
         // Lot Transaction
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),
