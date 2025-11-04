@@ -90,6 +90,8 @@ public class ItemExchangeCacheServiceV2 extends BaseCacheServiceV2<Long, ItemExc
                 result.addAll(entry.getData());
             } else if (mightExist(context, keyId)) {
                 missingIds.add(itemId);
+            } else {
+                missingIds.add(itemId);
             }
         }
 

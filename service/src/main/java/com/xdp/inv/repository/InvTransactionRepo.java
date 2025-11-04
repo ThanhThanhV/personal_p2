@@ -301,7 +301,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                   AND (trans.refCode IN :refCodes)
                   AND (header.id <> :ignoreHeaderId)
                   AND (it.status NOT IN (0, 3, 4))
-                GROUP BY trans.refCode
             """)
     List<InvTransactionDTO> getInvTransactionDTOsBy(
             @Param("companyId") Long companyId,
