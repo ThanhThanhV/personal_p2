@@ -1,4 +1,4 @@
-package com.xdp.inv.utils;
+package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.scm_inv.sdk.dto.ItemBaseDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
