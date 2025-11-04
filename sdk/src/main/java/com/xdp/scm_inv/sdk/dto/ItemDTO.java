@@ -66,6 +66,8 @@ public class ItemDTO extends XDPBaseDTO {
 
     Map<String, Object> attributes;
 
+    Map<String, Double> convertedQuantities;
+
     List<ItemExchangeDTO> itemExchangeDTOs;
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,

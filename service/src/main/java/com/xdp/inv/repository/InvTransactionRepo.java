@@ -284,6 +284,32 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     );
 
     @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                    trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
+                    trans.itemId, trans.itemCode, it.unit, it.shelfLife,
+                    it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                    trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
+                    trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                    trans.state, header.status,
+                    trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                    trans.updateBy, trans.version, trans.status
+                )
+                FROM InvTransaction trans
+                    INNER JOIN Item it ON it.id = trans.itemId
+                    INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+                WHERE it.companyId = :companyId
+                  AND (trans.refCode IN :refCodes)
+                  AND (header.id <> :ignoreHeaderId)
+                  AND (it.status NOT IN (0, 3, 4))
+                GROUP BY trans.refCode
+            """)
+    List<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("refCodes") Set<String> refCodes,
+            @Param("ignoreHeaderId") Long ignoreHeaderId
+    );
+
+    @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
                 trans.itemId, trans.itemCode, it.unit, it.shelfLife,
@@ -495,5 +521,21 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Double sumTotalAmount(@Param("cid") Long companyId,
                           @Param("invHeaderId") Long invHeaderId,
                           @Param("ignoreId") Long ignoreId);
+
+    @Query("""
+                SELECT it.refCode, COALESCE(SUM(it.quantity), 0)
+                FROM InvTransaction it
+                JOIN InvHeader ih ON ih.id = it.invHeaderId
+                WHERE it.companyId = :companyId
+                  AND (it.refCode IN :refCodes)
+                  AND (ih.id <> :ignoreHeaderId)
+                  AND (it.status NOT IN (0, 3, 4))
+                GROUP BY it.refCode
+            """)
+    List<Object[]> sumQuantityByRefCodes(
+            @Param("companyId") Long companyId,
+            @Param("refCodes") Set<String> refCodes,
+            @Param("ignoreHeaderId") Long ignoreHeaderId
+    );
 
 }

@@ -186,8 +186,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     ) {
         InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
         invTransaction.setItemId(dto.getItemId());
-        invTransaction.setRefId(dto.getPoHeaderId());
-        invTransaction.setRefCode(dto.getPoHeaderCode());
+        invTransaction.setRefId(dto.getId());
+        invTransaction.setRefCode(dto.getCode());
         invTransaction.setUnit(dto.getUnit());
         invTransaction.setSiteId(dto.getSiteId());
         invTransaction.setWarehouseId(dto.getWarehouseId());
@@ -207,8 +207,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     ) {
         InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
         invTransaction.setItemId(dto.getItemId());
-        invTransaction.setRefId(dto.getSoHeaderId());
-        invTransaction.setRefCode(dto.getSoHeaderCode());
+        invTransaction.setRefId(dto.getId());
+        invTransaction.setRefCode(dto.getCode());
         invTransaction.setUnit(dto.getUnit());
         invTransaction.setSiteId(dto.getSiteId());
         invTransaction.setWarehouseId(dto.getWarehouseId());

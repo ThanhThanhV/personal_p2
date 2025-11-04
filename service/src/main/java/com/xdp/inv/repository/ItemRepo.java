@@ -152,6 +152,24 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.status = 1)
             ORDER BY it.createDate DESC
             """)
+    Stream<ItemDTO> getAllItemDTO(
+            @Param("companyId") Long companyId
+    );
+
+    @Query("""
+             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
+                    it.leadTime, it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                    it.updateBy, it.version, it.status
+                )
+            FROM Item it
+            WHERE it.companyId = :companyId
+              AND (it.id IN :ids)
+              AND (it.status = 1)
+            ORDER BY it.createDate DESC
+            """)
     Stream<ItemDTO> getItemDTOByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids

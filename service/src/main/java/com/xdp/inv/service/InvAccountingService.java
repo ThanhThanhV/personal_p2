@@ -4,17 +4,16 @@ import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.AccountType;
-import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -115,7 +114,7 @@ public class InvAccountingService {
     public void processInvAccounting(
             RequestContext context, InvHeader invHeader,
             List<InvTransaction> invTransactions,
-            Map<Long, Item> itemByMap
+            Map<Long, ItemDTO> itemDTOByMap
     ) {
         String transCode = invHeader.getTransCode();
         String transaction = invHeader.getTransaction();
@@ -156,8 +155,8 @@ public class InvAccountingService {
             invAccountings.add(InvAccounting.of(context, transactionId, type, account, amount, description));
 
             // Ban ghi doi ung
-            Item item = itemByMap.get(invTransaction.getItemId());
-            String itemAccountId = ObjectUtils.isNotEmpty(item) ? item.getAccountId() : "ERROR";
+            ItemDTO itemDTO = itemDTOByMap.get(invTransaction.getItemId());
+            String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : "ERROR";
             invAccountings.add(InvAccounting.of(context, transactionId, typeOpposite, itemAccountId, amount, descriptionOpposite));
         }
 

@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.RequestContext;
@@ -60,6 +61,7 @@ public class ItemService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+    private final ItemCacheService itemCacheService;
 
 
     // =============== CRUD Operations ===============
@@ -102,6 +104,10 @@ public class ItemService {
             createExchange(context, updatedItem, request.getExchanges());
         }
         log.info("Updated item: {}", id);
+
+        // Xoa du lieu cache di
+        itemCacheService.invalidateCache(context, id);
+
         return updatedItem;
     }
 
@@ -115,6 +121,10 @@ public class ItemService {
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
 
         log.info("Changed status for item: {} to status: {}", id, status);
+
+        // Xoa du lieu cache di
+        itemCacheService.invalidateCache(context, id);
+
         return updatedItem;
     }
 
@@ -342,6 +352,9 @@ public class ItemService {
                 item.updateFrom(context, itemRequest);
                 updateRequests.add(item);
                 idRequests.remove(itemRequest.getId());
+
+                // Xoa du lieu cache di
+                itemCacheService.invalidateCache(context, item.getId());
             });
             itemRepo.saveAll(updateRequests);
             // Send event notification
