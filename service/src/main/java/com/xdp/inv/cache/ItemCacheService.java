@@ -114,7 +114,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
         List<Long> missingIds = new ArrayList<>();
 
         // Neu khong truyen ids → lay toan bo du lieu (key ALL_ITEMS)
-        if (ObjectUtils.isEmpty(ids)) {
+        if (ObjectUtils.isEmpty(ids) || (ids.contains(-1L) && ids.size() == 1)) {
             String keyAll = buildKey("ALL_ITEMS", 0);
             CacheEntry<List<ItemDTO>> entry = cache.get(keyAll);
             if (entry != null && !isOutdated(context, entry)) {
