@@ -65,6 +65,9 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     // Trang thai cap nhap ket qua kiem ke
     Boolean updateAudit;
 
+    // Muc dich
+    String purpose;
+
     // Mo ta
     @Column(columnDefinition = "text")
     String description;
@@ -92,6 +95,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
                 .toDate(request.getToDate())
                 .warehouseId(request.getWarehouseId())
                 .siteId(request.getSiteId())
+                .purpose(request.getPurpose())
                 .description(request.getDescription())
                 .processInstanceId(request.getProcessInstanceId())
                 .responsibleId(Optional.ofNullable(request.getResponsibleId()).orElse(context.getRequester()))
@@ -115,6 +119,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
         setToDate(request.getToDate());
         setWarehouseId(request.getWarehouseId());
         setSiteId(request.getSiteId());
+        setPurpose(request.getPurpose());
         setDescription(request.getDescription());
         setStatus(request.getStatus());
         setUpdateBy(context.getRequester());

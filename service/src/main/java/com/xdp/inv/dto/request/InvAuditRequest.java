@@ -1,10 +1,8 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.util.Date;
 import java.util.Map;
@@ -17,24 +15,35 @@ import java.util.Set;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvAuditRequest {
 
-    private Long id;
-    private String code;
-    private String name;
-    private Long warehouseId;
-    private Long siteId;
+    Long id;
+
+    String code;
+
+    String name;
+
+    Long warehouseId;
+
+    Long siteId;
 
     // Kỳ kiểm kê
-    private String period;
+    String period;
 
     // Ngày kiểm kê
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date fromDate;
+    Date fromDate;
+
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date toDate;
-    private String description;
-    private Integer status;
+    Date toDate;
+
+    String description;
+
+    // Muc dich
+    String purpose;
+
+    Integer status;
 
     // Nguoi phu trach
     String responsibleId;
@@ -44,5 +53,6 @@ public class InvAuditRequest {
     String state;
 
     // Structure : {role: ["uid":{"title":"","org":""}]
-    private Map<String, Map<String,Map<String,Object>>> involves;
+    Map<String, Map<String, Map<String, Object>>> involves;
+
 }
