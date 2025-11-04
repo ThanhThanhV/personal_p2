@@ -213,7 +213,7 @@ public abstract class AbstractCalculationStrategy {
             Set<Long> itemIds
     ) {
         return itemRepo
-                .getItemDTOsBy(context.getCompanyId(), itemIds)
+                .getItemDTOByIds(context.getCompanyId(), itemIds)
                 .collect(Collectors.toMap(
                         XDPBaseDTO::getId,
                         it -> it
