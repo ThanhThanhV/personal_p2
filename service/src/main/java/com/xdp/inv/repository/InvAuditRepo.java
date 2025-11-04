@@ -18,33 +18,50 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
     /**
      * Tìm kiếm InvStatistic theo companyId và các điều kiện lọc
      */
-    @Query("SELECT " +
-            "   stat.id as id, stat.code as code, stat.name as name, " +
-            "   stat.period as period, stat.fromDate as fromDate, " +
-            "   stat.toDate as toDate, stat.description as description, " +
-            "   stat.responsibleId AS responsibleId, stat.processInstanceId AS processInstanceId, stat.state AS state, " +
-            "   stat.status as status, stat.createBy as createBy, " +
-            "   stat.createDate as createDate, stat.updateBy as updateBy, " +
-            "   stat.modifiedDate as modifiedDate " +
-            "FROM InvAudit stat " +
-            "WHERE stat.companyId = :companyId " +
-            " AND ('#' = :code OR stat.code LIKE CONCAT('%', :code, '%'))" +
-            " AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))" +
-            " AND (cast(:fromDate as timestamp) is null OR stat.fromDate >= :fromDate)" +
-            " AND (cast(:toDate as timestamp) is null OR stat.toDate <= :toDate)" +
-            " AND (-1 = :siteId OR stat.siteId = :siteId)" +
-            " AND (-1 = :warehouseId OR stat.warehouseId = :warehouseId)" +
-            " AND (-1 = :status OR stat.status = :status)" +
-            "ORDER BY stat.createDate DESC")
-    Page<InvAuditResponse> search(@Param("companyId") Long companyId,
-                                  @Param("code") String code,
-                                  @Param("siteId") Long siteId,
-                                  @Param("warehouseId") Long warehouseId,
-                                  @Param("period") String period,
-                                  @Param("fromDate") Date fromDate,
-                                  @Param("toDate") Date toDate,
-                                  @Param("status") Integer status,
-                                  Pageable pageable);
+    @Query("""
+                SELECT DISTINCT
+                    stat.id AS id,
+                    stat.code AS code,
+                    stat.name AS name,
+                    stat.period AS period,
+                    stat.fromDate AS fromDate,
+                    stat.toDate AS toDate,
+                    stat.warehouseId AS warehouseId,
+                    stat.siteId AS siteId,
+                    stat.period AS purpose,
+                    stat.description AS description,
+                    i.involveId AS involveId,
+                    stat.responsibleId AS responsibleId,
+                    stat.processInstanceId AS processInstanceId,
+                    stat.state AS state,
+                    stat.status AS status,
+                    stat.createBy AS createBy,
+                    stat.createDate AS createDate,
+                    stat.updateBy AS updateBy,
+                    stat.modifiedDate AS modifiedDate
+                FROM InvAudit stat
+                LEFT JOIN Involve i ON i.entityId = stat.id AND i.role = 'admin'
+                WHERE stat.companyId = :companyId
+                  AND ('#' = :code OR stat.code LIKE CONCAT('%', :code, '%'))
+                  AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))
+                  AND (CAST(:fromDate AS timestamp) IS NULL OR stat.fromDate >= :fromDate)
+                  AND (CAST(:toDate AS timestamp) IS NULL OR stat.toDate <= :toDate)
+                  AND (-1 = :siteId OR stat.siteId = :siteId)
+                  AND (-1 = :warehouseId OR stat.warehouseId = :warehouseId)
+                  AND (-1 = :status OR stat.status = :status)
+                ORDER BY stat.createDate DESC
+            """)
+    Page<InvAuditResponse> search(
+            @Param("companyId") Long companyId,
+            @Param("code") String code,
+            @Param("siteId") Long siteId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("period") String period,
+            @Param("fromDate") Date fromDate,
+            @Param("toDate") Date toDate,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
 
     /**
      * Kiểm tra code đã tồn tại chưa
