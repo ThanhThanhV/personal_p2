@@ -111,7 +111,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
         List<ItemDTO> result = new ArrayList<>();
         List<Long> missingIds = new ArrayList<>();
 
-        // Nếu không truyền ids → lấy toàn bộ dữ liệu (key ALL_ITEMS)
+        // Neu khong truyen ids → lay toan bo du lieu (key ALL_ITEMS)
         if (ObjectUtils.isEmpty(ids)) {
             String keyAll = buildKey("ALL_ITEMS", 0);
             CacheEntry<List<ItemDTO>> entry = cache.get(keyAll);
@@ -119,11 +119,11 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
                 return enrichWithItemExchange(context, entry.getData()); // 🔹 Gắn ItemExchange
             }
 
-            // Query toàn bộ từ DB
+            // Lay danh sach trong DB
             List<ItemDTO> dbData = itemRepo.getAllItemDTO(context.getCompanyId()).toList();
             cache.put(keyAll, new CacheEntry<>(dbData, new Date()));
 
-            // Đồng thời populate từng itemId riêng lẻ vào cache
+            // Dong thoi put tung id rieng le vao cache
             dbData.stream()
                     .collect(Collectors.groupingBy(ItemDTO::getId))
                     .forEach((itemId, list) -> {
@@ -131,10 +131,10 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
                                 new CacheEntry<>(list, new Date()));
                     });
 
-            return enrichWithItemExchange(context, dbData); // 🔹 Gắn ItemExchange
+            return enrichWithItemExchange(context, dbData); // Gắn ItemExchange
         }
 
-        // Nếu có truyền itemIds → check từng key ITEM_ID
+        // Neu co truyen ids → check tung key ITEM_ID
         for (Long id : ids) {
             String keyId = buildKey("ITEM_ID", id);
             CacheEntry<List<ItemDTO>> entry = cache.get(keyId);
@@ -145,12 +145,12 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
             }
         }
 
-        // Nếu có itemIds bị thiếu hoặc hết hạn → query DB cho các ID đó
+        // Neu co ids bi thieu hoac het han → query DB cho cho ID do
         if (!missingIds.isEmpty()) {
             List<ItemDTO> dbData =
                     itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(missingIds)).toList();
 
-            // Gộp lại theo itemId và cache lại từng phần
+            // Gop lai theo id va cache lai tung phan
             Map<Long, List<ItemDTO>> grouped = dbData.stream()
                     .collect(Collectors.groupingBy(ItemDTO::getId));
 
@@ -162,7 +162,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
             result.addAll(dbData);
         }
 
-        // Cuối cùng enrich ItemDTO với ItemExchangeDTO
+        // Map ItemDTO voi ItemExchangeDTO
         return enrichWithItemExchange(context, result);
     }
 
@@ -178,13 +178,13 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
 
         if (itemIds.isEmpty()) return items;
 
-        // Lấy toàn bộ ItemExchangeDTO cho các itemIds
+        // Lay toan bo ItemExchangeDTO cho cac ids
         Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeCacheService
-                .getListByIds(context, new ArrayList<>(itemIds))
+                .getListByItemIds(context, itemIds)
                 .stream()
                 .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
 
-        // Gắn vào từng ItemDTO
+        // Gan vao tung item
         for (ItemDTO item : items) {
             List<ItemExchangeDTO> exchanges = itemExchangeDTOByMap.get(item.getId());
             item.setItemExchangeDTOs(exchanges != null ? exchanges : Collections.emptyList());

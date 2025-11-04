@@ -148,7 +148,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 )
             FROM Item it
             WHERE it.companyId = :companyId
-              AND (it.id IN :ids)
               AND (it.status = 1)
             ORDER BY it.createDate DESC
             """)

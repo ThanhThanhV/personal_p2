@@ -18,10 +18,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
@@ -381,10 +378,19 @@ public class InvTransactionService {
             ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
 
             // Quy doi so luong
-            double baseQuantity = transaction.getQuantity();
+            Double baseQuantity = transaction.getQuantity();
             if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
+                Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
                 baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                // Kiem tra du lieu quy doi
+                if (baseQuantity == null || baseQuantity == 0) {
+                    handleInfoMessages(
+                            showError, infoMessages, transaction.getId(), "quantity",
+                            ValidationCode.item_transaction_quantity_required
+                    );
+                    return;
+                }
             }
 
             if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
@@ -396,25 +402,59 @@ public class InvTransactionService {
             existTransactionByMap.put(transaction.getId(), transaction);
         });
 
-        // Du lieu o noi khac
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
-                .forEach(transaction -> {
-                    String refCode = transaction.getRefCode();
-                    Long itemId = transaction.getItemId();
+        // Du lieu map cua GR
+        Map<String, GrTransactionDTO> grTransactionDTOByMap = new HashMap<>();
+        // Map code → itemId (Phuc vu quy doi ve cho GR)
+        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
 
-                    ItemDTO itemDTO = itemDTOByMap.get(itemId);
+        // Du lieu o noi khac neu la GR
+        if (isGR) {
+            invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
+                    .forEach(transaction -> {
+                        String refCode = transaction.getRefCode();
+                        Long itemId = transaction.getItemId();
 
-                    // Quy doi so luong
-                    double baseQuantity = transaction.getQuantity();
-                    if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
-                        baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
-                    }
+                        ItemDTO itemDTO = itemDTOByMap.get(itemId);
 
-                    if (ObjectUtils.isNotEmpty(refCode)) {
-                        updateQuantityGRByMap.merge(refCode, baseQuantity, Double::sum);
-                    }
-                });
+                        // Quy doi so luong
+                        Double baseQuantity = transaction.getQuantity();
+                        if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
+                            Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
+                            baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                            // Kiem tra du lieu quy doi
+                            if (baseQuantity == null || baseQuantity == 0) {
+                                handleInfoMessages(
+                                        showError, infoMessages, transaction.getId(), "quantity",
+                                        ValidationCode.item_transaction_quantity_required
+                                );
+                                return;
+                            }
+                        }
+
+                        if (ObjectUtils.isNotEmpty(refCode)) {
+                            updateQuantityGRByMap.merge(refCode, baseQuantity, Double::sum);
+                        }
+                    });
+
+            List<GrTransactionDTO> grTransactions =
+                    sharedGrTransactionAPI.getByCodes(context.getCompanyId(), context.getRequester(), refCodes);
+
+            if (ObjectUtils.isNotEmpty(grTransactions)) {
+                for (GrTransactionDTO dto : grTransactions) {
+                    String code = dto.getCode();
+                    if (code == null) continue;
+                    grTransactionDTOByMap.put(code, dto);
+
+                    ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
+                            .itemId(dto.getItemId())
+                            .unit(dto.getUnit())
+                            .quantity(dto.getQuantity())
+                            .build();
+                    itemBaseDTOByMap.put(code, itemBaseDTO);
+                }
+            }
+        }
 
         // Xoa du lieu InvTransaction va InvAccounting (Xu ly chi xoa thi xoa xong dung ham luon)
         if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L) && ObjectUtils.isEmpty(DTOs)) {
@@ -423,22 +463,21 @@ public class InvTransactionService {
 
             // Cap nhap lai du lieu cho lenh nhap kho GR
             if (isGR) {
-                Map<String, Double> mergedUpdateMap = new HashMap<>(updateQuantityGRByMap);
-                exitsQuantityGRByMap.forEach((refCode, usedQty) ->
-                        mergedUpdateMap.merge(refCode, usedQty, Double::sum)
-                );
-                sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), mergedUpdateMap);
+                Map<String, Double> mergedUpdateMap = new HashMap<>();
+
+                // Gop 2 map: updateQuantityGRByMap + exitsQuantityGRByMap
+                Stream.of(updateQuantityGRByMap, exitsQuantityGRByMap)
+                        .forEach(map -> map.forEach((refCode, qty) ->
+                                mergedUpdateMap.merge(refCode, qty, Double::sum))
+                        );
+
+                // Tao map moi de tranh modify khi dang duyet
+                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(mergedUpdateMap, itemBaseDTOByMap, itemDTOByMap);
+                sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
             }
 
             return new HashMap<>();
         }
-
-        // Lay thong tin du lieu Lenh nhap kho GR
-        Map<String, GrTransactionDTO> grTransactionDTOByMap = isGR
-                ? sharedGrTransactionAPI
-                .getByCodes(context.getCompanyId(), context.getRequester(), refCodes)
-                .stream().collect(Collectors.toMap(GrTransactionDTO::getCode, transaction -> transaction))
-                : new HashMap<>();
 
         Set<Long> locationIds = DTOs.stream().map(InvTransactionDTO::getLocationId).collect(Collectors.toSet());
         Map<Long, WarehouseResponse> warehouseResponseByMap = warehouseService
@@ -503,7 +542,7 @@ public class InvTransactionService {
             double quantity = dto.getQuantity();
             Long oldItemId = 0L;
             double oldQuantity = 0.0;
-            // String oldUnit = null;
+            String oldUnit = null;
 
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(itemId, new ItemDTO());
             if (ObjectUtils.isEmpty(itemDTO.getId())) {
@@ -536,30 +575,38 @@ public class InvTransactionService {
             } else {
                 oldItemId = transaction.getItemId();
                 oldQuantity = transaction.getQuantity();
-                // oldUnit = transaction.getUnit();
+                oldUnit = transaction.getUnit();
                 transaction.update(context, dto);
             }
 
             if (isGR) {
                 String refCode = dto.getRefCode();
                 GrTransactionDTO grTransactionDTO = grTransactionDTOByMap.getOrDefault(refCode, new GrTransactionDTO());
+                String grUnit = grTransactionDTO.getUnit();
                 double grQuantity = grTransactionDTO.getQuantity();
                 Long grItemId = grTransactionDTO.getItemId();
 
                 // Hang hoa trong lenh nhap
                 ItemDTO grItemDTO = itemDTOByMap.get(grItemId);
-                Map<String, Double> grItemExchangeByMap = UnitConverter.convertAll(grItemDTO, grQuantity);
+                Map<String, Double> grItemExchangeByMap = UnitConverter.convertAll(grItemDTO, grUnit, grQuantity);
                 double baseGrQuantity = grItemExchangeByMap.get(grItemDTO.getUnit());
+
+                double baseOldQuantity = 0.0;
 
                 // Hang hoa cu
                 ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldQuantity);
-                double baseOldQuantity = oldItemExchangeByMap.get(oldItemDTO.getUnit());
+                if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
+                    Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
+                    baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
+                }
 
                 // Hang hoa moi
                 ItemDTO newItemDTO = itemDTOByMap.get(itemId);
-                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, quantity);
-                double baseNewQuantity = newItemExchangeByMap.get(newItemDTO.getUnit());
+                double baseNewQuantity = 0.0;
+                if (ObjectUtils.isNotEmpty(newItemDTO)) {
+                    Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, dto.getUnit(), quantity);
+                    baseNewQuantity = newItemExchangeByMap.getOrDefault(newItemDTO.getUnit(), 0.0);
+                }
 
                 // Xu ly Update Quantity cho Lenh nhap kho GR
                 validateAndUpdateQuantity(
@@ -610,7 +657,8 @@ public class InvTransactionService {
         invTransactionRepo.saveAll(existTransactionByMap.values());
 
         if (isGR && ObjectUtils.isNotEmpty(updateGRByMap)) {
-            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), updateGRByMap);
+            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateGRByMap, itemBaseDTOByMap, itemDTOByMap);
+            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }
 
         return infoMessages;
@@ -642,50 +690,94 @@ public class InvTransactionService {
 
         // Lay du lieu hien tai
         Map<Long, InvTransaction> existTransactionByMap = new HashMap<>();
-        invTransactionRepo.getInvTransactionBy(context.getCompanyId(), invHeader.getId(), deleteIds).forEach(transaction -> {
-            String refCode = transaction.getRefCode();
-
-            if (isDO && ObjectUtils.isNotEmpty(refCode)) {
-                refCodes.add(refCode);
-            }
-
-            ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
-
-            // Quy doi so luong
-            double baseQuantity = transaction.getQuantity();
-            if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
-                baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
-            }
-
-            if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
-                updateQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
-            } else {
-                exitsQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
-            }
-
-            existTransactionByMap.put(transaction.getId(), transaction);
-        });
-
-        // Du lieu o noi khac
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
+        invTransactionRepo.getInvTransactionBy(context.getCompanyId(), invHeader.getId(), deleteIds)
                 .forEach(transaction -> {
                     String refCode = transaction.getRefCode();
-                    Long itemId = transaction.getItemId();
 
-                    ItemDTO itemDTO = itemDTOByMap.get(itemId);
+                    if (isDO && ObjectUtils.isNotEmpty(refCode)) {
+                        refCodes.add(refCode);
+                    }
+
+                    ItemDTO itemDTO = itemDTOByMap.get(transaction.getItemId());
 
                     // Quy doi so luong
-                    double baseQuantity = transaction.getQuantity();
+                    Double baseQuantity = transaction.getQuantity();
                     if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
+                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
                         baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                        // Kiem tra du lieu quy doi
+                        if (baseQuantity == null || baseQuantity == 0) {
+                            handleInfoMessages(
+                                    showError, infoMessages, transaction.getId(), "quantity",
+                                    ValidationCode.item_transaction_quantity_required
+                            );
+                            return;
+                        }
                     }
 
-                    if (ObjectUtils.isNotEmpty(refCode)) {
+                    if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
                         updateQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
+                    } else {
+                        exitsQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
                     }
+
+                    existTransactionByMap.put(transaction.getId(), transaction);
                 });
+
+        // Du lieu map cua DO
+        Map<String, DoTransactionDTO> doTransactionDTOByMap = new HashMap<>();
+        // Map code → itemId (Phuc vu quy doi ve cho DO)
+        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
+
+        // Du lieu o noi khac neu la DO
+        if (isDO) {
+            invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
+                    .forEach(transaction -> {
+                        String refCode = transaction.getRefCode();
+                        Long itemId = transaction.getItemId();
+
+                        ItemDTO itemDTO = itemDTOByMap.get(itemId);
+
+                        // Quy doi so luong
+                        Double baseQuantity = transaction.getQuantity();
+                        if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
+                            Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
+                            baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                            // Kiem tra du lieu quy doi
+                            if (baseQuantity == null || baseQuantity == 0) {
+                                handleInfoMessages(
+                                        showError, infoMessages, transaction.getId(), "quantity",
+                                        ValidationCode.item_transaction_quantity_required
+                                );
+                                return;
+                            }
+                        }
+
+                        if (ObjectUtils.isNotEmpty(refCode)) {
+                            updateQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
+                        }
+                    });
+
+            List<DoTransactionDTO> doTransactions =
+                    sharedDoTransactionAPI.getByCodes(context.getCompanyId(), context.getRequester(), refCodes);
+
+            if (ObjectUtils.isNotEmpty(doTransactions)) {
+                for (DoTransactionDTO dto : doTransactions) {
+                    String code = dto.getCode();
+                    if (code == null) continue;
+                    doTransactionDTOByMap.put(code, dto);
+
+                    ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
+                            .itemId(dto.getItemId())
+                            .unit(dto.getUnit())
+                            .quantity(dto.getQuantity())
+                            .build();
+                    itemBaseDTOByMap.put(code, itemBaseDTO);
+                }
+            }
+        }
 
         // Xoa du lieu InvTransaction va InvAccounting (Xu ly chi xoa thi xoa xong dung ham luon)
         if (ObjectUtils.isNotEmpty(deleteIds) && !deleteIds.contains(-1L) && ObjectUtils.isEmpty(DTOs)) {
@@ -694,22 +786,21 @@ public class InvTransactionService {
 
             // Cap nhap lai du lieu cho lenh xuat kho DO
             if (isDO) {
-                Map<String, Double> mergedUpdateMap = new HashMap<>(updateQuantityDOByMap);
-                exitsQuantityDOByMap.forEach((refCode, usedQty) ->
-                        mergedUpdateMap.merge(refCode, usedQty, Double::sum)
-                );
-                sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), mergedUpdateMap);
+                Map<String, Double> mergedUpdateMap = new HashMap<>();
+
+                // Gop 2 map: updateQuantityDOByMap + exitsQuantityDOByMap
+                Stream.of(updateQuantityDOByMap, exitsQuantityDOByMap)
+                        .forEach(map -> map.forEach((refCode, qty) ->
+                                mergedUpdateMap.merge(refCode, qty, Double::sum))
+                        );
+
+                // Tao map moi de tranh modify khi dang duyet
+                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(mergedUpdateMap, itemBaseDTOByMap, itemDTOByMap);
+                sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
             }
 
             return new HashMap<>();
         }
-
-        // Lay thong tin du lieu Lenh xuat kho DO
-        Map<String, DoTransactionDTO> doTransactionDTOByMap = isDO
-                ? sharedDoTransactionAPI
-                .getByCodes(context.getCompanyId(), context.getRequester(), refCodes)
-                .stream().collect(Collectors.toMap(DoTransactionDTO::getCode, transaction -> transaction))
-                : new HashMap<>();
 
         Set<Long> invTransactionIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -811,6 +902,7 @@ public class InvTransactionService {
             Long warehouseId = dto.getWarehouseId();
             Long oldItemId = dto.getItemId();
             Long newItemId = dto.getItemId();
+            String oldUnit = dto.getUnit();
             double quantity = dto.getQuantity();
             double oldQuantity = 0.0;
 
@@ -842,6 +934,7 @@ public class InvTransactionService {
                 invTransaction = InvTransaction.of(context, dto);
             } else {
                 oldItemId = invTransaction.getItemId();
+                oldUnit = invTransaction.getUnit();
                 oldQuantity = invTransaction.getQuantity();
                 invTransaction.update(context, dto);
 
@@ -906,22 +999,30 @@ public class InvTransactionService {
                 String refCode = dto.getRefCode();
                 DoTransactionDTO doTransactionDTO = doTransactionDTOByMap.getOrDefault(refCode, new DoTransactionDTO());
                 Long doItemId = doTransactionDTO.getItemId();
+                String doUnit = doTransactionDTO.getUnit();
                 double doQuantity = doTransactionDTO.getQuantity();
 
                 // Hang hoa trong lenh nhap
                 ItemDTO doItemDTO = itemDTOByMap.get(doItemId);
-                Map<String, Double> doItemExchangeByMap = UnitConverter.convertAll(doItemDTO, doQuantity);
+                Map<String, Double> doItemExchangeByMap = UnitConverter.convertAll(doItemDTO, doUnit, doQuantity);
                 double baseDoQuantity = doItemExchangeByMap.get(doItemDTO.getUnit());
+
+                double baseOldQuantity = 0.0;
 
                 // Hang hoa cu
                 ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldQuantity);
-                double baseOldQuantity = oldItemExchangeByMap.get(oldItemDTO.getUnit());
+                if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
+                    Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
+                    baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
+                }
 
                 // Hang hoa moi
-                ItemDTO newItemDTO = itemDTOByMap.get(itemId);
-                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, quantity);
-                double baseNewQuantity = newItemExchangeByMap.get(newItemDTO.getUnit());
+                ItemDTO newItemDTO = itemDTOByMap.get(newItemId);
+                double baseNewQuantity = 0.0;
+                if (ObjectUtils.isNotEmpty(newItemDTO)) {
+                    Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, dto.getUnit(), quantity);
+                    baseNewQuantity = newItemExchangeByMap.getOrDefault(newItemDTO.getUnit(), 0.0);
+                }
 
                 // Xu ly Update Quantity cho Lenh xuat kho DO
                 validateAndUpdateQuantity(
@@ -992,6 +1093,11 @@ public class InvTransactionService {
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
 
+        if (isDO && ObjectUtils.isNotEmpty(updateDOByMap)) {
+            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateDOByMap, itemBaseDTOByMap, itemDTOByMap);
+            sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
+        }
+
         return infoMessages;
     }
 
@@ -1054,9 +1160,17 @@ public class InvTransactionService {
         }
 
         Set<String> grCodes = new HashSet<>();
+        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
 
         for (GrTransactionDTO dto : allDTOs) {
             if (ObjectUtils.isNotEmpty(dto.getCode())) grCodes.add(dto.getCode());
+
+            ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
+                    .itemId(dto.getItemId())
+                    .unit(dto.getUnit())
+                    .quantity(dto.getQuantity())
+                    .build();
+            itemBaseDTOByMap.put(dto.getCode(), itemBaseDTO);
         }
 
         // Lay du lieu ItemDTO
@@ -1080,10 +1194,19 @@ public class InvTransactionService {
                     ItemDTO itemDTO = itemDTOByMap.get(itemId);
 
                     // Quy doi so luong
-                    double baseQuantity = transaction.getQuantity();
+                    Double baseQuantity = transaction.getQuantity();
                     if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
+                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
                         baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                        // Kiem tra du lieu quy doi
+                        if (baseQuantity == null || baseQuantity == 0) {
+                            handleInfoMessages(
+                                    showError, infoMessages, transaction.getId(), "quantity",
+                                    ValidationCode.item_transaction_quantity_required
+                            );
+                            return;
+                        }
                     }
 
                     if (ObjectUtils.isNotEmpty(refCode)) {
@@ -1100,6 +1223,7 @@ public class InvTransactionService {
             String code = dto.getCode();
             String key = StringUtils.buildMultiKey(invHeaderId, code);
 
+            String oldUnit = dto.getUnit();
             Long oldItemId = dto.getItemId();
             Long newItemId = dto.getItemId();
 
@@ -1128,6 +1252,7 @@ public class InvTransactionService {
                 validateConfirm(showError, infoMessages, invTransaction);
             } else {
                 oldItemId = invTransaction.getItemId();
+                oldUnit = invTransaction.getUnit();
                 oldQuantity = invTransaction.getQuantity();
                 invTransaction.setQuantity(quantity.doubleValue());
                 invTransaction.setUnitCost(unitCost.doubleValue());
@@ -1135,22 +1260,30 @@ public class InvTransactionService {
             }
 
             double grQuantity = dto.getQuantity();
+            String grUnit = dto.getUnit();
             Long grItemId = dto.getItemId();
 
             // Hang hoa trong lenh nhap
             ItemDTO grItemDTO = itemDTOByMap.get(grItemId);
-            Map<String, Double> grItemExchangeByMap = UnitConverter.convertAll(grItemDTO, grQuantity);
+            Map<String, Double> grItemExchangeByMap = UnitConverter.convertAll(grItemDTO, grUnit, grQuantity);
             double baseGrQuantity = grItemExchangeByMap.get(grItemDTO.getUnit());
+
+            double baseOldQuantity = 0.0;
 
             // Hang hoa cu
             ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-            Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldQuantity);
-            double baseOldQuantity = oldItemExchangeByMap.get(oldItemDTO.getUnit());
+            if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
+                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
+                baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
+            }
 
             // Hang hoa moi
             ItemDTO newItemDTO = itemDTOByMap.get(newItemId);
-            Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, quantity.doubleValue());
-            double baseNewQuantity = newItemExchangeByMap.get(newItemDTO.getUnit());
+            double baseNewQuantity = 0.0;
+            if (ObjectUtils.isNotEmpty(newItemDTO)) {
+                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, dto.getUnit(), quantity.doubleValue());
+                baseNewQuantity = newItemExchangeByMap.getOrDefault(newItemDTO.getUnit(), 0.0);
+            }
 
             // Xu ly Update Quantity cho Lenh nhap kho GR
             validateAndUpdateQuantity(
@@ -1193,7 +1326,8 @@ public class InvTransactionService {
 
         // Cap nhap da dung trong kho cua lenh GR Transaction
         if (ObjectUtils.isNotEmpty(updateGRByMap)) {
-            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), updateGRByMap);
+            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateGRByMap, itemBaseDTOByMap, itemDTOByMap);
+            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }
 
         return response;
@@ -1262,12 +1396,20 @@ public class InvTransactionService {
         Set<Long> itemIds = new HashSet<>();
         Set<Long> deleteLotByTranIds = new HashSet<>();
         Set<String> doCodes = new HashSet<>();
+        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
 
         for (DoTransactionDTO dto : allDTOs) {
             if (ObjectUtils.isNotEmpty(dto.getSiteId())) siteIds.add(dto.getSiteId());
             if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) warehouseIds.add(dto.getWarehouseId());
             if (ObjectUtils.isNotEmpty(dto.getItemId())) itemIds.add(dto.getItemId());
             if (ObjectUtils.isNotEmpty(dto.getCode())) doCodes.add(dto.getCode());
+
+            ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
+                    .itemId(dto.getItemId())
+                    .unit(dto.getUnit())
+                    .quantity(dto.getQuantity())
+                    .build();
+            itemBaseDTOByMap.put(dto.getCode(), itemBaseDTO);
         }
 
         // Lay du lieu ItemDTO
@@ -1296,10 +1438,19 @@ public class InvTransactionService {
                     ItemDTO itemDTO = itemDTOByMap.get(itemId);
 
                     // Quy doi so luong
-                    double baseQuantity = transaction.getQuantity();
+                    Double baseQuantity = transaction.getQuantity();
                     if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getQuantity());
+                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
                         baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
+
+                        // Kiem tra du lieu quy doi
+                        if (baseQuantity == null || baseQuantity == 0) {
+                            handleInfoMessages(
+                                    showError, infoMessages, transaction.getId(), "quantity",
+                                    ValidationCode.item_transaction_quantity_required
+                            );
+                            return;
+                        }
                     }
 
                     if (ObjectUtils.isNotEmpty(refCode)) {
@@ -1350,6 +1501,7 @@ public class InvTransactionService {
             InvTransactionDoRequest req = headerRequestByMap.getOrDefault(dto.getSoHeaderId(),
                     transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionDoRequest()));
 
+            String oldUnit = dto.getUnit();
             Long oldItemId = dto.getItemId();
             Long newItemId = dto.getItemId();
             double oldQuantity = 0D;
@@ -1383,6 +1535,7 @@ public class InvTransactionService {
                     continue;
                 }
                 oldItemId = invTransaction.getItemId();
+                oldUnit = invTransaction.getUnit();
                 oldQuantity = invTransaction.getQuantity();
                 invTransaction.setQuantity(quantity.doubleValue());
                 invTransaction.setUnitCost(unitCost.doubleValue());
@@ -1412,23 +1565,31 @@ public class InvTransactionService {
                 }
             }
 
+            String doUnit = dto.getUnit();
             double doQuantity = dto.getQuantity();
             Long doItemId = dto.getItemId();
 
             // Hang hoa trong lenh nhap
             ItemDTO doItemDTO = itemDTOByMap.get(doItemId);
-            Map<String, Double> doItemExchangeByMap = UnitConverter.convertAll(doItemDTO, doQuantity);
+            Map<String, Double> doItemExchangeByMap = UnitConverter.convertAll(doItemDTO, doUnit, doQuantity);
             double baseDoQuantity = doItemExchangeByMap.get(doItemDTO.getUnit());
+
+            double baseOldQuantity = 0.0;
 
             // Hang hoa cu
             ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-            Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldQuantity);
-            double baseOldQuantity = oldItemExchangeByMap.get(oldItemDTO.getUnit());
+            if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
+                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
+                baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
+            }
 
             // Hang hoa moi
             ItemDTO newItemDTO = itemDTOByMap.get(newItemId);
-            Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, quantity.doubleValue());
-            double baseNewQuantity = newItemExchangeByMap.get(newItemDTO.getUnit());
+            double baseNewQuantity = 0.0;
+            if (ObjectUtils.isNotEmpty(newItemDTO)) {
+                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(newItemDTO, dto.getUnit(), quantity.doubleValue());
+                baseNewQuantity = newItemExchangeByMap.getOrDefault(newItemDTO.getUnit(), 0.0);
+            }
 
             // Xu ly Update Quantity cho Lenh xuat kho DO
             validateAndUpdateQuantity(
@@ -1505,7 +1666,8 @@ public class InvTransactionService {
 
         // Cap nhap da xuat trong kho cua lenh DO Transaction
         if (ObjectUtils.isNotEmpty(updateDOByMap)) {
-            sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), updateDOByMap);
+            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateDOByMap, itemBaseDTOByMap, itemDTOByMap);
+            sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }
 
         return response;
