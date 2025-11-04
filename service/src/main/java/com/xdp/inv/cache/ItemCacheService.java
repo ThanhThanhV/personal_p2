@@ -11,6 +11,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.function.Function;
@@ -104,6 +105,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
         return getListByCodes(context, new ArrayList<>(codes));
     }
 
+    @Transactional(readOnly = true)
     public List<ItemDTO> getListByIds(RequestContext context, Set<Long> ids) {
         String mapName = getMapName(context);
         RMapCache<String, CacheEntry<List<ItemDTO>>> cache = redissonClient.getMapCache(mapName);
@@ -116,11 +118,11 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
             String keyAll = buildKey("ALL_ITEMS", 0);
             CacheEntry<List<ItemDTO>> entry = cache.get(keyAll);
             if (entry != null && !isOutdated(context, entry)) {
-                return enrichWithItemExchange(context, entry.getData()); // 🔹 Gắn ItemExchange
+                return enrichWithItemExchange(context, entry.getData()); // Gắn ItemExchange
             }
 
             // Lay danh sach trong DB
-            List<ItemDTO> dbData = itemRepo.getAllItemDTO(context.getCompanyId()).toList();
+            List<ItemDTO> dbData = itemRepo.getAllItemDTO(context.getCompanyId());
             cache.put(keyAll, new CacheEntry<>(dbData, new Date()));
 
             // Dong thoi put tung id rieng le vao cache
@@ -193,6 +195,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
         return items;
     }
 
+    @Transactional(readOnly = true)
     public Map<Long, ItemDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {
         List<ItemDTO> list = getListByIds(context, ids);
         return list.stream()

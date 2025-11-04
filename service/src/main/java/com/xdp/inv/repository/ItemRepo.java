@@ -151,9 +151,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND (it.status = 1)
             ORDER BY it.createDate DESC
             """)
-    Stream<ItemDTO> getAllItemDTO(
-            @Param("companyId") Long companyId
-    );
+    List<ItemDTO> getAllItemDTO(@Param("companyId") Long companyId);
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
