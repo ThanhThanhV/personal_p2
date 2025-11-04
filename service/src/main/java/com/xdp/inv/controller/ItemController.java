@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
@@ -12,7 +13,9 @@ import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -25,10 +28,12 @@ import java.util.Set;
 @RestController
 @RequestMapping("/item")
 @RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemController {
 
-    @Autowired
-    private ItemService itemService;
+    final ItemService itemService;
+
+    final ItemCacheService itemCacheService;
 
     @PostMapping
     @Operation(summary = "Create new item")
@@ -111,7 +116,7 @@ public class ItemController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(itemCacheService.getListByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
