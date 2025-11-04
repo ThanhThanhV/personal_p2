@@ -387,7 +387,7 @@ public class InvTransactionService {
                 if (baseQuantity == null || baseQuantity == 0) {
                     handleInfoMessages(
                             showError, infoMessages, transaction.getId(), "quantity",
-                            ValidationCode.item_transaction_quantity_required
+                            ValidationCode.transaction_validate_not_found_quantity_exchange
                     );
                     return;
                 }
@@ -426,7 +426,7 @@ public class InvTransactionService {
                             if (baseQuantity == null || baseQuantity == 0) {
                                 handleInfoMessages(
                                         showError, infoMessages, transaction.getId(), "quantity",
-                                        ValidationCode.item_transaction_quantity_required
+                                        ValidationCode.transaction_validate_not_found_quantity_exchange
                                 );
                                 return;
                             }
@@ -710,7 +710,7 @@ public class InvTransactionService {
                         if (baseQuantity == null || baseQuantity == 0) {
                             handleInfoMessages(
                                     showError, infoMessages, transaction.getId(), "quantity",
-                                    ValidationCode.item_transaction_quantity_required
+                                    ValidationCode.transaction_validate_not_found_quantity_exchange
                             );
                             return;
                         }
@@ -749,7 +749,7 @@ public class InvTransactionService {
                             if (baseQuantity == null || baseQuantity == 0) {
                                 handleInfoMessages(
                                         showError, infoMessages, transaction.getId(), "quantity",
-                                        ValidationCode.item_transaction_quantity_required
+                                        ValidationCode.transaction_validate_not_found_quantity_exchange
                                 );
                                 return;
                             }
@@ -1203,7 +1203,7 @@ public class InvTransactionService {
                         if (baseQuantity == null || baseQuantity == 0) {
                             handleInfoMessages(
                                     showError, infoMessages, transaction.getId(), "quantity",
-                                    ValidationCode.item_transaction_quantity_required
+                                    ValidationCode.transaction_validate_not_found_quantity_exchange
                             );
                             return;
                         }
@@ -1447,7 +1447,7 @@ public class InvTransactionService {
                         if (baseQuantity == null || baseQuantity == 0) {
                             handleInfoMessages(
                                     showError, infoMessages, transaction.getId(), "quantity",
-                                    ValidationCode.item_transaction_quantity_required
+                                    ValidationCode.transaction_validate_not_found_quantity_exchange
                             );
                             return;
                         }
