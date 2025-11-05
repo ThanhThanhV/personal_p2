@@ -12,7 +12,7 @@ import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
@@ -20,6 +20,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
+import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_po.sdk.dto.request.GrRequest;
@@ -358,10 +359,10 @@ public class InvTransactionService {
         boolean isGR = invHeader.getTransaction().equalsIgnoreCase(TransactionType.GR.getValue())
                 && invHeader.getTransCode().equalsIgnoreCase("GR-PO");
 
-        Set<Long> ids = DTOs.stream().filter(Objects::nonNull).map(InvTransactionDTO::getId).collect(Collectors.toSet());
+        // Set<Long> ids = DTOs.stream().filter(Objects::nonNull).map(InvTransactionDTO::getId).collect(Collectors.toSet());
         Set<String> refCodes = new HashSet<>();
         Map<String, Double> updateQuantityGRByMap = new HashMap<>();
-        Map<String, Double> exitsQuantityGRByMap = new HashMap<>();
+        // Map<String, Double> exitsQuantityGRByMap = new HashMap<>();
 
         // Lay du lieu ItemDTO
         Map<Long, ItemDTO> itemDTOByMap = itemCacheService.getMapDTOByIds(context, null);
@@ -393,11 +394,15 @@ public class InvTransactionService {
                 }
             }
 
-            if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
+            if (ObjectUtils.isNotEmpty(refCode)) {
+                updateQuantityGRByMap.merge(refCode, baseQuantity, Double::sum);
+            }
+
+            /*if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
                 updateQuantityGRByMap.merge(refCode, baseQuantity, Double::sum);
             } else {
                 exitsQuantityGRByMap.merge(refCode, baseQuantity, Double::sum);
-            }
+            }*/
 
             existTransactionByMap.put(transaction.getId(), transaction);
         });
@@ -463,16 +468,16 @@ public class InvTransactionService {
 
             // Cap nhap lai du lieu cho lenh nhap kho GR
             if (isGR) {
-                Map<String, Double> mergedUpdateMap = new HashMap<>();
+                /*Map<String, Double> mergedUpdateMap = new HashMap<>();
 
                 // Gop 2 map: updateQuantityGRByMap + exitsQuantityGRByMap
                 Stream.of(updateQuantityGRByMap, exitsQuantityGRByMap)
                         .forEach(map -> map.forEach((refCode, qty) ->
                                 mergedUpdateMap.merge(refCode, qty, Double::sum))
-                        );
+                        );*/
 
                 // Tao map moi de tranh modify khi dang duyet
-                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(mergedUpdateMap, itemBaseDTOByMap, itemDTOByMap);
+                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateQuantityGRByMap, itemBaseDTOByMap, itemDTOByMap);
                 sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
             }
 
@@ -608,7 +613,7 @@ public class InvTransactionService {
                 }
 
                 // Xu ly Update Quantity cho Lenh nhap kho GR
-                validateAndUpdateQuantity(
+                ValidateUtils.validateAndUpdateQuantity(
                         showError,
                         infoMessages,
                         id,
@@ -679,10 +684,10 @@ public class InvTransactionService {
         boolean isDO = invHeader.getTransaction().equalsIgnoreCase(TransactionType.GI.getValue())
                 && invHeader.getTransCode().equalsIgnoreCase("GI-SO");
 
-        Set<Long> ids = DTOs.stream().filter(Objects::nonNull).map(InvTransactionDTO::getId).collect(Collectors.toSet());
+        // Set<Long> ids = DTOs.stream().filter(Objects::nonNull).map(InvTransactionDTO::getId).collect(Collectors.toSet());
         Set<String> refCodes = new HashSet<>();
         Map<String, Double> updateQuantityDOByMap = new HashMap<>();
-        Map<String, Double> exitsQuantityDOByMap = new HashMap<>();
+        // Map<String, Double> exitsQuantityDOByMap = new HashMap<>();
 
         // Lay du lieu ItemDTO
         Map<Long, ItemDTO> itemDTOByMap = itemCacheService.getMapDTOByIds(context, null);
@@ -715,11 +720,15 @@ public class InvTransactionService {
                         }
                     }
 
-                    if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
+                    if (ObjectUtils.isNotEmpty(refCode)) {
+                        updateQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
+                    }
+
+                    /*if (ObjectUtils.isNotEmpty(refCode) && !ids.contains(transaction.getId())) {
                         updateQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
                     } else {
                         exitsQuantityDOByMap.merge(refCode, baseQuantity, Double::sum);
-                    }
+                    }*/
 
                     existTransactionByMap.put(transaction.getId(), transaction);
                 });
@@ -785,16 +794,16 @@ public class InvTransactionService {
 
             // Cap nhap lai du lieu cho lenh xuat kho DO
             if (isDO) {
-                Map<String, Double> mergedUpdateMap = new HashMap<>();
+                /*Map<String, Double> mergedUpdateMap = new HashMap<>();
 
                 // Gop 2 map: updateQuantityDOByMap + exitsQuantityDOByMap
                 Stream.of(updateQuantityDOByMap, exitsQuantityDOByMap)
                         .forEach(map -> map.forEach((refCode, qty) ->
                                 mergedUpdateMap.merge(refCode, qty, Double::sum))
-                        );
+                        );*/
 
                 // Tao map moi de tranh modify khi dang duyet
-                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(mergedUpdateMap, itemBaseDTOByMap, itemDTOByMap);
+                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateQuantityDOByMap, itemBaseDTOByMap, itemDTOByMap);
                 sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
             }
 
@@ -1022,7 +1031,7 @@ public class InvTransactionService {
                 }
 
                 // Xu ly Update Quantity cho Lenh xuat kho DO
-                validateAndUpdateQuantity(
+                ValidateUtils.validateAndUpdateQuantity(
                         showError,
                         infoMessages,
                         id,
@@ -1287,7 +1296,7 @@ public class InvTransactionService {
             }
 
             // Xu ly Update Quantity cho Lenh nhap kho GR
-            validateAndUpdateQuantity(
+            ValidateUtils.validateAndUpdateQuantity(
                     showError,
                     infoMessages,
                     id,
@@ -1591,7 +1600,7 @@ public class InvTransactionService {
             }
 
             // Xu ly Update Quantity cho Lenh xuat kho DO
-            validateAndUpdateQuantity(
+            ValidateUtils.validateAndUpdateQuantity(
                     showError,
                     infoMessages,
                     id,
@@ -1968,32 +1977,6 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
-    }
-
-    private void validateAndUpdateQuantity(
-            boolean showError,
-            Map<Long, List<InfoMessageDTO>> infoMessages,
-            Long id,
-            String refCode,
-            double quantity,
-            double oldQuantity,
-            double checkQuantity, // So luong quy doi de check
-            Map<String, Double> quantityUsedByMap,
-            Map<String, Double> updateQuantityByMap,
-            ValidationCode validationCode
-    ) {
-        // Tong so luong da dung o cac chung tu khac
-        double totalUsedInOthers = quantityUsedByMap.getOrDefault(refCode, 0.0);
-
-        // So luong moi = (Thay doi hien tai) + (Da dung o chuc tu khac)
-        double newQuantity = (quantity - oldQuantity) + totalUsedInOthers;
-
-        // Kiem tra co vuot so luong cho phep khong
-        if (checkQuantity - newQuantity < 0) {
-            handleInfoMessages(showError, infoMessages, id, "quantity", validationCode);
-        } else {
-            updateQuantityByMap.put(refCode, newQuantity);
-        }
     }
 
     private void validate(InvTransactionDTO dto) {

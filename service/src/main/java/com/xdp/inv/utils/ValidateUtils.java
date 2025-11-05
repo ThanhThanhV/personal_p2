@@ -13,6 +13,32 @@ import java.util.Map;
 
 public class ValidateUtils {
 
+    public static void validateAndUpdateQuantity(
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            Long id,
+            String refCode,
+            double quantity,
+            double oldQuantity,
+            double checkQuantity, // So luong quy doi de check
+            Map<String, Double> quantityUsedByMap,
+            Map<String, Double> updateQuantityByMap,
+            ApplicationConstants.ValidationCode validationCode
+    ) {
+        // Tong so luong da dung o cac chung tu khac
+        double totalUsedInOthers = quantityUsedByMap.getOrDefault(refCode, 0.0);
+
+        // So luong moi = (Thay doi hien tai) + (Da dung o chuc tu khac)
+        double newQuantity = totalUsedInOthers - oldQuantity + quantity;
+
+        // Kiem tra co vuot so luong cho phep khong
+        if (checkQuantity - newQuantity < 0) {
+            handleInfoMessages(showError, infoMessages, id, "quantity", validationCode);
+        } else {
+            updateQuantityByMap.put(refCode, newQuantity);
+        }
+    }
+
     public static <K, V> void checkExists(Map<K, V> map, K key, BusinessState error) {
         if (ObjectUtils.isNotEmpty(key) && !map.containsKey(key)) {
             throw new BusinessException(error);
