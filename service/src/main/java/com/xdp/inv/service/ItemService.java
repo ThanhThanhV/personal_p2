@@ -223,18 +223,13 @@ public class ItemService {
         return getSuggestions(context, search.getKeyword(), pageable);
     }
 
-
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, Long warehouseId, BasicSearch search, Pageable pageable) {
-
-
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
     public List<ItemSuggestResponse> searchItemWarehouseNoPage(RequestContext context, Long warehouseId, BasicSearch search) {
-
-
         return itemRepo.searchItemWarehouseNoPage(context.getCompanyId(), warehouseId, search.getKeyword());
     }
 

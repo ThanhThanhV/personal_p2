@@ -87,4 +87,24 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("status") Integer status
     );
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
+                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
+                    iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
+                    iwh.updateBy, iwh.version, iwh.status
+                )
+            FROM ItemWarehouse iwh
+                LEFT JOIN Item it ON it.id = iwh.itemId
+                LEFT JOIN Site st ON st.id = iwh.siteId
+                LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+            WHERE iwh.companyId = :companyId
+              AND (iwh.itemId IN :itemIds)
+              AND (iwh.status = 1)
+            """)
+    Stream<ItemWarehouseDTO> getItemWareHouseDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("itemIds") Set<Long> itemIds
+    );
+
 }

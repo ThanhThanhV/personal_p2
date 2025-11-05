@@ -144,6 +144,8 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
                 result.addAll(entry.getData());
             } else if (mightExist(context, keyId)) {
                 missingIds.add(id);
+            } else {
+                missingIds.add(id);
             }
         }
 

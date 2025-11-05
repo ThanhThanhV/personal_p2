@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.api;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +38,16 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
                 .path("/item-warehouse/process-inventory/so-transaction")
                 .toUriString();
         return exchange(url, HttpMethod.POST, request, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<Long, List<InfoMessageDTO>> getInfoExchanges(Long cid, String uid, List<InfoExchangeDTO> DTOs) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item-warehouse/get-info-exchanges")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, DTOs, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
