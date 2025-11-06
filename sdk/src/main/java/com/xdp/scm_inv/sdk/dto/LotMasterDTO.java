@@ -73,6 +73,10 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     boolean isNew;
 
+    public void updateAvailable(LotMasterDTO update) {
+        this.available = update.getAvailable();
+    }
+
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
                         Date expiredDate, Long locationId, String locationCode, Double quantity, Double available, String unit,

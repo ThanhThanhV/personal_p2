@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -65,37 +66,28 @@ public class ItemWarehouseService {
         List<ItemWarehouseDTO> itemWarehouseDTOs =
                 itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemIds).toList();
 
-        Map<String, Double> availableByKey = new HashMap<>();
-        Map<String, Double> availableBySiteWarehouse = new HashMap<>();
-        Map<String, Double> availableByItem = new HashMap<>();
-
-        for (ItemWarehouseDTO o : itemWarehouseDTOs) {
-            double available = Optional.ofNullable(o.getAvailable()).orElse(0.0);
-
-            String key3 = StringUtils.buildMultiKey(o.getSiteId(), o.getWarehouseId(), o.getItemId());
-            String key2 = StringUtils.buildMultiKey(o.getSiteId(), o.getWarehouseId(), null);
-            String key1 = StringUtils.buildMultiKey(null, null, o.getItemId());
-
-            availableByKey.merge(key3, available, Double::sum);
-            availableBySiteWarehouse.merge(key2, available, Double::sum);
-            availableByItem.merge(key1, available, Double::sum);
-        }
-
         Map<String, InfoExchangeDTO> grouped = new HashMap<>();
 
         DTOs.forEach(dto -> {
             Long siteId = dto.getSiteId();
             Long warehouseId = dto.getWarehouseId();
             Long itemId = dto.getItemId();
-            double available = 0.0;
+
+            Predicate<ItemWarehouseDTO> filter = o -> true;
 
             if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(warehouseId) && ObjectUtils.isNotEmpty(itemId)) {
-                available = availableByKey.getOrDefault(StringUtils.buildMultiKey(siteId, warehouseId, itemId), 0.0);
-            } else if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(warehouseId)) {
-                available = availableBySiteWarehouse.getOrDefault(StringUtils.buildMultiKey(siteId, warehouseId, null), 0.0);
+                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getWarehouseId(), warehouseId) && Objects.equals(o.getItemId(), itemId));
+            } else if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(itemId)) {
+                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getItemId(), itemId));
             } else if (ObjectUtils.isNotEmpty(itemId)) {
-                available = availableByItem.getOrDefault(StringUtils.buildMultiKey(null, null, itemId), 0.0);
+                filter = filter.and(o -> Objects.equals(o.getItemId(), itemId));
             }
+
+            double available = itemWarehouseDTOs
+                    .stream()
+                    .filter(filter)
+                    .map(ItemWarehouseDTO::getAvailable)
+                    .reduce(0.0, Double::sum);
 
             dto.setAvailable(available);
             grouped.put(StringUtils.buildMultiKey(siteId, warehouseId, itemId), dto);
@@ -109,7 +101,9 @@ public class ItemWarehouseService {
             ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
             if (ObjectUtils.isEmpty(itemDTO)) continue;
 
-            if (ObjectUtils.isEmpty(itemDTO.getItemExchangeDTOs())) {
+            List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
+
+            if (ObjectUtils.isEmpty(itemExchangeDTOs)) {
                 InfoExchangeDTO info = new InfoExchangeDTO();
                 info.setItemId(dto.getItemId());
                 info.setWarehouseId(dto.getWarehouseId());
@@ -118,10 +112,10 @@ public class ItemWarehouseService {
                 info.setAvailable(dto.getAvailable());
                 info.setUnit(itemDTO.getUnit());
                 infoExchangeDTOs.add(info);
+
                 continue;
             }
 
-            List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
             Map<String, Double> unitWithRateByMap = itemExchangeDTOs
                     .stream()
                     .filter(Objects::nonNull)
@@ -160,8 +154,8 @@ public class ItemWarehouseService {
             Long siteId,
             Long warehouseId,
             Double baseQuantity,
-            Double oldQuantity,
-            List<ItemWarehouseHistory> itemWarehouseHistories
+            Double oldQuantity
+            // List<ItemWarehouseHistory> itemWarehouseHistories
     ) {
         String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, itemId, siteId, warehouseId);
         ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
@@ -181,7 +175,7 @@ public class ItemWarehouseService {
         }
 
         // Tao ra Lich su truoc khi thay doi
-        itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, true));
+        // itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, true));
 
         double allocated = itemWarehouse.getAllocated() + diffQuantity;
         double available = itemWarehouse.getOnHand() - allocated;
@@ -204,8 +198,7 @@ public class ItemWarehouseService {
         itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);
 
         // Tao ra Lich su sau khi thay doi
-        itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
-
+        // itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
     }
 
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(

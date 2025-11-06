@@ -863,10 +863,10 @@ public class InvTransactionService {
         }
 
         // Lay thong tin Lot (Mac dinh la FIFO)
-        List<LotMaster> lotMasters = new ArrayList<>();
-        Map<Long, LotMaster> lotMasterByMap = lotMasterRepo.findDataBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds)
+        List<LotMasterDTO> lotMasters = new ArrayList<>();
+        Map<Long, LotMasterDTO> lotMasterDTOByMap = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
                 .peek(lotMasters::add)
-                .collect(Collectors.toMap(LotMaster::getId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity(), (a, b) -> a));
 
         // Lay du lieu Warehouse
         Map<Long, Warehouse> warehouseByMap = warehouseService.findByIds(context, warehouseIds)
@@ -897,8 +897,8 @@ public class InvTransactionService {
                 ));
 
         List<InvTransaction> processEntities = new ArrayList<>();
-        List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
-        List<LotHistory> lotHistories = new ArrayList<>();
+        // List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
+        // List<LotHistory> lotHistories = new ArrayList<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();
         Set<Long> deleteLotByTranIds = new HashSet<>();
         Map<String, Double> updateDOByMap = new HashMap<>();
@@ -986,13 +986,13 @@ public class InvTransactionService {
                 lotService.processUpdateLot(
                         context, showError, infoMessages, checkId, baseQuantity, baseUnit,
                         invHeader, invTransaction, dto.getLotMasterDTOs(), lotMasters,
-                        lotHistories, lotTransactions, lotMasterByMap
+                        lotTransactions, lotMasterDTOByMap
                 );
             } else {
                 double remainQuantity = lotService.processUpdateLot(
                         context, showError, infoMessages, checkId, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
                         baseQuantity, invHeader, invTransaction, lotMasters,
-                        lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
+                        lotTransactions, lotAvailableByMap, itemSiteByMap
                 );
 
                 if (remainQuantity > 0) {
@@ -1048,8 +1048,7 @@ public class InvTransactionService {
                 itemWarehouseService.updateWarehouseQuantity(
                         context, showError, infoMessages, itemWarehouseByMap, id, baseUnit,
                         dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
-                        baseQuantity, oldQuantity,
-                        itemWarehouseHistories
+                        baseQuantity, oldQuantity
                 );
             }
         }
@@ -1398,7 +1397,7 @@ public class InvTransactionService {
                 .toList();
 
         // List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
-        List<LotHistory> lotHistories = new ArrayList<>();
+        // List<LotHistory> lotHistories = new ArrayList<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
         Set<Long> siteIds = new HashSet<>();
@@ -1485,7 +1484,7 @@ public class InvTransactionService {
                 ));
 
         // Lay thong tin Lot (Mac dinh la FIFO)
-        List<LotMaster> lotMasters = lotMasterRepo.findDataBy(context.getCompanyId(), Set.of(-1L), itemIds, siteIds, warehouseIds).toList();
+        List<LotMasterDTO> lotMasterDTOs = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), Set.of(-1L), itemIds, siteIds, warehouseIds, 1).toList();
 
         // Lay thong tin So kha dung cua Lot dang Pick
         Map<Long, Double> lotAvailableByMap = lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
@@ -1624,8 +1623,8 @@ public class InvTransactionService {
             // Cap nhap so luong Lot
             double remainQuantity = lotService.processUpdateLot(
                     context, showError, infoMessages, invTransaction.getId(), itemId, siteId, warehouseId, itemDTO.getPricingMethod(),
-                    baseQuantity, invHeader, invTransaction, lotMasters,
-                    lotHistories, lotTransactions, lotAvailableByMap, itemSiteByMap
+                    baseQuantity, invHeader, invTransaction, lotMasterDTOs,
+                    lotTransactions, lotAvailableByMap, itemSiteByMap
             );
 
             if (remainQuantity > 0) {
