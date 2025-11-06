@@ -152,11 +152,7 @@ public class GoodsReceiveCalculationStrategy
                     pricingMethodByMap,
                     lastInvTransactionDTOByMap,
                     list,
-                    processItemSiteHistories,
-                    true, // increase
-                    InvTransactionDTO::getQuantity,
-                    InvTransactionDTO::getUnitCost,
-                    InvTransactionDTO::getStandardCost
+                    processItemSiteHistories
             );
             processItemSites.add(itemSiteDTO);
         });
