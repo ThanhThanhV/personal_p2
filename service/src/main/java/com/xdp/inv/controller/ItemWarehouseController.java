@@ -6,6 +6,7 @@ import com.xdp.inv.service.SoTransactionService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -16,6 +17,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @Slf4j
 @RestController
@@ -38,6 +41,34 @@ public class ItemWarehouseController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(service.findByItemId(RequestContext.of(cid, uid), itemId, status));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-info-exchange")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getInfoExchangeDTO(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload DTO") @RequestBody InfoExchangeDTO DTO
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getInfoExchangeDTO(RequestContext.of(cid, uid), DTO));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-info-exchanges")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getInfoExchangeDTOs(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload DTOs") @RequestBody List<InfoExchangeDTO> DTOs
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getInfoExchangeDTOs(RequestContext.of(cid, uid), DTOs));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
