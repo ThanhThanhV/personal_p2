@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -890,6 +891,9 @@ public class LotService {
             return -1; // Bo qua khong check nua
         }
 
+        double totalQty = 0.0;
+        double totalAmount = 0.0;
+
         for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity <= 0) break;
 
@@ -928,7 +932,12 @@ public class LotService {
 
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
             invTransaction.setLotId(lot.getId());
+
+            totalAmount += lot.getUnitCost() * lot.getQuantity();
+            totalQty += lot.getQuantity();
         }
+
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount / totalQty));
 
         return remainQuantity;
     }
@@ -955,6 +964,9 @@ public class LotService {
             );
             return;
         }
+
+        double totalQty = 0.0;
+        double totalAmount = 0.0;
 
         double totalBaseQuantity = 0.0D;
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
@@ -999,7 +1011,12 @@ public class LotService {
 
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, currentDTO, lotMasterDTO.getQuantity()));
             invTransaction.setLotId(currentDTO.getId());
+
+            totalAmount += currentDTO.getUnitCost() * lotMasterDTO.getQuantity();
+            totalQty += lotMasterDTO.getQuantity();
         }
+
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount / totalQty));
 
         // Cap nhap du lieu vao List de luu
         /*for (int i = 0; i < lotMasters.size(); i++) {

@@ -863,9 +863,9 @@ public class InvTransactionService {
         }
 
         // Lay thong tin Lot (Mac dinh la FIFO)
-        List<LotMasterDTO> lotMasters = new ArrayList<>();
+        List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
         Map<Long, LotMasterDTO> lotMasterDTOByMap = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
-                .peek(lotMasters::add)
+                .peek(lotMasterDTOs::add)
                 .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity(), (a, b) -> a));
 
         // Lay du lieu Warehouse
@@ -896,7 +896,7 @@ public class InvTransactionService {
                         row -> (Double) row[1]
                 ));
 
-        List<InvTransaction> processEntities = new ArrayList<>();
+        // List<InvTransaction> processEntities = new ArrayList<>();
         // List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
         // List<LotHistory> lotHistories = new ArrayList<>();
         List<LotTransaction> lotTransactions = new ArrayList<>();
@@ -931,6 +931,11 @@ public class InvTransactionService {
             }
 
             String pricingMethod = itemDTO.getPricingMethod();
+            boolean isMethodLot = Objects.equals(pricingMethod, PricingMethod.LOT.name());
+            /*if (isMethodLot) {
+                quantity = lotMasterDTOs.stream().map(LotMasterDTO::getAvailable).reduce(0.0, Double::sum);
+            }*/
+
             dto.setItemCode(itemDTO.getCode());
 
             InvTransaction invTransaction = existTransactionByMap.get(id);
@@ -952,11 +957,6 @@ public class InvTransactionService {
 
             // 1 lan nua Validate du lieu
             validateConfirm(showError, infoMessages, invTransaction);
-
-            processEntities.add(invTransaction);
-
-            // Cap nhap du lieu giao dich
-            existTransactionByMap.put(invTransaction.getId(), invTransaction);
 
             // Xu ly phuong phap tinh gia danh cho Xuat hang
             if (Objects.equals(dto.getQuantity(), invTransaction.getQuantity())
@@ -982,16 +982,16 @@ public class InvTransactionService {
             }
 
             // Xu ly theo phuong thuc Dich danh
-            if (Objects.equals(pricingMethod, PricingMethod.LOT.name())) {
+            if (isMethodLot) {
                 lotService.processUpdateLot(
                         context, showError, infoMessages, checkId, baseQuantity, baseUnit,
-                        invHeader, invTransaction, dto.getLotMasterDTOs(), lotMasters,
+                        invHeader, invTransaction, dto.getLotMasterDTOs(), lotMasterDTOs,
                         lotTransactions, lotMasterDTOByMap
                 );
             } else {
                 double remainQuantity = lotService.processUpdateLot(
                         context, showError, infoMessages, checkId, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), pricingMethod,
-                        baseQuantity, invHeader, invTransaction, lotMasters,
+                        baseQuantity, invHeader, invTransaction, lotMasterDTOs,
                         lotTransactions, lotAvailableByMap, itemSiteByMap
                 );
 
@@ -1051,12 +1051,19 @@ public class InvTransactionService {
                         baseQuantity, oldQuantity
                 );
             }
+
+            // processEntities.add(invTransaction);
+
+            // Cap nhap du lieu giao dich
+            existTransactionByMap.put(invTransaction.getId(), invTransaction);
         }
 
         // Neu co loi tra ra loi
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             return infoMessages;
         }
+
+        List<InvTransaction> processEntities = existTransactionByMap.values().stream().toList();
 
         // Xu ly luu thong tin account
         invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
