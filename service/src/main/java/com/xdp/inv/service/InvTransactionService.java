@@ -834,7 +834,7 @@ public class InvTransactionService {
                         ValidationCode.inv_header_validate_required_item_id
                 );
             }
-            // itemIds.add(itemId);
+            itemIds.add(itemId);
 
             Long warehouseId = dto.getWarehouseId();
             if (ObjectUtils.isNotEmpty(warehouseId)) {
