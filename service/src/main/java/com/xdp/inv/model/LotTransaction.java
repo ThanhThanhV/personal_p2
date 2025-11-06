@@ -8,6 +8,7 @@ import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import jakarta.persistence.Entity;
@@ -154,7 +155,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     public static LotTransaction build(
             RequestContext context, InvHeader invHeader,
-            InvTransaction invTransaction, LotMaster lotMaster, Double quantity
+            InvTransaction invTransaction, LotMasterDTO lotMasterDTO, Double quantity
     ) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -166,13 +167,13 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .invHeaderId(invHeader.getId())
                 .invTransactionId(invTransaction.getId())
                 .transCode(invHeader.getTransCode())
-                .lotId(lotMaster.getId())
                 .itemId(invTransaction.getItemId())
                 .siteId(invTransaction.getSiteId())
                 .warehouseId(invTransaction.getWarehouseId())
-                .unit(lotMaster.getUnit())
+                .lotId(lotMasterDTO.getId())
+                .unit(lotMasterDTO.getUnit())
+                .unitCost(lotMasterDTO.getUnitCost())
                 .quantity(quantity)
-                .unitCost(lotMaster.getUnitCost())
                 .status(ApplicationConstants.STATUS_NEW)
                 .build();
     }

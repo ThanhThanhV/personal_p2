@@ -21,7 +21,6 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -866,8 +865,8 @@ public class LotService {
             double baseQuantity,
             InvHeader invHeader,
             InvTransaction invTransaction,
-            List<LotMaster> lotMasters,
-            List<LotHistory> lotHistories,
+            List<LotMasterDTO> checkLotMasters,
+            // List<LotHistory> lotHistories,
             List<LotTransaction> lotTransactions,
             Map<Long, Double> lotAvailableByMap,
             Map<String, ItemSite> itemSiteByMap
@@ -875,7 +874,7 @@ public class LotService {
         double remainQuantity = baseQuantity;
 
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
-        List<LotMaster> lotMasterBy = lotMasters.stream()
+        List<LotMasterDTO> lotMasterDTOsBy = checkLotMasters.stream()
                 .filter(lot -> lot.getQuantity() > 0
                         && Objects.equals(lot.getItemId(), itemId)
                         && Objects.equals(lot.getSiteId(), siteId)
@@ -883,7 +882,7 @@ public class LotService {
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
-        if (ObjectUtils.isEmpty(lotMasterBy)) {
+        if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "lotMasters",
                     ValidationCode.lot_master_validate_not_found
@@ -891,7 +890,7 @@ public class LotService {
             return -1; // Bo qua khong check nua
         }
 
-        for (LotMaster lot : lotMasterBy) {
+        for (LotMasterDTO lot : lotMasterDTOsBy) {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
@@ -910,8 +909,8 @@ public class LotService {
             double deduct = Math.min(available, remainQuantity);
 
             // Ghi lai giam truoc
-            lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
-                    ApplicationConstants.Command.DECREASE.name(), false));
+            /*lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
+                    ApplicationConstants.Command.DECREASE.name(), false));*/
 
             if (itemPrice > 0) {
                 lot.setUnitCost(itemPrice);
@@ -924,8 +923,8 @@ public class LotService {
             remainQuantity -= deduct;
 
             // Ghi lai tang sau
-            lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
-                    ApplicationConstants.Command.INCREASE.name(), true));
+            /*lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
+                    ApplicationConstants.Command.INCREASE.name(), true));*/
 
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
             invTransaction.setLotId(lot.getId());
@@ -944,10 +943,10 @@ public class LotService {
             InvHeader invHeader,
             InvTransaction invTransaction,
             List<LotMasterDTO> lotMasterDTOs,
-            List<LotMaster> lotMasters,
-            List<LotHistory> lotHistories,
+            List<LotMasterDTO> checkLotMasters,
+            // List<LotHistory> lotHistories,
             List<LotTransaction> lotTransactions,
-            Map<Long, LotMaster> lotMasterByMap
+            Map<Long, LotMasterDTO> lotMasterDTOByMap
     ) {
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             handleInfoMessages(
@@ -960,8 +959,8 @@ public class LotService {
         double totalBaseQuantity = 0.0D;
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
             // Kiem tra lo
-            LotMaster lotMaster = lotMasterByMap.get(lotMasterDTO.getId());
-            if (ObjectUtils.isEmpty(lotMaster)) {
+            LotMasterDTO currentDTO = lotMasterDTOByMap.get(lotMasterDTO.getId());
+            if (ObjectUtils.isEmpty(currentDTO)) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.lot_master_validate_not_found
@@ -970,11 +969,11 @@ public class LotService {
             }
 
             // Bo qua lo da het hang
-            if (lotMaster.getAvailable() <= 0) {
+            if (currentDTO.getAvailable() <= 0) {
                 continue;
             }
 
-            totalBaseQuantity += itemExchangeService.convertQuantity(context, lotMaster.getItemId(), lotMaster.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            totalBaseQuantity += itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
             if (totalBaseQuantity > baseQuantity) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, "lotMasters",
@@ -984,11 +983,11 @@ public class LotService {
             }
 
             // Ghi lai giam truoc
-            lotHistories.add(LotHistory.buildHistory(context, lotMaster, invHeader,
-                    ApplicationConstants.Command.DECREASE.name(), false));
+            /*lotHistories.add(LotHistory.buildHistory(context, lotMaster, invHeader,
+                    ApplicationConstants.Command.DECREASE.name(), false));*/
 
-            double newAvailable = lotMaster.getAvailable() - lotMasterDTO.getQuantity();
-            lotMaster.setAvailable(newAvailable);
+            double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
+            currentDTO.setAvailable(newAvailable);
 
             if (newAvailable <= 0) {
                 handleInfoMessages(
@@ -998,8 +997,8 @@ public class LotService {
                 continue;
             }
 
-            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lotMaster, lotMaster.getQuantity()));
-            invTransaction.setLotId(lotMaster.getId());
+            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, currentDTO, lotMasterDTO.getQuantity()));
+            invTransaction.setLotId(currentDTO.getId());
         }
 
         // Cap nhap du lieu vao List de luu
@@ -1010,16 +1009,16 @@ public class LotService {
                 lotMasters.set(i, updated);
             }
         }*/
-        lotMasters.forEach(lotMaster -> {
-            LotMaster update = lotMasterByMap.get(lotMaster.getId());
+        checkLotMasters.forEach(dto -> {
+            LotMasterDTO update = lotMasterDTOByMap.get(dto.getId());
             if (ObjectUtils.isEmpty(update)) {
-                lotMaster.updateAvailable(context, update);
+                dto.updateAvailable(update);
             }
         });
     }
 
-    private Double getPriceByMethod(LotMaster lot, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
-        String itemSiteKey = StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
+    private Double getPriceByMethod(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
+        String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
         ItemSite itemSite = itemSiteByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
 
@@ -1037,14 +1036,14 @@ public class LotService {
     }
 
     // Comparator FEFO / FIFO / LIFO
-    private static Comparator<LotMaster> getComparatorBy(String pricingMethod) {
+    private static Comparator<LotMasterDTO> getComparatorBy(String pricingMethod) {
         if (ObjectUtils.isEmpty(pricingMethod)) return (a, b) -> 0;
 
         return switch (pricingMethod.toUpperCase()) {
-            case "FEFO" -> Comparator.comparing(LotMaster::getExpiredDate,
+            case "FEFO" -> Comparator.comparing(LotMasterDTO::getExpiredDate,
                     Comparator.nullsLast(Comparator.naturalOrder()));
-            case "FIFO" -> Comparator.comparing(LotMaster::getCreateDate);
-            case "LIFO" -> Comparator.comparing(LotMaster::getCreateDate).reversed();
+            case "FIFO" -> Comparator.comparing(LotMasterDTO::getCreateDate);
+            case "LIFO" -> Comparator.comparing(LotMasterDTO::getCreateDate).reversed();
             default -> (a, b) -> 0;
         };
     }
