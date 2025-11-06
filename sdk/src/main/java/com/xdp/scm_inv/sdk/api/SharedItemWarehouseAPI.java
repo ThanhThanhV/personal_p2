@@ -42,7 +42,17 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
         );
     }
 
-    public Map<Long, List<InfoMessageDTO>> getInfoExchanges(Long cid, String uid, List<InfoExchangeDTO> DTOs) {
+    public List<InfoExchangeDTO> getInfoExchange(Long cid, String uid, InfoExchangeDTO dto) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item-warehouse/get-info-exchange")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, dto, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public List<InfoExchangeDTO> getInfoExchanges(Long cid, String uid, List<InfoExchangeDTO> DTOs) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item-warehouse/get-info-exchanges")

@@ -46,6 +46,14 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
+    public List<InfoExchangeDTO> getInfoExchangeDTO(
+            RequestContext context,
+            InfoExchangeDTO dto
+    ) {
+        return getInfoExchangeDTOs(context, List.of(dto));
+    }
+
+    @Transactional(readOnly = true)
     public List<InfoExchangeDTO> getInfoExchangeDTOs(
             RequestContext context,
             List<InfoExchangeDTO> DTOs
