@@ -107,7 +107,19 @@ public class ItemWarehouseService {
 
         for (InfoExchangeDTO dto : grouped.values()) {
             ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
-            if (ObjectUtils.isEmpty(itemDTO) || ObjectUtils.isEmpty(itemDTO.getItemExchangeDTOs())) continue;
+            if (ObjectUtils.isEmpty(itemDTO)) continue;
+
+            if (ObjectUtils.isEmpty(itemDTO.getItemExchangeDTOs())) {
+                InfoExchangeDTO info = new InfoExchangeDTO();
+                info.setItemId(dto.getItemId());
+                info.setWarehouseId(dto.getWarehouseId());
+                info.setSiteId(dto.getSiteId());
+                info.setTotalQuantity(dto.getAvailable());
+                info.setAvailable(dto.getAvailable());
+                info.setUnit(itemDTO.getUnit());
+                infoExchangeDTOs.add(info);
+                continue;
+            }
 
             List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
             Map<String, Double> unitWithRateByMap = itemExchangeDTOs
