@@ -891,7 +891,6 @@ public class LotService {
             return -1; // Bo qua khong check nua
         }
 
-        double totalQty = 0.0;
         double totalAmount = 0.0;
 
         for (LotMasterDTO lot : lotMasterDTOsBy) {
@@ -933,11 +932,10 @@ public class LotService {
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
             invTransaction.setLotId(lot.getId());
 
-            totalAmount += lot.getUnitCost() * lot.getQuantity();
-            totalQty += lot.getQuantity();
+            totalAmount += lot.getUnitCost() * lot.getAvailable();
         }
 
-        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount / totalQty));
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
 
         return remainQuantity;
     }
@@ -965,10 +963,9 @@ public class LotService {
             return;
         }
 
-        double totalQty = 0.0;
         double totalAmount = 0.0;
-
         double totalBaseQuantity = 0.0D;
+
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
             // Kiem tra lo
             LotMasterDTO currentDTO = lotMasterDTOByMap.get(lotMasterDTO.getId());
@@ -985,7 +982,8 @@ public class LotService {
                 continue;
             }
 
-            totalBaseQuantity += itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            double convertQuantity = itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            totalBaseQuantity += convertQuantity;
             if (totalBaseQuantity > baseQuantity) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, "lotMasters",
@@ -1012,11 +1010,10 @@ public class LotService {
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, currentDTO, lotMasterDTO.getQuantity()));
             invTransaction.setLotId(currentDTO.getId());
 
-            totalAmount += currentDTO.getUnitCost() * lotMasterDTO.getQuantity();
-            totalQty += lotMasterDTO.getQuantity();
+            totalAmount += currentDTO.getUnitCost() * convertQuantity;
         }
 
-        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount / totalQty));
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
 
         // Cap nhap du lieu vao List de luu
         /*for (int i = 0; i < lotMasters.size(); i++) {
