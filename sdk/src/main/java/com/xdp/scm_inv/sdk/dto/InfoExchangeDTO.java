@@ -23,6 +23,8 @@ public class InfoExchangeDTO {
 
     double available;
 
-    double rate;
+    double totalQuantity;
+
+    Double rate;
 
 }

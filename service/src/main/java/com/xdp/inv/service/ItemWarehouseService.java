@@ -7,10 +7,7 @@ import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
-import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -109,12 +106,18 @@ public class ItemWarehouseService {
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 
         for (InfoExchangeDTO dto : grouped.values()) {
-            ItemDTO item = itemDTOByMap.get(dto.getItemId());
-            if (ObjectUtils.isEmpty(item) || ObjectUtils.isEmpty(item.getItemExchangeDTOs())) continue;
+            ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
+            if (ObjectUtils.isEmpty(itemDTO) || ObjectUtils.isEmpty(itemDTO.getItemExchangeDTOs())) continue;
+
+            List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
+            Map<String, Double> unitWithRateByMap = itemExchangeDTOs
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toMap(ItemExchangeDTO::getFromUnit, ItemExchangeDTO::getRate));
 
             Map<String, Double> convertedMap = UnitConverter.convertAll(
-                    item,
-                    item.getUnit(),
+                    itemDTO,
+                    itemDTO.getUnit(),
                     Optional.of(dto.getAvailable()).orElse(0.0)
             );
 
@@ -123,8 +126,10 @@ public class ItemWarehouseService {
                 info.setItemId(dto.getItemId());
                 info.setWarehouseId(dto.getWarehouseId());
                 info.setSiteId(dto.getSiteId());
+                info.setTotalQuantity(dto.getAvailable());
                 info.setUnit(exchange.getKey());
                 info.setAvailable(exchange.getValue());
+                info.setRate(unitWithRateByMap.get(exchange.getKey()));
                 infoExchangeDTOs.add(info);
             }
         }
