@@ -35,8 +35,13 @@ public class InvHeaderDTO {
     // Nha may
     Long siteId;
 
-    // Ma loai giao dich lay tu MD Transaction Type
+    // Loai giao dich lay tu MD transactionType lay truong Code
     String transCode;
+
+    // Loai giao dich lay tu MD transactionType lay truong Type
+    String transType;
+
+    String transaction;
 
     // Loai: IN/OUT/TRANSFER
     String type;

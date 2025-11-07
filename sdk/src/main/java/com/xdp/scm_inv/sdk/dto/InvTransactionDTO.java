@@ -43,9 +43,13 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     String pricingMethod;
 
-    String transaction;
-
+    // Loai giao dich lay tu MD transactionType lay truong Code
     String transCode;
+
+    // Loai giao dich lay tu MD transactionType lay truong Type
+    String transType;
+
+    String transaction;
 
     Date transDate;
 
@@ -88,7 +92,7 @@ public class InvTransactionDTO extends XDPBaseDTO {
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
-                             String transaction, String transCode, Date transDate, Long siteId, Long warehouseId,
+                             String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
                              Long locationId, String locationCode, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount,
                              String state, Integer headerStatus,
@@ -106,8 +110,9 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
         this.pricingMethod = pricingMethod;
-        this.transaction = transaction;
         this.transCode = transCode;
+        this.transType = transType;
+        this.transaction = transaction;
         this.transDate = transDate;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
