@@ -642,7 +642,7 @@ public class InvTransactionService {
         }
 
         // Xu ly luu thong tin account
-        invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
+        // invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
 
         // Tinh tong
         BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
@@ -1066,7 +1066,7 @@ public class InvTransactionService {
         List<InvTransaction> processEntities = existTransactionByMap.values().stream().toList();
 
         // Xu ly luu thong tin account
-        invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
+        // invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
 
         // Tinh tong
         BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
