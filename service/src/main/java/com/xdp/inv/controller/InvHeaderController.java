@@ -1,8 +1,8 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.InvHeaderBatch;
-import com.xdp.inv.dto.request.WorkflowRequest;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.ApplicationPermission;

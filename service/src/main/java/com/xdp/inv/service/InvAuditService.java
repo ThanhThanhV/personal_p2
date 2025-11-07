@@ -1,10 +1,10 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.inv.dto.request.WorkflowRequest;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.ItemAuditDetail;

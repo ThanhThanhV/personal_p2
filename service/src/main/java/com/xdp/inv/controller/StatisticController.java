@@ -1,9 +1,9 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.service.StatisticService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

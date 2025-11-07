@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvAuditDetail;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;

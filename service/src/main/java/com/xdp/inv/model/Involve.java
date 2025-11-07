@@ -2,8 +2,8 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.BaseEntity;
 import jakarta.persistence.*;
 import lombok.Builder;

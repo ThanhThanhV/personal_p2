@@ -1,12 +1,11 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.cache.ItemCacheService;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.ItemWarehouse;
-import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import lombok.RequiredArgsConstructor;

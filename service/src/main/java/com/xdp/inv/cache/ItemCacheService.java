@@ -1,7 +1,7 @@
 package com.xdp.inv.cache;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import lombok.AccessLevel;

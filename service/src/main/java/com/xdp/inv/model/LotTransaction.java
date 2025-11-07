@@ -2,10 +2,10 @@ package com.xdp.inv.model;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;

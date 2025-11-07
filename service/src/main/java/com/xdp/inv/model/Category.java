@@ -1,9 +1,9 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -52,7 +52,7 @@ public class Category extends PersistableEntity<Long> {
 
 
     public static List<Category> of(RequestContext context, String type, List<CategoryRequest> requests) {
-        return requests.stream().map(request -> Category.of(context,type, request)).toList();
+        return requests.stream().map(request -> Category.of(context, type, request)).toList();
     }
 
     public static Category of(RequestContext context, String type, CategoryRequest dto) {

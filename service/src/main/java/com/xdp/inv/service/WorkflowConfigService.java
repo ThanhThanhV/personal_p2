@@ -1,9 +1,9 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.WorkflowConfigRepo;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;

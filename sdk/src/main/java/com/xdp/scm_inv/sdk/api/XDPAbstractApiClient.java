@@ -39,6 +39,10 @@ public abstract class XDPAbstractApiClient {
         return headers;
     }
 
+    protected String getServiceName() {
+        return "XDP Abstract API Client";
+    }
+
     protected <T> T exchange(
             String url,
             HttpMethod method,
@@ -101,7 +105,7 @@ public abstract class XDPAbstractApiClient {
     }
 
     protected void logError(String url, Exception e) {
-        LoggerFactory.getLogger(this.getClass()).error("---> [XDPAbstractApiClient] ---> Call API: [{}], Message Error: [{}]", url, e.getMessage(), e);
+        LoggerFactory.getLogger(this.getClass()).error("---> [{}] ---> Call API: [{}], Message Error: [{}]", getServiceName(), url, e.getMessage(), e);
     }
 
     protected String getErrorMessage(String message) {
