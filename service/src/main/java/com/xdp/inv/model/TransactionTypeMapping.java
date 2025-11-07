@@ -52,7 +52,7 @@ public class TransactionTypeMapping extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_NEW)
+                .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
     }
 
@@ -67,7 +67,7 @@ public class TransactionTypeMapping extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_NEW)
+                .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
     }
 
