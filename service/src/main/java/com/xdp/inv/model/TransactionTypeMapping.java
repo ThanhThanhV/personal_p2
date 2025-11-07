@@ -22,6 +22,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
+        @Index(name = "transaction_type_mapping_unique", columnList = "companyId, refCode"),
         @Index(name = "transaction_type_mapping_idx_ref_type", columnList = "companyId, refType, refCode"),
         @Index(name = "transaction_type_mapping_idx_status", columnList = "companyId, status"),
 })
@@ -40,21 +41,6 @@ public class TransactionTypeMapping extends PersistableEntity<Long> {
     // Type GR, GI, ADJ, TRN,...
     String type;
 
-    public static TransactionTypeMapping of(RequestContext context, String refCode, String refType, String type) {
-        return TransactionTypeMapping.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .refCode(refCode)
-                .refType(refType)
-                .type(type)
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_NEW)
-                .build();
-    }
-
     public static TransactionTypeMapping of(RequestContext context, TransactionTypeMappingDTO dto) {
         return TransactionTypeMapping.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -66,14 +52,29 @@ public class TransactionTypeMapping extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_NEW)
+                .status(ApplicationConstants.STATUS_APPROVED)
                 .build();
     }
 
-    public void update(RequestContext context, TransactionTypeMappingDTO dto) {
-        this.refCode = dto.getRefCode();
-        this.refType = dto.getRefType();
-        this.type = dto.getType();
+    public static TransactionTypeMapping create(RequestContext context, String refCode, String refType, String type) {
+        return TransactionTypeMapping.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .refCode(refCode)
+                .refType(refType)
+                .type(type)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_APPROVED)
+                .build();
+    }
+
+    public void update(RequestContext context, String refCode, String refType, String type) {
+        this.refCode = refCode;
+        this.refType = refType;
+        this.type = type;
 
         // Audit
         this.setUpdateBy(context.getRequester());

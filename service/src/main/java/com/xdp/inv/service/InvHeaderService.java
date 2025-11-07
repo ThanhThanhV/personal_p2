@@ -127,7 +127,7 @@ public class InvHeaderService {
         entity = repo.save(entity);
 
         // Luu mapping loai giao dich
-        transactionTypeMappingService.create(context, entity);
+        transactionTypeMappingService.processSave(context, entity);
 
         return entity;
     }
@@ -137,6 +137,10 @@ public class InvHeaderService {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
         entity.update(context, dto);
+
+        // Luu mapping loai giao dich
+        transactionTypeMappingService.processSave(context, entity);
+
         return repo.save(entity);
     }
 
