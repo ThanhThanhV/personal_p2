@@ -12,6 +12,10 @@ import java.util.Set;
 
 public class ApplicationConstants extends Constants {
 
+    // Status Business
+    public static final int STATUS_ACTIVE = 1;
+    public static final int STATUS_INACTIVE = 0;
+
     // Status Workflow
     public static final Integer STATUS_APPROVED = 1;
     public static final Integer STATUS_PENDING = 2;
@@ -29,7 +33,6 @@ public class ApplicationConstants extends Constants {
             STATUS_NEW,
             STATUS_RE_OPEN
     );
-
 
     /**
      * AVERAGE
@@ -245,7 +248,8 @@ public class ApplicationConstants extends Constants {
         COLON(":", "colon"),
         DOT(".", "dot"),
         COMMA(",", "comma"),
-        HASHTAG("#", "hashtag");
+        HASHTAG("#", "hashtag"),
+        HYPHEN("-", "hyphen");
 
         private final String value;
         private final String name;

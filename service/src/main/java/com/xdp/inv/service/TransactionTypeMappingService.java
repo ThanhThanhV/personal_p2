@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
+import static com.xdp.inv.utils.ApplicationConstants.Symbol.*;
+
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -28,7 +30,7 @@ public class TransactionTypeMappingService {
                 .findByCompanyIdAndRefCode(context.getCompanyId(), invHeader.getCode())
                 .orElse(null);
 
-        String type = invHeader.getTransType().contains("-") ? invHeader.getTransType().split("-", 2)[0] : invHeader.getTransType();
+        String type = invHeader.getTransType().contains(HYPHEN.getValue()) ? invHeader.getTransType().split(HYPHEN.getValue(), 2)[0] : invHeader.getTransType();
         String code = StringUtils.defaultIfBlank(invHeader.getCode(), "UNKNOWN_CODE");
         String refType = StringUtils.defaultIfBlank(invHeader.getTransCode(), "UNKNOWN_REF");
 
