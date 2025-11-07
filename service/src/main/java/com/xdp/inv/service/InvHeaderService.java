@@ -1,7 +1,10 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
+import com.xdp.inv.model.TransactionTypeMapping;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -52,6 +55,9 @@ public class InvHeaderService {
     private LotTransactionRepo lotTransactionRepo;
 
     @Autowired
+    private TransactionTypeMappingService transactionTypeMappingService;
+
+    @Autowired
     private SiteService siteService;
 
     @Autowired
@@ -65,6 +71,9 @@ public class InvHeaderService {
 
     @Autowired
     private UnitSharedService unitSharedService;
+
+    @Autowired
+    private TransactionTypeSharedService transactionTypeSharedService;
 
     private CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
@@ -102,6 +111,9 @@ public class InvHeaderService {
         // Validate du lieu
         validate(context, dto, null, false);
 
+        // Validate du lieu
+        validateAndBindTransactionType(context, dto);
+
         dto.setCode(generateCode(context, dto));
         checkExists(context, dto);
 
@@ -113,6 +125,9 @@ public class InvHeaderService {
         }
 
         entity = repo.save(entity);
+
+        // Luu mapping loai giao dich
+        transactionTypeMappingService.create(context, entity);
 
         return entity;
     }
@@ -425,6 +440,25 @@ public class InvHeaderService {
         if (ObjectUtils.isEmpty(period)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_period);
         }
+    }
+
+    private void validateAndBindTransactionType(RequestContext context, InvHeaderDTO dto) {
+        TransactionTypeDTO typeDTO = transactionTypeSharedService.getByCode(
+                context.getCompanyId(),
+                context.getRequester(),
+                dto.getTransCode()
+        );
+
+        if (ObjectUtils.isEmpty(typeDTO)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction_type);
+        }
+
+        String type = typeDTO.getType();
+        if (StringUtils.isBlank(type)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_trans_code);
+        }
+
+        dto.setTransType(type);
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {

@@ -52,11 +52,14 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Nha may
     Long siteId;
 
-    // Ma loai giao dich lay tu MD transactionType
+    // Loai giao dich lay tu MD transactionType lay truong Code
     @Column(nullable = false, length = 15)
     String transCode;
 
+    // Loai giao dich lay tu MD transactionType lay truong Type
     @Column(nullable = false, length = 15)
+    String transType;
+
     String transaction;
 
     // Loai IN/OUT/TRANSFER
@@ -111,12 +114,12 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String state;
 
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
-        String transCode = dto.getTransCode().toUpperCase();
+        String transType = dto.getTransType().toUpperCase();
         String transaction =
-                (transCode.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transCode.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
-                        ? transCode
-                        : transCode.split("-")[0];
+                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                        ? transType
+                        : transType.split("-")[0];
 
         return InvHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -132,6 +135,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .code(dto.getCode())
                 .siteId(dto.getSiteId())
                 .transCode(dto.getTransCode())
+                .transType(dto.getTransType())
                 .transaction(transaction)
                 .type(dto.getType())
                 .period(dto.getPeriod())
@@ -149,10 +153,19 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     }
 
     public void update(RequestContext context, InvHeaderDTO dto) {
+        String transType = dto.getTransType().toUpperCase();
+        String transaction =
+                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                        ? transType
+                        : transType.split("-")[0];
+
         this.application = dto.getApplication();
         this.refType = dto.getRefType();
         this.refCode = dto.getRefCode();
         this.transCode = dto.getTransCode();
+        this.transType = dto.getTransType();
+        this.transaction = transaction;
         this.type = dto.getType();
         this.code = dto.getCode();
         this.siteId = dto.getSiteId();

@@ -254,7 +254,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
                 trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, header.status,
@@ -287,7 +287,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                     trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
                     trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                    it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                    it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                     trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
                     trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                     trans.state, header.status,
@@ -312,7 +312,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
                 trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, header.status,
@@ -336,7 +336,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
                 trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transaction, header.transCode, header.transDate,
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, header.status,
