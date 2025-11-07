@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.cache.WarehouseCacheService;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
@@ -14,6 +13,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -24,7 +24,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;

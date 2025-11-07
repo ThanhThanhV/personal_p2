@@ -1,8 +1,8 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import lombok.AccessLevel;

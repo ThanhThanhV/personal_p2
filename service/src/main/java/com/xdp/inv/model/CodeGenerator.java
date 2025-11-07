@@ -1,8 +1,8 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -88,8 +88,8 @@ public class CodeGenerator extends PersistableEntity<Long> {
     /**
      * Create BASE generator with specific policy
      */
-    public static CodeGenerator createBase(RequestContext context, String entity, 
-                                              String pattern, String policy) {
+    public static CodeGenerator createBase(RequestContext context, String entity,
+                                           String pattern, String policy) {
         return CodeGenerator.builder()
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

@@ -1,6 +1,5 @@
 package com.xdp.inv.strategy.inv_header;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
@@ -8,6 +7,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.inv.utils.StringUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;

@@ -1,8 +1,8 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.repository.InvolveRepo;
+import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

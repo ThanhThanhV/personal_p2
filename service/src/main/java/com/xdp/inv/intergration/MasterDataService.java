@@ -1,8 +1,8 @@
 package com.xdp.inv.intergration;
 
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.lib.dto.BaseResponse;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.HttpUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.Getter;

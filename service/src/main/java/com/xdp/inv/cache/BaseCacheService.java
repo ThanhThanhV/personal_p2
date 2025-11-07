@@ -1,7 +1,7 @@
 package com.xdp.inv.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.RequestContext;
+import com.xdp.lib.dto.RequestContext;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;

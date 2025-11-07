@@ -2,12 +2,12 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.cache.CodeGeneratorCacheService;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
-import com.xdp.inv.dto.RequestContext;
 import com.xdp.inv.dto.request.CodeGeneratorRequest;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.repository.CodeGeneratorRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.PatternUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PostConstruct;
