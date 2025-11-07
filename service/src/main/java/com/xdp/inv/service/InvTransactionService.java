@@ -535,7 +535,7 @@ public class InvTransactionService {
         Map<Long, Warehouse> warehouseByMap = warehouseService.findByIds(context, warehouseIds)
                 .collect(Collectors.toMap(Warehouse::getId, warehouse -> warehouse));
 
-        List<InvTransaction> processEntities = new ArrayList<>();
+        // List<InvTransaction> processEntities = new ArrayList<>();
 
         Map<String, Double> updateGRByMap = new HashMap<>();
 
@@ -630,7 +630,7 @@ public class InvTransactionService {
             // 1 lan nua Validate du lieu
             validateConfirm(showError, infoMessages, transaction);
 
-            processEntities.add(transaction);
+            // processEntities.add(transaction);
 
             // Cap nhap du lieu giao dich
             existTransactionByMap.put(transaction.getId(), transaction);
@@ -644,8 +644,10 @@ public class InvTransactionService {
         // Xu ly luu thong tin account
         // invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
 
+        List<InvTransaction> processEntities = existTransactionByMap.values().stream().toList();
+
         // Tinh tong
-        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
+        BigDecimal invTotalAmount = getTotalAmount(processEntities);
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
 
         // Save InvHeader
@@ -658,7 +660,7 @@ public class InvTransactionService {
         }
 
         // Save List Inv Transaction
-        invTransactionRepo.saveAll(existTransactionByMap.values());
+        invTransactionRepo.saveAll(processEntities);
 
         if (isGR && ObjectUtils.isNotEmpty(updateGRByMap)) {
             Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateGRByMap, itemBaseDTOByMap, itemDTOByMap);
@@ -1069,7 +1071,7 @@ public class InvTransactionService {
         // invAccountingService.processInvAccounting(context, invHeader, processEntities, itemDTOByMap);
 
         // Tinh tong
-        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
+        BigDecimal invTotalAmount = getTotalAmount(processEntities);
         invHeader.setTotalAmount(invTotalAmount.doubleValue());
         // Save InvHeader
         invHeaderRepo.save(invHeader);
@@ -1103,7 +1105,7 @@ public class InvTransactionService {
         }*/
 
         // Save List Inv Transaction
-        invTransactionRepo.saveAll(existTransactionByMap.values());
+        invTransactionRepo.saveAll(processEntities);
 
         if (isDO && ObjectUtils.isNotEmpty(updateDOByMap)) {
             Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateDOByMap, itemBaseDTOByMap, itemDTOByMap);
