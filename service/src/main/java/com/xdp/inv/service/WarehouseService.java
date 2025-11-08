@@ -17,6 +17,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -223,6 +224,13 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         return warehouseCacheService.getListBy(context, search);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, WarehouseDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {
+        return repo.getByIds(context.getCompanyId(), ids)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional(readOnly = true)

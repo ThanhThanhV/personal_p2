@@ -347,7 +347,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 JOIN InvHeader header ON header.id = trans.invHeaderId
                 INNER JOIN Item it ON it.id = trans.itemId
             WHERE trans.companyId = :cid
-              AND it.status = 1
               AND (trans.id IN :ids)
             ORDER BY trans.createDate DESC
             """)

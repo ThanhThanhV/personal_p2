@@ -1819,7 +1819,6 @@ public class InvTransactionService {
                 .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
     }
 
-
     @Transactional(readOnly = true)
     public InvTransactionResponse getById(RequestContext context, Long id) {
         InvTransaction invTransaction = invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id)
@@ -1944,6 +1943,13 @@ public class InvTransactionService {
 
         // Xoa du lieu Transaction
         invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {
+        return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional(readOnly = true)
