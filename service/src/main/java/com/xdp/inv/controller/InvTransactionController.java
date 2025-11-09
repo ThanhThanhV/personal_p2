@@ -5,12 +5,14 @@ import com.xdp.inv.dto.request.InvTransactionGrRequest;
 import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.InvTransactionV2Service;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,6 +37,7 @@ import java.util.Set;
 public class InvTransactionController {
 
     final InvTransactionService invTransactionService;
+    final InvTransactionV2Service invTransactionV2Service;
 
     @PostMapping
     @Operation(summary = "Create new item transaction")
@@ -77,6 +80,21 @@ public class InvTransactionController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invTransactionService.processSave(RequestContext.of(cid, uid), invHeaderId, request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/process-save-v2/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> processSaveV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderId") @PathVariable("invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload Request") @Valid @RequestBody TransactionRequest<InvTransactionDTO> request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invTransactionV2Service.processSave(RequestContext.of(cid, uid), invHeaderId, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

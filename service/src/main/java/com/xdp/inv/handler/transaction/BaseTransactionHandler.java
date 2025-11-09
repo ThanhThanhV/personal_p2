@@ -3,12 +3,17 @@ package com.xdp.inv.handler.transaction;
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
@@ -19,18 +24,33 @@ import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.*;
-import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     @Autowired
     protected InvTransactionRepo invTransactionRepo;
+
+    @Autowired
+    protected LotTransactionRepo lotTransactionRepo;
+
+    @Autowired
+    protected InvTransactionCustomRepo invTransactionCustomRepo;
+
+    @Autowired
+    protected LotTransactionCustomRepo lotTransactionCustomRepo;
+
+    @Autowired
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
     protected ItemCacheService itemCacheService;
@@ -43,6 +63,21 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     @Autowired
     protected SupportService supportService;
+
+    protected final DataSource dataSource;
+
+    @Autowired
+    protected BaseTransactionHandler(TenantManager tenantManager) {
+        this.dataSource = tenantManager.getCurrentDataSource();
+    }
+
+    protected Connection getConnection() throws SQLException {
+        return dataSource.getConnection();
+    }
+
+    protected JdbcTemplate getJdbcTemplate() {
+        return new JdbcTemplate(dataSource);
+    }
 
     // Thread pool chung IO-bound
     protected static final ExecutorService IO_POOL = new ThreadPoolExecutor(
@@ -65,7 +100,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         CPU_POOL.shutdown();
     }
 
+    public abstract List<String> getTypes();
+
     // Entry point xu ly giao dich chung
+    @Transactional
     public Map<Long, List<InfoMessageDTO>> processSave(
             RequestContext context,
             InvHeader invHeader,
@@ -75,7 +113,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         Set<Long> deleteIds = request.getDeleteIds();
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
-        if (ObjectUtils.isEmpty(records)) return infoMessages;
+        if (ObjectUtils.isEmpty(records) && ObjectUtils.isEmpty(deleteIds)) return infoMessages;
 
         // 1, Gom danh sach ID (itemId, warehouseId, siteId...)
         IdCollector idCollector = collectAllIds(records);
@@ -84,7 +122,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
 
         // 3, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
-        enrichReferences(context, idCollector, refResponse, records);
+        enrichReferences(context, invHeader, idCollector, refResponse, records);
 
         // 4, Goi handler nghiep vu tuong ung
         BusinessHandler<H> handler = getBusinessHandler();
@@ -105,6 +143,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Gom du lieu IDs
     protected IdCollector collectAllIds(List<H> records) {
+        if (ObjectUtils.isEmpty(records)) {
+            return new IdCollector();
+        }
+
         IdCollector idCollector = new IdCollector();
         for (H record : records) {
             idCollector.addRecordId(record.getId());
@@ -146,7 +188,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     }
 
     // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
-    protected void enrichReferences(RequestContext context, IdCollector ids, RefTransactionResponse refResponse, List<H> records) {
+    protected void enrichReferences(
+            RequestContext context,
+            InvHeader invHeader,
+            IdCollector idCollector,
+            RefTransactionResponse refResponse,
+            List<H> records
+    ) {
         // Mac dinh trong, child override khi can
     }
 

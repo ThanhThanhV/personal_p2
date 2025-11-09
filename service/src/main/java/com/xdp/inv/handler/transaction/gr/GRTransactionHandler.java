@@ -1,4 +1,4 @@
-package com.xdp.inv.handler.transaction.business;
+package com.xdp.inv.handler.transaction.gr;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
@@ -6,7 +6,10 @@ import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.TransactionTotalDTO;
@@ -14,36 +17,73 @@ import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import java.sql.Connection;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Component
-@RequiredArgsConstructor
 public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
     final InvHeaderRepo invHeaderRepo;
     final InvAccountingRepo invAccountingRepo;
 
-    protected String generateCode(RequestContext context, InvHeader entity) {
+    @Autowired
+    public GRTransactionHandler(
+            TenantManager tenantManager,
+            InvHeaderRepo invHeaderRepo,
+            InvAccountingRepo invAccountingRepo
+    ) {
+        super(tenantManager);
+        this.invHeaderRepo = invHeaderRepo;
+        this.invAccountingRepo = invAccountingRepo;
+    }
+
+    public String generateCode(RequestContext context, InvHeader entity) {
         return super.generateCode(context, entity);
     }
 
     @Override
-    protected void enrichReferences(RequestContext context, IdCollector ids, RefTransactionResponse refResponse, List<InvTransactionDTO> records) {
-        Set<Long> locationIds = records.stream().map(InvTransactionDTO::getLocationId).collect(Collectors.toSet());
-        Map<Long, WarehouseResponse> warehouseResponseByMap = warehouseService
-                .findWarehouseByIds(context, locationIds)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()));
+    public List<String> getTypes() {
+        return List.of("GR-*");
+    }
+
+    @Override
+    protected void enrichReferences(
+            RequestContext context,
+            InvHeader invHeader,
+            IdCollector idCollector,
+            RefTransactionResponse refResponse,
+            List<InvTransactionDTO> records
+    ) {
+        if (ObjectUtils.isEmpty(records)) {
+            return;
+        }
+
+        Set<Long> locationIds = records.stream()
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, WarehouseResponse> warehouseResponseByMap = new HashMap<>();
+        if (ObjectUtils.isNotEmpty(locationIds)) {
+            warehouseResponseByMap = warehouseService
+                    .findWarehouseByIds(context, locationIds)
+                    .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()));
+        }
 
         Set<Long> warehouseIds = new HashSet<>();
 
         // Gan du lieu va Validate
-        records.parallelStream().forEach(dto -> {
+        for (InvTransactionDTO dto : records) {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -62,7 +102,7 @@ public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionD
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
             }
-        });
+        }
 
         // Lay du lieu Warehouse
         Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
@@ -85,6 +125,30 @@ public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionD
 
         // Luu InvHeader
         invHeaderRepo.save(invHeader);
+
+        // Batch save
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
+            connection.setAutoCommit(false);
+
+            // Xu ly luu Inv Transaction
+            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
+                CommonUtils.saveBatch(
+                        InvTransactionDTO.class.getSimpleName(),
+                        invTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
+                        connection,
+                        context
+                );
+            }
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> {}.persistAll() ---> Catch: {}", GRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     @Override

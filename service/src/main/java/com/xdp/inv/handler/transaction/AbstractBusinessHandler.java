@@ -15,16 +15,14 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.*;
-import java.util.concurrent.TimeUnit;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
 public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
 
-    private static final int MIN_BATCH = 200;
-    private static final int MAX_BATCH = 5000;
+    // private static final int MIN_BATCH = 200;
+    // private static final int MAX_BATCH = 5000;
 
     @Override
     public BusinessTransactionResponse processBusiness(
@@ -37,7 +35,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         List<H> records = request.getTransactions();
         boolean showError = request.isShowError();
 
-        int total = records.size();
+        processBatch(context, header, records, refResponse, showError, infoMessages);
+
+        /*int total = records.size();
         int cpu = Runtime.getRuntime().availableProcessors();
         int loadFactor = refResponse.getInvTransactionDTOMap().size() > 10000 ? 2 : 4;
 
@@ -64,7 +64,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             } catch (Exception e) {
                 log.error("---> Exception in batch: {}", e.getMessage());
             }
-        });
+        });*/
 
         return BusinessTransactionResponse.builder()
                 .invTransactionDTOMap(refResponse.getInvTransactionDTOMap())
@@ -81,6 +81,8 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        log.info("Thread={} processing batch of size={}", Thread.currentThread().getName(), batch.size());
+
         for (H record : batch) {
             try {
                 validateCommon(record, showError, refResponse, infoMessages);

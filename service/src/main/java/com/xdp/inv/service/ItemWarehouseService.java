@@ -146,6 +146,54 @@ public class ItemWarehouseService {
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
+            Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
+            InvTransactionDTO transactionDTO,
+            String baseUnit,
+            Double baseQuantity,
+            Double oldQuantity
+    ) {
+        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, transactionDTO.getItemId(), transactionDTO.getSiteId(), transactionDTO.getWarehouseId());
+        ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
+
+        if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            handleInfoMessages(
+                    showError, infoMessages, transactionDTO.getId(), "itemWarehouse",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
+            );
+            return;
+        }
+
+        // Chenh lech so luong can cap nhat
+        double diffQuantity = baseQuantity - oldQuantity;
+        if (diffQuantity == 0) {
+            return;
+        }
+
+        double allocated = itemWarehouseDTO.getAllocated() + diffQuantity;
+        double available = itemWarehouseDTO.getOnHand() - allocated;
+
+        if (available < 0) {
+            handleInfoMessages(
+                    showError, infoMessages, transactionDTO.getId(), "available",
+                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
+            );
+            return;
+        }
+
+        log.debug("---> ItemWarehouseService.updateWarehouseQuantity() ---> Key: {}, diffQuantity: {}, oldQuantity: {}, baseQuantity: {}, allocated: {}, available: {}",
+                itemWarehouseKey, diffQuantity, oldQuantity, baseQuantity, allocated, available);
+
+        itemWarehouseDTO.setAllocated(allocated);
+        itemWarehouseDTO.setAvailable(available);
+        itemWarehouseDTO.setUpdateBy(context.getRequester());
+        itemWarehouseDTO.setModifiedDate(context.getRequestTime());
+        itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
+    }
+
+    public void updateWarehouseQuantity(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
             Map<String, ItemWarehouse> itemWarehouseByMap,
             Long id,
             String baseUnit,

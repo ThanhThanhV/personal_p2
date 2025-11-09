@@ -1,4 +1,4 @@
-package com.xdp.inv.handler.transaction.business;
+package com.xdp.inv.handler.transaction.gr;
 
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;

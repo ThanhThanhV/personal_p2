@@ -13,10 +13,13 @@ import java.math.BigDecimal;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class TransactionTotalDTO {
 
+    @Builder.Default
     BigDecimal totalAmount = BigDecimal.ZERO;
 
+    @Builder.Default
     BigDecimal baseAmount = BigDecimal.ZERO;
 
+    @Builder.Default
     BigDecimal taxAmount = BigDecimal.ZERO;
 
 }

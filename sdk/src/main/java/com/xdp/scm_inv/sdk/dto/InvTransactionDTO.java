@@ -158,6 +158,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .unitCost(dto.getUnitCost())
                 .totalAmount(BigDecimal.valueOf(quantity * unitCost))
                 .state(dto.getState())
+                .isNew(true)
                 .build();
     }
 

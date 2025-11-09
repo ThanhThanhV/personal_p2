@@ -1,5 +1,9 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.md.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -121,5 +125,31 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.action = action;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }*/
+
+    public static LotTransactionDTO create(
+            RequestContext context, Long invHeaderId, String transCode,
+            InvTransactionDTO invTransactionDTO, LotMasterDTO lotMasterDTO, Double quantity
+    ) {
+        return LotTransactionDTO.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .invHeaderId(invHeaderId)
+                .invTransactionId(invTransactionDTO.getId())
+                .transCode(transCode)
+                .itemId(invTransactionDTO.getItemId())
+                .siteId(invTransactionDTO.getSiteId())
+                .warehouseId(invTransactionDTO.getWarehouseId())
+                .lotId(lotMasterDTO.getId())
+                .unit(lotMasterDTO.getUnit())
+                .unitCost(lotMasterDTO.getUnitCost())
+                .quantity(quantity)
+                .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
+                .build();
+    }
 
 }
