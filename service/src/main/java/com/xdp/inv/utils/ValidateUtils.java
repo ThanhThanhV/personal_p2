@@ -6,10 +6,7 @@ import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 public class ValidateUtils {
 
@@ -58,10 +55,10 @@ public class ValidateUtils {
                     .message(MessageContext.getMessage(validationCode.getMsg()))
                     .build();
 
-            List<InfoMessageDTO> infoMessageDTOs = infoMessages.getOrDefault(id, new ArrayList<>());
-            infoMessageDTOs.add(infoMessageDTO);
+            // computeIfAbsent de thread-safe khi tao list
+            infoMessages.computeIfAbsent(id, k -> Collections.synchronizedList(new ArrayList<>()))
+                    .add(infoMessageDTO);
 
-            infoMessages.put(id, infoMessageDTOs);
         } else {
             throw new BusinessException(validationCode);
         }

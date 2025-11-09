@@ -1,13 +1,9 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -27,9 +23,12 @@ public class BusinessTransactionResponse {
     Map<Long, LotTransactionDTO> lotTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    Map<String, ItemSiteDTO> itemSiteDTOMap = new HashMap<>();
+    Map<String, ItemSiteDTO> itemSiteDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
 
 }

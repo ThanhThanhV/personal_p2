@@ -323,6 +323,31 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 INNER JOIN Item it ON it.id = trans.itemId
                 INNER JOIN InvHeader header ON header.id = trans.invHeaderId
             WHERE trans.companyId = :cid
+              AND trans.invHeaderId = :invHeaderId
+              AND (-1 IN (:ignoreIds) OR trans.id NOT IN (:ignoreIds))
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("ignoreIds") Set<Long> ignoreIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
+                trans.itemId, trans.itemCode, it.unit, it.shelfLife,
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, trans.warehouseId, trans.locationId, trans.locationCode, trans.quantity,
+                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+                INNER JOIN Item it ON it.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+            WHERE trans.companyId = :cid
               AND it.status = 1
               AND trans.invHeaderId = :invHeaderId
             ORDER BY trans.createDate DESC

@@ -1,12 +1,12 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
-import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -24,6 +24,7 @@ public class TransactionRequest<H> {
     @Builder.Default
     Set<Long> deleteIds = Set.of(-1L);
 
-    List<H> transactions;
+    @Builder.Default
+    List<H> transactions = Collections.emptyList();
 
 }

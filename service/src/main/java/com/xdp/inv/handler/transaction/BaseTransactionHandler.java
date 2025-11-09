@@ -2,6 +2,7 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.support.SupportService;
@@ -19,13 +20,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.util.concurrent.TimeUnit;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.*;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
+
+    @Autowired
+    protected InvTransactionRepo invTransactionRepo;
 
     @Autowired
     protected ItemCacheService itemCacheService;
@@ -39,81 +44,104 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     protected SupportService supportService;
 
-    // Thread pool dung chung, co gioi han hang doi (toi uu cho batch lon)
-    private final ExecutorService loaderPool = new ThreadPoolExecutor(
-            Math.max(4, Runtime.getRuntime().availableProcessors()),
-            Math.max(8, Runtime.getRuntime().availableProcessors() * 2),
+    // Thread pool chung IO-bound
+    protected static final ExecutorService IO_POOL = new ThreadPoolExecutor(
+            Math.max(4, Runtime.getRuntime().availableProcessors() / 2),
+            Math.max(8, Runtime.getRuntime().availableProcessors()),
             60L, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(10000),
+            new LinkedBlockingQueue<>(20000),
             new ThreadPoolExecutor.CallerRunsPolicy()
+    );
+
+    // Thread pool chung CPU-bound
+    protected static final ExecutorService CPU_POOL = Executors.newWorkStealingPool(
+            Math.max(4, Runtime.getRuntime().availableProcessors())
     );
 
     @PreDestroy
     public void shutdownPools() {
-        loaderPool.shutdown();
+        log.info("---> Shutting down common thread pools");
+        IO_POOL.shutdown();
+        CPU_POOL.shutdown();
     }
 
-    // entry point
+    // Entry point xu ly giao dich chung
     public Map<Long, List<InfoMessageDTO>> processSave(
             RequestContext context,
             InvHeader invHeader,
             TransactionRequest<H> request
     ) {
         List<H> records = request.getTransactions();
-        boolean showError = request.isShowError();
+        Set<Long> deleteIds = request.getDeleteIds();
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
         if (ObjectUtils.isEmpty(records)) return infoMessages;
 
         // 1, Gom danh sach ID (itemId, warehouseId, siteId...)
-        IdCollector ids = collectAllIds(records);
+        IdCollector idCollector = collectAllIds(records);
 
         // 2, Load du lieu tham chieu tu nhieu nguon (Song song)
-        RefTransactionResponse refResponse = loadReferences(context, ids);
+        RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
 
         // 3, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
-        enrichReferences(context, ids, refResponse, records);
+        enrichReferences(context, idCollector, refResponse, records);
 
         // 4, Goi handler nghiep vu tuong ung
         BusinessHandler<H> handler = getBusinessHandler();
 
-        // 5, Validate va xu ly song song trong handler
-        BusinessTransactionResponse response = handler.processBusiness(context, invHeader, records, refResponse, showError, infoMessages);
+        // 5, Neu có xoa thi xu ly Xoa
+        if (ObjectUtils.isNotEmpty(deleteIds)) {
+            handler.processDelete(context, invHeader, deleteIds, refResponse, infoMessages);
+        }
 
-        // 6, Luu batch toan bo du lieu
-        persistAll(context, response);
+        // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
+        BusinessTransactionResponse response = handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
+
+        // 7, Luu batch toan bo du lieu
+        persistAll(context, invHeader, response, deleteIds);
 
         return infoMessages;
     }
 
     // Gom du lieu IDs
     protected IdCollector collectAllIds(List<H> records) {
-        IdCollector ids = new IdCollector();
+        IdCollector idCollector = new IdCollector();
         for (H record : records) {
-            ids.addRecordId(record.getId());
-            ids.addItemId(record.getItemId());
-            ids.addWarehouseId(record.getWarehouseId());
-            ids.addSiteId(record.getSiteId());
+            idCollector.addRecordId(record.getId());
+            idCollector.addItemId(record.getItemId());
+            idCollector.addWarehouseId(record.getWarehouseId());
+            idCollector.addSiteId(record.getSiteId());
         }
-        return ids;
+        return idCollector;
     }
 
     // Lay du lieu dung chung trong DB song song
-    protected RefTransactionResponse loadReferences(RequestContext context, IdCollector ids) {
+    protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
         try {
-            CompletableFuture<Map<Long, ItemDTO>> itemF = CompletableFuture.supplyAsync(() -> itemCacheService.getMapDTOByIds(context, ids.getItemIds()), loaderPool);
-            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF = CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, ids.getWarehouseIds()), loaderPool);
-            CompletableFuture<Map<Long, InvTransactionDTO>> existingF = CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, ids.getRecordIds()), loaderPool);
+            CompletableFuture<Map<Long, ItemDTO>> itemF =
+                    CompletableFuture.supplyAsync(() -> itemCacheService.getMapDTOByIds(context, idCollector.getItemIds()), IO_POOL);
 
-            CompletableFuture.allOf(itemF, warehouseF, existingF).join();
+            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
+                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
+
+            CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
+                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL);
+
+            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
+                    .orTimeout(30, TimeUnit.SECONDS)
+                    .exceptionally(e -> {
+                        log.error("---> Timeout loading reference data: {}", e.getMessage());
+                        return null;
+                    })
+                    .join();
 
             return RefTransactionResponse.builder()
                     .itemDTOMap(itemF.join())
                     .warehouseDTOMap(warehouseF.join())
-                    .existTransactionDTOMap(existingF.join())
+                    .invTransactionDTOMap(invTransactionF.join())
                     .build();
         } catch (CompletionException ex) {
-            throw new BusinessException("Failed to load reference data: " + ex.getCause().getMessage());
+            throw new BusinessException("---> Failed to load reference data: " + ex.getCause().getMessage());
         }
     }
 
@@ -127,8 +155,33 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Luu du lieu theo batch
     @Transactional
-    protected void persistAll(RequestContext context, BusinessTransactionResponse response) {
+    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
 
+    }
+
+    /**
+     * Tinh tong chung cho 1 danh sach transaction.
+     * Child handler có thể override để tính thêm các field khác.
+     */
+    protected TransactionTotalDTO calculateTotals(InvHeader invHeader, List<H> records) {
+        TransactionTotalDTO totalDTO = new TransactionTotalDTO();
+
+        for (H record : records) {
+            if (ObjectUtils.isNotEmpty(record.getTotalAmount())) {
+                totalDTO.setTotalAmount(totalDTO.getTotalAmount().add(record.getTotalAmount()));
+            }
+            // Hook cho child override de them logic tinh toan dac thu
+            processAdditionalTotals(record, totalDTO);
+        }
+
+        return totalDTO;
+    }
+
+    /**
+     * Child override neu muon tinh toan them bien khac
+     */
+    protected void processAdditionalTotals(H record, TransactionTotalDTO totalDTO) {
+        // Mac dinh 0 lam gi
     }
 
     protected String generateCode(RequestContext context, InvHeader entity) {

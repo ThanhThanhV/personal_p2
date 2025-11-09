@@ -1953,6 +1953,13 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
+    public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Long invHeader, Set<Long> ignoreIds) {
+        return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader, ignoreIds)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemTransactionResponse> findByInvHeader(RequestContext context, Long invHeader) {
         return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader).toList();
     }

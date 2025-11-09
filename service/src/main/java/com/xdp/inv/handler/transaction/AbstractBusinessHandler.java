@@ -6,6 +6,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -14,25 +15,13 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.*;
 import java.util.concurrent.TimeUnit;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
 public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
-
-    // Pool rieng de xu ly business logic
-    private final ExecutorService executor = new ThreadPoolExecutor(
-            Runtime.getRuntime().availableProcessors(),
-            Runtime.getRuntime().availableProcessors() * 2,
-            60L, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(5000),
-            new ThreadPoolExecutor.CallerRunsPolicy()
-    );
 
     private static final int MIN_BATCH = 200;
     private static final int MAX_BATCH = 5000;
@@ -41,15 +30,16 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     public BusinessTransactionResponse processBusiness(
             RequestContext context,
             InvHeader header,
-            List<H> records,
+            TransactionRequest<H> request,
             RefTransactionResponse refResponse,
-            boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        List<H> records = request.getTransactions();
+        boolean showError = request.isShowError();
+
         int total = records.size();
         int cpu = Runtime.getRuntime().availableProcessors();
-
-        int loadFactor = refResponse.getExistTransactionDTOMap().size() > 10000 ? 2 : 4;
+        int loadFactor = refResponse.getInvTransactionDTOMap().size() > 10000 ? 2 : 4;
 
         int dynamicBatchSize = Math.max(MIN_BATCH,
                 Math.min(MAX_BATCH, Math.max(1, total / (cpu * loadFactor))));
@@ -62,13 +52,24 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         List<CompletableFuture<Void>> futures = batches.stream()
                 .map(batch -> CompletableFuture.runAsync(
                         () -> processBatch(context, header, batch, refResponse, showError, infoMessages),
-                        executor))
+                        BaseTransactionHandler.CPU_POOL))
                 .toList();
 
-        CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+        // Wait all, handle timeout rieng le
+        futures.forEach(f -> {
+            try {
+                f.get(60, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                log.error("---> Timeout in batch processing: {}", e.getMessage());
+            } catch (Exception e) {
+                log.error("---> Exception in batch: {}", e.getMessage());
+            }
+        });
 
         return BusinessTransactionResponse.builder()
-                .invTransactionDTOMap(refResponse.getExistTransactionDTOMap())
+                .invTransactionDTOMap(refResponse.getInvTransactionDTOMap())
+                .lotTransactionDTOMap(refResponse.getLotTransactionDTOMap())
+                .itemWarehouseDTOMap(refResponse.getItemWarehouseDTOMap())
                 .build();
     }
 
@@ -85,10 +86,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                 validateCommon(record, showError, refResponse, infoMessages);
                 processRecord(context, header, record, refResponse, showError, infoMessages);
             } catch (BusinessException ex) {
-                handleInfoMessages(
-                        showError, infoMessages, header.getId(), "exception",
-                        ApplicationConstants.ValidationCode.data_save_error
-                );
+                handleInfoMessages(showError, infoMessages, record.getId(), "exception", ApplicationConstants.ValidationCode.data_save_error);
             }
         }
     }

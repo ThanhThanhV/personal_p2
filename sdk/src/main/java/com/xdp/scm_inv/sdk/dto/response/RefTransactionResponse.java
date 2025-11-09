@@ -6,7 +6,9 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Setter
 @Getter
@@ -24,12 +26,15 @@ public class RefTransactionResponse {
     Map<Long, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
 
     @Builder.Default
-    Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = Collections.emptyMap();
+    Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    Map<Long, InvTransactionDTO> existTransactionDTOMap = Collections.emptyMap();
+    Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    Map<Long, LotTransactionDTO> lotTransactionDTOMap = Collections.emptyMap();
+    Map<Long, LotTransactionDTO> lotTransactionDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
 
 }

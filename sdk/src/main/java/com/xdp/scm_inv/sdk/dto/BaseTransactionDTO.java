@@ -4,6 +4,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
+
 @Setter
 @Getter
 @SuperBuilder
@@ -26,5 +28,8 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     String unit;
 
     Double quantity;
+
+    @Builder.Default
+    BigDecimal totalAmount = BigDecimal.ZERO;
 
 }

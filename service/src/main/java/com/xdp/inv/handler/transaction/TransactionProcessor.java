@@ -8,6 +8,7 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -30,13 +31,16 @@ public class TransactionProcessor {
     ) {
         BaseTransactionHandler<T> handler = (BaseTransactionHandler<T>) handlerMap.get(type.toUpperCase(Locale.ROOT));
 
-        if (handler == null) {
+        if (ObjectUtils.isEmpty(handler)) {
             throw new BusinessException("---> No handler found for type: " + type);
         }
 
         log.info("---> Start processing [{}] with {} records", type, request.getTransactions().size());
         Map<Long, List<InfoMessageDTO>> result = handler.processSave(context, invHeader, request);
-        log.info("---> Completed [{}] processing", type);
+
+        long start = System.currentTimeMillis();
+        log.info("---> Completed [{}] processing in {} ms", type, System.currentTimeMillis() - start);
+
         return result;
     }
 

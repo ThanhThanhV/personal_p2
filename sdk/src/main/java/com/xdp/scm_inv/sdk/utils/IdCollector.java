@@ -21,16 +21,20 @@ public class IdCollector {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
     }
 
+    public void addRecordIds(Set<Long> ids) {
+        if (ObjectUtils.isNotEmpty(ids)) recordIds.addAll(ids);
+    }
+
     public void addItemId(Long id) {
-        if (ObjectUtils.isNotEmpty(id))  itemIds.add(id);
+        if (ObjectUtils.isNotEmpty(id)) itemIds.add(id);
     }
 
     public void addWarehouseId(Long id) {
-        if (ObjectUtils.isNotEmpty(id))  warehouseIds.add(id);
+        if (ObjectUtils.isNotEmpty(id)) warehouseIds.add(id);
     }
 
     public void addSiteId(Long id) {
-        if (ObjectUtils.isNotEmpty(id))  siteIds.add(id);
+        if (ObjectUtils.isNotEmpty(id)) siteIds.add(id);
     }
 
 }

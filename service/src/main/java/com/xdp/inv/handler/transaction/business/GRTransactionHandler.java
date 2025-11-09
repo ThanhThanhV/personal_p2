@@ -4,13 +4,17 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.InvAccountingRepo;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.TransactionTotalDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +23,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Component
+@RequiredArgsConstructor
 public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+
+    final InvHeaderRepo invHeaderRepo;
+    final InvAccountingRepo invAccountingRepo;
 
     protected String generateCode(RequestContext context, InvHeader entity) {
         return super.generateCode(context, entity);
@@ -35,7 +43,7 @@ public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionD
         Set<Long> warehouseIds = new HashSet<>();
 
         // Gan du lieu va Validate
-        records.forEach(dto -> {
+        records.parallelStream().forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -62,8 +70,21 @@ public class GRTransactionHandler extends BaseTransactionHandler<InvTransactionD
     }
 
     @Override
-    protected void persistAll(RequestContext context, BusinessTransactionResponse response) {
+    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
+        if (ObjectUtils.isNotEmpty(deleteIds)) {
+            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+            invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
+        }
 
+        // Lay invTransactionDTOs map tu refResponse
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+
+        // Tinh tong
+        TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+        invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
+        // Luu InvHeader
+        invHeaderRepo.save(invHeader);
     }
 
     @Override

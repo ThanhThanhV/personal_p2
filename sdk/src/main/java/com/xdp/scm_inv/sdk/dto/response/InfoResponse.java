@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Data
 @AllArgsConstructor
@@ -22,6 +23,6 @@ public class InfoResponse {
     boolean error = false;
 
     @Builder.Default
-    Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
+    Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
 
 }

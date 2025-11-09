@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -62,7 +63,7 @@ public class GRTransactionBusiness extends AbstractBusinessHandler<InvTransactio
 
         record.setItemCode(itemDTO.getCode());
 
-        InvTransactionDTO transaction = refResponse.getExistTransactionDTOMap().get(id);
+        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             record.setCode(handler.generateCode(context, header));
             record.setSiteId(header.getSiteId());
@@ -74,7 +75,18 @@ public class GRTransactionBusiness extends AbstractBusinessHandler<InvTransactio
         }
 
         // Cap nhap du lieu giao dich
-        refResponse.getExistTransactionDTOMap().put(transaction.getId(), transaction);
+        refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+    }
+
+    @Override
+    public void processDelete(
+            RequestContext context,
+            InvHeader header,
+            Set<Long> deleteIds,
+            RefTransactionResponse refResponse,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        if (ObjectUtils.isEmpty(deleteIds)) return;
     }
 
 }
