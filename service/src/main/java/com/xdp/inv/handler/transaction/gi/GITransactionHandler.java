@@ -1,19 +1,9 @@
 package com.xdp.inv.handler.transaction.gi;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
-import com.xdp.inv.handler.transaction.gr.GRTransactionBusiness;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.model.ItemWarehouse;
-import com.xdp.inv.model.Warehouse;
-import com.xdp.inv.repository.*;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
-import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -22,9 +12,12 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import lombok.AccessLevel;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
@@ -33,34 +26,20 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
-
 @Slf4j
 @Component
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class GITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-    final InvHeaderRepo invHeaderRepo;
-    final LotMasterRepo lotMasterRepo;
-    final LotTransactionRepo lotTransactionRepo;
-
-    final ItemSiteService itemSiteService;
-    final ItemWarehouseService itemWarehouseService;
+    final GITransactionBusiness business;
 
     @Autowired
     public GITransactionHandler(
             TenantManager tenantManager,
-            InvHeaderRepo invHeaderRepo,
-            LotMasterRepo lotMasterRepo,
-            LotTransactionRepo lotTransactionRepo,
-            ItemSiteService itemSiteService,
-            ItemWarehouseService itemWarehouseService
+            @Lazy GITransactionBusiness business
     ) {
         super(tenantManager);
-        this.invHeaderRepo = invHeaderRepo;
-        this.lotMasterRepo = lotMasterRepo;
-        this.itemSiteService = itemSiteService;
-        this.lotTransactionRepo = lotTransactionRepo;
-        this.itemWarehouseService = itemWarehouseService;
+        this.business = business;
     }
 
     protected String generateCode(RequestContext context, InvHeader entity) {
@@ -69,7 +48,7 @@ public class GITransactionHandler extends BaseTransactionHandler<InvTransactionD
 
     @Override
     public List<String> getTypes() {
-        return List.of("GR-*");
+        return List.of("GI-*");
     }
 
     @Override
@@ -113,6 +92,10 @@ public class GITransactionHandler extends BaseTransactionHandler<InvTransactionD
             }
         });
 
+        if (ObjectUtils.isEmpty(lotIds)) {
+            lotIds.add(-1L);
+        }
+
         // Lay thong tin Lot (Mac dinh la FIFO)
         List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
         Map<Long, LotMasterDTO> lotMasterDTOByMap = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
@@ -137,6 +120,7 @@ public class GITransactionHandler extends BaseTransactionHandler<InvTransactionD
                         row -> (Long) row[0],
                         row -> (Double) row[1]
                 ));
+        refResponse.setLotAvailableByMap(lotAvailableByMap);
 
         // Lay du lieu Warehouse
         Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
@@ -214,7 +198,7 @@ public class GITransactionHandler extends BaseTransactionHandler<InvTransactionD
 
     @Override
     protected BusinessHandler<InvTransactionDTO> getBusinessHandler() {
-        return new GITransactionBusiness(this);
+        return business;
     }
 
 }

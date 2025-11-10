@@ -2,16 +2,19 @@ package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -23,22 +26,32 @@ import java.util.Set;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
+@Slf4j
 @Component
 public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
 
-    private final GITransactionHandler handler;
+    @Autowired
+    private GITransactionHandler handler;
 
     @Autowired
-    private LotService lotService;
-
-    @Autowired
-    private ItemWarehouseService itemWarehouseService;
-
-    @Autowired
-    private ItemExchangeService itemExchangeService;
-
     public GITransactionBusiness(GITransactionHandler handler) {
         this.handler = handler;
+    }
+
+    private LotTransactionRepo getLotTransactionRepo() {
+        return StaticContextAccessor.getBean(LotTransactionRepo.class);
+    }
+
+    private ItemWarehouseService getItemWarehouseService() {
+        return StaticContextAccessor.getBean(ItemWarehouseService.class);
+    }
+
+    private LotService getLotService() {
+        return StaticContextAccessor.getBean(LotService.class);
+    }
+
+    private ItemExchangeService getItemExchangeService() {
+        return StaticContextAccessor.getBean(ItemExchangeService.class);
     }
 
     @Override
@@ -86,7 +99,6 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
         } else {
             oldQuantity = transaction.getQuantity();
             transaction.update(context, record);
-
         }
 
         // Xu ly phuong phap tinh gia danh cho Xuat hang
@@ -101,7 +113,7 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
                 && ObjectUtils.isNotEmpty(itemDTO.getUnit())
                 && !Objects.equals(record.getUnit(), itemDTO.getUnit())
         ) {
-            baseQuantity = itemExchangeService.convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+            baseQuantity = getItemExchangeService().convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
 
             if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
@@ -114,12 +126,12 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
 
         // Xu ly theo phuong thuc Dich danh
         if (isMethodLot) {
-            lotService.processUpdateLot(
+            getLotService().processUpdateLot(
                     context, showError, infoMessages, baseQuantity, baseUnit,
                     header, transaction, record.getLotMasterDTOs(), refResponse
             );
         } else {
-            double remainQuantity = lotService.processUpdateLot(
+            double remainQuantity = getLotService().processUpdateLot(
                     context, showError, infoMessages, record, pricingMethod,
                     baseQuantity, header, refResponse
             );
@@ -133,7 +145,7 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
         }
 
         // Cap nhap so luong kho
-        itemWarehouseService.updateWarehouseQuantity(
+        getItemWarehouseService().updateWarehouseQuantity(
                 context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
                 record, baseUnit, baseQuantity, oldQuantity
         );
@@ -151,6 +163,7 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         if (ObjectUtils.isEmpty(deleteIds)) return;
+        getItemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
     }
 
 }

@@ -918,7 +918,7 @@ public class LotService {
 
             invTransactionDTO.setLotId(lot.getId());
 
-            totalAmount += lot.getUnitCost() * lot.getAvailable();
+            totalAmount += lot.getUnitCost() * deduct;
         }
 
         invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
@@ -936,7 +936,6 @@ public class LotService {
             InvTransactionDTO invTransactionDTO,
             List<LotMasterDTO> inputLotMasterDTOs,
             RefTransactionResponse refResponse
-
     ) {
         Long checkId = invTransactionDTO.getCheckId();
 
@@ -1087,7 +1086,7 @@ public class LotService {
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
             invTransaction.setLotId(lot.getId());
 
-            totalAmount += lot.getUnitCost() * lot.getAvailable();
+            totalAmount += lot.getUnitCost() * deduct;
         }
 
         invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));

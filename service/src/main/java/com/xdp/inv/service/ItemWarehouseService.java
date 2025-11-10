@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -29,6 +30,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
+    final LotTransactionRepo lotTransactionRepo;
     final ItemCacheService itemCacheService;
 
     @Transactional(readOnly = true)
@@ -140,6 +142,53 @@ public class ItemWarehouseService {
         }
 
         return infoExchangeDTOs;
+    }
+
+    public void deleteWarehouseQuantity(RequestContext context,
+                                        Set<Long> deleteIds,
+                                        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap
+    ) {
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        // Du lieu khoi phuc theo key
+        Map<String, Double> restoreQuantityByMap = new HashMap<>();
+        lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), deleteIds)
+                .forEach(item -> {
+                    String key = StringUtils.buildMultiKey(
+                            item.getUnit(),
+                            item.getItemId(),
+                            item.getSiteId(),
+                            item.getWarehouseId()
+                    );
+
+                    // Cong don theo key trung
+                    restoreQuantityByMap.merge(key, item.getQuantity(), Double::sum);
+
+                    if (!itemWarehouseDTOByMap.containsKey(key)) {
+                        // Ghi nhận các ID
+                        itemIds.add(item.getItemId());
+                        siteIds.add(item.getSiteId());
+                        warehouseIds.add(item.getWarehouseId());
+                    }
+                });
+
+        // Lay du lieu ItemWarehouse tu DB theo cac ID
+        Map<String, ItemWarehouseDTO> filterItemWarehouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
+        // Merge vao itemWarehouseDTOByMap neu key chua co
+        filterItemWarehouseDTOByMap.forEach(itemWarehouseDTOByMap::putIfAbsent);
+
+        // Thuc hien tru vao kho
+        itemWarehouseDTOByMap.forEach((key, itemWarehouse) -> {
+            Double restoreQuantity = restoreQuantityByMap.getOrDefault(key, 0.0);
+
+            itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
+            itemWarehouse.setOnHand(itemWarehouse.getOnHand() - restoreQuantity);
+            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated() + restoreQuantity);
+        });
     }
 
     public void updateWarehouseQuantity(

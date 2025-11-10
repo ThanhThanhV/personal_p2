@@ -2,12 +2,16 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.ItemSiteService;
+import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -51,6 +55,18 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     @Autowired
     protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+
+    @Autowired
+    protected InvHeaderRepo invHeaderRepo;
+
+    @Autowired
+    protected LotMasterRepo lotMasterRepo;
+
+    @Autowired
+    protected ItemSiteService itemSiteService;
+
+    @Autowired
+    protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
     protected ItemCacheService itemCacheService;

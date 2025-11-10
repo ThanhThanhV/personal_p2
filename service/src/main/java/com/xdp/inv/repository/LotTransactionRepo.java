@@ -94,6 +94,27 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("invHeaderId") Long invHeaderId
     );
 
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
+                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                    lt.updateBy, lt.version, lt.status
+                )
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                WHERE lt.companyId = :cid
+                    AND (lt.invTransactionId IN :invTransactionIds)
+                ORDER BY lt.createDate DESC
+            """)
+    Stream<LotTransactionDTO> getLotTransactionBy(
+            @Param("cid") Long cid,
+            @Param("invTransactionIds") Set<Long> invTransactionIds
+    );
+
     /**
      * Tìm tất cả LotAction theo invHeaderId và trạng thái PICK
      */
