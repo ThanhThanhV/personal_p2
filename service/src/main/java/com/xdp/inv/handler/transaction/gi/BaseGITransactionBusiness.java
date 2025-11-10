@@ -1,0 +1,144 @@
+package com.xdp.inv.handler.transaction.gi;
+
+import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.LotService;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
+@Slf4j
+public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
+
+    protected abstract void afterProcess(
+            RequestContext context,
+            boolean showError,
+            InvTransactionDTO record,
+            RefTransactionResponse refResponse,
+            double baseQuantity,
+            String baseUnit,
+            double oldQuantity,
+            String oldUnit,
+            Long oldItemId,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    );
+
+    protected ItemWarehouseService itemWarehouseService() {
+        return StaticContextAccessor.getBean(ItemWarehouseService.class);
+    }
+
+    protected LotService lotService() {
+        return StaticContextAccessor.getBean(LotService.class);
+    }
+
+    protected ItemExchangeService itemExchangeService() {
+        return StaticContextAccessor.getBean(ItemExchangeService.class);
+    }
+
+    @Override
+    protected void processRecord(
+            RequestContext context,
+            InvHeader header,
+            InvTransactionDTO record,
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        Long id = record.getId();
+        Long checkId = record.getCheckId();
+        Long itemId = record.getItemId();
+        Long warehouseId = record.getWarehouseId();
+
+        double oldQuantity = 0.0;
+        String oldUnit = null;
+        Long oldItemId = 0L;
+
+        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
+        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+            handleInfoMessages(showError, infoMessages, checkId, "item",
+                    ApplicationConstants.ValidationCode.item_validate_not_found);
+        }
+        record.setItemCode(itemDTO.getCode());
+
+        String pricingMethod = itemDTO.getPricingMethod();
+        boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
+
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        if (ObjectUtils.isEmpty(transaction)) {
+            record.setCode(generateCode(context, header));
+            record.setSiteId(header.getSiteId());
+            record.setInvHeaderId(header.getId());
+            transaction = InvTransactionDTO.create(context, record);
+        } else {
+            oldQuantity = transaction.getQuantity();
+            oldUnit = transaction.getUnit();
+            oldItemId = transaction.getItemId();
+            transaction.update(context, record);
+        }
+
+        // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
+        if (Objects.equals(record.getQuantity(), transaction.getQuantity())
+                && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
+            return;
+        }
+
+        // Quy doi sang don vi co ban
+        Double baseQuantity = record.getQuantity();
+        String baseUnit = record.getUnit();
+        if (!Objects.equals(record.getUnit(), itemDTO.getUnit())) {
+            baseQuantity = itemExchangeService()
+                    .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+            baseUnit = itemDTO.getUnit();
+        }
+
+        if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
+            handleInfoMessages(showError, infoMessages, id, "quantity",
+                    ApplicationConstants.ValidationCode.request_invalid);
+        }
+
+        // Xu ly lot
+        if (isMethodLot) {
+            lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
+                    header, transaction, record.getLotMasterDTOs(), refResponse);
+        } else {
+            double remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
+                    transaction, pricingMethod, baseQuantity, header, refResponse);
+            if (remainQuantity > 0) {
+                handleInfoMessages(showError, infoMessages, id, "remainQuantity",
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+            }
+        }
+
+        // Goi hook de lop con xu ly them
+        afterProcess(
+                context, showError, record, refResponse, baseQuantity, baseUnit,
+                oldQuantity, oldUnit, oldItemId, infoMessages
+        );
+
+        refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+    }
+
+    protected abstract String generateCode(RequestContext context, InvHeader header);
+
+}
