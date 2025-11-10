@@ -50,7 +50,7 @@ public class InvHeaderCustomRepo {
                     PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateAmount().toString());
             ) {
                 updatePrePared(psUpdate, context, invHeader);
-                psUpdate.executeBatch();
+                psUpdate.executeUpdate();
             }
         } catch (SQLException e) {
             String message = Optional.ofNullable(e.getNextException())
@@ -66,7 +66,7 @@ public class InvHeaderCustomRepo {
         preparedStatement.setObject(1, context.getRequester());
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, entity.getVersion() + 1);
-        preparedStatement.setObject(4, entity.getTotalAmount());
+        preparedStatement.setDouble(4, entity.getTotalAmount());
         preparedStatement.setObject(5, entity.getCompanyId());
         preparedStatement.setObject(6, entity.getId());
     }

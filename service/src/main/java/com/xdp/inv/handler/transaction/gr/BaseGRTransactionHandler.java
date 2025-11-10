@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -75,23 +76,22 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
-        Set<Long> locationIds = records.stream()
+        Set<Long> locationIds = records.parallelStream()
                 .filter(Objects::nonNull)
                 .map(InvTransactionDTO::getLocationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseResponse> warehouseResponseByMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(locationIds)) {
-            warehouseResponseByMap = warehouseService
-                    .findWarehouseByIds(context, locationIds)
-                    .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()));
-        }
+        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
+                ? warehouseService
+                .findWarehouseByIds(context, locationIds)
+                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                : new HashMap<>();
 
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
 
         // Gan du lieu va Validate
-        for (InvTransactionDTO dto : records) {
+        records.parallelStream().forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -110,7 +110,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 dto.setWarehouseId(warehouseId);
                 warehouseIds.add(warehouseId);
             }
-        }
+        });
 
         // Lay du lieu Warehouse
         Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
@@ -141,7 +141,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                         context
                 );
             }
-
 
             // Tinh tong
             TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);

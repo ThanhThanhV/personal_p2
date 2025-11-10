@@ -186,9 +186,9 @@ public class InvAuditService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_required);
         }
 
-        if (request.getName() == null || request.getName().trim().isEmpty()) {
+        /*if (request.getName() == null || request.getName().trim().isEmpty()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
-        }
+        }*/
 
         if (request.getFromDate() != null && request.getToDate() != null &&
                 request.getFromDate().after(request.getToDate())) {

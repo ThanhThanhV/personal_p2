@@ -4,12 +4,12 @@ import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.LotTransactionService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -18,6 +18,7 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.response.LotAvailableResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
@@ -30,6 +31,8 @@ import org.springframework.stereotype.Component;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -39,12 +42,12 @@ import java.util.stream.Collectors;
 public abstract class BaseGITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
     final InvHeaderCustomRepo invHeaderCustomRepo;
-    final LotTransactionRepo lotTransactionRepo;
     final LotTransactionCustomRepo lotTransactionCustomRepo;
     final InvTransactionRepo invTransactionRepo;
     final InvTransactionCustomRepo invTransactionCustomRepo;
     final LotMasterRepo lotMasterRepo;
 
+    final LotTransactionService lotTransactionService;
     final ItemWarehouseService itemWarehouseService;
     final ItemSiteService itemSiteService;
     final WarehouseService warehouseService;
@@ -53,11 +56,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     protected BaseGITransactionHandler(
             TenantManager tenantManager,
             InvHeaderCustomRepo invHeaderCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
             LotTransactionCustomRepo lotTransactionCustomRepo,
             InvTransactionRepo invTransactionRepo,
             InvTransactionCustomRepo invTransactionCustomRepo,
             LotMasterRepo lotMasterRepo,
+            LotTransactionService lotTransactionService,
             ItemWarehouseService itemWarehouseService,
             ItemSiteService itemSiteService,
             WarehouseService warehouseService,
@@ -65,11 +68,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     ) {
         super(tenantManager);
         this.invHeaderCustomRepo = invHeaderCustomRepo;
-        this.lotTransactionRepo = lotTransactionRepo;
         this.lotTransactionCustomRepo = lotTransactionCustomRepo;
         this.invTransactionRepo = invTransactionRepo;
         this.invTransactionCustomRepo = invTransactionCustomRepo;
         this.lotMasterRepo = lotMasterRepo;
+        this.lotTransactionService = lotTransactionService;
         this.itemWarehouseService = itemWarehouseService;
         this.itemSiteService = itemSiteService;
         this.warehouseService = warehouseService;
@@ -94,11 +97,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         Set<Long> siteIds = Set.of(invHeader.getSiteId());
         Set<Long> itemIds = idCollector.getItemIds();
         Set<Long> warehouseIds = idCollector.getWarehouseIds();
-        Set<Long> invTransactionIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
+        Set<Long> lotIds = ConcurrentHashMap.newKeySet();
 
         // Gan ID, collect lot IDs
-        records.forEach(dto -> {
+        records.parallelStream().forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -115,34 +118,37 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
         if (lotIds.isEmpty()) lotIds.add(-1L);
 
-        // Load Lot
-        List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
+        // Load LotMasterDTOs và map
+        List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
         Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
                 .peek(lotMasterDTOs::add)
-                .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity(), (a, b) -> a));
+                .collect(Collectors.toConcurrentMap(
+                        LotMasterDTO::getId,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
         refResponse.setLotMasterDTOs(lotMasterDTOs);
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
         // Load ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWarehouseMap =
                 itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        refResponse.setItemWarehouseDTOMap(itemWarehouseMap);
+        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));
 
         // Load ItemSite
         Map<String, ItemSiteDTO> itemSiteMap =
                 itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
-        refResponse.setItemSiteDTOMap(itemSiteMap);
+        refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteMap));
 
         // Load Lot Available
-        Map<Long, Double> lotAvailableByMap = lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
-                .stream()
-                .collect(Collectors.toMap(r -> (Long) r[0], r -> (Double) r[1]));
-        refResponse.setLotAvailableByMap(lotAvailableByMap);
+        LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);
+        refResponse.setLotAvailableByMap(lotAvailableResponse.getLotAvailableByMap());
+        refResponse.setLotAvailableKeyByMap(lotAvailableResponse.getLotAvailableKeyByMap());
 
         // Load Warehouse
-        Map<Long, WarehouseDTO> warehouseMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-        refResponse.setWarehouseDTOMap(warehouseMap);
+        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
+        refResponse.setWarehouseDTOMap(warehouseDTOMap);
     }
 
     @Override
@@ -157,7 +163,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
-                lotTransactionCustomRepo.deleteByTransactionIds(connection, context, deleteIds);
+            }
+
+            response.getDeleteTransactionIds().addAll(deleteIds);
+            if (ObjectUtils.isNotEmpty(response.getDeleteTransactionIds())) {
+                lotTransactionCustomRepo.deleteByTransactionIds(connection, context, response.getDeleteTransactionIds());
             }
 
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {

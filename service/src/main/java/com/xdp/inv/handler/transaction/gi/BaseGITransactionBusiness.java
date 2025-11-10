@@ -118,6 +118,13 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.request_invalid);
         }
 
+        // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
+        if (!transaction.isNew()) {
+            refResponse.getDeleteTransactionIds().add(transaction.getId());
+            // Thuc hien tru vao kho
+            ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+        }
+
         // Xu ly lot
         if (isMethodLot) {
             lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,

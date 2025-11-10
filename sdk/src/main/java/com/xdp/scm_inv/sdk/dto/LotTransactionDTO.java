@@ -101,6 +101,22 @@ public class LotTransactionDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    public LotTransactionDTO(
+            Long lotId,
+            String unit,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Double quantity
+    ) {
+        this.lotId = lotId;
+        this.unit = unit;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.quantity = quantity;
+    }
+
     public static LotTransactionDTO create(
             RequestContext context, Long invHeaderId, String transCode,
             InvTransactionDTO invTransactionDTO, LotMasterDTO lotMasterDTO, Double quantity

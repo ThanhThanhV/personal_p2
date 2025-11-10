@@ -74,6 +74,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                 .itemBaseDTOMap(refResponse.getItemBaseDTOMap())
                 .updateQuantityOtherMap(refResponse.getUpdateQuantityOtherMap())
                 .updateOtherByMap(refResponse.getUpdateOtherByMap())
+                .deleteTransactionIds(refResponse.getDeleteTransactionIds())
                 .build();
     }
 

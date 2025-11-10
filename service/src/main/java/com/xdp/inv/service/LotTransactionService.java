@@ -2,8 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -14,13 +12,15 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
-import jakarta.transaction.Transactional;
+import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
+import com.xdp.scm_inv.sdk.dto.response.LotAvailableResponse;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -29,12 +29,14 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -533,6 +535,37 @@ public class LotTransactionService {
                     ValidationCode.lot_transaction_not_blank_warehouse_id
             );
         }
+    }
+
+    @Transactional(readOnly = true)
+    public LotAvailableResponse getAvailableByMap(RequestContext context, Set<Long> invTransactionIds) {
+        List<LotTransactionDTO> lotTransactions =
+                lotTransactionRepo.findLotTransactions(context.getCompanyId(), invTransactionIds);
+
+        // Dung 1 stream duy nhat de build 2 map cung luc
+        Map<Long, Double> lotAvailableByMap = new ConcurrentHashMap<>();
+        Map<String, Double> lotAvailableKeyByMap = new ConcurrentHashMap<>();
+
+        lotTransactions.parallelStream().forEach(lt -> {
+            // Tong theo lotId
+            lotAvailableByMap.merge(lt.getLotId(), lt.getQuantity(), Double::sum);
+
+            // Tong theo Key: unit#itemId#siteId#warehouseId
+            String key = StringUtils.buildMultiKey(lt.getUnit(), lt.getItemId(), lt.getSiteId(), lt.getWarehouseId());
+            lotAvailableKeyByMap.merge(key, lt.getQuantity(), Double::sum);
+        });
+
+        return LotAvailableResponse.builder()
+                .lotAvailableByMap(lotAvailableByMap)
+                .lotAvailableKeyByMap(lotAvailableKeyByMap)
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, Double> getLotAvailableByMap(RequestContext context, Set<Long> invTransactionIds) {
+        return lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
+                .stream()
+                .collect(Collectors.toMap(r -> (Long) r[0], r -> (Double) r[1]));
     }
 
     /*@Transactional

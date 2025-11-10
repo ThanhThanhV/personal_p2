@@ -5,17 +5,20 @@ import lombok.Getter;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Getter
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class IdCollector {
 
-    final Set<Long> recordIds = new HashSet<>();
-    final Set<Long> itemIds = new HashSet<>();
-    final Set<Long> warehouseIds = new HashSet<>();
-    final Set<Long> siteIds = new HashSet<>();
+    final Set<Long> recordIds = ConcurrentHashMap.newKeySet();
+
+    final Set<Long> itemIds = ConcurrentHashMap.newKeySet();
+
+    final Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
+
+    final Set<Long> siteIds = ConcurrentHashMap.newKeySet();
 
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);

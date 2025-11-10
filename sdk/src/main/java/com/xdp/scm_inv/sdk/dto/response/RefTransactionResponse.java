@@ -5,11 +5,12 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @Setter
 @Getter
@@ -62,6 +63,12 @@ public class RefTransactionResponse {
     Map<Long, Double> lotAvailableByMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
+    Map<String, Double> lotAvailableKeyByMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
+
+    @Builder.Default
+    Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
 
 }
