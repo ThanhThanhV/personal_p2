@@ -133,7 +133,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         // Goi hook de lop con xu ly them
         afterProcess(
-                context, showError, record, refResponse, baseQuantity, baseUnit,
+                context, showError, transaction, refResponse, baseQuantity, baseUnit,
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 
