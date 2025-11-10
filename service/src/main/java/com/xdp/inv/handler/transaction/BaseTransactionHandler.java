@@ -275,7 +275,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         // Mac dinh 0 lam gi
     }
 
-    protected String generateCode(RequestContext context, InvHeader entity) {
+    public String generateCode(RequestContext context, InvHeader entity) {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_transaction,

@@ -1,17 +1,14 @@
 package com.xdp.inv.handler.transaction.gr;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
-import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.CommonUtils;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -22,35 +19,35 @@ import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
-import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Component
-public class GRPOTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
-    final InvHeaderRepo invHeaderRepo;
-    final InvAccountingRepo invAccountingRepo;
 
+    final LotTransactionRepo lotTransactionRepo;
     final SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
     public GRPOTransactionHandler(
             TenantManager tenantManager,
             InvHeaderRepo invHeaderRepo,
+            InvTransactionRepo invTransactionRepo,
             InvAccountingRepo invAccountingRepo,
+            WarehouseService warehouseService,
+            DataSource dataSource, LotTransactionRepo lotTransactionRepo,
             SharedGrTransactionAPI sharedGrTransactionAPI
     ) {
-        super(tenantManager);
-        this.invHeaderRepo = invHeaderRepo;
-        this.invAccountingRepo = invAccountingRepo;
+        super(tenantManager, invHeaderRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
+        this.lotTransactionRepo = lotTransactionRepo;
         this.sharedGrTransactionAPI = sharedGrTransactionAPI;
     }
 
@@ -64,7 +61,7 @@ public class GRPOTransactionHandler extends BaseTransactionHandler<InvTransactio
     }
 
     @Override
-    protected void enrichReferences(
+    protected void enrichOtherReferences(
             RequestContext context,
             boolean showError,
             InvHeader invHeader,
@@ -96,7 +93,7 @@ public class GRPOTransactionHandler extends BaseTransactionHandler<InvTransactio
             }
         });
 
-        // Du lieu o noi khac neu la GR
+        // Du lieu o noi khac neu la GI
         invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
                 .forEach(transactionDTO -> {
                     String refCode = transactionDTO.getRefCode();
@@ -135,95 +132,15 @@ public class GRPOTransactionHandler extends BaseTransactionHandler<InvTransactio
                 refResponse.getItemBaseDTOMap().put(code, itemBaseDTO);
             }
         }
-
-        Set<Long> locationIds = records.stream()
-                .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getLocationId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<Long, WarehouseResponse> warehouseResponseByMap = new HashMap<>();
-        if (ObjectUtils.isNotEmpty(locationIds)) {
-            warehouseResponseByMap = warehouseService
-                    .findWarehouseByIds(context, locationIds)
-                    .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()));
-        }
-
-        Set<Long> warehouseIds = new HashSet<>();
-
-        // Gan du lieu va Validate
-        for (InvTransactionDTO dto : records) {
-            Long newId = SnowflakeId.getInstance().nextId();
-            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
-            dto.setCheckId(id);
-            if (id < 0) {
-                dto.setId(newId);
-            }
-
-            Long locationId = dto.getLocationId();
-            if (ObjectUtils.isNotEmpty(locationId)) {
-                warehouseIds.add(locationId);
-            }
-
-            WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
-            if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                Long warehouseId = warehouseResponse.getId();
-                dto.setWarehouseId(warehouseId);
-                warehouseIds.add(warehouseId);
-            }
-        }
-
-        // Lay du lieu Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-        refResponse.setWarehouseDTOMap(warehouseDTOByMap);
     }
 
     @Override
-    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
-        if (ObjectUtils.isNotEmpty(deleteIds)) {
-            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-            invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
-        }
-
-        // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
-
-        // Tinh tong
-        TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-        invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-
-        // Luu InvHeader
-        invHeaderRepo.save(invHeader);
-
-        // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
-        try {
-            connection.setAutoCommit(false);
-
-            // Xu ly luu Inv Transaction
-            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        InvTransactionDTO.class.getSimpleName(),
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
-                        connection,
-                        context
-                );
-            }
-
-            if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
-                Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
-                        response.getUpdateOtherByMap(), response.getItemBaseDTOMap(), response.getItemDTOMap()
-                );
-                sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
-            }
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.persistAll() ---> Catch: {}", GRPOTransactionHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
+    protected void postPersist(RequestContext context, Connection connection, BusinessTransactionResponse response) throws Exception {
+        if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
+            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
+                    response.getUpdateOtherByMap(), response.getItemBaseDTOMap(), response.getItemDTOMap()
+            );
+            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }
     }
 

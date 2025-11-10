@@ -1,0 +1,79 @@
+package com.xdp.inv.handler.transaction.gi;
+
+import com.xdp.inv.handler.transaction.BaseTransactionHandler;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Component
+public class GISOTransactionBusiness extends BaseGITransactionBusiness {
+
+    private final GISOTransactionHandler handler;
+
+    public GISOTransactionBusiness(GISOTransactionHandler handler) {
+        this.handler = handler;
+    }
+
+    @Override
+    protected String generateCode(RequestContext context, InvHeader header) {
+        return handler.generateCode(context, header);
+    }
+
+    @Override
+    protected void afterProcess(
+            RequestContext context,
+            boolean showError,
+            InvTransactionDTO record,
+            RefTransactionResponse refResponse,
+            double baseQuantity,
+            String baseUnit,
+            double oldQuantity,
+            String oldUnit,
+            Long oldItemId,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        // Logic dac thu cho GI-SO: validate quantity refCode
+        String refCode = record.getRefCode();
+        BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().getOrDefault(refCode, new BaseTransactionDTO());
+
+        ItemDTO itemDTO = refResponse.getItemDTOMap().get(record.getItemId());
+        ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
+        ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemId());
+
+        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, record.getUnit(), record.getQuantity());
+        double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);
+        double baseSoQuantity = BaseTransactionHandler.convertToBaseQuantity(soItemDTO, baseDTO.getUnit(), baseDTO.getQuantity());
+
+        ValidateUtils.validateAndUpdateQuantity(
+                showError, infoMessages, record.getId(), refCode,
+                baseNewQuantity, baseOldQuantity, baseSoQuantity,
+                refResponse.getUpdateQuantityOtherMap(), refResponse.getUpdateOtherByMap(),
+                ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed
+        );
+    }
+
+    @Override
+    public void processDelete(
+            RequestContext context,
+            InvHeader header,
+            Set<Long> deleteIds,
+            RefTransactionResponse refResponse,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        if (ObjectUtils.isEmpty(deleteIds)) return;
+        itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
+    }
+
+}

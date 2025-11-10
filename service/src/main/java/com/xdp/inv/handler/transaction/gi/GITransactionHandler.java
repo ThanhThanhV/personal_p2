@@ -1,200 +1,53 @@
 package com.xdp.inv.handler.transaction.gi;
 
-import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.utils.CommonUtils;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.service.ItemSiteService;
+import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
-import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import java.sql.Connection;
-import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
+import javax.sql.DataSource;
+import java.util.List;
 
 @Slf4j
 @Component
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class GITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+public class GITransactionHandler extends BaseGITransactionHandler {
 
     final GITransactionBusiness business;
 
     @Autowired
     public GITransactionHandler(
             TenantManager tenantManager,
-            @Lazy GITransactionBusiness business
+            @Lazy GITransactionBusiness business,
+            InvHeaderRepo invHeaderRepo,
+            LotTransactionRepo lotTransactionRepo,
+            InvTransactionRepo invTransactionRepo,
+            LotMasterRepo lotMasterRepo,
+            ItemWarehouseService itemWarehouseService,
+            ItemSiteService itemSiteService,
+            WarehouseService warehouseService,
+            DataSource dataSource
     ) {
-        super(tenantManager);
+        super(tenantManager, invHeaderRepo, lotTransactionRepo, invTransactionRepo,
+                lotMasterRepo, itemWarehouseService, itemSiteService, warehouseService, dataSource);
         this.business = business;
-    }
-
-    protected String generateCode(RequestContext context, InvHeader entity) {
-        return super.generateCode(context, entity);
     }
 
     @Override
     public List<String> getTypes() {
         return List.of("GI-*");
-    }
-
-    @Override
-    protected void enrichReferences(
-            RequestContext context,
-            InvHeader invHeader,
-            IdCollector idCollector,
-            RefTransactionResponse refResponse,
-            List<InvTransactionDTO> records
-    ) {
-        if (ObjectUtils.isEmpty(records)) {
-            return;
-        }
-
-        Set<Long> siteIds = Set.of(invHeader.getSiteId());
-        Set<Long> itemIds = idCollector.getItemIds();
-        Set<Long> warehouseIds = idCollector.getWarehouseIds();
-        Set<Long> invTransactionIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
-
-        // Gan du lieu va Validate
-        records.forEach(dto -> {
-            Long newId = SnowflakeId.getInstance().nextId();
-            Long id = Optional.ofNullable(dto.getId()).orElse(newId);
-            dto.setCheckId(id);
-            if (id > 0) {
-                invTransactionIds.add(id);
-            } else {
-                dto.setId(newId);
-            }
-
-            List<LotMasterDTO> lotMasterDTOs = dto.getLotMasterDTOs();
-            if (ObjectUtils.isNotEmpty(lotMasterDTOs)) {
-                Set<Long> findLotIds = lotMasterDTOs.stream()
-                        .map(LotMasterDTO::getId)
-                        .filter(ObjectUtils::isNotEmpty)
-                        .collect(Collectors.toSet());
-                if (ObjectUtils.isNotEmpty(findLotIds)) {
-                    lotIds.addAll(findLotIds);
-                }
-            }
-        });
-
-        if (ObjectUtils.isEmpty(lotIds)) {
-            lotIds.add(-1L);
-        }
-
-        // Lay thong tin Lot (Mac dinh la FIFO)
-        List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterDTOByMap = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
-                .peek(lotMasterDTOs::add)
-                .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity(), (a, b) -> a));
-        // Gan gia tri
-        refResponse.setLotMasterDTOMap(lotMasterDTOByMap);
-        refResponse.setLotMasterDTOs(lotMasterDTOs);
-
-        // Map du lieu voi Item Warehouse
-        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        refResponse.setItemWarehouseDTOMap(itemWarehouseDTOByMap);
-
-        // Map du lieu voi Item Site
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
-        refResponse.setItemSiteDTOMap(itemSiteDTOByMap);
-
-        // Lay thong tin So kha dung cua Lot dang Pick
-        Map<Long, Double> lotAvailableByMap = lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> (Double) row[1]
-                ));
-        refResponse.setLotAvailableByMap(lotAvailableByMap);
-
-        // Lay du lieu Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-        refResponse.setWarehouseDTOMap(warehouseDTOByMap);
-    }
-
-    @Override
-    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
-        if (ObjectUtils.isNotEmpty(deleteIds)) {
-            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-            lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
-        }
-
-        // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
-
-        // Lay lotTransactionDTOs map tu refResponse
-        List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(response.getLotTransactionDTOMap().values());
-
-        // Lay itemWarehouseDTOs map tu refResponse
-        List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
-
-        // Tinh tong
-        TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-        invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-
-        // Luu InvHeader
-        invHeaderRepo.save(invHeader);
-
-        // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
-        try {
-            connection.setAutoCommit(false);
-
-            // Xu ly luu Inv Transaction
-            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        InvTransactionDTO.class.getSimpleName(),
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
-                        connection,
-                        context
-                );
-            }
-
-            // Xu ly luu Lot Transaction
-            if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        LotTransactionDTO.class.getSimpleName(),
-                        lotTransactionDTOs.size(),
-                        c -> lotTransactionCustomRepo.processSaveAll(c, context, lotTransactionDTOs),
-                        connection,
-                        context
-                );
-            }
-
-            // Xu ly luu Item Warehouse
-            if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
-                CommonUtils.saveBatch(
-                        ItemWarehouseDTO.class.getSimpleName(),
-                        itemWarehouseDTOs.size(),
-                        c -> itemWarehouseCustomRepo.processSaveAll(c, context, itemWarehouseDTOs),
-                        connection,
-                        context
-                );
-            }
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.persistAll() ---> Catch: {}", GITransactionHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
     }
 
     @Override
