@@ -76,21 +76,6 @@ public class InvTransactionController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderId") @PathVariable("invHeaderId") Long invHeaderId,
-            @Parameter(description = "Payload Request") @Valid @RequestBody InvTransactionRequest request
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.processSave(RequestContext.of(cid, uid), invHeaderId, request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PutMapping("/process-save-v2/{invHeaderId}")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveV2(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable InvHeaderId") @PathVariable("invHeaderId") Long invHeaderId,
             @Parameter(description = "Payload Request") @Valid @RequestBody TransactionRequest<InvTransactionDTO> request
     ) {
         try {
