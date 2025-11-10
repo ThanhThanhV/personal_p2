@@ -144,6 +144,7 @@ public class ItemWarehouseService {
         return infoExchangeDTOs;
     }
 
+    @Transactional(readOnly = true)
     public void deleteWarehouseQuantity(RequestContext context,
                                         Set<Long> deleteIds,
                                         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap

@@ -2,10 +2,12 @@ package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
+import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.WarehouseService;
@@ -24,7 +26,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -37,9 +38,11 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class BaseGITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-    final InvHeaderRepo invHeaderRepo;
+    final InvHeaderCustomRepo invHeaderCustomRepo;
     final LotTransactionRepo lotTransactionRepo;
+    final LotTransactionCustomRepo lotTransactionCustomRepo;
     final InvTransactionRepo invTransactionRepo;
+    final InvTransactionCustomRepo invTransactionCustomRepo;
     final LotMasterRepo lotMasterRepo;
 
     final ItemWarehouseService itemWarehouseService;
@@ -49,9 +52,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
     protected BaseGITransactionHandler(
             TenantManager tenantManager,
-            InvHeaderRepo invHeaderRepo,
+            InvHeaderCustomRepo invHeaderCustomRepo,
             LotTransactionRepo lotTransactionRepo,
+            LotTransactionCustomRepo lotTransactionCustomRepo,
             InvTransactionRepo invTransactionRepo,
+            InvTransactionCustomRepo invTransactionCustomRepo,
             LotMasterRepo lotMasterRepo,
             ItemWarehouseService itemWarehouseService,
             ItemSiteService itemSiteService,
@@ -59,9 +64,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             DataSource dataSource
     ) {
         super(tenantManager);
-        this.invHeaderRepo = invHeaderRepo;
+        this.invHeaderCustomRepo = invHeaderCustomRepo;
         this.lotTransactionRepo = lotTransactionRepo;
+        this.lotTransactionCustomRepo = lotTransactionCustomRepo;
         this.invTransactionRepo = invTransactionRepo;
+        this.invTransactionCustomRepo = invTransactionCustomRepo;
         this.lotMasterRepo = lotMasterRepo;
         this.itemWarehouseService = itemWarehouseService;
         this.itemSiteService = itemSiteService;
@@ -139,23 +146,19 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     }
 
     @Override
-    @Transactional
     protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
-        if (ObjectUtils.isNotEmpty(deleteIds)) {
-            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-            lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
-        }
-
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(response.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
-        TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-        invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-        invHeaderRepo.save(invHeader);
-
-        try (Connection connection = DataSourceUtils.getConnection(dataSource)) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+        try {
             connection.setAutoCommit(false);
+
+            if (ObjectUtils.isNotEmpty(deleteIds)) {
+                invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
+                lotTransactionCustomRepo.deleteByTransactionIds(connection, context, deleteIds);
+            }
 
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 CommonUtils.saveBatch(
@@ -187,6 +190,12 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 );
             }
 
+            // Tinh tong
+            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+            // Luu InvHeader
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
+
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, response);
 
@@ -194,6 +203,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 

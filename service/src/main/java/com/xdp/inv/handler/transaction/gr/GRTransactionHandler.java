@@ -3,8 +3,8 @@ package com.xdp.inv.handler.transaction.gr;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvAccountingRepo;
-import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
@@ -23,13 +23,13 @@ public class GRTransactionHandler extends BaseGRTransactionHandler {
     @Autowired
     public GRTransactionHandler(
             TenantManager tenantManager,
-            InvHeaderRepo invHeaderRepo,
+            InvHeaderCustomRepo invHeaderCustomRepo,
             InvTransactionRepo invTransactionRepo,
             InvAccountingRepo invAccountingRepo,
             WarehouseService warehouseService,
             DataSource dataSource
     ) {
-        super(tenantManager, invHeaderRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
+        super(tenantManager, invHeaderCustomRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
     }
 
     public String generateCode(RequestContext context, InvHeader entity) {
