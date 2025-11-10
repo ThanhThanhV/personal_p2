@@ -44,6 +44,20 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<Long, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
 
+    // Du lieu map cua Base
+    @Builder.Default
+    Map<String, BaseTransactionDTO> baseTransactionDTOMap = new ConcurrentHashMap<>();
+
+    // Map code → itemId (Phuc vu quy doi ve cho GR)
+    @Builder.Default
+    Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+
     @Builder.Default
     Map<Long, Double> lotAvailableByMap = new ConcurrentHashMap<>();
 

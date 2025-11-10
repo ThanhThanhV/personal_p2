@@ -131,6 +131,7 @@ public class GITransactionHandler extends BaseTransactionHandler<InvTransactionD
     protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
         if (ObjectUtils.isNotEmpty(deleteIds)) {
             invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
+            lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
         }
 
         // Lay invTransactionDTOs map tu refResponse

@@ -4,6 +4,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,5 +31,18 @@ public class BusinessTransactionResponse {
 
     @Builder.Default
     Map<String, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<Long, ItemDTO> itemDTOMap = Collections.emptyMap();
+
+    // Map code → itemId (Phuc vu quy doi ve cho GR)
+    @Builder.Default
+    Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
 
 }
