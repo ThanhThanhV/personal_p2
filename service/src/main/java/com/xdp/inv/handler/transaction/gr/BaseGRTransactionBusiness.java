@@ -85,6 +85,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
             transaction.update(context, record);
         }
+        transaction.setCheckId(checkId);
 
         if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
             handleInfoMessages(
