@@ -26,7 +26,6 @@ import javax.sql.DataSource;
 import java.sql.*;
 import java.util.Date;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -346,6 +345,11 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
+    public StringBuilder getDeleteTransactionIdsSql() {
+        String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND inv_transaction_id = ?";
+        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+    }
+
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -383,24 +387,30 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
             return;
         }
 
-        // Tao cau SQL voi IN (?, ?, ?, ...)
-        String placeholders = transactionIds.stream().map(i -> "?").collect(Collectors.joining(", "));
-        String sql = String.format("DELETE FROM %s.lot_transaction WHERE company_id = ? AND inv_transaction_id IN (%s)", dbSchema, placeholders);
+        int batchSize = getBatchSize();
+        StringBuilder deleteSql = getDeleteTransactionIdsSql();
 
-        try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            int index = 1;
-            ps.setLong(index++, context.getCompanyId());
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
             for (Long transactionId : transactionIds) {
-                ps.setLong(index++, transactionId);
+                deleteTransactionIdPrepared(psDelete, context, transactionId);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
             }
-            ps.executeUpdate();
+
+            psDelete.executeBatch();
         } catch (SQLException e) {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
-            log.error("---> LotTransactionCustomRepo.deleteByTransactionIds() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            log.error("---> {}.deleteByTransactionIds() ---> Error: {}", LotTransactionCustomRepo.class.getSimpleName(), messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
         }
     }
 
@@ -457,6 +467,11 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, id);
+    }
+
+    private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId) throws SQLException {
+        ps.setLong(1, context.getCompanyId());
+        ps.setLong(2, transactionId);
     }
 
     public static LotTransactionDTO fromResultSet(ResultSet rs, String refType) throws SQLException {

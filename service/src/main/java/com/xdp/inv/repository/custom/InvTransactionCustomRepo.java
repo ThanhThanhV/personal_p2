@@ -72,18 +72,14 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
     }
 
     public void deleteByIds(Connection connection, RequestContext context, Set<Long> ids) {
-        try {
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    LotHistoryCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
+        XDPBaseBatchSaver.processDeleteAll(
+                connection,
+                context,
+                ids,
+                LotHistoryCustomRepo.class.getSimpleName(),
+                this,
+                this::deletePrepared
+        );
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {

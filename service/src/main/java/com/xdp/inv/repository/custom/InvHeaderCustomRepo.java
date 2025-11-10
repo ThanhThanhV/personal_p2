@@ -10,7 +10,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
@@ -60,8 +59,6 @@ public class InvHeaderCustomRepo {
             String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
             log.error("---> InvHeaderCustomRepo.updateAmount() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
