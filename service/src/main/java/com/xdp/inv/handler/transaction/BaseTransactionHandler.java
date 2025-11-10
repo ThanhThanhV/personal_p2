@@ -2,10 +2,10 @@ package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
@@ -25,11 +25,9 @@ import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import jakarta.annotation.PreDestroy;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -61,7 +59,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
-    protected InvHeaderRepo invHeaderRepo;
+    protected InvHeaderCustomRepo invHeaderCustomRepo;
 
     @Autowired
     protected LotMasterRepo lotMasterRepo;
@@ -95,10 +93,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         return dataSource.getConnection();
     }
 
-    protected JdbcTemplate getJdbcTemplate() {
-        return new JdbcTemplate(dataSource);
-    }
-
     // Thread pool chung IO-bound
     protected static final ExecutorService IO_POOL = new ThreadPoolExecutor(
             Math.max(4, Runtime.getRuntime().availableProcessors() / 2),
@@ -123,7 +117,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     public abstract List<String> getTypes();
 
     // Entry point xu ly giao dich chung
-    @Transactional
     public Map<Long, List<InfoMessageDTO>> processSave(
             RequestContext context,
             InvHeader invHeader,
@@ -158,6 +151,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
         BusinessTransactionResponse response = handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
+
+        if (ObjectUtils.isNotEmpty(infoMessages)) {
+            return infoMessages;
+        }
 
         // 7, Luu batch toan bo du lieu
         persistAll(context, invHeader, response, deleteIds);
@@ -245,9 +242,8 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected abstract BusinessHandler<H> getBusinessHandler();
 
     // Luu du lieu theo batch
-    @Transactional
     protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
-
+        System.out.println("---> BaseTransactionHandler.persistAll()");
     }
 
     /**

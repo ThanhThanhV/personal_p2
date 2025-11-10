@@ -1,12 +1,13 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -23,8 +24,9 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.sql.*;
-import java.util.*;
 import java.util.Date;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -373,6 +375,32 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
             );
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return;
+        }
+
+        // Tao cau SQL voi IN (?, ?, ?, ...)
+        String placeholders = transactionIds.stream().map(i -> "?").collect(Collectors.joining(", "));
+        String sql = String.format("DELETE FROM %s.lot_transaction WHERE company_id = ? AND inv_transaction_id IN (%s)", dbSchema, placeholders);
+
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            int index = 1;
+            ps.setLong(index++, context.getCompanyId());
+            for (Long transactionId : transactionIds) {
+                ps.setLong(index++, transactionId);
+            }
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            log.error("---> LotTransactionCustomRepo.deleteByTransactionIds() ---> Error: {}", messageDetail);
+            throw new BusinessException("1997", messageDetail, e.getMessage());
         }
     }
 

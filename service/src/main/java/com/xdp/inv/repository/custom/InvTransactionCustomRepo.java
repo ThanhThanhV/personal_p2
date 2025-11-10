@@ -67,8 +67,23 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
 
     @Override
     public StringBuilder getDeleteSql() {
-        String sql = "DELETE FROM {db_schema}.lot_history WHERE company_id = ? AND id = ?";
+        String sql = "DELETE FROM {db_schema}.inv_transaction WHERE company_id = ? AND id = ?";
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+    }
+
+    public void deleteByIds(Connection connection, RequestContext context, Set<Long> ids) {
+        try {
+            XDPBaseBatchSaver.processDeleteAll(
+                    connection,
+                    context,
+                    ids,
+                    LotHistoryCustomRepo.class.getSimpleName(),
+                    this,
+                    this::deletePrepared
+            );
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {

@@ -1,10 +1,12 @@
 package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.BusinessHandler;
-import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
+import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.WarehouseService;
@@ -31,17 +33,19 @@ public class GITransactionHandler extends BaseGITransactionHandler {
     public GITransactionHandler(
             TenantManager tenantManager,
             @Lazy GITransactionBusiness business,
-            InvHeaderRepo invHeaderRepo,
+            InvHeaderCustomRepo invHeaderCustomRepo,
             LotTransactionRepo lotTransactionRepo,
+            LotTransactionCustomRepo lotTransactionCustomRepo,
             InvTransactionRepo invTransactionRepo,
+            InvTransactionCustomRepo invTransactionCustomRepo,
             LotMasterRepo lotMasterRepo,
             ItemWarehouseService itemWarehouseService,
             ItemSiteService itemSiteService,
             WarehouseService warehouseService,
             DataSource dataSource
     ) {
-        super(tenantManager, invHeaderRepo, lotTransactionRepo, invTransactionRepo,
-                lotMasterRepo, itemWarehouseService, itemSiteService, warehouseService, dataSource);
+        super(tenantManager, invHeaderCustomRepo, lotTransactionRepo, lotTransactionCustomRepo, invTransactionRepo,
+                invTransactionCustomRepo, lotMasterRepo, itemWarehouseService, itemSiteService, warehouseService, dataSource);
         this.business = business;
     }
 

@@ -4,8 +4,8 @@ import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvAccountingRepo;
-import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -25,7 +25,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -38,7 +37,7 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-    final InvHeaderRepo invHeaderRepo;
+    final InvHeaderCustomRepo invHeaderCustomRepo;
     final InvTransactionRepo invTransactionRepo;
     final InvAccountingRepo invAccountingRepo;
 
@@ -47,14 +46,14 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
     protected BaseGRTransactionHandler(
             TenantManager tenantManager,
-            InvHeaderRepo invHeaderRepo,
+            InvHeaderCustomRepo invHeaderCustomRepo,
             InvTransactionRepo invTransactionRepo,
             InvAccountingRepo invAccountingRepo,
             WarehouseService warehouseService,
             DataSource dataSource
     ) {
         super(tenantManager);
-        this.invHeaderRepo = invHeaderRepo;
+        this.invHeaderCustomRepo = invHeaderCustomRepo;
         this.invTransactionRepo = invTransactionRepo;
         this.invAccountingRepo = invAccountingRepo;
         this.warehouseService = warehouseService;
@@ -119,27 +118,18 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     }
 
     @Override
-    @Transactional
     protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
-        if (ObjectUtils.isNotEmpty(deleteIds)) {
-            invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), deleteIds);
-            invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteIds);
-        }
-
         // Lay invTransactionDTOs map tu refResponse
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
-
-        // Tinh tong
-        TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-        invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-
-        // Luu InvHeader
-        invHeaderRepo.save(invHeader);
 
         // Batch save
         Connection connection = DataSourceUtils.getConnection(dataSource);
         try {
             connection.setAutoCommit(false);
+
+            if (ObjectUtils.isNotEmpty(deleteIds)) {
+                invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
+            }
 
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
@@ -151,6 +141,13 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                         context
                 );
             }
+
+
+            // Tinh tong
+            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+            // Luu InvHeader
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, response);
