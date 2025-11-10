@@ -9,6 +9,7 @@ import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.LotTransactionService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -34,18 +35,18 @@ public class GITransactionHandler extends BaseGITransactionHandler {
             TenantManager tenantManager,
             @Lazy GITransactionBusiness business,
             InvHeaderCustomRepo invHeaderCustomRepo,
-            LotTransactionRepo lotTransactionRepo,
             LotTransactionCustomRepo lotTransactionCustomRepo,
             InvTransactionRepo invTransactionRepo,
             InvTransactionCustomRepo invTransactionCustomRepo,
             LotMasterRepo lotMasterRepo,
+            LotTransactionService lotTransactionService,
             ItemWarehouseService itemWarehouseService,
             ItemSiteService itemSiteService,
             WarehouseService warehouseService,
             DataSource dataSource
     ) {
-        super(tenantManager, invHeaderCustomRepo, lotTransactionRepo, lotTransactionCustomRepo, invTransactionRepo,
-                invTransactionCustomRepo, lotMasterRepo, itemWarehouseService, itemSiteService, warehouseService, dataSource);
+        super(tenantManager, invHeaderCustomRepo, lotTransactionCustomRepo, invTransactionRepo, invTransactionCustomRepo,
+                lotMasterRepo, lotTransactionService, itemWarehouseService, itemSiteService, warehouseService, dataSource);
         this.business = business;
     }
 

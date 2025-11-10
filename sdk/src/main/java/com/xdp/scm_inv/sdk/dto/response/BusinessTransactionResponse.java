@@ -6,6 +6,7 @@ import lombok.experimental.FieldDefaults;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 
@@ -44,5 +45,11 @@ public class BusinessTransactionResponse {
 
     @Builder.Default
     Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Set<Long> deleteIds = ConcurrentHashMap.newKeySet();
+
+    @Builder.Default
+    Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
 
 }

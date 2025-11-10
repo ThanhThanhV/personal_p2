@@ -183,12 +183,18 @@ public class ItemWarehouseService {
         filterItemWarehouseDTOByMap.forEach(itemWarehouseDTOByMap::putIfAbsent);
 
         // Thuc hien tru vao kho
-        itemWarehouseDTOByMap.forEach((key, itemWarehouse) -> {
-            Double restoreQuantity = restoreQuantityByMap.getOrDefault(key, 0.0);
+        adjustItemWarehouse(itemWarehouseDTOByMap, restoreQuantityByMap);
+    }
 
-            itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
-            itemWarehouse.setOnHand(itemWarehouse.getOnHand() + restoreQuantity);
-            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
+    public static void adjustItemWarehouse(Map<String, ItemWarehouseDTO> itemWarehouseMap,
+                                           Map<String, Double> quantityMap) {
+        if (itemWarehouseMap == null || quantityMap == null) return;
+
+        itemWarehouseMap.forEach((key, itemWarehouseDTO) -> {
+            Double restoreQuantity = quantityMap.getOrDefault(key, 0.0);
+
+            itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - restoreQuantity);
+            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
         });
     }
 
@@ -214,7 +220,7 @@ public class ItemWarehouseService {
         }
 
         // Chenh lech so luong can cap nhat
-        double diffQuantity = baseQuantity - oldQuantity;
+        double diffQuantity = baseQuantity;
         if (diffQuantity == 0) {
             return;
         }
@@ -240,7 +246,7 @@ public class ItemWarehouseService {
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
     }
 
-    public void updateWarehouseQuantity(
+    /*public void updateWarehouseQuantity(
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
@@ -296,7 +302,7 @@ public class ItemWarehouseService {
 
         // Tao ra Lich su sau khi thay doi
         // itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
-    }
+    }*/
 
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
