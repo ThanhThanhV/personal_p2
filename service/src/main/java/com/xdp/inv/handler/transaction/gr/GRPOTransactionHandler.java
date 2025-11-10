@@ -1,19 +1,14 @@
 package com.xdp.inv.handler.transaction.gr;
 
-import com.xdp.inv.dto.response.WarehouseResponse;
-import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.*;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.repository.InvAccountingRepo;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.WarehouseService;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -21,40 +16,38 @@ import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
-import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
-import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
-
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Component
 public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
+
+    final LotTransactionRepo lotTransactionRepo;
     final SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
     public GRPOTransactionHandler(
             TenantManager tenantManager,
             InvHeaderRepo invHeaderRepo,
-            LotTransactionRepo lotTransactionRepo,
             InvTransactionRepo invTransactionRepo,
             InvAccountingRepo invAccountingRepo,
             WarehouseService warehouseService,
-            DataSource dataSource,
+            DataSource dataSource, LotTransactionRepo lotTransactionRepo,
             SharedGrTransactionAPI sharedGrTransactionAPI
     ) {
-        super(tenantManager, invHeaderRepo, lotTransactionRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
+        super(tenantManager, invHeaderRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
+        this.lotTransactionRepo = lotTransactionRepo;
         this.sharedGrTransactionAPI = sharedGrTransactionAPI;
     }
 

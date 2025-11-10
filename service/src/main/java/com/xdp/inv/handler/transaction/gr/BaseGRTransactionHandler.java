@@ -6,7 +6,6 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -40,7 +39,6 @@ import java.util.stream.Collectors;
 public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
     final InvHeaderRepo invHeaderRepo;
-    final LotTransactionRepo lotTransactionRepo;
     final InvTransactionRepo invTransactionRepo;
     final InvAccountingRepo invAccountingRepo;
 
@@ -50,7 +48,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     protected BaseGRTransactionHandler(
             TenantManager tenantManager,
             InvHeaderRepo invHeaderRepo,
-            LotTransactionRepo lotTransactionRepo,
             InvTransactionRepo invTransactionRepo,
             InvAccountingRepo invAccountingRepo,
             WarehouseService warehouseService,
@@ -58,7 +55,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     ) {
         super(tenantManager);
         this.invHeaderRepo = invHeaderRepo;
-        this.lotTransactionRepo = lotTransactionRepo;
         this.invTransactionRepo = invTransactionRepo;
         this.invAccountingRepo = invAccountingRepo;
         this.warehouseService = warehouseService;
