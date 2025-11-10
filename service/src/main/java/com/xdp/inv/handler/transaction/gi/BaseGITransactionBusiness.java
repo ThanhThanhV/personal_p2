@@ -96,6 +96,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             oldItemId = transaction.getItemId();
             transaction.update(context, record);
         }
+        transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
         if (Objects.equals(record.getQuantity(), transaction.getQuantity())

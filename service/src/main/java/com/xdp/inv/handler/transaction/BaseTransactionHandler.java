@@ -25,6 +25,7 @@ import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import jakarta.annotation.PreDestroy;
+import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -117,6 +118,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     public abstract List<String> getTypes();
 
     // Entry point xu ly giao dich chung
+    @Transactional
     public Map<Long, List<InfoMessageDTO>> processSave(
             RequestContext context,
             InvHeader invHeader,
