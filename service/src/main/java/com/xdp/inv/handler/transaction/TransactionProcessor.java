@@ -1,0 +1,56 @@
+package com.xdp.inv.handler.transaction;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class TransactionProcessor {
+
+    private final List<BaseTransactionHandler<? extends BaseTransactionDTO>> handlers;
+
+    @SuppressWarnings("unchecked")
+    public <H extends BaseTransactionDTO> Map<Long, List<InfoMessageDTO>> process(
+            RequestContext context,
+            String type,
+            InvHeader invHeader,
+            TransactionRequest<H> request
+    ) {
+        String upperType = type.toUpperCase(Locale.ROOT);
+
+        BaseTransactionHandler<H> handler = (BaseTransactionHandler<H>) handlers.stream()
+                .filter(h -> h.getTypes().stream().anyMatch(t -> {
+                    if (t.endsWith("*")) {
+                        return upperType.startsWith(t.replace("*", ""));
+                    }
+                    return upperType.equals(t);
+                }))
+                .findFirst()
+                .orElseThrow(() -> new BusinessException("---> No handler for type: " + type));
+
+        // 3, Log thong tin bat dau
+        log.info("---> Start processing [{}] with {} records", type, request.getTransactions().size());
+        long startTime = System.currentTimeMillis();
+
+        // 4, Goi xu ly transaction
+        Map<Long, List<InfoMessageDTO>> result = handler.processSave(context, invHeader, request);
+
+        // 5, Log thoi gian xu ly
+        log.info("---> Completed [{}] processing in {} ms", type, System.currentTimeMillis() - startTime);
+
+        return result;
+    }
+}

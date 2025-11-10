@@ -1,5 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -7,6 +10,7 @@ import lombok.experimental.SuperBuilder;
 import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -15,7 +19,7 @@ import java.util.List;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Giao dich cua Lo, Hang hoa, Site, Warehouse
-public class InvTransactionDTO extends XDPBaseDTO {
+public class InvTransactionDTO extends BaseTransactionDTO {
 
     Long id;
 
@@ -126,6 +130,52 @@ public class InvTransactionDTO extends XDPBaseDTO {
         this.state = state;
         this.headerStatus = headerStatus;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto) {
+        double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
+        double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
+        Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+        return InvTransactionDTO.builder()
+                .id(id)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .code(dto.getCode())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .invHeaderId(dto.getInvHeaderId())
+                .lotId(dto.getLotId())
+                .itemId(dto.getItemId())
+                .itemCode(dto.getItemCode())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .locationId(dto.getLocationId())
+                .locationCode(dto.getLocationCode())
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .unitCost(dto.getUnitCost())
+                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
+                .state(dto.getState())
+                .isNew(true)
+                .build();
+    }
+
+    public void update(RequestContext context, InvTransactionDTO dto) {
+        this.itemId = dto.getItemId();
+        this.itemCode = dto.getItemCode();
+        this.siteId = dto.getSiteId();
+        this.warehouseId = dto.getWarehouseId();
+        this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
+        this.quantity = dto.getQuantity();
+        this.unit = dto.getUnit();
+        this.unitCost = dto.getUnitCost();
+        this.totalAmount = dto.getTotalAmount();
+        this.state = dto.getState();
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
     }
 
 }

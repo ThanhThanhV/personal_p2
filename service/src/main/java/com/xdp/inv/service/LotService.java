@@ -20,8 +20,8 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -858,6 +858,160 @@ public class LotService {
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO invTransactionDTO,
+            String pricingMethod,
+            double baseQuantity,
+            InvHeader invHeader,
+            RefTransactionResponse refResponse
+    ) {
+        double remainQuantity = baseQuantity;
+
+        // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
+        List<LotMasterDTO> lotMasterDTOsBy = refResponse.getLotMasterDTOs().stream()
+                .filter(lot -> lot.getQuantity() > 0
+                        && Objects.equals(lot.getItemId(), invTransactionDTO.getItemId())
+                        && Objects.equals(lot.getSiteId(), invTransactionDTO.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), invTransactionDTO.getWarehouseId()))
+                .sorted(getComparatorBy(pricingMethod))
+                .toList();
+
+        if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
+            handleInfoMessages(
+                    showError, infoMessages, invTransactionDTO.getCheckId(), "lotMasters",
+                    ValidationCode.lot_master_validate_not_found
+            );
+            return -1; // Bo qua khong check nua
+        }
+
+        double totalAmount = 0.0;
+
+        for (LotMasterDTO lot : lotMasterDTOsBy) {
+            if (remainQuantity <= 0) break;
+
+            // Lay gia theo phuong phap
+            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, refResponse.getItemSiteDTOMap());
+
+            double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
+            double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
+
+            double available = currentAvailable + restoreAvailable;
+            lot.setAvailable(available); // Gan de tao lich su ban dau
+
+            if (available <= 0) {
+                continue;
+            }
+
+            double deduct = Math.min(available, remainQuantity);
+
+            if (itemPrice > 0) {
+                lot.setUnitCost(itemPrice);
+            }
+
+            // Cap nhap lot
+            double newAvailable = available - deduct;
+            lot.setAvailable(newAvailable);
+
+            remainQuantity -= deduct;
+
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransactionDTO, lot, deduct);
+            refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+            invTransactionDTO.setLotId(lot.getId());
+
+            totalAmount += lot.getUnitCost() * deduct;
+        }
+
+        invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
+
+        return remainQuantity;
+    }
+
+    public void processUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            double baseQuantity,
+            String baseUnit,
+            InvHeader invHeader,
+            InvTransactionDTO invTransactionDTO,
+            List<LotMasterDTO> inputLotMasterDTOs,
+            RefTransactionResponse refResponse
+    ) {
+        Long checkId = invTransactionDTO.getCheckId();
+
+        if (ObjectUtils.isEmpty(inputLotMasterDTOs)) {
+            handleInfoMessages(
+                    showError, infoMessages, checkId, "lotMasters",
+                    ValidationCode.lot_master_validate_required_data_lot
+            );
+            return;
+        }
+
+        double totalAmount = 0.0;
+        double totalBaseQuantity = 0.0D;
+
+        for (LotMasterDTO lotMasterDTO : inputLotMasterDTOs) {
+            // Kiem tra lo
+            LotMasterDTO currentDTO = refResponse.getLotMasterDTOMap().get(lotMasterDTO.getId());
+            if (ObjectUtils.isEmpty(currentDTO)) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, "lotMasters",
+                        ValidationCode.lot_master_validate_not_found
+                );
+                continue;
+            }
+
+            // Bo qua lo da het hang
+            if (currentDTO.getAvailable() <= 0) {
+                continue;
+            }
+
+            double convertQuantity = itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            totalBaseQuantity += convertQuantity;
+            if (totalBaseQuantity > baseQuantity) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, "lotMasters",
+                        ValidationCode.transaction_validate_check_value_total_quantity_gi_lot_exceed
+                );
+                continue;
+            }
+
+            double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
+            currentDTO.setAvailable(newAvailable);
+
+            if (newAvailable <= 0) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, "lotMasters",
+                        ValidationCode.transaction_validate_check_value_lot_quantity_negative
+                );
+                continue;
+            }
+
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                    context, invHeader.getId(), invHeader.getTransCode(),
+                    invTransactionDTO, currentDTO, lotMasterDTO.getQuantity()
+            );
+            refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+            invTransactionDTO.setLotId(currentDTO.getId());
+
+            totalAmount += currentDTO.getUnitCost() * convertQuantity;
+        }
+
+        invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
+
+        refResponse.getLotMasterDTOs().forEach(dto -> {
+            LotMasterDTO update = refResponse.getLotMasterDTOMap().get(dto.getId());
+            if (ObjectUtils.isEmpty(update)) {
+                dto.updateAvailable(update);
+            }
+        });
+    }
+
+    public double processUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
             Long checkId,
             Long itemId,
             Long siteId,
@@ -932,7 +1086,7 @@ public class LotService {
             lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
             invTransaction.setLotId(lot.getId());
 
-            totalAmount += lot.getUnitCost() * lot.getAvailable();
+            totalAmount += lot.getUnitCost() * deduct;
         }
 
         invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
@@ -1044,6 +1198,24 @@ public class LotService {
             case "SC" -> itemSite.getStandardCost();
             default -> {
                 log.warn("---> LotService.getPriceByMethod() ---> Unknown pricing method: {}", method);
+                yield itemSite.getLastCost(); // fallback
+            }
+        };
+    }
+
+    private Double getPriceByMethodDTO(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSiteDTO> itemSiteDTOByMap) {
+        String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+        ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
+        if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
+
+        String method = StringUtils.upperCase(pricingMethod, Locale.ROOT);
+
+        return switch (method) {
+            case "AVG", "AVERAGE" -> itemSite.getAverageCost();
+            case "FIFO", "LIFO", "FEFO" -> itemSite.getLastCost();
+            case "SC" -> itemSite.getStandardCost();
+            default -> {
+                log.warn("---> LotService.getPriceByMethodDTO() ---> Unknown pricing method: {}", method);
                 yield itemSite.getLastCost(); // fallback
             }
         };

@@ -5,8 +5,8 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
-import org.apache.commons.lang3.ObjectUtils;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
@@ -24,10 +24,7 @@ public class TransactionRequest<H> {
     @Builder.Default
     Set<Long> deleteIds = Set.of(-1L);
 
-    List<H> transactions;
-
-    public Set<Long> getDeleteIds() {
-        return ObjectUtils.isEmpty(deleteIds) ? Set.of(-1L) : deleteIds;
-    }
+    @Builder.Default
+    List<H> transactions = Collections.emptyList();
 
 }

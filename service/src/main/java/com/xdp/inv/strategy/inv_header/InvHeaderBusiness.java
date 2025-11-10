@@ -620,7 +620,7 @@ public class InvHeaderBusiness {
                     DateUtils.formatDate(new Date(), DateUtils.PATTERN_DATE_FORMAT)
             );
             lotMasterDTO.setDescription(description);
-            updateLotMasterDTOByMap.put(dto.getId(), lotMasterDTO);
+            updateLotMasterDTOByMap.put(lotMasterDTO.getId(), lotMasterDTO);
         }
 
         if (remainQty > 0) {

@@ -1,0 +1,139 @@
+package com.xdp.inv.handler.transaction;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
+@Slf4j
+public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> implements BusinessHandler<H> {
+
+    // private static final int MIN_BATCH = 200;
+    // private static final int MAX_BATCH = 5000;
+
+    @Override
+    public BusinessTransactionResponse processBusiness(
+            RequestContext context,
+            InvHeader header,
+            TransactionRequest<H> request,
+            RefTransactionResponse refResponse,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        List<H> records = request.getTransactions();
+        boolean showError = request.isShowError();
+
+        processBatch(context, header, records, refResponse, showError, infoMessages);
+
+        /*int total = records.size();
+        int cpu = Runtime.getRuntime().availableProcessors();
+        int loadFactor = refResponse.getInvTransactionDTOMap().size() > 10000 ? 2 : 4;
+
+        int dynamicBatchSize = Math.max(MIN_BATCH,
+                Math.min(MAX_BATCH, Math.max(1, total / (cpu * loadFactor))));
+
+        log.info("---> Dynamic batch size: {} (total={}, cpu={}, loadFactor={})",
+                dynamicBatchSize, total, cpu, loadFactor);
+
+        List<List<H>> batches = partition(records, dynamicBatchSize);
+
+        List<CompletableFuture<Void>> futures = batches.stream()
+                .map(batch -> CompletableFuture.runAsync(
+                        () -> processBatch(context, header, batch, refResponse, showError, infoMessages),
+                        BaseTransactionHandler.CPU_POOL))
+                .toList();
+
+        // Wait all, handle timeout rieng le
+        futures.forEach(f -> {
+            try {
+                f.get(60, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                log.error("---> Timeout in batch processing: {}", e.getMessage());
+            } catch (Exception e) {
+                log.error("---> Exception in batch: {}", e.getMessage());
+            }
+        });*/
+
+        return BusinessTransactionResponse.builder()
+                .invTransactionDTOMap(refResponse.getInvTransactionDTOMap())
+                .lotTransactionDTOMap(refResponse.getLotTransactionDTOMap())
+                .itemWarehouseDTOMap(refResponse.getItemWarehouseDTOMap())
+                .build();
+    }
+
+    private void processBatch(
+            RequestContext context,
+            InvHeader header,
+            List<H> batch,
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        log.info("Thread={} processing batch of size={}", Thread.currentThread().getName(), batch.size());
+
+        for (H record : batch) {
+            try {
+                validateCommon(record, showError, refResponse, infoMessages);
+                processRecord(context, header, record, refResponse, showError, infoMessages);
+            } catch (BusinessException ex) {
+                handleInfoMessages(showError, infoMessages, record.getId(), "exception", ApplicationConstants.ValidationCode.data_save_error);
+            }
+        }
+    }
+
+    protected abstract void processRecord(
+            RequestContext context,
+            InvHeader header,
+            H record,
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    );
+
+    protected void validateCommon(
+            H record, boolean showError,
+            RefTransactionResponse refResponse,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        Long id = record.getId();
+
+        if (ObjectUtils.isEmpty(record.getItemId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "item",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_item_id
+            );
+        }
+        if (ObjectUtils.isEmpty(record.getSiteId())) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "site",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
+            );
+        }
+        if (record.getQuantity() <= 0) {
+            handleInfoMessages(
+                    showError, infoMessages, id, "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity
+            );
+        }
+    }
+
+    private List<List<H>> partition(List<H> list, int size) {
+        List<List<H>> parts = new ArrayList<>();
+        for (int i = 0; i < list.size(); i += size)
+            parts.add(list.subList(i, Math.min(i + size, list.size())));
+        return parts;
+    }
+
+}
