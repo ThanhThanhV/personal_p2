@@ -77,7 +77,7 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
                 this::insertPrePared,
                 this::updatePrePared,
                 ItemWarehouseHistoryDTO::isNew, // Kiem tra dieu kien tao moi
-                record -> record.setId(snowflakeId.nextId()) // Bo sung them cua Insert neu chua co ID tu tao ID
+                record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
 
