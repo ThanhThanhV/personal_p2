@@ -122,7 +122,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(lotMasterDTO.getUnitCost())
                 .quantity(quantity)
-                .status(Constants.ENTITY_ACTIVE)
+                .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
                 .build();
     }

@@ -23,6 +23,7 @@ import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import jakarta.annotation.PreDestroy;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -35,8 +36,11 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.*;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
 public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
@@ -126,6 +130,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             TransactionRequest<H> request
     ) {
         List<H> records = request.getTransactions();
+        boolean showError = request.isShowError();
         Set<Long> deleteIds = request.getDeleteIds();
 
         Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
@@ -137,8 +142,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         // 2, Load du lieu tham chieu tu nhieu nguon (Song song)
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
 
-        // 3, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
+        // 3.1, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, invHeader, idCollector, refResponse, records);
+
+        // 3.2, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
+        enrichReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
         // 4, Goi handler nghiep vu tuong ung
         BusinessHandler<H> handler = getBusinessHandler();
@@ -175,9 +183,15 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
+        boolean checkItem = Set.of("GR-PO", "GI-SO").contains(invHeader.getTransType());
         try {
             CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(() -> itemCacheService.getMapDTOByIds(context, idCollector.getItemIds()), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> {
+                        if (checkItem) {
+                            return itemCacheService.getMapDTOByIds(context, null);
+                        }
+                        return itemCacheService.getMapDTOByIds(context, idCollector.getItemIds());
+                    }, IO_POOL);
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
                     CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
@@ -210,6 +224,19 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             IdCollector idCollector,
             RefTransactionResponse refResponse,
             List<H> records
+    ) {
+        // Mac dinh trong, child override khi can
+    }
+
+    // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
+    protected void enrichReferences(
+            RequestContext context,
+            boolean showError,
+            InvHeader invHeader,
+            IdCollector idCollector,
+            RefTransactionResponse refResponse,
+            List<H> records,
+            Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Mac dinh trong, child override khi can
     }
@@ -254,6 +281,37 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                 ApplicationConstants.EntityType.inv_transaction,
                 Map.of("INV_HEADER", entity.getCode())
         );
+    }
+
+    protected Double convertAndValidateQuantity(
+            InvTransactionDTO transaction,
+            ItemDTO itemDTO,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        if (ObjectUtils.isEmpty(itemDTO)) {
+            itemDTO = new ItemDTO();
+        }
+
+        Double baseQuantity = transaction.getQuantity();
+        if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
+            Map<String, Double> exchangeMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), baseQuantity);
+            baseQuantity = exchangeMap.get(itemDTO.getUnit());
+            if (baseQuantity == null || baseQuantity == 0) {
+                handleInfoMessages(
+                        showError, infoMessages, transaction.getId(), "quantity",
+                        ApplicationConstants.ValidationCode.transaction_validate_not_found_quantity_exchange
+                );
+                return null;
+            }
+        }
+        return baseQuantity;
+    }
+
+    public static double convertToBaseQuantity(ItemDTO itemDTO, String unit, double quantity) {
+        if (ObjectUtils.isEmpty(itemDTO) || ObjectUtils.isEmpty(itemDTO.getId()) || quantity <= 0) return 0.0;
+        return UnitConverter.convertAll(itemDTO, unit, quantity)
+                .getOrDefault(itemDTO.getUnit(), 0.0);
     }
 
 }

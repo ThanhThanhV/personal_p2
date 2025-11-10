@@ -70,6 +70,10 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                 .invTransactionDTOMap(refResponse.getInvTransactionDTOMap())
                 .lotTransactionDTOMap(refResponse.getLotTransactionDTOMap())
                 .itemWarehouseDTOMap(refResponse.getItemWarehouseDTOMap())
+                .itemDTOMap(refResponse.getItemDTOMap())
+                .itemBaseDTOMap(refResponse.getItemBaseDTOMap())
+                .updateQuantityOtherMap(refResponse.getUpdateQuantityOtherMap())
+                .updateOtherByMap(refResponse.getUpdateOtherByMap())
                 .build();
     }
 
