@@ -132,7 +132,7 @@ public class GITransactionBusiness extends AbstractBusinessHandler<InvTransactio
             );
         } else {
             double remainQuantity = getLotService().processUpdateLot(
-                    context, showError, infoMessages, record, pricingMethod,
+                    context, showError, infoMessages, transaction, pricingMethod,
                     baseQuantity, header, refResponse
             );
 
