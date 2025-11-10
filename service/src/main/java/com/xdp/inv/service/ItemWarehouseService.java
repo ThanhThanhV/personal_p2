@@ -187,8 +187,8 @@ public class ItemWarehouseService {
             Double restoreQuantity = restoreQuantityByMap.getOrDefault(key, 0.0);
 
             itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
-            itemWarehouse.setOnHand(itemWarehouse.getOnHand() - restoreQuantity);
-            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated() + restoreQuantity);
+            itemWarehouse.setOnHand(itemWarehouse.getOnHand() + restoreQuantity);
+            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
         });
     }
 
