@@ -345,6 +345,11 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
+    @Override
+    public StringBuilder getDeleteOtherSql() {
+        return null;
+    }
+
     public StringBuilder getDeleteTransactionIdsSql() {
         String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND inv_transaction_id = ?";
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));

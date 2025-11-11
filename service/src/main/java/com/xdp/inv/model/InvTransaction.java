@@ -59,6 +59,15 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long warehouseId;
 
+    // Tai khoan ghi co
+    String credit;
+
+    // Tai khoan ghi no
+    String debit;
+
+    // So ke toan
+    Long coaId;
+
     // Long toSite;
 
     // Long toWarehouse;
@@ -99,6 +108,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .itemCode(item.getCode())
                 .siteId(dto.getSiteId())
                 .warehouseId(dto.getWarehouseId())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
+                .coaId(dto.getCoaId())
                 //.fromSite(dto.getFromSite())
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
@@ -132,6 +144,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .itemCode(dto.getItemCode())
                 .siteId(dto.getSiteId())
                 .warehouseId(dto.getWarehouseId())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
+                .coaId(dto.getCoaId())
                 //.fromSite(dto.getFromSite())
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
@@ -221,6 +236,9 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
+        this.credit = dto.getCredit();
+        this.debit = dto.getDebit();
+        this.coaId = dto.getCoaId();
         // this.fromSite = dto.getFromSite();
         // this.fromWarehouse = dto.getFromWarehouse();
         // this.toSite = dto.getToSite();

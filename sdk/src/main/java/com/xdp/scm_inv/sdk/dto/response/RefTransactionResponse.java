@@ -69,6 +69,9 @@ public class RefTransactionResponse {
     List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
 
     @Builder.Default
+    List<InvAccountingDTO> invAccountingDTOs = new CopyOnWriteArrayList<>();
+
+    @Builder.Default
     Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
 
 }

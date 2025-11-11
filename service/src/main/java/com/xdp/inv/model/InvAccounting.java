@@ -55,6 +55,9 @@ public class InvAccounting extends PersistableEntity<Long> {
     // Ban te
     BigDecimal amount;
 
+    // So ke toan
+    Long coaId;
+
     String description;
 
     @JsonIgnore
@@ -73,6 +76,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .segmentId(dto.getSegmentId())
                 .type(dto.getType())
                 .amount(dto.getAmount())
+                .coaId(dto.getCoaId())
                 .description(dto.getDescription())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -83,7 +87,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvAccounting of(
+    /*public static InvAccounting of(
             RequestContext context, Long invTransactionId, String type,
             String accounting, BigDecimal amount, String description
     ) {
@@ -102,7 +106,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
-    }
+    }*/
 
     public void update(RequestContext context, InvAccountingDTO dto) {
         setUpdateBy(context.getRequester());
