@@ -1116,8 +1116,13 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransactionResponse> getAllByInvHeader(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
+    public Page<ItemTransactionResponse> getInvHeaderBySearch(RequestContext context, Long invHeader, BasicSearch search, Pageable pageable) {
         return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemTransactionResponse> getInvHeaderByList(RequestContext context, Long invHeader, BasicSearch search) {
+        return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus()).toList();
     }
 
     @Transactional(readOnly = true)
