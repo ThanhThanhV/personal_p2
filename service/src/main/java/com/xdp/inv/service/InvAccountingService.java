@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -45,6 +46,8 @@ public class InvAccountingService {
         InvAccounting invAccounting = InvAccounting.of(context, dto);
         return invAccountingRepo.save(invAccounting);
     }
+
+
 
     /**
      * Tạo nhiều InvAccounting cùng lúc
@@ -217,6 +220,11 @@ public class InvAccountingService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_type_invalid);
         }
     }
+
+    public Stream<InvAccounting> getByHeader(RequestContext requestContext,Long header){
+        return null;
+    }
+
 
     /**
      * Validate ItemTransaction tồn tại

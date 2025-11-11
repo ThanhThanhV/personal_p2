@@ -69,31 +69,19 @@ public class InvTransactionService {
     private ItemWarehouseRepo itemWarehouseRepo;
 
     @Autowired
-    private ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
-
-    @Autowired
     private ItemSiteRepo itemSiteRepo;
 
     @Autowired
     private LotMasterRepo lotMasterRepo;
 
     @Autowired
-    private LotHistoryRepo lotHistoryRepo;
-
-    @Autowired
     private LotService lotService;
-
-    @Autowired
-    private SiteService siteService;
 
     @Autowired
     private GoodsIssueService goodsIssueService;
 
     @Autowired
     private WarehouseService warehouseService;
-
-    // @Autowired
-    // private CodeGeneratorService codeGeneratorService;
 
     @Autowired
     private InvAccountingService invAccountingService;
@@ -104,10 +92,6 @@ public class InvTransactionService {
     @Autowired
     private SupportService supportService;
 
-    @Autowired
-    private ItemWarehouseService itemWarehouseService;
-    @Autowired
-    private InvHeaderService invHeaderService;
     @Autowired
     private InvTransactionRepo invTransactionRepo;
 

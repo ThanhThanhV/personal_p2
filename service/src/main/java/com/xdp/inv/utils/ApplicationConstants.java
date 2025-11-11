@@ -34,6 +34,31 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
+//    public enum AccountType {
+//        DEBIT, CREDIT
+//    }
+
+    @Getter
+    public enum AccountType {
+        DEBIT(1), CREDIT(2);
+
+        private final Integer value;
+
+        AccountType(Integer value) {
+            this.value = value;
+        }
+
+        public static AccountType fromValue(Integer value) {
+            for (AccountType type : AccountType.values()) {
+                if (type.getValue().equals(value)) {
+                    return type;
+                }
+            }
+            throw new BusinessException(ValidationCode.account_type_not_found);
+        }
+
+    }
+
     /**
      * AVERAGE
      * FIFO: First in first out
@@ -187,9 +212,7 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    public enum AccountType {
-        DEBIT, CREDIT
-    }
+
 
     public enum Command {
         INCREASE, DECREASE
@@ -537,7 +560,6 @@ public class ApplicationConstants extends Constants {
         inv_header_currency_required("4067", "inv_header_currency_required", "inv_header_currency_required"),
         trans_type_required("4068", "trans_type_required", "trans_type_required"),
         trans_code_required("4069", "trans_code_required", "trans_code_required"),
-        period_required("4069", "period_required", "period_required"),
 
 
         // Lot validation codes
@@ -584,6 +606,10 @@ public class ApplicationConstants extends Constants {
 
 
         inv_header_trans_type_required("4100", "inv_header_trans_type_required", "inv_header_trans_type_required"),
+
+        period_required("4101", "period_required", "period_required"),
+        trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
+        account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
 
         ;
 

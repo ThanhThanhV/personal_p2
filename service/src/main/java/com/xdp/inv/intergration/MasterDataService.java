@@ -1,10 +1,13 @@
 package com.xdp.inv.intergration;
 
+import com.xdp.inv.dto.md.CurrencyDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.HttpUtils;
+import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
+import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -13,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -25,46 +29,60 @@ public class MasterDataService {
     public String headers;
 
     Map<Long, Map<String, TransactionTypeDto>> transactionTypeMap = new HashMap<>();
+    Map<Long, Map<String, CurrencyDto>> currencyMap = new HashMap<>();
 
     @Getter
     public enum ContextPath {
-        TRANSACTION_TYPE("/transaction-type/list?status=1");
+        TRANSACTION_TYPE("/erp/transaction-type/list?status=1"),
+        CURRENCY("/unit/list?type=currency&status=1"),
+        ACCOUNTING("/erp/trans-coa/list-trans-by-code/$1");
         final String path;
+
         ContextPath(String path) {
             this.path = path;
         }
     }
 
     public TransactionTypeDto getTransactionType(RequestContext context, String code) {
-        Map<String, TransactionTypeDto> result = new ConcurrentHashMap<>();
-        if (transactionTypeMap.containsKey(context.getCompanyId())) {
-            result = transactionTypeMap.get(context.getCompanyId());
-        } else {
-            result = fetchTransactionType(context);
+       return getByCode(context,transactionTypeMap,ContextPath.TRANSACTION_TYPE.getPath(),code, TransactionTypeDto.class);
+    }
+
+    public CurrencyDto getCurrency(RequestContext context, String code) {
+        return getByCode(context,currencyMap,ContextPath.CURRENCY.getPath(),code, CurrencyDto.class);
+    }
+
+
+
+    private <T> T getByCode(RequestContext context,Map<Long,Map<String,T>> cached,String path, String code, Class<T> clazz) {
+        if(!cached.containsKey(context.getCompanyId())){
+            cached.putAll(Objects.requireNonNull(fetch(context, path, clazz)));
+        }
+        Map<String, T> result = cached.get(context.getCompanyId());
+        if (result == null || !result.containsKey(code)) {
+            cached.putAll(Objects.requireNonNull(fetch(context, path, clazz)));
         }
         if (result != null && result.containsKey(code)) {
             return result.get(code);
         }
         return null;
+
     }
 
-    private Map<String, TransactionTypeDto> fetchTransactionType(RequestContext requestContext) {
+    private <T> Map<Long, Map<String, T>> fetch(RequestContext requestContext, String path, Class<T> clazz) {
         try {
-            Map<String, TransactionTypeDto> results = new ConcurrentHashMap<>();
-            String url = this.uri + ContextPath.TRANSACTION_TYPE.getPath();
+            Map<Long, Map<String, T>> results = new ConcurrentHashMap<>();
+            String url = this.uri + path;
             JsonObject headerRequest = new JsonObject(headers);
             headerRequest.put("cid", requestContext.getCompanyId());
             headerRequest.put("uid", requestContext.getRequester());
             BaseResponse<?> baseResponse = HttpUtils.internalGetRequest(url, headerRequest, List.class);
             if (baseResponse.isSuccess()) {
-                List<Map<String, Object>> data = (List) baseResponse.getData();
-                if (data != null && !data.isEmpty()) {
-                    List<TransactionTypeDto> transactionTypes = TransactionTypeDto.of(data);
-                    results = transactionTypes.stream().collect(Collectors.toMap(TransactionTypeDto::getCode, item -> item));
-                    transactionTypeMap.put(requestContext.getCompanyId(), results);
-                    return results;
+                List<Map<String, Object>> raws = (List) baseResponse.getData();
+                if (raws != null && !raws.isEmpty()) {
+                    Map<String, T> data = raws.stream().collect(Collectors.toMap(item -> item.get("code").toString(), item -> new JsonObject(item).mapTo(clazz)));
+                    results.put(requestContext.getCompanyId(), data);
                 }
-                return null;
+                return results;
             } else {
                 throw new Exception(baseResponse.getMessage());
             }
@@ -73,5 +91,6 @@ public class MasterDataService {
         }
         return null;
     }
+
 
 }

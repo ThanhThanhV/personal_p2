@@ -22,9 +22,9 @@ public class TransactionTypeDto implements Serializable {
     private String name;
     private String code;
     private String type;
-    private String creditAccount;
-    private String debitAccount;
     private Integer status;
+    private Long documentTypeId;
+
 
     public static List<TransactionTypeDto> of(List<Map<String, Object>> raws) {
         return raws.stream().map(TransactionTypeDto::of).toList();
