@@ -978,7 +978,7 @@ public class LotService {
             double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
             currentDTO.setAvailable(newAvailable);
 
-            if (newAvailable <= 0) {
+            if (newAvailable < 0) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, "lotMasters",
                         ValidationCode.transaction_validate_check_value_lot_quantity_negative

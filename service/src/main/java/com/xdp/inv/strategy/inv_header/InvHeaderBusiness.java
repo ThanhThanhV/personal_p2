@@ -586,12 +586,21 @@ public class InvHeaderBusiness {
             InvHeader invHeader,
             String itemWarehouseKey,
             List<LotHistoryDTO> processLotHistories,
+            Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
         double remainQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
 
+        String unit = pricingMethodItemByMap.get(dto.getItemId());
+        boolean isLot = Objects.equals(ApplicationConstants.PricingMethod.LOT.name(), unit);
+
         for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
             if (remainQty <= 0) break;
+
+            // Phuong phap dich danh
+            if (isLot && !Objects.equals(lotMasterDTO.getId(), dto.getLotId())) {
+                continue;
+            }
 
             double available = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
             if (available <= 0) continue;

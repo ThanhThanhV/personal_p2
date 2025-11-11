@@ -67,6 +67,7 @@ public class GoodsIssuesCalculationStrategy
         Map<String, LotTransactionDTO> lastLotTransactionDTOByMap = new HashMap<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
+        Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
@@ -105,6 +106,7 @@ public class GoodsIssuesCalculationStrategy
 
             // Lay pricing method
             pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
+            pricingMethodItemByMap.put(tranDTO.getItemId(), tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
@@ -164,7 +166,8 @@ public class GoodsIssuesCalculationStrategy
             for (LotTransactionDTO dto : listDTO) {
                 totalQty += Optional.ofNullable(dto.getQuantity()).orElse(0D);
                 InvHeaderBusiness.processTransactionDTO(
-                        dto, listLotMasterDTO, invHeader, itemWarehouseKey, processLotHistories, updateLotMasterDTOByMap
+                        dto, listLotMasterDTO, invHeader, itemWarehouseKey,
+                        processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                 );
             }
 
