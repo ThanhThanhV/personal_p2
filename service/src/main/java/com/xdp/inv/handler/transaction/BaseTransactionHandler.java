@@ -209,7 +209,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             return RefTransactionResponse.builder()
                     .itemDTOMap(itemF.join())
                     .warehouseDTOMap(warehouseF.join())
-                    .invTransactionDTOMap(invTransactionF.join())
+                    .invTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()))
                     .build();
         } catch (CompletionException ex) {
             throw new BusinessException("---> Failed to load reference data: " + ex.getCause().getMessage());

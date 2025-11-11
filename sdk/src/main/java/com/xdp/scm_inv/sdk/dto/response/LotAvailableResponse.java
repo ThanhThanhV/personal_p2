@@ -3,8 +3,8 @@ package com.xdp.scm_inv.sdk.dto.response;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.util.Collections;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Setter
 @Getter
@@ -15,9 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class LotAvailableResponse {
 
     @Builder.Default
-    Map<Long, Double> lotAvailableByMap = new ConcurrentHashMap<>();
+    Map<Long, Double> lotAvailableByMap = Collections.emptyMap();
 
     @Builder.Default
-    Map<String, Double> lotAvailableKeyByMap = new ConcurrentHashMap<>();
+    Map<String, Double> lotAvailableKeyByMap = Collections.emptyMap();
 
 }
