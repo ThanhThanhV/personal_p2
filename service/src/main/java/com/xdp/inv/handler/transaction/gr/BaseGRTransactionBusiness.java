@@ -46,6 +46,11 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long locationId = record.getLocationId();
+        double quantity = record.getQuantity();
+
+        if (ObjectUtils.isEmpty(quantity)) {
+            return;
+        }
 
         Long oldItemId = null;
         String oldUnit = null;
@@ -73,7 +78,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
-            record.setCode(generateCode(context, header));
+            // record.setCode(generateCode(context, header));
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
 

@@ -60,10 +60,10 @@ public class RefTransactionResponse {
     Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    Map<Long, Double> lotAvailableByMap = new ConcurrentHashMap<>();
+    Map<Long, Double> lotAvailableByMap = Collections.emptyMap();
 
     @Builder.Default
-    Map<String, Double> lotAvailableKeyByMap = new ConcurrentHashMap<>();
+    Map<String, Double> lotAvailableKeyByMap = Collections.emptyMap();
 
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
