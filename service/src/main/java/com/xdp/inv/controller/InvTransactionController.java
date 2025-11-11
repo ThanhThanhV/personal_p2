@@ -2,7 +2,6 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvTransactionDoRequest;
 import com.xdp.inv.dto.request.InvTransactionGrRequest;
-import com.xdp.inv.dto.request.InvTransactionRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.InvTransactionV2Service;
@@ -208,7 +207,7 @@ public class InvTransactionController {
     @PostMapping("/inv-header/{invHeaderId}/search")
     @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAllByInvHeader(
+    public ResponseEntity<?> getInvHeaderBySearch(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable InvHeaderId") @PathVariable Long invHeaderId,
@@ -216,7 +215,23 @@ public class InvTransactionController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invTransactionService.getAllByInvHeader(RequestContext.of(cid, uid), invHeaderId, search, pageable));
+            return ResponseUtils.handlerSuccess(invTransactionService.getInvHeaderBySearch(RequestContext.of(cid, uid), invHeaderId, search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/inv-header/{invHeaderId}/list")
+    @Operation(summary = "Get all item transactions by invoice header with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getInvHeaderByList(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderId") @PathVariable Long invHeaderId,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invTransactionService.getInvHeaderByList(RequestContext.of(cid, uid), invHeaderId, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

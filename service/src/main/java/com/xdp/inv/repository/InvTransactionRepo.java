@@ -236,6 +236,140 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             Pageable pageable
     );
 
+    @Query(value = """
+            SELECT
+                trans.id AS id,
+                trans.ref_id AS refId,
+                trans.ref_code AS refCode,
+                trans.item_id AS itemId,
+                trans.inv_header_id AS invHeaderId,
+                i.name AS itemName,
+                i.code AS itemCode,
+                i.unit AS baseUnit,
+                i.pricing_method AS itemPricingMethod,
+                trans.site_id AS siteId,
+                trans.warehouse_id AS warehouseId,
+                trans.location_id AS locationId,
+                trans.location_code AS locationCode,
+                trans.quantity AS quantity,
+                trans.total_amount AS totalAmount,
+                trans.unit_cost AS unitCost,
+                trans.unit AS unit,
+                trans.create_by AS createBy,
+                trans.create_date AS createDate,
+                trans.modified_date AS modifiedDate,
+                trans.update_by AS updateBy,
+                ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
+                ex_data.exchanges AS exchanges,
+                ex_data.infoExchanges AS infoExchanges
+            FROM scm_inv_service.inv_transaction trans
+            INNER JOIN scm_inv_service.item i
+                ON i.id = trans.item_id
+            LEFT JOIN scm_inv_service.item_warehouse iwh
+                ON iwh.item_id = trans.item_id
+               AND iwh.warehouse_id = trans.warehouse_id
+               AND iwh.site_id = trans.site_id
+               AND iwh.status = 1
+            LEFT JOIN LATERAL (
+                SELECT
+                    ARRAY(
+                        SELECT DISTINCT u
+                        FROM unnest(
+                                 COALESCE(
+                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
+                                     ARRAY[]::varchar[]
+                                 )
+                                 || ARRAY[i.unit]
+                            ) AS t(u)
+                    ) AS exchanges,
+                    (
+                        SELECT jsonb_agg(jsonb_build_object(
+                                   'unit', ex_unit,
+                                   'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
+                                   'available',
+                                       CASE
+                                           WHEN ex_unit = i.unit
+                                               THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
+                                           ELSE ROUND(
+                                                    (COALESCE(iwh.available, 0)
+                                                     / NULLIF(COALESCE(e3.rate, 1), 0)
+                                                    )::numeric,
+                                                    2
+                                                )
+                                       END
+                               ))
+                        FROM unnest(
+                                 COALESCE(
+                                     ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
+                                     ARRAY[]::varchar[]
+                                 )
+                                 || ARRAY[i.unit]
+                             ) AS t(ex_unit)
+                        LEFT JOIN scm_inv_service.item_exchange e3
+                            ON e3.company_id = i.company_id
+                           AND e3.item_id = i.id
+                           AND e3.from_unit = ex_unit
+                      ) AS infoExchanges
+                FROM scm_inv_service.item_exchange e2
+                WHERE e2.company_id = i.company_id
+                  AND e2.item_id = i.id
+            ) ex_data ON TRUE
+            WHERE
+                trans.company_id = :cid
+                AND trans.inv_header_id = :invHeaderId
+                AND (
+                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
+                    LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                )
+                AND (-1 = :status OR i.status = :status)
+            GROUP BY
+                trans.id,
+                trans.ref_id,
+                trans.ref_code,
+                trans.item_id,
+                trans.inv_header_id,
+                i.name,
+                i.code,
+                i.pricing_method,
+                i.unit,
+                trans.site_id,
+                trans.warehouse_id,
+                trans.location_id,
+                trans.location_code,
+                trans.quantity,
+                trans.total_amount,
+                trans.unit_cost,
+                trans.unit,
+                trans.create_by,
+                trans.create_date,
+                trans.modified_date,
+                trans.update_by,
+                iwh.available,
+                ex_data.exchanges,
+                ex_data.infoExchanges
+            ORDER BY trans.create_date DESC
+                     """,
+            countQuery = """
+                      SELECT COUNT(*)
+                      FROM scm_inv_service.inv_transaction trans
+                      INNER JOIN scm_inv_service.item i ON i.id = trans.item_id
+                      LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+                      WHERE (trans.company_id = :cid)
+                        AND (trans.inv_header_id = :invHeaderId)
+                        AND (
+                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                        )
+                        AND (-1 = :status OR i.status = :status)
+                    """,
+            nativeQuery = true)
+    Stream<ItemTransactionResponse> findByCompanyIdAndInvHeader(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status
+    );
+
     @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
