@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
 @Component
 public class GISOTransactionBusiness extends BaseGITransactionBusiness {
 
@@ -46,6 +48,13 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
     ) {
         // Logic dac thu cho GI-SO: validate quantity refCode
         String refCode = record.getRefCode();
+        if (ObjectUtils.isEmpty(refCode)) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "refCode",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
+            );
+            return;
+        }
         BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().getOrDefault(refCode, new BaseTransactionDTO());
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(record.getItemId());

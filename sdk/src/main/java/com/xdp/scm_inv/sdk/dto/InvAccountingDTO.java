@@ -71,6 +71,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
+                .isNew(true)
                 .build();
     }
 
