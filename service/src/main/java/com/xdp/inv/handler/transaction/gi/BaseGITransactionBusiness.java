@@ -116,7 +116,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
-                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
