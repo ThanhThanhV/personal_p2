@@ -25,7 +25,7 @@ buildscript {
 
 plugins {
     id "org.sonarqube" version "4.2.1.3168"
-    id 'org.graalvm.buildtools.native' version '0.9.28'
+    id 'org.graalvm.buildtools.native' version '0.10.3'
 }
 
 
@@ -71,7 +71,9 @@ subprojects {
             dependency "commons-validator:commons-validator:${commonsValidatorVersion}"
             dependency "com.google.guava:guava:${guavaVersion}"
             dependency "io.hypersistence:hypersistence-utils-hibernate-63:${utilsHibernateVersion}"
-            dependency "org.awaitility:awaitility:${awaitilityVersion}"
+
+            dependency "com.xdp.erp:accounting-share-v2:${erpAccountingShareVersion}"
+            dependency "com.xdp.erp:md-share-v2:${erpShareVersion}"
             dependency "io.vertx:vertx-core:${vertxVersion}"
             dependency "org.hibernate:hibernate-envers:${hibernateEnvers}"
         }

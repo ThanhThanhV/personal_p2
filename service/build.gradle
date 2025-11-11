@@ -13,6 +13,9 @@ dependencies {
     implementation 'com.xdp:scm-po-sdk'
     implementation 'com.xdp:scm-so-sdk'
     implementation 'com.xdp:workflow-sdk'
+    implementation "com.xdp.erp:accounting-share-v2"
+    implementation "com.xdp.erp:md-share-v2"
+
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
     implementation project(":sdk")
 
@@ -32,7 +35,7 @@ dependencies {
     implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
     // Redis and Redisson for distributed caching
     implementation "org.redisson:redisson-spring-boot-starter:${redissonVersion}"
-    
+
     // OpenTelemetry for both JVM and Native
     implementation 'io.opentelemetry:opentelemetry-api:1.32.0'
     implementation 'io.opentelemetry:opentelemetry-sdk:1.32.0'
