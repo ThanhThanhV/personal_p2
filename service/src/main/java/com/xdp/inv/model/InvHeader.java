@@ -78,6 +78,10 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     @Column(nullable = false, length = 15)
     String currency;
 
+    Long coaId;
+
+    Long sobId;
+
     // Ty gia
     Double exchangeRate;
 

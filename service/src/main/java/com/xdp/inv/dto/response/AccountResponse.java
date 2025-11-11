@@ -18,4 +18,6 @@ public interface AccountResponse {
     Long getItemId();
 
     String getItemCode();
+
+    Long getSobId();
 }

@@ -24,7 +24,6 @@ import java.util.stream.Stream;
 
 @Data
 @Slf4j
-@Builder
 public class GLHeader extends CreateGlTransHeader {
 
     private List<GlTransDetailsDTO> items;
