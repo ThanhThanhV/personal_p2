@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
 @Component
 public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
 
@@ -44,6 +46,13 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         String refCode = record.getRefCode();
+        if (ObjectUtils.isEmpty(refCode)) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "refCode",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
+            );
+            return;
+        }
         BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().getOrDefault(refCode, new BaseTransactionDTO());
         String grUnit = baseDTO.getUnit();
         double grQuantity = baseDTO.getQuantity();
