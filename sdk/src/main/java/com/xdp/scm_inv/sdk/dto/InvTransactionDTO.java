@@ -61,6 +61,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     Long warehouseId;
 
+    String credit;
+    String debit;
+    Long coaId;
     // Long fromSite;
 
     // Long fromWarehouse;
