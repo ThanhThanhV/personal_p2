@@ -126,7 +126,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                     ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
             );
         }
-        if (record.getQuantity() <= 0) {
+        if (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0) {
             handleInfoMessages(
                     showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity

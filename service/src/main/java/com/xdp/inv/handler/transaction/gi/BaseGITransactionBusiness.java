@@ -63,6 +63,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long warehouseId = record.getWarehouseId();
+        double quantity = record.getQuantity();
 
         double oldQuantity = 0.0;
         String oldUnit = null;
@@ -107,15 +108,15 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         // Quy doi sang don vi co ban
         Double baseQuantity = record.getQuantity();
         String baseUnit = record.getUnit();
-        if (!Objects.equals(record.getUnit(), itemDTO.getUnit())) {
+        if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
                     .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
 
-        if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
+        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
-                    ApplicationConstants.ValidationCode.request_invalid);
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity);
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
