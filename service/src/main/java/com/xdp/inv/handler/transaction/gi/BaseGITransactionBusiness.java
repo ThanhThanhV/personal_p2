@@ -19,6 +19,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -63,7 +64,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long warehouseId = record.getWarehouseId();
-        double quantity = record.getQuantity();
+        Double quantity = record.getQuantity();
 
         double oldQuantity = 0.0;
         String oldUnit = null;
@@ -106,7 +107,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Quy doi sang don vi co ban
-        Double baseQuantity = record.getQuantity();
+        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
@@ -114,7 +115,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             baseUnit = itemDTO.getUnit();
         }
 
-        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
+        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }

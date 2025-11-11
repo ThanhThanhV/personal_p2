@@ -112,23 +112,23 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        Long id = record.getId();
+        Long checkId = record.getCheckId();
 
         if (ObjectUtils.isEmpty(record.getItemId())) {
             handleInfoMessages(
-                    showError, infoMessages, id, "item",
+                    showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_id
             );
         }
         if (ObjectUtils.isEmpty(record.getSiteId())) {
             handleInfoMessages(
-                    showError, infoMessages, id, "site",
+                    showError, infoMessages, checkId, "site",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
             );
         }
         if (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0) {
             handleInfoMessages(
-                    showError, infoMessages, id, "quantity",
+                    showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity
             );
         }
