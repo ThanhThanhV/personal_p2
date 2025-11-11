@@ -892,23 +892,22 @@ public class LotService {
             double itemPrice = getPriceByMethodDTO(lot, pricingMethod, refResponse.getItemSiteDTOMap());
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
-            double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
+            // double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
+            // double available = currentAvailable;
+            lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
 
-            double available = currentAvailable + restoreAvailable;
-            lot.setAvailable(available); // Gan de tao lich su ban dau
-
-            if (available <= 0) {
+            if (currentAvailable <= 0) {
                 continue;
             }
 
-            double deduct = Math.min(available, remainQuantity);
+            double deduct = Math.min(currentAvailable, remainQuantity);
 
             if (itemPrice > 0) {
                 lot.setUnitCost(itemPrice);
             }
 
             // Cap nhap lot
-            double newAvailable = available - deduct;
+            double newAvailable = currentAvailable - deduct;
             lot.setAvailable(newAvailable);
 
             remainQuantity -= deduct;

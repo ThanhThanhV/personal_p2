@@ -191,7 +191,7 @@ public class InvHeaderBusiness {
                 .sum();
 
         // Danh cho PP tinh gia trung binh
-        double totalAverageQty = totalQty;
+        // double totalAverageQty = totalQty;
 
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
@@ -225,7 +225,10 @@ public class InvHeaderBusiness {
 
         // Tinh gia trung binh
         if (totalQty > 0) {
-            if (Objects.equals(ApplicationConstants.PricingMethod.AVERAGE.name(), pricingMethodByMap.get(itemSiteKey))) {
+            double amount = CommonUtils.round(totalAmount / totalQty);
+            itemSiteDTO.setStandardCost(amount);
+            itemSiteDTO.setAverageCost(amount);
+            /*if (Objects.equals(ApplicationConstants.PricingMethod.AVERAGE.name(), pricingMethodByMap.get(itemSiteKey))) {
                 double amount = CommonUtils.round((totalAmount) / totalAverageQty);
                 itemSiteDTO.setStandardCost(amount);
                 itemSiteDTO.setAverageCost(amount);
@@ -233,7 +236,7 @@ public class InvHeaderBusiness {
                 double amount = CommonUtils.round(totalAmount / totalQty);
                 itemSiteDTO.setStandardCost(amount);
                 itemSiteDTO.setAverageCost(amount);
-            }
+            }*/
         }
 
         // Lay lastCost
