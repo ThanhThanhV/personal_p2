@@ -64,12 +64,16 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     // Tai khoan ghi no
     String debit;
-    // he thong tai khoan ke toan
+
+    // He thong tai khoan
     Long coaId;
-    //set of book so ke toan
+
+    // So ke toan
     Long sobId;
+
     // ID Vi tri trong kho
     Long locationId;
+
     // Ma Vi tri trong kho
     String locationCode;
 
@@ -106,6 +110,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
+                .sobId(dto.getSobId())
                 //.fromSite(dto.getFromSite())
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
@@ -142,6 +147,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
+                .sobId(dto.getSobId())
                 //.fromSite(dto.getFromSite())
                 //.fromWarehouse(dto.getFromWarehouse())
                 //.toSite(dto.getToSite())
@@ -234,6 +240,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.credit = dto.getCredit();
         this.debit = dto.getDebit();
         this.coaId = dto.getCoaId();
+        this.sobId = dto.getSobId();
         // this.fromSite = dto.getFromSite();
         // this.fromWarehouse = dto.getFromWarehouse();
         // this.toSite = dto.getToSite();
@@ -245,6 +252,8 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
+
+        // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }

@@ -52,9 +52,12 @@ public class InvAccounting extends PersistableEntity<Long> {
     // Debit, credit
     String type;
 
+    // He thong tai khoan
     Long coaId;
+
     // So ke toan
     Long sobId;
+
     // Ban te
     BigDecimal amount;
 

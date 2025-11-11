@@ -77,6 +77,10 @@ public interface ItemTransactionResponse {
      */
     String getLocationCode();
 
+    Long getCoaId();
+
+    Long getSobId();
+
     /**
      * Lấy số lượng
      */
