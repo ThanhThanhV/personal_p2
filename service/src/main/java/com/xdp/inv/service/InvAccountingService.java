@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -34,6 +35,9 @@ public class InvAccountingService {
     final InvAccountingRepo invAccountingRepo;
     final InvTransactionRepo invTransactionRepo;
 
+    final InvHeaderService invHeaderService;
+
+
     final TransactionTypeSharedService transactionTypeSharedService;
 
     /**
@@ -47,6 +51,7 @@ public class InvAccountingService {
         InvAccounting invAccounting = InvAccounting.of(context, dto);
         return invAccountingRepo.save(invAccounting);
     }
+
 
     /**
      * Tạo nhiều InvAccounting cùng lúc
@@ -112,6 +117,8 @@ public class InvAccountingService {
         return invAccountingRepo.save(invAccounting);
     }
 
+
+    @Transactional
     public void processInvAccounting(
             RequestContext context,
             InvHeader invHeader,
@@ -216,8 +223,9 @@ public class InvAccountingService {
         }
     }
 
-    public Stream<InvAccounting> getByHeader(RequestContext requestContext, Long header) {
-        return null;
+    @Transactional(readOnly = true)
+    public Stream<AccountResponse> getInvAccountByHeader(RequestContext requestContext, InvHeader invHeader) {
+        return invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), invHeader.getId());
     }
 
 

@@ -64,17 +64,12 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     // Tai khoan ghi no
     String debit;
-
-    // So ke toan
+    // he thong tai khoan ke toan
     Long coaId;
-
-    // Long toSite;
-
-    // Long toWarehouse;
-
+    //set of book so ke toan
+    Long sobId;
     // ID Vi tri trong kho
     Long locationId;
-
     // Ma Vi tri trong kho
     String locationCode;
 

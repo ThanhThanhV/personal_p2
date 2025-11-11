@@ -52,11 +52,11 @@ public class InvAccounting extends PersistableEntity<Long> {
     // Debit, credit
     String type;
 
+    Long coaId;
+    // So ke toan
+    Long sobId;
     // Ban te
     BigDecimal amount;
-
-    // So ke toan
-    Long coaId;
 
     String description;
 
@@ -75,6 +75,8 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .hash(createHash(context, dto))
                 .segmentId(dto.getSegmentId())
                 .type(dto.getType())
+                .coaId(dto.getCoaId())
+                .sobId(dto.getSobId())
                 .amount(dto.getAmount())
                 .coaId(dto.getCoaId())
                 .description(dto.getDescription())
@@ -88,7 +90,7 @@ public class InvAccounting extends PersistableEntity<Long> {
     }
 
     /*public static InvAccounting of(
-            RequestContext context, Long invTransactionId, String type,
+            RequestContext context, Long invTransactionId, Long coaId, String type,
             String accounting, BigDecimal amount, String description
     ) {
         return InvAccounting.builder()
@@ -97,6 +99,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .accounting(accounting)
                 .hash(createHash(context.getCompanyId(), invTransactionId, type, accounting, null))
                 .type(type)
+                .coaId(coaId)
                 .amount(amount)
                 .description(description)
                 .companyId(context.getCompanyId())
@@ -111,6 +114,8 @@ public class InvAccounting extends PersistableEntity<Long> {
     public void update(RequestContext context, InvAccountingDTO dto) {
         setUpdateBy(context.getRequester());
         setModifiedDate(context.getRequestTime());
+        setSobId(dto.getSobId());
+        setCoaId(dto.getCoaId());
 
         if (dto.getInvTransactionId() != null) {
             this.invTransactionId = dto.getInvTransactionId();

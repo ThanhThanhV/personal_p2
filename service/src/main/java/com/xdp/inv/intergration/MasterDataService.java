@@ -1,22 +1,20 @@
 package com.xdp.inv.intergration;
 
+import com.xdp.inv.dto.md.AccountDto;
 import com.xdp.inv.dto.md.CurrencyDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.HttpUtils;
-import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
-import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -30,12 +28,14 @@ public class MasterDataService {
 
     Map<Long, Map<String, TransactionTypeDto>> transactionTypeMap = new HashMap<>();
     Map<Long, Map<String, CurrencyDto>> currencyMap = new HashMap<>();
+    Map<Long, Map<String, AccountDto>> accountingMap = new HashMap<>();
 
     @Getter
     public enum ContextPath {
         TRANSACTION_TYPE("/erp/transaction-type/list?status=1"),
         CURRENCY("/unit/list?type=currency&status=1"),
-        ACCOUNTING("/erp/trans-coa/list-trans-by-code/$1");
+        ACCOUNTING("/erp/account/list?status=1"),
+        PERIOD_BY_DATE("/erp/period/get-period-by-date");
         final String path;
 
         ContextPath(String path) {
@@ -44,17 +44,20 @@ public class MasterDataService {
     }
 
     public TransactionTypeDto getTransactionType(RequestContext context, String code) {
-       return getByCode(context,transactionTypeMap,ContextPath.TRANSACTION_TYPE.getPath(),code, TransactionTypeDto.class);
+        return getByCode(context, transactionTypeMap, ContextPath.TRANSACTION_TYPE.getPath(), code, TransactionTypeDto.class);
     }
 
     public CurrencyDto getCurrency(RequestContext context, String code) {
-        return getByCode(context,currencyMap,ContextPath.CURRENCY.getPath(),code, CurrencyDto.class);
+        return getByCode(context, currencyMap, ContextPath.CURRENCY.getPath(), code, CurrencyDto.class);
+    }
+
+    public AccountDto getAccounting(RequestContext context, String code) {
+        return getByCode(context, accountingMap, ContextPath.ACCOUNTING.getPath(), code, AccountDto.class);
     }
 
 
-
-    private <T> T getByCode(RequestContext context,Map<Long,Map<String,T>> cached,String path, String code, Class<T> clazz) {
-        if(!cached.containsKey(context.getCompanyId())){
+    private <T> T getByCode(RequestContext context, Map<Long, Map<String, T>> cached, String path, String code, Class<T> clazz) {
+        if (!cached.containsKey(context.getCompanyId())) {
             cached.putAll(Objects.requireNonNull(fetch(context, path, clazz)));
         }
         Map<String, T> result = cached.get(context.getCompanyId());
@@ -88,6 +91,21 @@ public class MasterDataService {
             }
         } catch (Exception ex) {
             log.error("Error when get from master data: {}", ex.getMessage());
+        }
+        return null;
+    }
+
+    public JsonObject fetchPeriod(RequestContext requestContext, Date date) throws Exception {
+        String url = this.uri + ContextPath.PERIOD_BY_DATE.getPath();
+        JsonObject headerRequest = new JsonObject(headers);
+        headerRequest.put("cid", requestContext.getCompanyId());
+        headerRequest.put("uid", requestContext.getRequester());
+        JsonObject payload = new JsonObject();
+        payload.put("periodDate", date);
+        HttpEntity<?> httpEntity = HttpUtils.createRequestEntity(HttpMethod.POST, HttpUtils.of(headerRequest), payload);
+        BaseResponse<?> baseResponse = HttpUtils.internalRequest(url, HttpMethod.POST, httpEntity, Map.class);
+        if (baseResponse.isSuccess()) {
+            return JsonObject.mapFrom(baseResponse.getData());
         }
         return null;
     }
