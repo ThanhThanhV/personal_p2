@@ -67,8 +67,11 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // Tai khoan ghi no
     String debit;
 
-    // So ke toan
+    // He thong tai khoan
     Long coaId;
+
+    // So ke toan
+    Long sobId;
 
     // Long fromSite;
 
@@ -106,9 +109,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
                              String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
-                             String credit, String debit, Long coaId, Long locationId, String locationCode, Double quantity, String unit,
-                             Double standardCost, Double unitCost, BigDecimal totalAmount,
-                             String state, Integer headerStatus,
+                             String credit, String debit, Long coaId, Long sobId, Long locationId, String locationCode, Double quantity, String unit,
+                             Double standardCost, Double unitCost, BigDecimal totalAmount, String state, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
@@ -132,6 +134,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.credit = credit;
         this.debit = debit;
         this.coaId = coaId;
+        this.sobId = sobId;
         this.locationId = locationId;
         this.locationCode = locationCode;
         this.quantity = quantity;
@@ -166,6 +169,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
+                .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())
@@ -189,6 +193,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
+
+        // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }

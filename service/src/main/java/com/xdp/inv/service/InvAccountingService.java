@@ -135,11 +135,9 @@ public class InvAccountingService {
             case GR, ADJ_IN -> isCreditAccount = true;
         }
 
-        BigDecimal amount = invTransactionDTO.getTotalAmount();
         String credit = invTransactionDTO.getCredit();
         String debit = invTransactionDTO.getDebit();
         Long transactionId = invTransactionDTO.getId();
-        Long coaId = invTransactionDTO.getCoaId();
 
         if (ObjectUtils.isEmpty(credit) || ObjectUtils.isEmpty(debit)) {
             return;
@@ -154,12 +152,12 @@ public class InvAccountingService {
         String descriptionOpposite = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, typeOpposite);
 
         // Ban ghi chinh
-        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, transactionId, type, account, coaId, amount, description));
+        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, type, account, description));
 
         // Ban ghi doi ung
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemId());
         String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : "ERROR";
-        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, transactionId, typeOpposite, itemAccountId, coaId, amount, descriptionOpposite));
+        refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
 
         // Xet nguoc lai vao invTransactionDTO
         if (isCreditAccount) {
