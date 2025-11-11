@@ -46,6 +46,11 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long locationId = record.getLocationId();
+        double quantity = record.getQuantity();
+
+        if (ObjectUtils.isEmpty(quantity)) {
+            return;
+        }
 
         Long oldItemId = null;
         String oldUnit = null;
