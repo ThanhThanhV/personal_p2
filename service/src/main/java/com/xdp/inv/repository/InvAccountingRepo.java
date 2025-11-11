@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.jpa.repository.Query;
@@ -32,6 +33,16 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
             @Param("companyId") Long companyId,
             @Param("invTransactionIds") Set<Long> invTransactionIds
     );
+
+
+    @Query("""
+            SELECT acc.id as id, acc.invTransactionId as invTransactionId, acc.accounting as accounting, acc.type as type,acc.amount as amount,
+                    transaction.itemId as itemId, transaction.itemCode as itemCode
+            FROM InvAccounting acc inner join InvTransaction transaction on acc.invTransactionId=transaction.id
+            WHERE acc.companyId = :companyId AND transaction.invHeaderId = :invHeader
+              AND acc.status = 1
+            """)
+    Stream<AccountResponse> getInvAccountByHeader(@Param("companyId") Long companyId, @Param("invHeader") Long invHeader);
 
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 

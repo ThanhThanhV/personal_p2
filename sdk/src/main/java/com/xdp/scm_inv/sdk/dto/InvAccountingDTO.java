@@ -28,6 +28,8 @@ public class InvAccountingDTO extends XDPBaseDTO {
 
     String segmentId;
 
+    Long coaId;
+
     // Debit, Credit
     String type;
 
@@ -35,7 +37,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
     BigDecimal amount;
 
     // So ke toan
-    Long coaId;
+    Long sobId;
 
     String period;
 
