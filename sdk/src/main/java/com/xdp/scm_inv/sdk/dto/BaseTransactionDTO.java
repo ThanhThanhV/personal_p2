@@ -17,7 +17,7 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     Long id;         // Nếu null => insert, !=null => update
 
-    Long lineNo;     // để map lỗi theo dòng
+    Long checkId;
 
     Long itemId;
 
