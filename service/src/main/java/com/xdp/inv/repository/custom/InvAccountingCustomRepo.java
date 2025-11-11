@@ -36,10 +36,10 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(16, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(17, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_accounting( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_transaction_id, accounting, segment_id, type, amount, coa_id, description, hash) \n");
+        sql.append("id, inv_transaction_id, accounting, segment_id, type, amount, coa_id, sob_id, description, hash) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -50,7 +50,7 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.inv_accounting SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                inv_transaction_id = ?, accounting = ?, segment_id = ?, type = ?, amount = ?, coa_id = ?, description = ?, hash = ? \s
+                inv_transaction_id = ?, accounting = ?, segment_id = ?, type = ?, amount = ?, coa_id = ?, sob_id = ?, description = ?, hash = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -142,8 +142,9 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(12, dto.getType());
         preparedStatement.setObject(13, dto.getAmount());
         preparedStatement.setObject(14, dto.getCoaId());
-        preparedStatement.setObject(15, dto.getDescription());
-        preparedStatement.setObject(16, dto.getHash());
+        preparedStatement.setObject(15, dto.getSobId());
+        preparedStatement.setObject(16, dto.getDescription());
+        preparedStatement.setObject(17, dto.getHash());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvAccountingDTO dto) throws SQLException {
@@ -157,10 +158,11 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(8, dto.getType());
         preparedStatement.setObject(9, dto.getAmount());
         preparedStatement.setObject(10, dto.getCoaId());
-        preparedStatement.setObject(11, dto.getDescription());
-        preparedStatement.setObject(12, dto.getHash());
-        preparedStatement.setObject(13, context.getCompanyId());
-        preparedStatement.setObject(14, dto.getId());
+        preparedStatement.setObject(11, dto.getSobId());
+        preparedStatement.setObject(12, dto.getDescription());
+        preparedStatement.setObject(13, dto.getHash());
+        preparedStatement.setObject(14, context.getCompanyId());
+        preparedStatement.setObject(15, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

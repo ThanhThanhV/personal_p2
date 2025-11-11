@@ -1,7 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -28,13 +27,14 @@ public class InvAccountingDTO extends XDPBaseDTO {
 
     String segmentId;
 
-    Long coaId;
-
     // Debit, Credit
     String type;
 
     // Ban te
     BigDecimal amount;
+
+    // He thong tai khoan
+    Long coaId;
 
     // So ke toan
     Long sobId;
@@ -54,18 +54,24 @@ public class InvAccountingDTO extends XDPBaseDTO {
     }
 
     public static InvAccountingDTO create(
-            RequestContext context, Long invTransactionId, String type,
-            String accounting, Long coaId, BigDecimal amount, String description
+            RequestContext context, InvTransactionDTO invTransactionDTO,
+            String type, String accounting, String description
     ) {
-        String hash = context.getCompanyId() + "#" + invTransactionId + "#" + type + "#" + accounting + "#" + coaId;
+        Long invTransactionId = invTransactionDTO.getId();
+        Long coaId = invTransactionDTO.getCoaId();
+        Long sobId = invTransactionDTO.getSobId();
+        BigDecimal totalAmount = invTransactionDTO.getTotalAmount();
+
+        String hash = context.getCompanyId() + "#" + invTransactionId + "#" + type + "#" + accounting + "#" + coaId + "#" + sobId;
         return InvAccountingDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invTransactionId(invTransactionId)
                 .accounting(accounting)
                 .coaId(coaId)
+                .sobId(sobId)
                 .hash(hash)
                 .type(type)
-                .amount(amount)
+                .amount(totalAmount)
                 .description(description)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
