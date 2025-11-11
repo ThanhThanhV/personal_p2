@@ -224,6 +224,11 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public List<ItemSuggestResponse> getAll(RequestContext context, BasicSearch search) {
+        return itemRepo.getAll(context.getCompanyId(), search.getKeyword()).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> searchItemWarehouse(RequestContext context, Long warehouseId, BasicSearch search, Pageable pageable) {
         return itemRepo.searchItemWarehouse(context.getCompanyId(), warehouseId, search.getKeyword(), pageable);
     }
