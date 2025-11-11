@@ -623,9 +623,12 @@ public class InvHeaderBusiness {
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             // Cap nhap lai map de luu
-            if (lotMasterDTO.getAvailable() == 0) {
-                lotMasterDTO.setStatus(ApplicationConstants.STATE_INACTIVE);
-            }
+            lotMasterDTO.setStatus(
+                    lotMasterDTO.getAvailable() == 0
+                            ? ApplicationConstants.STATE_INACTIVE
+                            : ApplicationConstants.STATE_ACTIVE
+            );
+
             String description = String.format("- Xuất kho cho phiếu: %s, Số lượng: %s, Ngày: %s",
                     invHeader.getCode(),
                     deduct,
@@ -638,6 +641,10 @@ public class InvHeaderBusiness {
         if (remainQty > 0) {
             throw new BusinessException("1997", "Không đủ tồn kho cho itemWarehouseKey: " + itemWarehouseKey);
         }
+        /*else {
+            // Cap nhap trang thai cho Lot Transaction
+            dto.setStatus(ApplicationConstants.STATE_ACTIVE);
+        }*/
     }
 
 }
