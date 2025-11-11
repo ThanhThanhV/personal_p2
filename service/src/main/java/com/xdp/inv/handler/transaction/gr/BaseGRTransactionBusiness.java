@@ -2,8 +2,10 @@ package com.xdp.inv.handler.transaction.gr;
 
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -32,6 +34,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             Long oldItemId,
             Map<Long, List<InfoMessageDTO>> infoMessages
     );
+
+    protected InvAccountingService invAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
+    }
 
     @Override
     protected void processRecord(
@@ -98,6 +104,9 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.warehouse_code_required
             );
         }
+
+        // Xu ly tai khoan
+        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Goi hook de lop con xu ly them
         afterProcess(

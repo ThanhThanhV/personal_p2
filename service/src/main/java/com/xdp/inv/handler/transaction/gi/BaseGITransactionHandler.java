@@ -168,6 +168,12 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             response.getDeleteTransactionIds().addAll(deleteIds);
             if (ObjectUtils.isNotEmpty(response.getDeleteTransactionIds())) {
                 lotTransactionCustomRepo.deleteByTransactionIds(connection, context, response.getDeleteTransactionIds());
+                invAccountingCustomRepo.deleteByTransactionIds(connection, context, response.getDeleteTransactionIds());
+            }
+
+            // Luu du lieu Account
+            if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+                invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
             }
 
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {

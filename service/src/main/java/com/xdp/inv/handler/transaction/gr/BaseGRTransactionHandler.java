@@ -131,6 +131,16 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
             }
 
+            response.getDeleteTransactionIds().addAll(deleteIds);
+            if (ObjectUtils.isNotEmpty(response.getDeleteTransactionIds())) {
+                invAccountingCustomRepo.deleteByTransactionIds(connection, context, response.getDeleteTransactionIds());
+            }
+
+            // Luu du lieu Account
+            if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
+                invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
+            }
+
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 CommonUtils.saveBatch(

@@ -125,4 +125,50 @@ public class XDPBaseBatchSaver {
         }
     }
 
+    public static <ID> void processDeleteAllOther(
+            Connection connection,
+            RequestContext context,
+            Set<ID> ids,
+            String label,
+            XDPBaseSqlProvider sqlProvider,
+            PreparedSetter<ID> deleteSetter,
+            boolean isThrow
+    ) {
+        if (ObjectUtils.isEmpty(ids)) {
+            log.error("---> {}.processDeleteAll() ---> not_found_data_delete", label);
+            if (isThrow) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_delete);
+            }
+            return;
+        }
+
+        int batchSize = sqlProvider.getBatchSize();
+        StringBuilder deleteSql = sqlProvider.getDeleteOtherSql();
+
+        try (PreparedStatement psDelete = connection.prepareStatement(deleteSql.toString())) {
+            int count = 0;
+
+            for (ID id : ids) {
+                deleteSetter.setValues(psDelete, context, id);
+                psDelete.addBatch();
+                count++;
+
+                if (count % batchSize == 0) {
+                    psDelete.executeBatch();
+                }
+            }
+
+            psDelete.executeBatch();
+            log.info("---> {}.processDeleteAllOther() ---> Count: {}", label, count);
+
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
+            throw new BusinessException("1997", messageDetail, e);
+        }
+    }
+
 }

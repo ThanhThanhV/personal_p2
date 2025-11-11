@@ -8,6 +8,8 @@ public interface XDPBaseSqlProvider {
 
     StringBuilder getDeleteSql();
 
+    StringBuilder getDeleteOtherSql();
+
     default int getBatchSize() {
         return 3500; // Mac dinh
     }

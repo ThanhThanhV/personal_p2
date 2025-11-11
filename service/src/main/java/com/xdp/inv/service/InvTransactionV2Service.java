@@ -41,7 +41,8 @@ public class InvTransactionV2Service {
 
         // Chi xoa duoc khi PO Header o trang thai MOI
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+            return InfoResponse.builder().build();
+            // throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
         Long invHeaderSiteId = invHeader.getSiteId();

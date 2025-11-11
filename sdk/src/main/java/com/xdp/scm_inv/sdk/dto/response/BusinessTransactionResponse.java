@@ -5,9 +5,11 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 
 @Setter
@@ -45,6 +47,9 @@ public class BusinessTransactionResponse {
 
     @Builder.Default
     Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    List<InvAccountingDTO> invAccountingDTOs = new CopyOnWriteArrayList<>();
 
     @Builder.Default
     Set<Long> deleteIds = ConcurrentHashMap.newKeySet();

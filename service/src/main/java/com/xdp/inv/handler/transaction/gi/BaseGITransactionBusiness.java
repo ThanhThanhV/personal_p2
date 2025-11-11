@@ -2,6 +2,7 @@ package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
@@ -41,6 +42,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
     protected ItemWarehouseService itemWarehouseService() {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
+    }
+
+    protected InvAccountingService invAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
     }
 
     protected LotService lotService() {
@@ -139,6 +144,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                         ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }
         }
+
+        // Xu ly tai khoan
+        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Goi hook de lop con xu ly them
         afterProcess(

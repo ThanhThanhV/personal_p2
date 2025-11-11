@@ -17,10 +17,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
+import java.sql.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -42,11 +39,12 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(24, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(27, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, inv_header_id, lot_id, item_id, item_code, site_id, warehouse_id, \n");
-        sql.append("location_id, location_code, ref_id, ref_code, quantity, unit, unit_cost, total_amount, state) \n");
+        sql.append("credit, debit, coa_id, location_id, location_code, ref_id, ref_code, quantity, \n");
+        sql.append("unit, unit_cost, total_amount, state) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -57,8 +55,8 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, item_code = ?, \s
-                site_id = ?, warehouse_id = ?, location_id = ?, location_code = ?, ref_id = ?, ref_code = ?, \s
-                quantity = ?, unit = ?, unit_cost = ?, total_amount = ?, state = ? \s
+                site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, location_id = ?, location_code = ?, \s
+                ref_id = ?, ref_code = ?, quantity = ?, unit = ?, unit_cost = ?, total_amount = ?, state = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -69,6 +67,11 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.inv_transaction WHERE company_id = ? AND id = ?";
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+    }
+
+    @Override
+    public StringBuilder getDeleteOtherSql() {
+        return null;
     }
 
     public void deleteByIds(Connection connection, RequestContext context, Set<Long> ids) {
@@ -115,10 +118,13 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+        Timestamp createdAt = new Timestamp(System.currentTimeMillis());
+        Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
+
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
-        preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(4, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
+        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
         preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
@@ -130,15 +136,18 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(13, dto.getItemCode());
         preparedStatement.setObject(14, dto.getSiteId());
         preparedStatement.setObject(15, dto.getWarehouseId());
-        preparedStatement.setObject(16, dto.getLocationId());
-        preparedStatement.setObject(17, dto.getLocationCode());
-        preparedStatement.setObject(18, dto.getRefId());
-        preparedStatement.setObject(19, dto.getRefCode());
-        preparedStatement.setObject(20, dto.getQuantity());
-        preparedStatement.setObject(21, dto.getUnit());
-        preparedStatement.setObject(22, dto.getUnitCost());
-        preparedStatement.setObject(23, dto.getTotalAmount());
-        preparedStatement.setObject(24, dto.getState());
+        preparedStatement.setObject(16, dto.getCredit());
+        preparedStatement.setObject(17, dto.getDebit());
+        preparedStatement.setObject(18, dto.getCoaId());
+        preparedStatement.setObject(19, dto.getLocationId());
+        preparedStatement.setObject(20, dto.getLocationCode());
+        preparedStatement.setObject(21, dto.getRefId());
+        preparedStatement.setObject(22, dto.getRefCode());
+        preparedStatement.setObject(23, dto.getQuantity());
+        preparedStatement.setObject(24, dto.getUnit());
+        preparedStatement.setObject(25, dto.getUnitCost());
+        preparedStatement.setObject(26, dto.getTotalAmount());
+        preparedStatement.setObject(27, dto.getState());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -151,17 +160,20 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(7, dto.getItemCode());
         preparedStatement.setObject(8, dto.getSiteId());
         preparedStatement.setObject(9, dto.getWarehouseId());
-        preparedStatement.setObject(10, dto.getLocationId());
-        preparedStatement.setObject(11, dto.getLocationCode());
-        preparedStatement.setObject(12, dto.getRefId());
-        preparedStatement.setObject(13, dto.getRefCode());
-        preparedStatement.setObject(14, dto.getQuantity());
-        preparedStatement.setObject(15, dto.getUnit());
-        preparedStatement.setObject(16, dto.getUnitCost());
-        preparedStatement.setObject(17, dto.getTotalAmount());
-        preparedStatement.setObject(18, dto.getState());
-        preparedStatement.setObject(19, context.getCompanyId());
-        preparedStatement.setObject(20, dto.getId());
+        preparedStatement.setObject(10, dto.getCredit());
+        preparedStatement.setObject(11, dto.getDebit());
+        preparedStatement.setObject(12, dto.getCoaId());
+        preparedStatement.setObject(13, dto.getLocationId());
+        preparedStatement.setObject(14, dto.getLocationCode());
+        preparedStatement.setObject(15, dto.getRefId());
+        preparedStatement.setObject(16, dto.getRefCode());
+        preparedStatement.setObject(17, dto.getQuantity());
+        preparedStatement.setObject(18, dto.getUnit());
+        preparedStatement.setObject(19, dto.getUnitCost());
+        preparedStatement.setObject(20, dto.getTotalAmount());
+        preparedStatement.setObject(21, dto.getState());
+        preparedStatement.setObject(22, context.getCompanyId());
+        preparedStatement.setObject(23, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

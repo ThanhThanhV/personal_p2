@@ -61,9 +61,15 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     Long warehouseId;
 
+    // Tai khoan ghi co
     String credit;
+
+    // Tai khoan ghi no
     String debit;
+
+    // So ke toan
     Long coaId;
+
     // Long fromSite;
 
     // Long fromWarehouse;
@@ -100,7 +106,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
                              String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
-                             Long locationId, String locationCode, Double quantity, String unit,
+                             String credit, String debit, Long coaId, Long locationId, String locationCode, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount,
                              String state, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -123,6 +129,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transDate = transDate;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+        this.credit = credit;
+        this.debit = debit;
+        this.coaId = coaId;
         this.locationId = locationId;
         this.locationCode = locationCode;
         this.quantity = quantity;
@@ -154,6 +163,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .itemCode(dto.getItemCode())
                 .siteId(dto.getSiteId())
                 .warehouseId(dto.getWarehouseId())
+                .credit(dto.getCredit())
+                .debit(dto.getDebit())
+                .coaId(dto.getCoaId())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())

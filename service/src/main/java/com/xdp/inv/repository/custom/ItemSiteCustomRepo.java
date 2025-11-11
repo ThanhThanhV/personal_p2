@@ -66,6 +66,11 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
+    @Override
+    public StringBuilder getDeleteOtherSql() {
+        return null;
+    }
+
     public void processSaveAll(Connection connection, RequestContext context, List<ItemSiteDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
