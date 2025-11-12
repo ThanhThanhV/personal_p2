@@ -17,7 +17,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -62,11 +61,11 @@ public class MasterDataService {
 
     public TransactionTypeDetailDto getCOA(RequestContext context, String code) throws Exception {
         if (!transactionTypeDetailMap.containsKey(context.getCompanyId())) {
-            transactionTypeDetailMap.putAll(fetchCoa(context, code));
+            transactionTypeDetailMap.put(context.getCompanyId(), fetchCoa(context, code));
         }
         Map<String, TransactionTypeDetailDto> result = transactionTypeDetailMap.get(context.getCompanyId());
         if (result == null || !result.containsKey(code)) {
-            transactionTypeDetailMap.putAll(fetchCoa(context, code));
+            transactionTypeDetailMap.put(context.getCompanyId(), fetchCoa(context, code));
         }
         if (result != null && result.containsKey(code)) {
             return result.get(code);
@@ -101,9 +100,9 @@ public class MasterDataService {
             if (baseResponse.isSuccess()) {
                 List<Map<String, Object>> raws = (List) baseResponse.getData();
                 if (raws != null && !raws.isEmpty()) {
-                    Map<String,T> data = new HashMap<>();
-                    raws.forEach(item->{
-                        if(item.containsKey("code")){
+                    Map<String, T> data = new HashMap<>();
+                    raws.forEach(item -> {
+                        if (item.containsKey("code")) {
                             data.put(item.get("code").toString(), new JsonObject(item).mapTo(clazz));
                         }
 
@@ -135,8 +134,8 @@ public class MasterDataService {
         return null;
     }
 
-    public Map<Long, Map<String, TransactionTypeDetailDto>> fetchCoa(RequestContext requestContext, String code) throws Exception {
-        Map<Long, Map<String, TransactionTypeDetailDto>> results = new ConcurrentHashMap<>();
+    public Map<String, TransactionTypeDetailDto> fetchCoa(RequestContext requestContext, String code) throws Exception {
+        Map<String, TransactionTypeDetailDto> mapper = transactionTypeDetailMap.getOrDefault(requestContext.getCompanyId(), new ConcurrentHashMap<>());
         String url = this.uri + ContextPath.TRANSACTION_COA.getPath() + code;
         JsonObject headerRequest = new JsonObject(headers);
         headerRequest.put("cid", requestContext.getCompanyId());
@@ -145,8 +144,11 @@ public class MasterDataService {
         if (baseResponse.isSuccess()) {
             List<Map<String, Object>> raws = (List) baseResponse.getData();
             List<TransactionTypeDetailDto> transactionTypeDetails = TransactionTypeDetailDto.of(raws);
-            results.put(requestContext.getCompanyId(), Map.of(code, transactionTypeDetails.getFirst()));
-            return results;
+            if (transactionTypeDetails != null && !transactionTypeDetails.isEmpty()) {
+                TransactionTypeDetailDto transactionTypeDetailDto = transactionTypeDetails.getFirst();
+                mapper.put(code, transactionTypeDetailDto);
+            }
+            return mapper;
         }
         return null;
     }
