@@ -37,8 +37,6 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
-
-    @Transactional(readOnly = true)
     public void syncErpGL(RequestContext requestContext, Long header) {
         try {
             InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
