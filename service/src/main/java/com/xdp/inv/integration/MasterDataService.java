@@ -101,8 +101,13 @@ public class MasterDataService {
             if (baseResponse.isSuccess()) {
                 List<Map<String, Object>> raws = (List) baseResponse.getData();
                 if (raws != null && !raws.isEmpty()) {
-                    Map<String, T> data = raws.stream().collect(Collectors.toMap(item ->
-                            item.get("code").toString(), item -> new JsonObject(item).mapTo(clazz)));
+                    Map<String,T> data = new HashMap<>();
+                    raws.forEach(item->{
+                        if(item.containsKey("code")){
+                            data.put(item.get("code").toString(), new JsonObject(item).mapTo(clazz));
+                        }
+
+                    });
                     results.put(requestContext.getCompanyId(), data);
                 }
                 return results;
