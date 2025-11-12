@@ -72,8 +72,8 @@ subprojects {
             dependency "com.google.guava:guava:${guavaVersion}"
             dependency "io.hypersistence:hypersistence-utils-hibernate-63:${utilsHibernateVersion}"
 
-            dependency "com.xdp.erp:accounting-share-v2:${erpAccountingShareVersion}"
-            dependency "com.xdp.erp:md-share-v2:${erpShareVersion}"
+//            dependency "com.xdp.erp:accounting-share-v2:${erpAccountingShareVersion}"
+//            dependency "com.xdp.erp:md-share-v2:${erpShareVersion}"
             dependency "io.vertx:vertx-core:${vertxVersion}"
             dependency "org.hibernate:hibernate-envers:${hibernateEnvers}"
         }
