@@ -14,11 +14,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
-import java.util.Date;
+import java.math.BigDecimal;
+import java.sql.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -64,9 +63,9 @@ public class InvHeaderCustomRepo {
             ps.setObject(index++, now, Types.TIMESTAMP);
             ps.setObject(index++, entity.getVersion() + 1);
 
-            // Gán các cột động
+            // Gan cac cot
             for (Object value : fields.values()) {
-                ps.setObject(index++, value);
+                setValue(ps, index++, value);
             }
 
             ps.setObject(index++, entity.getCompanyId());
@@ -100,6 +99,29 @@ public class InvHeaderCustomRepo {
                 "total_amount", header.getTotalAmount(),
                 "status", header.getStatus()
         ));
+    }
+
+    private void setValue(PreparedStatement ps, int index, Object value) throws SQLException {
+        if (value == null) {
+            ps.setNull(index, Types.NULL);
+            return;
+        }
+
+        switch (value) {
+            case BigDecimal bigDecimal -> ps.setBigDecimal(index, bigDecimal);
+            case Double d -> ps.setDouble(index, d);
+            case Float f -> ps.setFloat(index, f);
+            case Long l -> ps.setLong(index, l);
+            case Integer i -> ps.setInt(index, i);
+            case Boolean b -> ps.setBoolean(index, b);
+            case java.util.Date date -> ps.setTimestamp(index, new Timestamp(date.getTime()));
+            case LocalDateTime dateTime -> ps.setTimestamp(index, Timestamp.valueOf(dateTime));
+            case LocalDate dateOnly -> ps.setDate(index, Date.valueOf(dateOnly));
+            case java.time.Instant instant -> ps.setTimestamp(index, Timestamp.from(instant));
+            default ->
+                // fallback cho String hoặc object khác
+                    ps.setObject(index, value);
+        }
     }
 
 }
