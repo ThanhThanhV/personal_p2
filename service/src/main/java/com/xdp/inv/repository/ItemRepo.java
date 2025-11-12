@@ -73,7 +73,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
-                i.unit as unit
+                i.unit as unit,
+                i.accountId as accountId
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
