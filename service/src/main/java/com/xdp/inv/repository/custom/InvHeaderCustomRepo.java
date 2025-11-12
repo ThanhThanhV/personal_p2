@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -18,7 +19,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.Date;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,46 +32,74 @@ public class InvHeaderCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
-    final DataSource dataSource;
+    DataSource dataSource;
 
-    private StringBuilder sqlUpdateAmount() {
-        String sql = """
-                UPDATE {db_schema}.inv_header SET\s
-                update_by = ?, modified_date = ?, version = ?, total_amount = ? \s
-                WHERE company_id = ? AND id = ?\s
-                """;
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
-    }
-
-    public void updateAmount(Connection connection, RequestContext context, InvHeader invHeader) {
-        if (ObjectUtils.isEmpty(invHeader)) {
+    public void updateFields(
+            Connection connection,
+            RequestContext context,
+            InvHeader entity,
+            Map<String, Object> fields
+    ) {
+        if (ObjectUtils.isEmpty(entity) || CollectionUtils.isEmpty(fields)) {
             return;
         }
 
-        try {
-            try (
-                    PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateAmount().toString());
-            ) {
-                updatePrePared(psUpdate, context, invHeader);
-                psUpdate.executeUpdate();
+        // Build phan SET dong
+        String setClause = fields.keySet().stream()
+                .map(column -> column + " = ?")
+                .collect(Collectors.joining(", ", "update_by = ?, modified_date = ?, version = ?, ", ""));
+
+        String sql = """
+                UPDATE {db_schema}.inv_header
+                SET %s
+                WHERE company_id = ? AND id = ?
+                """.formatted(setClause)
+                .replace("{db_schema}", dbSchema);
+
+        Date now = new Date();
+
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            int index = 1;
+            ps.setObject(index++, context.getRequester());
+            ps.setObject(index++, now, Types.TIMESTAMP);
+            ps.setObject(index++, entity.getVersion() + 1);
+
+            // Gán các cột động
+            for (Object value : fields.values()) {
+                ps.setObject(index++, value);
             }
+
+            ps.setObject(index++, entity.getCompanyId());
+            ps.setObject(index, entity.getId());
+
+            ps.executeUpdate();
         } catch (SQLException e) {
-            String message = Optional.ofNullable(e.getNextException())
-                    .map(SQLException::getMessage)
-                    .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
-            log.error("---> InvHeaderCustomRepo.updateAmount() ---> Error: {}", messageDetail);
-            throw new BusinessException("1997", messageDetail, e.getMessage());
+            handleSqlError("InvHeaderCustomRepo.updateFields", e);
         }
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvHeader entity) throws SQLException {
-        preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(3, entity.getVersion() + 1);
-        preparedStatement.setDouble(4, entity.getTotalAmount());
-        preparedStatement.setObject(5, entity.getCompanyId());
-        preparedStatement.setObject(6, entity.getId());
+    private void handleSqlError(String source, SQLException e) {
+        String message = Optional.ofNullable(e.getNextException())
+                .map(SQLException::getMessage)
+                .orElse(e.getMessage());
+        String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+        log.error("---> {} ---> Error: {}", source, messageDetail);
+        throw new BusinessException("1997", messageDetail, e.getMessage());
+    }
+
+    public void updateAmount(Connection connection, RequestContext context, InvHeader header) {
+        updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
+    }
+
+    public void updateStatus(Connection connection, RequestContext context, InvHeader header) {
+        updateFields(connection, context, header, Map.of("status", header.getStatus()));
+    }
+
+    public void updateAmountAndStatus(Connection connection, RequestContext context, InvHeader header) {
+        updateFields(connection, context, header, Map.of(
+                "total_amount", header.getTotalAmount(),
+                "status", header.getStatus()
+        ));
     }
 
 }
