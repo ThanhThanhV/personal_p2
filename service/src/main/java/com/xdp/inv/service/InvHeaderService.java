@@ -74,6 +74,8 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
+
+    @Autowired
     private IntegrationService integrationService;
 
     private CalculationStrategyFactory getCalculationStrategyFactory() {
