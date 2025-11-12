@@ -39,12 +39,18 @@ public class ErpGL extends GlTransHeaderDTO {
         if(transactionTypeDetailDto!=null){
             sobId=transactionTypeDetailDto.getSetOfBooksId();
         }
-        Long fiscalYearId = getFiscalYearId(requestContext, header.getTransDate());
+        JsonObject result = getPeriod(requestContext, header.getTransDate());
+
+        Long fiscalYearId = result.getLong("fiscalYearId");
+        Long periodId  = result.getLong("id");
+
+
         List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream);
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
                 .sobId(sobId)
+                .periodId(periodId)
                 .currencyId(currencyId)
                 .docDate(header.getDocumentDate())
                 .postingDate(header.getTransDate())
@@ -75,6 +81,7 @@ public class ErpGL extends GlTransHeaderDTO {
         if (result != null && result.containsKey("fiscalYearId")) {
             return result.getLong("fiscalYearId");
         }
+
         return null;
     }
 
