@@ -33,6 +33,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     String refCode;
 
+    String refHeaderCode;
+
     Long invHeaderId;
 
     Long lotId;
