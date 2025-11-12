@@ -35,12 +35,16 @@ public class ErpGL extends GlTransHeaderDTO {
             currencyId = currencyDto.getId();
         }
         TransactionTypeDetailDto transactionTypeDetailDto = getCoa(requestContext, header.getTransCode());
+        Long sobId=null;
+        if(transactionTypeDetailDto!=null){
+            sobId=transactionTypeDetailDto.getSetOfBooksId();
+        }
         Long fiscalYearId = getFiscalYearId(requestContext, header.getTransDate());
         List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream);
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
-                .sobId(transactionTypeDetailDto.getSetOfBooksId())
+                .sobId(sobId)
                 .currencyId(currencyId)
                 .docDate(header.getDocumentDate())
                 .postingDate(header.getTransDate())
