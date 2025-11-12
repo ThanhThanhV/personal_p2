@@ -30,7 +30,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
     protected abstract void afterProcess(
             RequestContext context,
             boolean showError,
-            InvTransactionDTO record,
+            InvTransactionDTO inputDTO,
+            InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             double baseQuantity,
             String baseUnit,
@@ -150,7 +151,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         // Goi hook de lop con xu ly them
         afterProcess(
-                context, showError, transaction, refResponse, baseQuantity, baseUnit,
+                context, showError, record, transaction, refResponse, baseQuantity, baseUnit,
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 

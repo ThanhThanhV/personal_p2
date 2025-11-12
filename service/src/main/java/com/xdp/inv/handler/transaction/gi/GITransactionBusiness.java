@@ -32,7 +32,8 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
     protected void afterProcess(
             RequestContext context,
             boolean showError,
-            InvTransactionDTO record,
+            InvTransactionDTO inputDTO,
+            InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             double baseQuantity,
             String baseUnit,
@@ -43,7 +44,7 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
     ) {
         itemWarehouseService().updateWarehouseQuantity(
                 context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
-                record, baseUnit, baseQuantity, oldQuantity
+                outputDTO, baseUnit, baseQuantity, oldQuantity
         );
     }
 

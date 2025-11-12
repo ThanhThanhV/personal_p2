@@ -28,7 +28,8 @@ public class GRTransactionBusiness extends BaseGRTransactionBusiness {
     protected void afterProcess(
             RequestContext context,
             boolean showError,
-            InvTransactionDTO record,
+            InvTransactionDTO inputDTO,
+            InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             ItemDTO itemDTO,
             double oldQuantity,
