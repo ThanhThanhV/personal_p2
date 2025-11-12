@@ -1,5 +1,6 @@
 package com.xdp.inv.integration.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 public class GlTransDetailsDTO extends XDPBaseDTO {
     private Long id;
     private Long glTransHeaderId;
