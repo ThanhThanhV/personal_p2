@@ -1,13 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
-import com.xdp.inv.model.TransactionTypeMapping;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.md.sdk.dto.TransactionTypeDTO;
-import com.xdp.md.sdk.shared.TransactionTypeSharedService;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.WorkflowConfig;
@@ -17,14 +13,18 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -74,6 +74,7 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
+    private IntegrationService integrationService;
 
     private CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
@@ -271,13 +272,13 @@ public class InvHeaderService {
         }
         entity.setStatus(status);
         entity.setModifiedDate(new Date());
-
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", entity.getCode(), entity.getTransaction());
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationStrategyFactory().calculate(context, entity.getTransaction(), prevStatus, entity, true);
+            integrationService.syncErpGL(context, entity.getId());
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);

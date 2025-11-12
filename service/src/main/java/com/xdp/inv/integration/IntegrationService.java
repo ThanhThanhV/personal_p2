@@ -39,16 +39,20 @@ public class IntegrationService {
 
 
     @Transactional(readOnly = true)
-    public void syncErpGL(RequestContext requestContext, Long header) throws Exception {
-        InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
-        Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
-        GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
-        EventRequest<Map<String,Object>> eventRequest = new EventRequest<>();
-        eventRequest.setCompanyId(requestContext.getCompanyId());
-        eventRequest.setEvent(event);
-        eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-        eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
-        log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+    public void syncErpGL(RequestContext requestContext, Long header) {
+        try {
+            InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
+            Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
+            GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            eventRequest.setCompanyId(requestContext.getCompanyId());
+            eventRequest.setEvent(event);
+            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
+            eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
+            log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+        }catch (Exception ex){
+            log.error("sync erp gl error",ex);
+        }
     }
 
 
