@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Map;
@@ -35,7 +36,7 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
-    @Transactional
+    @Transactional(readOnly = true,propagation = Propagation.REQUIRES_NEW )
     public void syncErpGL(RequestContext requestContext, Long header) {
         try {
             InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
