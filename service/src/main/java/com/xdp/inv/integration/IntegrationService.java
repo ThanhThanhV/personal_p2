@@ -10,6 +10,7 @@ import com.xdp.inv.service.InvHeaderService;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -36,9 +37,10 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
-    @Transactional(readOnly = true,propagation = Propagation.REQUIRES_NEW )
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public void syncErpGL(RequestContext requestContext, Long header) {
         try {
+            getTenantManager().setCurrentTenant(requestContext.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
             Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
             GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
@@ -56,6 +58,10 @@ public class IntegrationService {
 
     public InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
+    }
+
+    public TenantManager getTenantManager() {
+        return StaticContextAccessor.getBean(TenantManager.class);
     }
 
 
