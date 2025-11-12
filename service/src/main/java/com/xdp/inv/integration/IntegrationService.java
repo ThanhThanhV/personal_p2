@@ -1,16 +1,24 @@
 package com.xdp.inv.integration;
 
 
+import com.xdp.inv.dto.response.AccountResponse;
+import com.xdp.inv.integration.dto.ErpGL;
+import com.xdp.inv.integration.dto.GlTransHeaderDTO;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.stream.Stream;
 
 @Service
 //GeneralLedger
@@ -29,12 +37,12 @@ public class IntegrationService {
 
     @Transactional(readOnly = true)
     public void syncErpGL(RequestContext requestContext, Long header) throws Exception {
-//        InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
-//        Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
-//        CreateGlTransHeader glHeader = GLHeader.from(requestContext, invHeader, responseStream);
-//        EventRequest eventRequest = EventRequest.builder().companyId(requestContext.getCompanyId()).event(event).payload(glHeader).build();
-//        eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
-//        log.info("publish topic {} msg {}", erpTopic, JsonObject.mapFrom(glHeader).encode());
+        InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
+        Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
+        GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
+        EventRequest eventRequest = EventRequest.builder().companyId(requestContext.getCompanyId()).event(event).payload(glHeader).build();
+        eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
+        log.info("publish topic {} msg {}", erpTopic, JsonObject.mapFrom(glHeader).encode());
     }
 
 

@@ -1,0 +1,33 @@
+package com.xdp.inv.integration.dto;
+
+import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
+
+@Data
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+public class GlTransDetailsDTO extends XDPBaseDTO {
+    private Long id;
+    private Long glTransHeaderId;
+    private Long accountId;
+    private Integer recordType;
+    private BigDecimal transactionAmount;
+    private BigDecimal localAmount;
+    private String description;
+    private Long referenceItemId;
+    private Long taxId;
+    private Boolean isTax;
+    private Long activityCenterId;
+    private Long itemId;
+    private Long poHeaderId;
+    private Long poDetailId;
+    private Long doHeaderId;
+    private Long doDetailId;
+    private Integer srcApp;
+}
