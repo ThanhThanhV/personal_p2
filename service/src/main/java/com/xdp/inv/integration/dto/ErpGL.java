@@ -35,22 +35,21 @@ public class ErpGL extends GlTransHeaderDTO {
             currencyId = currencyDto.getId();
         }
         TransactionTypeDetailDto transactionTypeDetailDto = getCoa(requestContext, header.getTransCode());
-        Long sobId=null;
-        if(transactionTypeDetailDto!=null){
-            sobId=transactionTypeDetailDto.getSetOfBooksId();
+        Long sobId = null;
+        if (transactionTypeDetailDto != null) {
+            sobId = transactionTypeDetailDto.getSetOfBooksId();
         }
         JsonObject result = getPeriod(requestContext, header.getTransDate());
 
         Long fiscalYearId = result.getLong("fiscalYearId");
-        Long periodId  = result.getLong("id");
-
-
+        Long periodId = result.getLong("id");
         List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream);
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
                 .sobId(sobId)
                 .periodId(periodId)
+                .referenceDocument(header.getCode())
                 .currencyId(currencyId)
                 .docDate(header.getDocumentDate())
                 .postingDate(header.getTransDate())
@@ -65,24 +64,14 @@ public class ErpGL extends GlTransHeaderDTO {
     public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse) {
         AccountDto accountDto = getAccountDto(requestContext, accountResponse.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(accountResponse.getType());
-
-        return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(accountResponse.getItemCode()).isTax(false).recordType(recordType.getValue()).
+        String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
+        return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
                 localAmount(BigDecimal.valueOf(accountResponse.getAmount())).
                 transactionAmount(BigDecimal.valueOf(accountResponse.getAmount())).build();
     }
 
     public static AccountDto getAccountDto(RequestContext requestContext, String code) {
         return StaticContextAccessor.getBean(MasterDataService.class).getAccounting(requestContext, code);
-    }
-
-
-    public static Long getFiscalYearId(RequestContext requestContext, Date date) throws Exception {
-        JsonObject result = getPeriod(requestContext, date);
-        if (result != null && result.containsKey("fiscalYearId")) {
-            return result.getLong("fiscalYearId");
-        }
-
-        return null;
     }
 
     public static JsonObject getPeriod(RequestContext requestContext, Date date) throws Exception {

@@ -37,8 +37,10 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
     @Query("""
             SELECT acc.id as id, acc.invTransactionId as invTransactionId, acc.accounting as accounting, acc.type as type,acc.amount as amount,
-                    transaction.itemId as itemId, transaction.itemCode as itemCode,transaction.sobId sobId
-            FROM InvAccounting acc inner join InvTransaction transaction on acc.invTransactionId=transaction.id
+                    transaction.itemId as itemId, transaction.itemCode as itemCode,transaction.sobId sobId, item.name as itemName
+            FROM InvAccounting acc 
+                inner join InvTransaction transaction on acc.invTransactionId=transaction.id
+                inner join Item item on item.id=transaction.itemId 
             WHERE acc.companyId = :companyId AND transaction.invHeaderId = :invHeader
               AND acc.status = 1
             """)

@@ -16,6 +16,7 @@ public interface AccountResponse {
     Double getAmount();
 
     Long getItemId();
+    String getItemName();
 
     String getItemCode();
 

@@ -225,7 +225,6 @@ public abstract class BaseCacheServiceV2<ID, DTO> {
         if (!outdated) {
             lastModifiedSnapshot.put(key, entry.getLastModified());
         }
-
         return outdated;
     }
 
