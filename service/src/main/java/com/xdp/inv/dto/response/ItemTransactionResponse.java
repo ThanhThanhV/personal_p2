@@ -4,8 +4,6 @@ import com.fasterxml.jackson.annotation.JsonRawValue;
 
 import java.math.BigDecimal;
 import java.util.Date;
-import java.util.List;
-import java.util.Map;
 
 /**
  * Interface cho response của ItemTransaction
@@ -81,6 +79,10 @@ public interface ItemTransactionResponse {
 
     Long getSobId();
 
+    String getDebit();
+
+    String getCredit();
+
     /**
      * Lấy số lượng
      */
@@ -114,7 +116,8 @@ public interface ItemTransactionResponse {
 
     Date getModifiedDate();
 
-    List<String> getExchanges();
+    @JsonRawValue
+    String getExchanges();
 
     @JsonRawValue
     String getInfoExchanges();

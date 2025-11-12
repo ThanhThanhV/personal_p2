@@ -118,6 +118,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_code AS locationCode,
                 trans.coa_id AS coaId,
                 trans.sob_id AS sobId,
+                trans.debit AS debit,
+                trans.credit AS credit,
                 trans.quantity AS quantity,
                 trans.total_amount AS totalAmount,
                 trans.unit_cost AS unitCost,
@@ -139,32 +141,34 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.status = 1
             LEFT JOIN LATERAL (
                 SELECT
-                    ARRAY(
-                        SELECT DISTINCT u
+                    (
+                        SELECT jsonb_agg(to_jsonb(ex_unit))
                         FROM unnest(
                                  COALESCE(
                                      ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
                                      ARRAY[]::varchar[]
                                  )
                                  || ARRAY[i.unit]
-                            ) AS t(u)
+                             ) AS t(ex_unit)
                     ) AS exchanges,
                     (
-                        SELECT jsonb_agg(jsonb_build_object(
-                                   'unit', ex_unit,
-                                   'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
-                                   'available',
-                                       CASE
-                                           WHEN ex_unit = i.unit
-                                               THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                           ELSE ROUND(
-                                                    (COALESCE(iwh.available, 0)
-                                                     / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                    )::numeric,
-                                                    2
-                                                )
-                                       END
-                               ))
+                        SELECT jsonb_agg(
+                                   jsonb_build_object(
+                                       'unit', ex_unit,
+                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
+                                       'available',
+                                           CASE
+                                               WHEN ex_unit = i.unit
+                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
+                                               ELSE ROUND(
+                                                        (COALESCE(iwh.available, 0)
+                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
+                                                        )::numeric,
+                                                        2
+                                                    )
+                                           END
+                                   )
+                               )
                         FROM unnest(
                                  COALESCE(
                                      ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
@@ -176,7 +180,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON e3.company_id = i.company_id
                            AND e3.item_id = i.id
                            AND e3.from_unit = ex_unit
-                      ) AS infoExchanges
+                    ) AS infoExchanges
                 FROM scm_inv_service.item_exchange e2
                 WHERE e2.company_id = i.company_id
                   AND e2.item_id = i.id
@@ -205,6 +209,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_code,
                 trans.coa_id,
                 trans.sob_id,
+                trans.debit,
+                trans.credit,
                 trans.quantity,
                 trans.total_amount,
                 trans.unit_cost,
@@ -257,6 +263,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_code AS locationCode,
                 trans.coa_id AS coaId,
                 trans.sob_id AS sobId,
+                trans.debit AS debit,
+                trans.credit AS credit,
                 trans.quantity AS quantity,
                 trans.total_amount AS totalAmount,
                 trans.unit_cost AS unitCost,
@@ -278,32 +286,34 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.status = 1
             LEFT JOIN LATERAL (
                 SELECT
-                    ARRAY(
-                        SELECT DISTINCT u
+                    (
+                        SELECT jsonb_agg(to_jsonb(ex_unit))
                         FROM unnest(
                                  COALESCE(
                                      ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
                                      ARRAY[]::varchar[]
                                  )
                                  || ARRAY[i.unit]
-                            ) AS t(u)
+                             ) AS t(ex_unit)
                     ) AS exchanges,
                     (
-                        SELECT jsonb_agg(jsonb_build_object(
-                                   'unit', ex_unit,
-                                   'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
-                                   'available',
-                                       CASE
-                                           WHEN ex_unit = i.unit
-                                               THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
-                                           ELSE ROUND(
-                                                    (COALESCE(iwh.available, 0)
-                                                     / NULLIF(COALESCE(e3.rate, 1), 0)
-                                                    )::numeric,
-                                                    2
-                                                )
-                                       END
-                               ))
+                        SELECT jsonb_agg(
+                                   jsonb_build_object(
+                                       'unit', ex_unit,
+                                       'rate', ROUND(COALESCE(e3.rate, 1)::numeric, 2),
+                                       'available',
+                                           CASE
+                                               WHEN ex_unit = i.unit
+                                                   THEN ROUND(COALESCE(iwh.available, 0)::numeric, 2)
+                                               ELSE ROUND(
+                                                        (COALESCE(iwh.available, 0)
+                                                         / NULLIF(COALESCE(e3.rate, 1), 0)
+                                                        )::numeric,
+                                                        2
+                                                    )
+                                           END
+                                   )
+                               )
                         FROM unnest(
                                  COALESCE(
                                      ARRAY_AGG(e2.from_unit) FILTER (WHERE e2.from_unit IS NOT NULL),
@@ -315,7 +325,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                             ON e3.company_id = i.company_id
                            AND e3.item_id = i.id
                            AND e3.from_unit = ex_unit
-                      ) AS infoExchanges
+                    ) AS infoExchanges
                 FROM scm_inv_service.item_exchange e2
                 WHERE e2.company_id = i.company_id
                   AND e2.item_id = i.id
@@ -344,6 +354,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_code,
                 trans.coa_id,
                 trans.sob_id,
+                trans.debit,
+                trans.credit,
                 trans.quantity,
                 trans.total_amount,
                 trans.unit_cost,
@@ -357,19 +369,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 ex_data.infoExchanges
             ORDER BY trans.create_date DESC
                      """,
-            countQuery = """
-                      SELECT COUNT(*)
-                      FROM scm_inv_service.inv_transaction trans
-                      INNER JOIN scm_inv_service.item i ON i.id = trans.item_id
-                      LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-                      WHERE (trans.company_id = :cid)
-                        AND (trans.inv_header_id = :invHeaderId)
-                        AND (
-                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
-                        )
-                        AND (-1 = :status OR i.status = :status)
-                    """,
             nativeQuery = true)
     Stream<ItemTransactionResponse> findByCompanyIdAndInvHeader(
             @Param("cid") Long cid,
