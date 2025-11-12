@@ -37,7 +37,8 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
     protected void afterProcess(
             RequestContext context,
             boolean showError,
-            InvTransactionDTO record,
+            InvTransactionDTO inputDTO,
+            InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             double baseQuantity,
             String baseUnit,
@@ -47,10 +48,10 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Logic dac thu cho GI-SO: validate quantity refCode
-        String refCode = record.getRefCode();
+        String refCode = inputDTO.getRefCode();
         if (ObjectUtils.isEmpty(refCode)) {
             handleInfoMessages(
-                    showError, infoMessages, record.getCheckId(), "refCode",
+                    showError, infoMessages, inputDTO.getCheckId(), "refCode",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
             );
             return;
@@ -59,27 +60,28 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
         BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().get(refCode);
         if (ObjectUtils.isEmpty(baseDTO)) {
             handleInfoMessages(
-                    showError, infoMessages, record.getCheckId(), "refCode",
+                    showError, infoMessages, inputDTO.getCheckId(), "refCode",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
             );
             return;
         }
 
         // Gan du lieu khi xu ly nhap tu GI-SO
-        record.setCode(null);
-        record.setRefCode(baseDTO.getRefCode());
-        record.setRefHeaderCode(baseDTO.getRefHeaderCode());
+        outputDTO.setCode(null);
+        outputDTO.setRefId(baseDTO.getRefId());
+        outputDTO.setRefCode(baseDTO.getRefCode());
+        outputDTO.setRefHeaderCode(baseDTO.getRefHeaderCode());
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(record.getItemId());
+        ItemDTO itemDTO = refResponse.getItemDTOMap().get(inputDTO.getItemId());
         ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
         ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemId());
 
-        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, record.getUnit(), record.getQuantity());
+        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
         double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);
         double baseSoQuantity = BaseTransactionHandler.convertToBaseQuantity(soItemDTO, baseDTO.getUnit(), baseDTO.getQuantity());
 
         ValidateUtils.validateAndUpdateQuantity(
-                showError, infoMessages, record.getId(), refCode,
+                showError, infoMessages, inputDTO.getId(), refCode,
                 baseNewQuantity, baseOldQuantity, baseSoQuantity,
                 refResponse.getUpdateQuantityOtherMap(), refResponse.getUpdateOtherByMap(),
                 ApplicationConstants.ValidationCode.transaction_validate_check_value_do_quantity_exceed

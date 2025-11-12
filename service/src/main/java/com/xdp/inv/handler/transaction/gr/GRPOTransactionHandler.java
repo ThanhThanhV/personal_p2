@@ -121,6 +121,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
                         .quantity(dto.getQuantity())
                         .refHeaderCode(dto.getGrHeaderCode())
                         .refCode(dto.getCode())
+                        .refId(dto.getId())
                         .build();
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
 

@@ -129,6 +129,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                         .quantity(dto.getQuantity())
                         .refHeaderCode(dto.getDoHeaderCode())
                         .refCode(dto.getCode())
+                        .refId(dto.getId())
                         .build();
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
 

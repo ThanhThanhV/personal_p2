@@ -37,7 +37,8 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
     protected void afterProcess(
             RequestContext context,
             boolean showError,
-            InvTransactionDTO record,
+            InvTransactionDTO inputDTO,
+            InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
             ItemDTO itemDTO,
             double oldQuantity,
@@ -46,10 +47,10 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Logic dac thu cho GR-PO: validate quantity refCode
-        String refCode = record.getRefCode();
+        String refCode = inputDTO.getRefCode();
         if (ObjectUtils.isEmpty(refCode)) {
             handleInfoMessages(
-                    showError, infoMessages, record.getCheckId(), "refCode",
+                    showError, infoMessages, inputDTO.getCheckId(), "refCode",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
             );
             return;
@@ -58,16 +59,17 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
         BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().get(refCode);
         if (ObjectUtils.isEmpty(baseDTO)) {
             handleInfoMessages(
-                    showError, infoMessages, record.getCheckId(), "refCode",
+                    showError, infoMessages, inputDTO.getCheckId(), "refCode",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
             );
             return;
         }
 
         // Gan du lieu khi xu ly nhap tu GR-PO
-        record.setCode(null);
-        record.setRefCode(baseDTO.getRefCode());
-        record.setRefHeaderCode(baseDTO.getRefHeaderCode());
+        outputDTO.setCode(null);
+        outputDTO.setRefId(baseDTO.getRefId());
+        outputDTO.setRefCode(baseDTO.getRefCode());
+        outputDTO.setRefHeaderCode(baseDTO.getRefHeaderCode());
 
         String grUnit = baseDTO.getUnit();
         double grQuantity = baseDTO.getQuantity();
@@ -79,13 +81,13 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
         ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
         double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);
 
-        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, record.getUnit(), record.getQuantity());
+        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
 
         // Xu ly Update Quantity cho Lenh nhap kho GR
         ValidateUtils.validateAndUpdateQuantity(
                 showError,
                 infoMessages,
-                record.getCheckId(),
+                inputDTO.getCheckId(),
                 refCode,
                 baseNewQuantity,
                 baseOldQuantity,
