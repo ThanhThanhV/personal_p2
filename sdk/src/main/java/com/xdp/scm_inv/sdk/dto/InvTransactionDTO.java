@@ -189,11 +189,14 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
         this.quantity = dto.getQuantity();
+        this.debit = dto.getDebit();
+        this.credit = dto.getCredit();
+        this.coaId = dto.getCoaId();
+        this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
-
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
