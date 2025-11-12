@@ -75,9 +75,6 @@ public class InvHeaderService {
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
 
-    @Autowired
-    private IntegrationService integrationService;
-
     private CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
     }
@@ -280,7 +277,7 @@ public class InvHeaderService {
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationStrategyFactory().calculate(context, entity.getTransaction(), prevStatus, entity, true);
-            integrationService.syncErpGL(context, entity.getId());
+            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, entity.getId());
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);
