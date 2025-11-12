@@ -55,7 +55,7 @@ public class InvHeaderCustomRepo {
                 """.formatted(setClause)
                 .replace("{db_schema}", dbSchema);
 
-        Date now = new Date();
+        java.util.Date now = new java.util.Date();
 
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
             int index = 1;
