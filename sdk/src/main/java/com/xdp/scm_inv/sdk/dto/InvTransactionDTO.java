@@ -6,6 +6,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -152,7 +153,11 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto) {
         double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
         double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
-        Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
+
+        Long id = (ObjectUtils.isNotEmpty(dto.getRefCode()) || ObjectUtils.isEmpty(dto.getId()))
+                ? SnowflakeId.getInstance().nextId()
+                : dto.getId();
+
         return InvTransactionDTO.builder()
                 .id(id)
                 .companyId(context.getCompanyId())

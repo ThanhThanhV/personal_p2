@@ -371,7 +371,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 iwh.available,
                 ex_data.exchanges,
                 ex_data.infoExchanges
-            ORDER BY trans.create_date DESC
+            ORDER BY trans.create_date ASC
                      """,
             nativeQuery = true)
     Stream<ItemTransactionResponse> findByCompanyIdAndInvHeader(
