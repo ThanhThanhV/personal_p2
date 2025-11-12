@@ -107,23 +107,17 @@ public class InvHeaderService {
         UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
         dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
         dto.setExchangeRate(1.0);
-
         // Validate du lieu
         validate(context, dto, null, false);
-
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
-
         dto.setCode(generateCode(context, dto));
         checkExists(context, dto);
-
         InvHeader entity = InvHeader.of(context, dto);
-
         // Xu ly tao cac danh sach lot transaction neu co
         if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
         }
-
         entity = repo.save(entity);
 
         // Luu mapping loai giao dich

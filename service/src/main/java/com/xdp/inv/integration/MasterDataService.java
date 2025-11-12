@@ -1,7 +1,8 @@
-package com.xdp.inv.intergration;
+package com.xdp.inv.integration;
 
 import com.xdp.inv.dto.md.AccountDto;
 import com.xdp.inv.dto.md.CurrencyDto;
+import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
@@ -29,13 +30,17 @@ public class MasterDataService {
     Map<Long, Map<String, TransactionTypeDto>> transactionTypeMap = new HashMap<>();
     Map<Long, Map<String, CurrencyDto>> currencyMap = new HashMap<>();
     Map<Long, Map<String, AccountDto>> accountingMap = new HashMap<>();
+    Map<Long, Map<String, TransactionTypeDetailDto>> transactionTypeDetailMap = new HashMap<>();
 
     @Getter
     public enum ContextPath {
         TRANSACTION_TYPE("/erp/transaction-type/list?status=1"),
+        TRANSACTION_COA("/erp/trans-coa/list-trans-by-code/"),
         CURRENCY("/unit/list?type=currency&status=1"),
         ACCOUNTING("/erp/account/list?status=1"),
         PERIOD_BY_DATE("/erp/period/get-period-by-date");
+
+
         final String path;
 
         ContextPath(String path) {
@@ -53,6 +58,20 @@ public class MasterDataService {
 
     public AccountDto getAccounting(RequestContext context, String code) {
         return getByCode(context, accountingMap, ContextPath.ACCOUNTING.getPath(), code, AccountDto.class);
+    }
+
+    public TransactionTypeDetailDto getCOA(RequestContext context, String code) throws Exception {
+        if (!transactionTypeDetailMap.containsKey(context.getCompanyId())) {
+            transactionTypeDetailMap.putAll(fetchCoa(context, code));
+        }
+        Map<String, TransactionTypeDetailDto> result = transactionTypeDetailMap.get(context.getCompanyId());
+        if (result == null || !result.containsKey(code)) {
+            transactionTypeDetailMap.putAll(fetchCoa(context, code));
+        }
+        if (result != null && result.containsKey(code)) {
+            return result.get(code);
+        }
+        return null;
     }
 
 
@@ -82,7 +101,8 @@ public class MasterDataService {
             if (baseResponse.isSuccess()) {
                 List<Map<String, Object>> raws = (List) baseResponse.getData();
                 if (raws != null && !raws.isEmpty()) {
-                    Map<String, T> data = raws.stream().collect(Collectors.toMap(item -> item.get("code").toString(), item -> new JsonObject(item).mapTo(clazz)));
+                    Map<String, T> data = raws.stream().collect(Collectors.toMap(item ->
+                            item.get("code").toString(), item -> new JsonObject(item).mapTo(clazz)));
                     results.put(requestContext.getCompanyId(), data);
                 }
                 return results;
@@ -106,6 +126,22 @@ public class MasterDataService {
         BaseResponse<?> baseResponse = HttpUtils.internalRequest(url, HttpMethod.POST, httpEntity, Map.class);
         if (baseResponse.isSuccess()) {
             return JsonObject.mapFrom(baseResponse.getData());
+        }
+        return null;
+    }
+
+    public Map<Long, Map<String, TransactionTypeDetailDto>> fetchCoa(RequestContext requestContext, String code) throws Exception {
+        Map<Long, Map<String, TransactionTypeDetailDto>> results = new ConcurrentHashMap<>();
+        String url = this.uri + ContextPath.TRANSACTION_COA.getPath() + code;
+        JsonObject headerRequest = new JsonObject(headers);
+        headerRequest.put("cid", requestContext.getCompanyId());
+        headerRequest.put("uid", requestContext.getRequester());
+        BaseResponse<?> baseResponse = HttpUtils.internalGetRequest(url, headerRequest, List.class);
+        if (baseResponse.isSuccess()) {
+            List<Map<String, Object>> raws = (List) baseResponse.getData();
+            List<TransactionTypeDetailDto> transactionTypeDetails = TransactionTypeDetailDto.of(raws);
+            results.put(requestContext.getCompanyId(), Map.of(code, transactionTypeDetails.getFirst()));
+            return results;
         }
         return null;
     }

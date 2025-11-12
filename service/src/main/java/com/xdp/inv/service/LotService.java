@@ -49,15 +49,11 @@ public class LotService {
     private final LotHistoryRepo lotHistoryRepo;
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
-    private final CodeGeneratorService codeGeneratorService;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
 
     @Transactional
     public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
-//        if (!invHeader.getStatus().equals(ApplicationConstants.ENTITY_DRAFT)) {
-//            throw new BusinessException(ApplicationConstants.ValidationCode.header_approve_not_create_lot);
-//        }
 
         if (Set.of(ApplicationConstants.TransactionType.TRN.name(), ApplicationConstants.TransactionType.ADJ.name())
                 .contains(invHeader.getTransaction())) {

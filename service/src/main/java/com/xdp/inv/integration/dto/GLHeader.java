@@ -1,20 +1,19 @@
-package com.xdp.inv.intergration.dto;
+package com.xdp.inv.integration.dto;
 
 import com.xdp.erp.accounting.share.dto.CreateGlTransHeader;
 import com.xdp.erp.md.share.dto.GlTransDetailsDTO;
 import com.xdp.inv.dto.md.AccountDto;
 import com.xdp.inv.dto.md.CurrencyDto;
+import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.inv.dto.response.AccountResponse;
-import com.xdp.inv.intergration.MasterDataService;
+import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import io.vertx.core.json.JsonObject;
-import lombok.Builder;
-import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
@@ -22,7 +21,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.stream.Stream;
 
-@Data
 @Slf4j
 public class GLHeader extends CreateGlTransHeader {
 
@@ -38,12 +36,13 @@ public class GLHeader extends CreateGlTransHeader {
         if (currencyDto != null) {
             currencyId = currencyDto.getId();
         }
-        JsonObject period = getPeriod(requestContext, header.getTransDate());
-        Long fiscalYearId = period.getLong("fiscalYearId");
+        TransactionTypeDetailDto transactionTypeDetailDto = getCoa(requestContext, header.getTransCode());
+        Long fiscalYearId = getFiscalYearId(requestContext, header.getTransDate());
         List<GlTransDetailsDTO> items = GLHeader.from(requestContext, accountResponseStream);
         return CreateGlTransHeader.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
+                .sobId(transactionTypeDetailDto.getSetOfBooksId())
                 .currencyId(currencyId)
                 .docDate(header.getDocumentDate())
                 .postingDate(header.getTransDate())
@@ -70,6 +69,14 @@ public class GLHeader extends CreateGlTransHeader {
     }
 
 
+    public static Long getFiscalYearId(RequestContext requestContext, Date date) throws Exception {
+        JsonObject result = getPeriod(requestContext, date);
+        if (result != null && result.containsKey("fiscalYearId")) {
+            return result.getLong("fiscalYearId");
+        }
+        return null;
+    }
+
     public static JsonObject getPeriod(RequestContext requestContext, Date date) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(requestContext, date);
     }
@@ -80,6 +87,10 @@ public class GLHeader extends CreateGlTransHeader {
 
     public static CurrencyDto getCurrency(RequestContext requestContext, String code) {
         return StaticContextAccessor.getBean(MasterDataService.class).getCurrency(requestContext, code);
+    }
+
+    public static TransactionTypeDetailDto getCoa(RequestContext requestContext, String code) throws Exception {
+        return StaticContextAccessor.getBean(MasterDataService.class).getCOA(requestContext, code);
     }
 
 
