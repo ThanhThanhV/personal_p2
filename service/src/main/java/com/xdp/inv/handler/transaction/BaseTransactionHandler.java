@@ -173,6 +173,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             idCollector.addItemId(record.getItemId());
             idCollector.addWarehouseId(record.getWarehouseId());
             idCollector.addSiteId(record.getSiteId());
+            idCollector.addRefCode(record.getRefCode());
         });
         return idCollector;
     }

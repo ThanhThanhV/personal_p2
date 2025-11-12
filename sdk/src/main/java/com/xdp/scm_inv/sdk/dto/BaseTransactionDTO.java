@@ -29,6 +29,10 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     Double quantity;
 
+    String refHeaderCode;
+
+    String refCode;
+
     @Builder.Default
     BigDecimal totalAmount = BigDecimal.ZERO;
 

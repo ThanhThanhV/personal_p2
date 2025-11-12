@@ -39,11 +39,11 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(29, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, inv_header_id, lot_id, item_id, item_code, site_id, warehouse_id, \n");
-        sql.append("credit, debit, coa_id, sob_id, location_id, location_code, ref_id, ref_code, quantity, \n");
+        sql.append("credit, debit, coa_id, sob_id, location_id, location_code, ref_id, ref_code, ref_header_code, quantity, \n");
         sql.append("unit, unit_cost, total_amount, state) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -56,7 +56,7 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
                 UPDATE {db_schema}.inv_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, item_code = ?, \s
                 site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_id = ?, location_code = ?, \s
-                ref_id = ?, ref_code = ?, quantity = ?, unit = ?, unit_cost = ?, total_amount = ?, state = ? \s
+                ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?, unit_cost = ?, total_amount = ?, state = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -144,11 +144,12 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(21, dto.getLocationCode());
         preparedStatement.setObject(22, dto.getRefId());
         preparedStatement.setObject(23, dto.getRefCode());
-        preparedStatement.setObject(24, dto.getQuantity());
-        preparedStatement.setObject(25, dto.getUnit());
-        preparedStatement.setObject(26, dto.getUnitCost());
-        preparedStatement.setObject(27, dto.getTotalAmount());
-        preparedStatement.setObject(28, dto.getState());
+        preparedStatement.setObject(24, dto.getRefHeaderCode());
+        preparedStatement.setObject(25, dto.getQuantity());
+        preparedStatement.setObject(26, dto.getUnit());
+        preparedStatement.setObject(27, dto.getUnitCost());
+        preparedStatement.setObject(28, dto.getTotalAmount());
+        preparedStatement.setObject(29, dto.getState());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -169,13 +170,14 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(15, dto.getLocationCode());
         preparedStatement.setObject(16, dto.getRefId());
         preparedStatement.setObject(17, dto.getRefCode());
-        preparedStatement.setObject(18, dto.getQuantity());
-        preparedStatement.setObject(19, dto.getUnit());
-        preparedStatement.setObject(20, dto.getUnitCost());
-        preparedStatement.setObject(21, dto.getTotalAmount());
-        preparedStatement.setObject(22, dto.getState());
-        preparedStatement.setObject(23, context.getCompanyId());
-        preparedStatement.setObject(24, dto.getId());
+        preparedStatement.setObject(18, dto.getRefHeaderCode());
+        preparedStatement.setObject(19, dto.getQuantity());
+        preparedStatement.setObject(20, dto.getUnit());
+        preparedStatement.setObject(21, dto.getUnitCost());
+        preparedStatement.setObject(22, dto.getTotalAmount());
+        preparedStatement.setObject(23, dto.getState());
+        preparedStatement.setObject(24, context.getCompanyId());
+        preparedStatement.setObject(25, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {

@@ -81,6 +81,8 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String refCode;
 
+    String refHeaderCode;
+
     Double quantity;
 
     String unit;

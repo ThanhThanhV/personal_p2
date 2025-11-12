@@ -45,6 +45,7 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             Long oldItemId,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // Logic dac thu cho GR-PO: validate quantity refCode
         String refCode = record.getRefCode();
         if (ObjectUtils.isEmpty(refCode)) {
             handleInfoMessages(
@@ -53,7 +54,21 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             );
             return;
         }
-        BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().getOrDefault(refCode, new BaseTransactionDTO());
+
+        BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().get(refCode);
+        if (ObjectUtils.isEmpty(baseDTO)) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "refCode",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
+            );
+            return;
+        }
+
+        // Gan du lieu khi xu ly nhap tu GR-PO
+        record.setCode(null);
+        record.setRefCode(baseDTO.getRefCode());
+        record.setRefHeaderCode(baseDTO.getRefHeaderCode());
+
         String grUnit = baseDTO.getUnit();
         double grQuantity = baseDTO.getQuantity();
         Long grItemId = baseDTO.getItemId();

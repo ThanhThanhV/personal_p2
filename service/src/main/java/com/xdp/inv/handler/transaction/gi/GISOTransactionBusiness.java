@@ -55,7 +55,20 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             );
             return;
         }
-        BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().getOrDefault(refCode, new BaseTransactionDTO());
+
+        BaseTransactionDTO baseDTO = refResponse.getBaseTransactionDTOMap().get(refCode);
+        if (ObjectUtils.isEmpty(baseDTO)) {
+            handleInfoMessages(
+                    showError, infoMessages, record.getCheckId(), "refCode",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_ref_code
+            );
+            return;
+        }
+
+        // Gan du lieu khi xu ly nhap tu GI-SO
+        record.setCode(null);
+        record.setRefCode(baseDTO.getRefCode());
+        record.setRefHeaderCode(baseDTO.getRefHeaderCode());
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(record.getItemId());
         ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
@@ -69,7 +82,7 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
                 showError, infoMessages, record.getId(), refCode,
                 baseNewQuantity, baseOldQuantity, baseSoQuantity,
                 refResponse.getUpdateQuantityOtherMap(), refResponse.getUpdateOtherByMap(),
-                ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed
+                ApplicationConstants.ValidationCode.transaction_validate_check_value_do_quantity_exceed
         );
     }
 

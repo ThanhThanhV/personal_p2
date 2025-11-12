@@ -23,10 +23,8 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -74,7 +72,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
             return;
         }
 
-        Set<String> refCodes = new HashSet<>();
+        Set<String> refCodes = idCollector.getRefCodes();
 
         // Lay du lieu hien tai
         Map<Long, InvTransactionDTO> invTransactionByMap = refResponse.getInvTransactionDTOMap();
@@ -121,6 +119,8 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
                         .itemId(dto.getItemId())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
+                        .refHeaderCode(dto.getGrHeaderCode())
+                        .refCode(dto.getCode())
                         .build();
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
 
