@@ -48,6 +48,7 @@ public class ErpGL extends GlTransHeaderDTO {
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
                 .sobId(sobId)
+                .createBy(header.getCreateBy()).updateBy(header.getUpdateBy()).createDate(header.getCreateDate()).modifiedDate(header.getModifiedDate())
                 .periodId(periodId)
                 .referenceDocument(header.getCode())
                 .currencyId(currencyId)
