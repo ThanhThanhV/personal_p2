@@ -20,6 +20,8 @@ public class IdCollector {
 
     final Set<Long> siteIds = ConcurrentHashMap.newKeySet();
 
+    final Set<String> refCodes = ConcurrentHashMap.newKeySet();
+
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
     }
@@ -38,6 +40,10 @@ public class IdCollector {
 
     public void addSiteId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) siteIds.add(id);
+    }
+
+    public void addRefCode(String refCode) {
+        if (ObjectUtils.isNotEmpty(refCode)) refCodes.add(refCode);
     }
 
 }

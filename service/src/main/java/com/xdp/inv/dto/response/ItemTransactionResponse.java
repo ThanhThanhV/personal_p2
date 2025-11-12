@@ -19,6 +19,8 @@ public interface ItemTransactionResponse {
 
     String getRefCode();
 
+    String getRefHeaderCode();
+
     /**
      * Lấy ID của item
      */
