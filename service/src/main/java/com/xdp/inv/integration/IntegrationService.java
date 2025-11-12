@@ -7,7 +7,6 @@ import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
@@ -19,7 +18,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -37,6 +35,7 @@ public class IntegrationService {
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
+    @Transactional
     public void syncErpGL(RequestContext requestContext, Long header) {
         try {
             InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
@@ -48,8 +47,8 @@ public class IntegrationService {
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
             eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
             log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
-        }catch (Exception ex){
-            log.error("sync erp gl error",ex);
+        } catch (Exception ex) {
+            log.error("sync erp gl error", ex);
         }
     }
 
