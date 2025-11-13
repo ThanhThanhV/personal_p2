@@ -161,25 +161,25 @@ public class LotAdjustCalculationStrategy
                     .map(qty -> increase ? qty : -qty)
                     .orElse(0D);
 
-            double quantity = dto.getAvailable() + adjustQty;
+            double available = dto.getAvailable() + adjustQty;
 
-            if (quantity > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
+            if (available > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
                 dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
-            } else if (quantity < 0) {
-                log.error("---> LotAdjustCalculationStrategy().calculate() ---> key: {}, quantity: {}", key, quantity);
+            } else if (available < 0) {
+                log.error("---> LotAdjustCalculationStrategy().calculate() ---> key: {}, available: {}", key, available);
                 ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
                 return;
             }
 
             // dto.setQuantity(quantity);
-            dto.setAvailable(quantity);
+            dto.setAvailable(available);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
             dto.setInvHeaderId(invHeader.getId());
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
             LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, invHeader, command, increase);
-            newHistoryDTO.setQuantity(quantity);
+            newHistoryDTO.setQuantity(available);
             newHistoryDTO.setTotalAmount(BigDecimal.valueOf(newHistoryDTO.getQuantity() * newHistoryDTO.getUnitCost()));
             processLotHistories.add(newHistoryDTO);
 

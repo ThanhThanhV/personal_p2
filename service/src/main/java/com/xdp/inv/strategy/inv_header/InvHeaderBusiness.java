@@ -635,6 +635,7 @@ public class InvHeaderBusiness {
                     DateUtils.formatDate(new Date(), DateUtils.PATTERN_DATE_FORMAT)
             );
             lotMasterDTO.setDescription(description);
+            lotMasterDTO.setTotalAmount(BigDecimal.valueOf(newAvailable * lotMasterDTO.getUnitCost()));
             updateLotMasterDTOByMap.put(lotMasterDTO.getId(), lotMasterDTO);
         }
 
