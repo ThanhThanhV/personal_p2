@@ -107,4 +107,30 @@ public class LotMasterDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    public static LotMasterDTO copy(LotMasterDTO source) {
+        return LotMasterDTO.builder()
+                .id(source.getId())
+                .code(source.getCode())
+                .transCode(source.getTransCode())
+                .type(source.getType())
+                .invHeaderId(source.getInvHeaderId())
+                .invTransactionId(source.getInvTransactionId())
+                .index(source.getIndex())
+                .itemCode(source.getItemCode())
+                .itemId(source.getItemId())
+                .siteId(source.getSiteId())
+                .warehouseId(source.getWarehouseId())
+                .receiverDate(source.getReceiverDate())
+                .expiredDate(source.getExpiredDate())
+                .locationId(source.getLocationId())
+                .locationCode(source.getLocationCode())
+                .quantity(source.getQuantity())
+                .available(source.getAvailable())
+                .unit(source.getUnit())
+                .unitCost(source.getUnitCost())
+                .totalAmount(source.getTotalAmount())
+                .description(source.getDescription())
+                .build();
+    }
+
 }
