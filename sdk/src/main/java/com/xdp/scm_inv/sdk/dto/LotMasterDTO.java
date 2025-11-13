@@ -130,6 +130,12 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .unitCost(source.getUnitCost())
                 .totalAmount(source.getTotalAmount())
                 .description(source.getDescription())
+                .companyId(source.getCompanyId())
+                .createDate(source.getCreateDate())
+                .createBy(source.getCreateBy())
+                .modifiedDate(source.getModifiedDate())
+                .updateBy(source.getUpdateBy())
+                .status(source.getStatus())
                 .build();
     }
 
