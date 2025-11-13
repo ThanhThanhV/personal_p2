@@ -29,8 +29,8 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -221,6 +221,11 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         return getSuggestions(context, search.getKeyword(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ItemSuggestResponse> getWarehouseSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
+        return itemRepo.getItemWarehouseSuggest(context.getCompanyId(), siteId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)

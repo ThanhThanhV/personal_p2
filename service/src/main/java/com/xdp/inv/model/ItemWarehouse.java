@@ -22,11 +22,13 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "item_warehouse_idx_item_id", columnList = "companyId, itemId"),
+        @Index(name = "item_warehouse_idx_item_available", columnList = "companyId, itemId, available"),
         @Index(name = "item_warehouse_idx_warehouse_id", columnList = "companyId, warehouseId"),
         @Index(name = "item_warehouse_idx_site_id", columnList = "companyId, siteId"),
         @Index(name = "item_warehouse_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_idx_item_site_id", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_warehouse_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
         @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)

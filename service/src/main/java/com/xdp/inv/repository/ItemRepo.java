@@ -242,6 +242,35 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
+
+    @Query(value = """
+                    SELECT i.id                                                    AS id,
+                i.pricing_method                                        AS pricingMethod,
+                i.account_id                                            AS accountId,
+                i.code                                                  AS code,
+                i.name                                                  AS name,
+                i.unit                                                  AS unit,
+                ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
+                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouse
+         FROM scm_inv_service.item_warehouse wh
+             Inner  JOIN scm_inv_service.item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and wh.available>0
+             LEFT JOIN LATERAL(
+                 SELECT jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
+                 FROM scm_inv_service.item_warehouse iw) AS warehouse ON TRUE
+             LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+         WHERE wh.company_id = :companyId  and  wh.site_id =:siteId and i.status = 1 and wh.available>0
+           AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+         GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability
+                    """,
+            nativeQuery = true)
+    Page<ItemSuggestResponse> getItemWarehouseSuggest(
+            @Param("companyId") Long companyId,
+            @Param("siteId") Long siteId,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+
     @Query(value = """
             SELECT 
                 i.id                         AS id,
