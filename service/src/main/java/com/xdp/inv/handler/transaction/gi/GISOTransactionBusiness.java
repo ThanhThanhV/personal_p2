@@ -40,6 +40,7 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             InvTransactionDTO inputDTO,
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
+            boolean ignoreUpdate,
             double baseQuantity,
             String baseUnit,
             double oldQuantity,
@@ -47,6 +48,9 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             Long oldItemId,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        if (ignoreUpdate) {
+            return;
+        }
         // Logic dac thu cho GI-SO: validate quantity refCode
         String refCode = inputDTO.getRefCode();
         if (ObjectUtils.isEmpty(refCode)) {

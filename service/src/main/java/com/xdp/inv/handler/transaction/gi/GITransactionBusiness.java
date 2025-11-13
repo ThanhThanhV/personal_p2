@@ -35,6 +35,7 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             InvTransactionDTO inputDTO,
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
+            boolean ignoreUpdate,
             double baseQuantity,
             String baseUnit,
             double oldQuantity,
@@ -42,6 +43,9 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             Long oldItemId,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        if (ignoreUpdate) {
+            return;
+        }
         itemWarehouseService().updateWarehouseQuantity(
                 context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
                 outputDTO, baseUnit, baseQuantity, oldQuantity
