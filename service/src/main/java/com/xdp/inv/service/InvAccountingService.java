@@ -163,7 +163,7 @@ public class InvAccountingService {
         if (isCreditAccount) {
             invTransactionDTO.setDebit(itemAccountId);
         } else {
-            invTransactionDTO.setCredit(account);
+            invTransactionDTO.setCredit(itemAccountId);
         }
     }
 
