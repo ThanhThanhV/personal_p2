@@ -13,7 +13,6 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -155,7 +154,7 @@ public class LotAdjustCalculationStrategy
             }
 
             // Tao ra du lieu cu
-            LotMasterDTO oldDTO = MapperUtils.copy(dto, new LotMasterDTO());
+            LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
             // Dieu chinh So luong & Don gia
             double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity())
@@ -163,6 +162,14 @@ public class LotAdjustCalculationStrategy
                     .orElse(0D);
 
             double quantity = dto.getAvailable() + adjustQty;
+
+            if (quantity > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
+                dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
+            } else if (quantity < 0) {
+                log.error("---> LotAdjustCalculationStrategy().calculate() ---> key: {}, quantity: {}", key, quantity);
+                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
+                return;
+            }
 
             // dto.setQuantity(quantity);
             dto.setAvailable(quantity);
