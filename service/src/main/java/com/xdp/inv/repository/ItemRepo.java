@@ -264,6 +264,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
               AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+              AND (-1 in :itemIds or  i.id  in :itemIds )
             GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
             order by i.code desc
             """,
@@ -276,14 +277,21 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
                                 LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#' 
-                          )
+                          ) and (-1 in :itemIds or  i.id  in :itemIds )
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
+            @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,
             Pageable pageable
     );
+
+
+
+
+
+
 
     @Query(value = """
             SELECT 

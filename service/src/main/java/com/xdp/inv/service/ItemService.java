@@ -225,7 +225,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId, search.getKeyword(), pageable);
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId,search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)

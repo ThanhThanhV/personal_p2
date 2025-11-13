@@ -14,7 +14,6 @@ public interface ItemWarehouseSuggestResponse {
 
     String getCode();
 
-
     String getName();
 
     String getUnit();

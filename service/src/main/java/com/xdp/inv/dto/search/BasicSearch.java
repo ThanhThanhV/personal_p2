@@ -25,6 +25,17 @@ public class BasicSearch {
     @Builder.Default
     private Long id = -1L;
 
+    @Builder.Default
+    private Set<Long> ids=Set.of(-1L);
+
+    public Set<Long> getIds() {
+        if (ids == null) {
+            return Set.of(-1L);
+        }
+        return ids;
+    }
+
+
     public String getKeyword() {
         if (keyword != null && !keyword.isEmpty()) {
             return keyword.toLowerCase();
