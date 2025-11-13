@@ -180,7 +180,7 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/list/site/suggest/{siteId}")
+    @PostMapping("/list/warehouse/suggest/{siteId}")
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseSuggest(
