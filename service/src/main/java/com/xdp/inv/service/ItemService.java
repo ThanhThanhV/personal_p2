@@ -224,8 +224,8 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> getWarehouseSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemWarehouseSuggest(context.getCompanyId(), siteId, search.getKeyword(), pageable);
+    public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId, search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)

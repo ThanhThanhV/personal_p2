@@ -19,4 +19,5 @@ public interface ItemSuggestResponse {
     List<String> getExchanges();
 
 
+
 }

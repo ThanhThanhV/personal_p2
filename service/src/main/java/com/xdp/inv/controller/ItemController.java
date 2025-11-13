@@ -190,7 +190,7 @@ public class ItemController {
             @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getWarehouseSuggest(RequestContext.of(companyId, requester),siteId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(companyId, requester),siteId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
