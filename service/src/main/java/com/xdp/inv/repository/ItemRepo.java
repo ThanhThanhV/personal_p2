@@ -252,18 +252,21 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                        i.name                                                  AS name,
                        i.unit                                                  AS unit,
                        ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
+                       warehouse.site as site,
                        COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses
                     FROM scm_inv_service.item_warehouse wh
-                        Inner  JOIN scm_inv_service.item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1
+                        Inner JOIN scm_inv_service.item  i ON 
+                            wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1 and wh.available > 0
                         LEFT JOIN LATERAL(
-                            SELECT jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                            FROM scm_inv_service.item_warehouse iw) AS warehouse ON TRUE
+                            SELECT sum(iw.available) as site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
+                            FROM scm_inv_service.item_warehouse iw where iw.item_id=i.id and iw.available>0 ) AS warehouse ON TRUE
                         LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-                    WHERE wh.company_id = :companyId   and i.status = 1 and wh.available>0 and wh.site_id= :siteId 
+                    WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
                       AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
-                    GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability 
+                    GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
                     order by i.code desc
-                    """, countQuery = """
+                    """,
+            countQuery = """
                     SELECT COUNT(*)
                     FROM scm_inv_service.item_warehouse wh 
                         inner join scm_inv_service.item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1
