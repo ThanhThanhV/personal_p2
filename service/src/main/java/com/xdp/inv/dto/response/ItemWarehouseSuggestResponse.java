@@ -21,6 +21,7 @@ public interface ItemWarehouseSuggestResponse {
     List<String> getExchanges();
 
     Double getSite();
+
     @JsonRawValue
     String getWarehouses();
 }
