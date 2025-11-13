@@ -250,6 +250,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
+               i.max_on_hand                                           as maxOnHand,
+               i.min_on_hand                                           as minOnHand,
                ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
                warehouse.site as site, 
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses
@@ -262,7 +264,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
               AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
-            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
+            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
             order by i.code desc
             """,
             countQuery = """

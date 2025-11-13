@@ -14,11 +14,16 @@ public interface ItemWarehouseSuggestResponse {
 
     String getCode();
 
+
     String getName();
 
     String getUnit();
 
     List<String> getExchanges();
+
+    Double getMinOnHand();
+
+    Double getMaxOnHand();
 
     Double getSite();
 
