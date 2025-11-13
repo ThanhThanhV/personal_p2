@@ -94,6 +94,11 @@ public class LotAdjustCalculationStrategy
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
 
+            // Neu la giam, ma trong he thong la so - thi ghi nhan lai so duong de tinh toan
+            if (!increase) {
+                tranDTO.setQuantity(Math.abs(tranDTO.getQuantity()));
+            }
+
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
