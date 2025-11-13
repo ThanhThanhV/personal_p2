@@ -7,6 +7,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -33,6 +34,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO inputDTO,
             InvTransactionDTO outputDTO,
             RefTransactionResponse refResponse,
+            boolean ignoreUpdate,
             double baseQuantity,
             String baseUnit,
             double oldQuantity,
@@ -85,6 +87,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         String pricingMethod = itemDTO.getPricingMethod();
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
+        boolean ignoreUpdateLot = false;
 
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
@@ -99,11 +102,16 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, record);
         } else {
+            String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
+            String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
+            ignoreUpdateLot = oldKey.equals(newKey);
+
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
             oldItemId = transaction.getItemId();
             transaction.update(context, record);
         }
+
         transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
@@ -127,16 +135,18 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
-        if (!transaction.isNew()) {
+        if (!transaction.isNew() && !ignoreUpdateLot) {
             refResponse.getDeleteTransactionIds().add(transaction.getId());
             // Thuc hien tru vao kho
             ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
-        // Xu ly lot
+        // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)
         if (isMethodLot) {
-            lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
-                    header, transaction, record.getLotMasterDTOs(), refResponse);
+            if (!ignoreUpdateLot) {
+                lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
+                        header, transaction, record.getLotMasterDTOs(), refResponse);
+            }
         } else {
             double remainQuantity = lotService().processUpdateLot(context, showError, infoMessages,
                     transaction, pricingMethod, baseQuantity, header, refResponse);
@@ -151,7 +161,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
 
         // Goi hook de lop con xu ly them
         afterProcess(
-                context, showError, record, transaction, refResponse, baseQuantity, baseUnit,
+                context, showError, record, transaction, refResponse, ignoreUpdateLot, baseQuantity, baseUnit,
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 
