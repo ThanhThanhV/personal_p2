@@ -104,7 +104,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         } else {
             String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
             String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
-            ignoreUpdateLot = oldKey.equals(newKey);
+            ignoreUpdateLot = oldKey.equals(newKey) && ObjectUtils.isEmpty(record.getLotMasterDTOs());
 
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();

@@ -9,6 +9,7 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -107,7 +108,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     List<InvAccountingDTO> invAccountingDTOs;
 
-    List<LotMasterDTO> lotMasterDTOs;
+    @Builder.Default
+    List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
                              Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
