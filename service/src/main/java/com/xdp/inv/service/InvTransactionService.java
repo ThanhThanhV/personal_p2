@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.dto.request.InvTransactionDoRequest;
-import com.xdp.inv.dto.request.InvTransactionGrRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
@@ -19,10 +18,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
-import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
-import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
-import com.xdp.scm_po.sdk.dto.request.GrRequest;
-import com.xdp.scm_po.sdk.dto.response.GrResponse;
 import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import com.xdp.scm_so.sdk.dto.request.DoRequest;
@@ -49,9 +44,6 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @Service
 @Slf4j
 public class InvTransactionService {
-
-    @Autowired
-    private SharedGrTransactionAPI sharedGrTransactionAPI;
 
     @Autowired
     private SharedDoTransactionAPI sharedDoTransactionAPI;
@@ -276,242 +268,6 @@ public class InvTransactionService {
         }
 
         return InvTransactionResponse.of(invTransaction, item, accounts);
-    }
-
-    /**
-     * Luu danh sach Inv Transaction Nhap kho tu nguon PO
-     */
-    @Transactional
-    public InfoResponse processSaveByGR(RequestContext context, Long invHeaderId, boolean showError, List<InvTransactionGrRequest> requests) {
-        if (ObjectUtils.isEmpty(requests)) {
-            throw new BusinessException(ValidationCode.request_required);
-        }
-
-        InfoResponse response = InfoResponse.builder().error(false).build();
-        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
-
-        InvHeader invHeader = invHeaderRepo
-                .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
-                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderId));
-
-        // Chi cho phep thao tac voi Tao moi
-        if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
-            throw new BusinessException(ValidationCode.not_support_state);
-        }
-
-        Map<Long, InvTransactionGrRequest> headerRequestByMap = new HashMap<>();
-        Map<Long, InvTransactionGrRequest> transactionRequestByMap = new HashMap<>();
-
-        requests.forEach(request -> {
-            if (ObjectUtils.isEmpty(request.getId())) {
-                throw new BusinessException(ValidationCode.transaction_validate_not_blank_id);
-            }
-            if (ObjectUtils.isEmpty(request.getType())) {
-                throw new BusinessException(ValidationCode.transaction_validate_not_blank_type);
-            }
-
-            if ("HEADER".equalsIgnoreCase(request.getType())) {
-                headerRequestByMap.put(request.getId(), request);
-            } else if ("ITEM".equalsIgnoreCase(request.getType())) {
-                transactionRequestByMap.put(request.getId(), request);
-            }
-        });
-
-        GrRequest grRequest = GrRequest
-                .builder()
-                .headerIds(headerRequestByMap.keySet())
-                .transactionIds(transactionRequestByMap.keySet())
-                .build();
-        GrResponse grResponse = sharedGrTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), grRequest);
-
-        List<GrTransactionDTO> allDTOs = new ArrayList<>();
-        if (ObjectUtils.isNotEmpty(grResponse.getListByHeaderIds())) {
-            allDTOs.addAll(grResponse.getListByHeaderIds());
-        }
-        if (ObjectUtils.isNotEmpty(grResponse.getListByTransactionIds())) {
-            allDTOs.addAll(grResponse.getListByTransactionIds());
-        }
-
-        if (ObjectUtils.isEmpty(allDTOs)) {
-            throw new BusinessException(ValidationCode.not_found_data_save);
-        }
-
-        Set<String> grCodes = new HashSet<>();
-        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
-
-        for (GrTransactionDTO dto : allDTOs) {
-            if (ObjectUtils.isNotEmpty(dto.getCode())) grCodes.add(dto.getCode());
-
-            ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
-                    .itemId(dto.getItemId())
-                    .unit(dto.getUnit())
-                    .quantity(dto.getQuantity())
-                    .build();
-            itemBaseDTOByMap.put(dto.getCode(), itemBaseDTO);
-        }
-
-        // Lay du lieu ItemDTO
-        Map<Long, ItemDTO> itemDTOByMap = itemCacheService.getMapDTOByIds(context, null);
-
-        // Du lieu hien tai
-        Map<String, InvTransaction> existTransactionByMap = new HashMap<>();
-        invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeaderId).forEach(transaction -> {
-            String refCode = transaction.getRefCode();
-            String key = StringUtils.buildMultiKey(invHeaderId, refCode);
-            existTransactionByMap.put(key, transaction);
-        });
-
-        // Du lieu o noi khac
-        Map<String, Double> quantityUsedInGRByMap = new HashMap<>();
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), grCodes, invHeader.getId())
-                .forEach(transaction -> {
-                    String refCode = transaction.getRefCode();
-                    Long itemId = transaction.getItemId();
-
-                    ItemDTO itemDTO = itemDTOByMap.getOrDefault(itemId, new ItemDTO());
-
-                    // Quy doi so luong
-                    Double baseQuantity = transaction.getQuantity();
-                    if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
-                        baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
-
-                        // Kiem tra du lieu quy doi
-                        if (baseQuantity == null || baseQuantity == 0) {
-                            handleInfoMessages(
-                                    showError, infoMessages, transaction.getId(), "quantity",
-                                    ValidationCode.transaction_validate_not_found_quantity_exchange
-                            );
-                            return;
-                        }
-                    }
-
-                    if (ObjectUtils.isNotEmpty(refCode)) {
-                        quantityUsedInGRByMap.merge(refCode, baseQuantity, Double::sum);
-                    }
-                });
-
-        // Du lieu cap nhap sang ben Lenh nhap kho
-        Map<String, Double> updateGRByMap = new HashMap<>();
-
-        // Xu ly lay ra nhung thang chua co de them moi
-        for (GrTransactionDTO dto : allDTOs) {
-            Long id = dto.getId();
-            String code = dto.getCode();
-            Long itemId = dto.getItemId();
-            String key = StringUtils.buildMultiKey(invHeaderId, code);
-
-            // So luong cu
-            Double oldQuantity = 0.0;
-            String oldUnit = null;
-            Long oldItemId = null;
-
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(itemId, new ItemDTO());
-            if (ObjectUtils.isEmpty(itemDTO.getId())) {
-                handleInfoMessages(
-                        showError, infoMessages, id, "item",
-                        ValidationCode.item_validate_not_found
-                );
-            }
-
-            InvTransactionGrRequest req = headerRequestByMap.getOrDefault(dto.getGrHeaderId(),
-                    transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionGrRequest()));
-
-            BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
-            BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
-            BigDecimal totalAmount = quantity.multiply(unitCost);
-
-            InvTransaction invTransaction = existTransactionByMap.get(key);
-            if (ObjectUtils.isEmpty(invTransaction)) {
-                String itemCode = Optional.of(itemDTO.getCode()).orElse(null);
-                String invCode = generateCode(context, invHeader);
-
-                invTransaction = InvTransaction.build(
-                        context, invHeader, dto, itemCode,
-                        quantity, unitCost, totalAmount, invCode
-                );
-
-                // 1 lan nua Validate du lieu
-                validateConfirm(showError, infoMessages, invTransaction);
-            } else {
-                oldItemId = invTransaction.getItemId();
-                oldUnit = invTransaction.getUnit();
-                oldQuantity = invTransaction.getQuantity();
-                invTransaction.setQuantity(quantity.doubleValue());
-                invTransaction.setUnitCost(unitCost.doubleValue());
-                invTransaction.setTotalAmount(totalAmount);
-            }
-
-            double grQuantity = dto.getQuantity();
-            String grUnit = dto.getUnit();
-            Long grItemId = dto.getItemId();
-
-            // Hang hoa trong lenh nhap
-            ItemDTO grItemDTO = itemDTOByMap.get(grItemId);
-            Map<String, Double> grItemExchangeByMap = UnitConverter.convertAll(grItemDTO, grUnit, grQuantity);
-            double baseGrQuantity = grItemExchangeByMap.getOrDefault(grItemDTO.getUnit(), 0.0);
-
-            // Hang hoa cu
-            double baseOldQuantity = 0.0;
-            ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-            if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
-                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
-                baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
-            }
-
-            // Hang hoa moi
-            double baseNewQuantity = 0.0;
-            if (ObjectUtils.isNotEmpty(itemDTO.getId())) {
-                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(itemDTO, dto.getUnit(), quantity.doubleValue());
-                baseNewQuantity = newItemExchangeByMap.getOrDefault(itemDTO.getUnit(), 0.0);
-            }
-
-            // Xu ly Update Quantity cho Lenh nhap kho GR
-            ValidateUtils.validateAndUpdateQuantity(
-                    showError,
-                    infoMessages,
-                    id,
-                    code,
-                    baseNewQuantity,
-                    baseOldQuantity,
-                    baseGrQuantity,
-                    quantityUsedInGRByMap,
-                    updateGRByMap,
-                    ValidationCode.transaction_validate_check_value_gr_quantity_exceed
-            );
-
-            // Kiem tra lai cho chac chan
-            if (ObjectUtils.isEmpty(invTransaction.getItemCode())) {
-                handleInfoMessages(
-                        showError, infoMessages, id, "item",
-                        ValidationCode.inv_header_validate_required_item_id
-                );
-            }
-
-            existTransactionByMap.put(dto.getCode(), invTransaction);
-        }
-
-        if (ObjectUtils.isNotEmpty(infoMessages)) {
-            response.setError(true);
-            response.setInfoMessages(infoMessages);
-            return response;
-        }
-
-        // Tinh tong
-        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
-        invHeader.setTotalAmount(invTotalAmount.doubleValue());
-
-        // Save
-        invHeaderRepo.save(invHeader);
-        invTransactionRepo.saveAll(existTransactionByMap.values());
-
-        // Cap nhap da dung trong kho cua lenh GR Transaction
-        if (ObjectUtils.isNotEmpty(updateGRByMap)) {
-            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateGRByMap, itemBaseDTOByMap, itemDTOByMap);
-            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
-        }
-
-        return response;
     }
 
     /**

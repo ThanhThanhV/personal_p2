@@ -1,7 +1,6 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvTransactionDoRequest;
-import com.xdp.inv.dto.request.InvTransactionGrRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.InvTransactionV2Service;
@@ -79,21 +78,6 @@ public class InvTransactionController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invTransactionV2Service.processSave(RequestContext.of(cid, uid), invHeaderId, request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PutMapping("/process-save/by-gr/{invHeaderId}")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveByGR(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
-            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
-            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionGrRequest> requests) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.processSaveByGR(RequestContext.of(cid, uid), invHeaderId, showError, requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

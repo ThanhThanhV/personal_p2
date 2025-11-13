@@ -68,7 +68,7 @@ public class ItemService {
 
     @Transactional
     public Item create(RequestContext context, ItemRequest request) {
-        validateItemRequest(context, request);
+        validate(context, request, null);
         // Generate code using new architecture
         String code = ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
         request.setCode(code);
@@ -94,7 +94,7 @@ public class ItemService {
     @Transactional
     public Item update(RequestContext context, Long id, ItemRequest request) {
         Item existingItem = findById(context, id);
-        validateItemRequest(context, request);
+        validate(context, request, existingItem);
         // Update item properties
         existingItem.updateFrom(context, request);
         Item updatedItem = itemRepo.save(existingItem);
@@ -481,8 +481,21 @@ public class ItemService {
         }
     }
 
+    private void validate(RequestContext context, ItemRequest request, Item entity) {
+        validateBase(request);
+        validateCategories(context, request);
 
-    private void validateItemRequest(RequestContext context, ItemRequest request) {
+        if (ObjectUtils.isNotEmpty(entity)) {
+            if (!Objects.equals(entity.getCode(), request.getCode())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_change_code);
+            }
+            if (!Objects.equals(entity.getUnit(), request.getUnit())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_change_unit);
+            }
+        }
+    }
+
+    private void validateBase(ItemRequest request) {
         if (StringUtils.isEmpty(request.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
         }
@@ -504,9 +517,6 @@ public class ItemService {
         if (request.getMinOnHand() > request.getMaxOnHand()) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
         }
-
-        // Additional business validations can be added here
-        validateCategories(context, request);
     }
 
     private void validateCategories(RequestContext context, ItemRequest request) {
