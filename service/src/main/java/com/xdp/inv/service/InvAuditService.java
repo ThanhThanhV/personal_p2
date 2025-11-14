@@ -3,8 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.ItemAuditDetail;
@@ -17,8 +15,10 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -220,10 +220,17 @@ public class InvAuditService {
      * Lấy danh sách InvAuditDetail theo auditId
      */
     @Transactional(readOnly = true)
-    public Page<ItemAuditDetail> getAuditDetails(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
+    public Page<ItemAuditDetail> getBySearch(RequestContext context, Long auditId, InvAuditDetailSearch search, Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
-        InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        return invAuditDetailRepo.findByCompanyIdAndAuditId(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+        invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        return invAuditDetailRepo.getBySearch(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemAuditDetail> getByList(RequestContext context, Long auditId, InvAuditDetailSearch search) {
+        log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
+        invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+        return invAuditDetailRepo.getByList(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus()).toList();
     }
 
     @Transactional

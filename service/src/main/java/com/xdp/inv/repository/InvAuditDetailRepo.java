@@ -51,7 +51,7 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
                  AND (-1 = :status OR detail.status = :status)
             ORDER BY detail.itemCode
             """)
-    Page<ItemAuditDetail> findByCompanyIdAndAuditId(
+    Page<ItemAuditDetail> getBySearch(
             @Param("companyId") Long companyId,
             @Param("auditId") Long auditId,
             @Param("lotCode") String lotCode,
@@ -59,6 +59,44 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
             @Param("state") String state,
             @Param("status") Integer status,
             Pageable pageable
+    );
+
+    @Query("""
+              SELECT detail.id AS id,
+                     detail.auditId AS auditId,
+                     detail.itemId AS itemId,
+                     item.name AS itemName,
+                     item.minOnHand AS minOnHand,
+                     item.maxOnHand AS maxOnHand,
+                     detail.lotId AS lotId,
+                     detail.itemCode AS itemCode,
+                     detail.lotCode AS lotCode,
+                     detail.auditQuantity AS auditQuantity,
+                     detail.available AS available,
+                     detail.discrepancy AS discrepancy,
+                     detail.reason AS reason,
+                     detail.state AS state,
+                     detail.unit AS unit,
+                     detail.totalAmount AS totalAmount,
+                     detail.unitCost AS unitCost,
+                     detail.status AS status
+                FROM InvAuditDetail detail
+                INNER JOIN Item item ON detail.itemId = item.id
+               WHERE detail.companyId = :companyId
+                 AND detail.auditId = :auditId
+                 AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
+                 AND (:itemCode = '#' OR detail.itemCode LIKE CONCAT('%', :itemCode, '%'))
+                 AND (:state = '#' OR detail.state = :state)
+                 AND (-1 = :status OR detail.status = :status)
+            ORDER BY detail.itemCode
+            """)
+    Stream<ItemAuditDetail> getByList(
+            @Param("companyId") Long companyId,
+            @Param("auditId") Long auditId,
+            @Param("lotCode") String lotCode,
+            @Param("itemCode") String itemCode,
+            @Param("state") String state,
+            @Param("status") Integer status
     );
 
     @Modifying
