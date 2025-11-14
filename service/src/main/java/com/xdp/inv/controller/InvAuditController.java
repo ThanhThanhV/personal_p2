@@ -161,7 +161,7 @@ public class InvAuditController {
      */
     @PostMapping("/details/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getAuditDetails(
+    public ResponseEntity<?> getBySearch(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
             @RequestHeader("uid") String requester,
             @PathVariable("id") Long auditId,
@@ -169,9 +169,24 @@ public class InvAuditController {
             Pageable pageable) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.getAuditDetails(
+            return ResponseUtils.handlerSuccess(invAuditService.getBySearch(
                     RequestContext.of(companyId, requester),
                     auditId, search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/details/{id}/list")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByList(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long auditId,
+            @Parameter(description = "Payload Search") @RequestBody InvAuditDetailSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.getByList(RequestContext.of(cid, uid), auditId, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
