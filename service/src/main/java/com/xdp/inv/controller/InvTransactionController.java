@@ -83,7 +83,7 @@ public class InvTransactionController {
         }
     }
 
-    @PutMapping("/process-save/by-do/{invHeaderId}")
+    /*@PutMapping("/process-save/by-do/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
     public ResponseEntity<?> processSaveByDO(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -96,7 +96,7 @@ public class InvTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item transaction")
@@ -256,7 +256,7 @@ public class InvTransactionController {
         }
     }
 
-    @PutMapping("/delete-by")
+    /*@PutMapping("/delete-by")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> deleteBy(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -269,6 +269,6 @@ public class InvTransactionController {
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
-    }
+    }*/
 
 }

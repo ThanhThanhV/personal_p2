@@ -273,7 +273,7 @@ public class InvTransactionService {
     /**
      * Luu danh sach Inv Transaction Xuat kho ban hang tu nguon SO
      */
-    @Transactional
+    /*@Transactional
     public InfoResponse processSaveByDO(RequestContext context, Long invHeaderId, boolean showError, List<InvTransactionDoRequest> requests) {
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ValidationCode.request_required);
@@ -541,12 +541,12 @@ public class InvTransactionService {
             );
 
             // Cap nhap so luong kho
-            /*itemWarehouseService.updateWarehouseQuantity(
+            *//*itemWarehouseService.updateWarehouseQuantity(
                     context, showError, infoMessages, itemWarehouseByMap, invTransaction.getId(),
                     baseUnit, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
                     baseQuantity, oldQuantity,
                     itemWarehouseHistories
-            );*/
+            );*//*
 
             // Cap nhap so luong Lot
             double remainQuantity = lotService.processUpdateLot(
@@ -583,9 +583,9 @@ public class InvTransactionService {
         // Save List Lot Master
         // lotMasterRepo.saveAll(lotMasters);
         // Save List Lot History
-        /*if (ObjectUtils.isNotEmpty(lotHistories)) {
+        *//*if (ObjectUtils.isNotEmpty(lotHistories)) {
             lotHistoryRepo.saveAll(lotHistories);
-        }*/
+        }*//*
         // Save List Lot Transaction
         if (ObjectUtils.isNotEmpty(lotTransactions)) {
             lotTransactionRepo.saveAll(lotTransactions);
@@ -593,9 +593,9 @@ public class InvTransactionService {
         // Save List Item Warehouse
         itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
         // Save List Item Warehouse History
-        /*if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
+        *//*if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
             itemWarehouseHistoryRepo.saveAll(itemWarehouseHistories);
-        }*/
+        }*//*
         // Save List Inv Transaction
         invTransactionRepo.saveAll(existTransactionByMap.values());
 
@@ -606,7 +606,7 @@ public class InvTransactionService {
         }
 
         return response;
-    }
+    }*/
 
     /*@Transactional
     public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionDTO> transactionRequests) {
@@ -705,7 +705,7 @@ public class InvTransactionService {
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
     }
 
-    @Transactional
+    /*@Transactional
     public void deleteBy(RequestContext context, Set<Long> ids) {
         if (ObjectUtils.isEmpty(ids)) {
             throw new BusinessException(ValidationCode.request_required);
@@ -813,7 +813,7 @@ public class InvTransactionService {
 
         // Xoa du lieu Transaction
         invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), ids);
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {

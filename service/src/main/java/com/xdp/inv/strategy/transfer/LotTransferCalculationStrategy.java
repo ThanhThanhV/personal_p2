@@ -153,7 +153,7 @@ public class LotTransferCalculationStrategy
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSiteDTO
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
+        // Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay du lieu va Map LotMaster
         Map<String, LotMasterDTO> lotMasterDTOByMap = getLotMasterDTOByMap(context, lotIds, itemIds, siteIds, warehouseIds);

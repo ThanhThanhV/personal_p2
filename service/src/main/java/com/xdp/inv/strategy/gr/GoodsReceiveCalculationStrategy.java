@@ -8,7 +8,6 @@ import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -70,11 +69,12 @@ public class GoodsReceiveCalculationStrategy
 
         // Lay du lieu InvTransaction
         List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId())
+                .getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId(), true)
                 .toList();
 
         if (invTransactions.isEmpty()) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            // return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            return result;
         }
 
         for (InvTransactionDTO tranDTO : invTransactions) {

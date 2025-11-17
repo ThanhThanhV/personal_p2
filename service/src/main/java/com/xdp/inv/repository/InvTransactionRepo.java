@@ -514,6 +514,32 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.updateBy, trans.version, trans.status
             )
             FROM InvTransaction trans
+                INNER JOIN Item it ON it.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+            WHERE trans.companyId = :cid
+              AND it.status = 1
+              AND trans.invHeaderId = :invHeaderId
+              AND (it.stock IS NOT NULL AND it.stock = :stock)
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invHeaderId") Long invHeaderId,
+            @Param("stock") Boolean stock
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.invHeaderId, trans.lotId,
+                trans.itemId, trans.itemCode, it.unit, it.shelfLife, it.pricingMethod, header.transCode, header.transType,
+                header.transaction, header.transDate, trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, trans.locationCode, trans.quantity,
+                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
                 JOIN InvHeader header ON header.id = trans.invHeaderId
                 INNER JOIN Item it ON it.id = trans.itemId
             WHERE trans.companyId = :cid
