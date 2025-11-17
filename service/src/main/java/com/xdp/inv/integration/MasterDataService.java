@@ -38,8 +38,6 @@ public class MasterDataService {
         CURRENCY("/unit/list?type=currency&status=1"),
         ACCOUNTING("/erp/account/list?status=1"),
         PERIOD_BY_DATE("/erp/period/get-period-by-date");
-
-
         final String path;
 
         ContextPath(String path) {

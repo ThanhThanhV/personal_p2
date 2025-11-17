@@ -5,6 +5,8 @@ import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -62,5 +64,17 @@ public class ItemExchange extends PersistableEntity<Long> {
         this.setStatus(status);
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
+    }
+
+    public ItemExchangeDTO toItemExchangeDto() {
+        return ItemExchangeDTO.builder()
+                .id(id)
+                .itemId(itemId)
+                .companyId(companyId)
+                .rate(rate)
+                .fromUnit(fromUnit)
+                .toUnit(toUnit)
+                .lock(lock)
+                .build();
     }
 }

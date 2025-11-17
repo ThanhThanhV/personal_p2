@@ -30,6 +30,10 @@ import java.util.Date;
         @Index(name = "inv_header_idx_trans_code", columnList = "companyId, transCode"),
         @Index(name = "inv_header_idx_code", columnList = "companyId, code"),
         @Index(name = "inv_header_idx_status", columnList = "companyId, status"),
+        @Index(name = "inv_header_idx_period", columnList = "companyId, period"),
+        @Index(name = "inv_header_idx_trans_type", columnList = "companyId, transType"),
+
+
         @Index(name = "inv_header_idx_transaction", columnList = "companyId, transaction"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)

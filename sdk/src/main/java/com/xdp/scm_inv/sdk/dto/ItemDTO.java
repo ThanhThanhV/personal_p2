@@ -8,12 +8,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-@Setter
-@Getter
+@EqualsAndHashCode(callSuper = true)
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@Data
 // Hang hoa
 public class ItemDTO extends XDPBaseDTO {
 
@@ -51,9 +51,10 @@ public class ItemDTO extends XDPBaseDTO {
 
     // Ton kho an toan
     Long safetyStock;
-
+    Boolean stock;
     // So ngay hang ton kho
     Integer shelfLife;
+
 
     // Muc ton kho nho nhat
     Integer minOnHand;
@@ -95,5 +96,6 @@ public class ItemDTO extends XDPBaseDTO {
         this.accountId = accountId;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
+
 
 }

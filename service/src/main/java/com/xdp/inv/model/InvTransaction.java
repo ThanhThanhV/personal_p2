@@ -34,6 +34,7 @@ import java.util.Optional;
         @Index(name = "inv_transaction_idx_state", columnList = "companyId, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
         @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)

@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.io.Serializable;
+import java.util.Map;
 
 @Data
 @NoArgsConstructor
@@ -17,6 +18,8 @@ public class BaseCategory implements Serializable {
     private String code;
     private String name;
     private String type;
+    private Long parentId;
+    private Map<String,Object> props;
     private Integer status;
 
     public static BaseCategory of(Category category) {

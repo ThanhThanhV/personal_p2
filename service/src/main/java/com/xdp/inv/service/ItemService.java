@@ -25,8 +25,10 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -63,6 +65,8 @@ public class ItemService {
     private final SupportService supportService;
     private final ItemCacheService itemCacheService;
 
+    private final ItemClient itemClient;
+
 
     // =============== CRUD Operations ===============
 
@@ -78,17 +82,20 @@ public class ItemService {
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
         // Send event notification
-        sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
+        ItemDTO itemDTO = savedItem.toItemDto();
         if (request.getExchanges() != null) {
-            createExchange(context, item, request.getExchanges());
+            List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
+            itemDTO = savedItem.toItemDto(exchanges);
         }
+        itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
+        sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
         return savedItem;
     }
 
-    public void createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
+    public List<ItemExchange> createExchange(RequestContext context, Item item, List<ItemExchangeRequest> exchanges) {
         exchangeRepo.removeAllByItem(item.getCompanyId(), item.getId());
-        exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
+        return exchangeRepo.saveAll(ItemExchange.of(context, item, exchanges));
     }
 
     @Transactional
@@ -100,11 +107,19 @@ public class ItemService {
         Item updatedItem = itemRepo.save(existingItem);
         // Send event notification
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
+
+        List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
-            createExchange(context, updatedItem, request.getExchanges());
+            itemExchanges = createExchange(context, updatedItem, request.getExchanges());
+        }
+        ItemDTO itemDTO = null;
+        if (itemExchanges != null && !itemExchanges.isEmpty()) {
+            itemDTO = updatedItem.toItemDto(itemExchanges);
+        } else {
+            itemDTO = updatedItem.toItemDto();
         }
         log.info("Updated item: {}", id);
-
+        itemClient.putCache(context, List.of(itemDTO));
         // Xoa du lieu cache di
         itemCacheService.invalidateCache(context, id);
 
@@ -121,7 +136,7 @@ public class ItemService {
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
 
         log.info("Changed status for item: {} to status: {}", id, status);
-
+        itemClient.removeCache(context, Set.of(id));
         // Xoa du lieu cache di
         itemCacheService.invalidateCache(context, id);
 
@@ -225,7 +240,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemWarehouseSuggestResponse> getSiteSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId,search.getIds(), search.getKeyword(), pageable);
+        return itemRepo.getItemSiteSuggest(context.getCompanyId(), siteId, search.getIds(), search.getKeyword(), pageable);
     }
 
     @Transactional(readOnly = true)
@@ -530,9 +545,15 @@ public class ItemService {
 
         if (!categoryIds.isEmpty()) {
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
-            Set<Long> foundIds = categories.stream().map(BaseCategory::getId).collect(Collectors.toSet());
-
-            categoryIds.removeAll(foundIds);
+            Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
+            if(found.containsKey(request.getGoodsTypeId())){
+                BaseCategory category = found.get(request.getGoodsTypeId());
+                if(category.getProps()!=null && !category.getProps().isEmpty()){
+                    Boolean stock= new JsonObject(category.getProps()).getBoolean("stock",false);
+                    request.setStock(stock);
+                }
+            }
+            categoryIds.removeAll(found.keySet());
             if (!categoryIds.isEmpty()) {
                 log.warn("Referenced categories not found: {}", categoryIds);
                 throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);

@@ -7,6 +7,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -14,6 +17,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
+import java.util.List;
 import java.util.Map;
 
 @Entity
@@ -74,6 +78,7 @@ public class Item extends PersistableEntity<Long> {
     private String accountId;
     private Double lastCost;
     private Double standardCost;
+    private Boolean stock;
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
@@ -94,6 +99,7 @@ public class Item extends PersistableEntity<Long> {
                 .description(dto.getDescription())
                 .unit(dto.getUnit())
                 .sku(dto.getSku())
+                .stock(dto.getStock())
                 .standardCost(dto.getStandardCost())
                 .leadTime(dto.getLeadTime())
                 .safetyStock(dto.getSafetyStock())
@@ -119,6 +125,7 @@ public class Item extends PersistableEntity<Long> {
         this.setMinOnHand(request.getMinOnHand());
         this.setMaxOnHand(request.getMaxOnHand());
         this.setSku(request.getCode());
+        this.setStock(request.getStock());
         this.setAccountId(request.getAccountId());
         this.setGoodsOriginId(request.getGoodsOriginId());
         this.setGoodsTypeId(request.getGoodsTypeId());
@@ -145,5 +152,43 @@ public class Item extends PersistableEntity<Long> {
             return this.code.trim().toUpperCase();
         }
         return null;
+    }
+
+    public ItemDTO toItemDto(){
+        return ItemDTO.builder()
+                .id(id)
+                .code(code)
+                .sku(sku)
+                .name(name)
+                .description(description)
+                .unit(unit)
+                .goodsTypeId(goodsTypeId)
+                .goodsOriginId(goodsOriginId)
+                .goodsGroupId(goodsGroupId)
+                .goodsPropertyId(goodsPropertyId)
+                .pricingMethod(pricingMethod)
+                .standardCost(standardCost)
+                .leadTime(leadTime)
+                .safetyStock(safetyStock)
+                .shelfLife(shelfLife)
+                .stock(getStock())
+                .minOnHand(minOnHand)
+                .maxOnHand(maxOnHand)
+                .accountId(accountId)
+                .attributes(attributes)
+                .companyId(getCompanyId())
+                .version(getVersion())
+                .createDate(getCreateDate())
+                .createBy(getCreateBy())
+                .modifiedDate(getModifiedDate())
+                .updateBy(getUpdateBy())
+                .status(getStatus())
+                .build();
+    }
+    public ItemDTO toItemDto(List<ItemExchange> exchanges){
+        List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDto).toList();
+        ItemDTO itemDto = toItemDto();
+        itemDto.setItemExchangeDTOs(itemExchangeDTOs);
+        return itemDto;
     }
 }

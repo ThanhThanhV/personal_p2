@@ -21,6 +21,7 @@ public class CategoryRequest {
     private String code;
     private String type;
     private Map<String, Object> locale;
+    private Map<String,Object> props;
     private String description;
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;

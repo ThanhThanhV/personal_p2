@@ -42,10 +42,14 @@ public class Category extends PersistableEntity<Long> {
     private String name;
     private String code;
     private Long parentId;
+
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> locale;
-    //person, material, function...
+
+    @Convert(converter = HashMapConverter.class)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> props;
 
     @Column(columnDefinition = "text")
     private String description;
@@ -63,6 +67,7 @@ public class Category extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .parentId(dto.getParentId())
                 .locale(dto.getLocale())
+                .props(dto.getProps())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
@@ -83,6 +88,7 @@ public class Category extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .parentId(dto.getParentId())
+                .props(dto.getProps())
                 .locale(dto.getLocale())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
@@ -108,6 +114,9 @@ public class Category extends PersistableEntity<Long> {
         this.setDescription(request.getDescription());
         this.setLocale(request.getLocale());
         this.setUpdateBy(context.getRequester());
+        this.setParentId(request.getParentId());
+        this.setProps(request.getProps());
+        this.setLocale(request.getLocale());
         this.setModifiedDate(context.getRequestTime());
         this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
     }

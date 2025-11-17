@@ -11,11 +11,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class SharedItemAPI extends XDPAbstractApiClient {
 
-    @Value("${nspace.service.scm-inv.URL:nothing}")
+    @Value("${nspace.service.scm-inv.URL:}")
     private String scmInvServiceURL;
 
     @Value("${nspace.service.scm-inv.key:nothing}")
@@ -29,7 +30,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public List<ItemDTO> getByIds(Long cid, String uid, List<Long> ids) {
+    public List<ItemDTO> getByIds(Long cid, String uid, Set<Long> ids) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-ids")
@@ -39,7 +40,7 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
-    public List<ItemDTO> getByCodes(Long cid, String uid, List<String> codes) {
+    public List<ItemDTO> getByCodes(Long cid, String uid, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-codes")

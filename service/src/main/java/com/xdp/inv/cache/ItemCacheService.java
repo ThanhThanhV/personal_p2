@@ -48,7 +48,6 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
     @Override
     protected List<ItemDTO> getFromDbByIds(RequestContext context, List<Long> ids) {
         if (ObjectUtils.isEmpty(ids)) return Collections.emptyList();
-
         Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeCacheService
                 .getListByIds(context, ids)
                 .stream()
