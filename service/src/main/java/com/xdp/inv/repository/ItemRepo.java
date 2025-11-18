@@ -144,7 +144,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
-                    it.leadTime, it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
@@ -159,7 +159,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
-                    it.leadTime, it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
@@ -178,7 +178,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
-                    it.leadTime, it.safetyStock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )

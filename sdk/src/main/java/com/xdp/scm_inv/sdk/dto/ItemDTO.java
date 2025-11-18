@@ -51,10 +51,12 @@ public class ItemDTO extends XDPBaseDTO {
 
     // Ton kho an toan
     Long safetyStock;
+
+    // Luu kho
     Boolean stock;
+
     // So ngay hang ton kho
     Integer shelfLife;
-
 
     // Muc ton kho nho nhat
     Integer minOnHand;
@@ -73,7 +75,7 @@ public class ItemDTO extends XDPBaseDTO {
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost,
-                   Integer leadTime, Long safetyStock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -90,6 +92,7 @@ public class ItemDTO extends XDPBaseDTO {
         this.standardCost = standardCost;
         this.leadTime = leadTime;
         this.safetyStock = safetyStock;
+        this.stock = stock;
         this.shelfLife = shelfLife;
         this.minOnHand = minOnHand;
         this.maxOnHand = maxOnHand;
