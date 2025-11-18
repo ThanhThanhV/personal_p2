@@ -7,7 +7,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -25,7 +24,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     // private static final int MAX_BATCH = 5000;
 
     @Override
-    public BusinessTransactionResponse processBusiness(
+    public void processBusiness(
             RequestContext context,
             InvHeader header,
             TransactionRequest<H> request,
@@ -66,7 +65,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             }
         });*/
 
-        return BusinessTransactionResponse.builder()
+        /*return BusinessTransactionResponse.builder()
                 .invTransactionDTOMap(refResponse.getInvTransactionDTOMap())
                 .lotTransactionDTOMap(refResponse.getLotTransactionDTOMap())
                 .itemWarehouseDTOMap(refResponse.getItemWarehouseDTOMap())
@@ -76,7 +75,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                 .updateOtherByMap(refResponse.getUpdateOtherByMap())
                 .invAccountingDTOs(refResponse.getInvAccountingDTOs())
                 .deleteTransactionIds(refResponse.getDeleteTransactionIds())
-                .build();
+                .build();*/
     }
 
     private void processBatch(

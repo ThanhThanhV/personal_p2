@@ -1,3 +1,4 @@
+/*
 package com.xdp.scm_inv.sdk.dto.response;
 
 import com.xdp.scm_inv.sdk.dto.*;
@@ -58,3 +59,4 @@ public class BusinessTransactionResponse {
     Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
 
 }
+*/

@@ -4,7 +4,6 @@ import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
@@ -14,11 +13,11 @@ import com.xdp.inv.service.LotTransactionService;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
@@ -28,8 +27,9 @@ import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
-import java.util.*;
-import java.util.stream.Collectors;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Component
@@ -144,10 +144,10 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
     }
 
     @Override
-    protected void postPersist(RequestContext context, Connection connection, BusinessTransactionResponse response) throws Exception {
+    protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
         /*if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
             Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
-                    response.getUpdateOtherByMap(), response.getItemBaseDTOMap(), response.getItemDTOMap()
+                    refResponse.getUpdateOtherByMap(), refResponse.getItemBaseDTOMap(), refResponse.getItemDTOMap()
             );
             sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }*/
