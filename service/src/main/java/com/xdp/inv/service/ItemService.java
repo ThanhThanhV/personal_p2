@@ -161,32 +161,76 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public ItemDTO getById(RequestContext context, Long id) {
-        Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
-        List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(context.getCompanyId(), id);
-        return item.toItemDto(exchanges);
+        List<ItemDTO> items = getByIds(context, Set.of(id));
+        if (items == null || items.isEmpty()) {
+            return null;
+        }
+        return items.getFirst();
     }
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
-        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeRepo
-                .getItemExchangeDTOByIds(context.getCompanyId(), ids)
-                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
-
-        return itemRepo.getItemDTOByIds(context.getCompanyId(), ids)
-                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
-                .toList();
+        return getListByIds(context,ids);
     }
+
+
+    @Transactional(readOnly = true)
+    public List<ItemDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        return new ArrayList<>(getMapByIds(context, ids).values());
+    }
+
+    public Map<Long, ItemDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        Map<Long, ItemDTO> results = new ConcurrentHashMap<>();
+        if (ids == null || ids.isEmpty()) {
+            return results;
+        }
+        Set<Long> finds  = new HashSet<>(ids);
+        Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
+        if (cached != null && !cached.isEmpty()) {
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
+        }
+        if (finds.isEmpty()) {
+            return results;
+        }
+        Map<Long, List<ItemExchangeDTO>> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), new HashSet<>(finds)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+        Map<Long, ItemDTO> miss = itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(finds)).peek(
+                item -> {
+                    item.setItemExchangeDTOs(exchanges.getOrDefault(item.getId(), Collections.emptyList()));
+                }
+        ).collect(Collectors.toMap(ItemDTO::getId, item -> item));
+        if(!exchanges.isEmpty()) {
+            itemClient.putCache(context, miss.values().stream().toList());
+        }
+
+        results.putAll(miss);
+        return results;
+    }
+
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
-        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeRepo
-                .getItemExchangeDTOByCodes(context.getCompanyId(), codes)
-                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
-
-        return itemRepo.getItemDTOByCodes(context.getCompanyId(), codes)
-                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
-                .toList();
+        List<ItemDTO> results = new ArrayList<>();
+        Set<String> finds  = new HashSet<>(codes);
+        Map<String, ItemDTO> cached = itemClient.getCacheByCodes(context, finds);
+        if (cached != null && !cached.isEmpty()) {
+            results.addAll(cached.values());
+            finds.removeAll(cached.keySet());
+        }
+        if (finds.isEmpty()) {
+            return results;
+        }
+        Map<Long, List<ItemExchangeDTO>> dbData = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), new HashSet<>(finds)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+        List<ItemDTO> miss = itemRepo.getItemDTOByCodes(context.getCompanyId(), new HashSet<>(finds)).map(
+                item -> {
+                    List<ItemExchangeDTO> exchanges = dbData.getOrDefault(item.getId(), Collections.emptyList());
+                    item.setItemExchangeDTOs(exchanges);
+                    return item;
+                }
+        ).toList();
+        itemClient.putCache(context, miss);
+        results.addAll(miss);
+        return results;
     }
 
     @Transactional(readOnly = true)

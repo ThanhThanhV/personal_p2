@@ -10,6 +10,7 @@ import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -56,13 +57,22 @@ public class ItemClient extends BaseCacheService<Long, ItemDTO> {
     }
 
     public List<ItemDTO> putCache(RequestContext requestContext, List<ItemDTO> items) {
-        if (items != null && !items.isEmpty()) {
-            items.forEach(raw -> {
-                getCache().put(requestContext, raw.getId(), raw);
-                getCacheCode().put(requestContext, raw.getCode(), raw.getId());
-            });
+        if(items==null || items.isEmpty()) {
+            return new ArrayList<>();
         }
+        items.forEach(raw -> {
+            getCache().put(requestContext, raw.getId(), raw);
+            getCacheCode().put(requestContext, raw.getCode(), raw.getId());
+        });
         return items;
+    }
+
+
+    public List<ItemDTO> putCache(RequestContext requestContext, ItemDTO... items) {
+        if(items==null || items.length==0) {
+            return new ArrayList<>();
+        }
+        return putCache(requestContext,List.of(items));
     }
 
 }

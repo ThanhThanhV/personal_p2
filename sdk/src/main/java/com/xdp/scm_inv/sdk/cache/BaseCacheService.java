@@ -2,10 +2,12 @@ package com.xdp.scm_inv.sdk.cache;
 
 import com.xdp.cache.service.XdpBucketCache;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import org.redisson.api.RedissonClient;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 public abstract class BaseCacheService<ID, DTO> {
 
@@ -21,7 +23,7 @@ public abstract class BaseCacheService<ID, DTO> {
     public abstract List<DTO> fetchByCode(RequestContext requestContext, Set codes);
 
     public abstract List<DTO> putCache(RequestContext requestContext, List<DTO> items);
-
+    public abstract List<DTO> putCache(RequestContext requestContext, DTO... items);
     public List<DTO> getByIds(RequestContext requestContext, Set<ID> ids) {
         if (ids == null || ids.isEmpty()) {
             return new ArrayList<>();
@@ -45,6 +47,25 @@ public abstract class BaseCacheService<ID, DTO> {
         }
         return getCache().get(requestContext, ids);
     }
+
+    public Map<String, DTO> getCacheByCodes(RequestContext requestContext, Set<String > codes) {
+        Map<String,DTO> results = new HashMap<>();
+        if (codes == null || codes.isEmpty()) {
+            return new ConcurrentHashMap<>();
+        }
+        Map<String, ID> cacheRefer = getCacheCode().get(requestContext, codes);
+        if (cacheRefer != null && !cacheRefer.isEmpty()) {
+            //get by ids
+            Map<ID, DTO> cached = getCacheByIds(requestContext, new HashSet<>(cacheRefer.values()));
+            cacheRefer.forEach((code,id)->{
+                if(cached.containsKey(id)){
+                    results.put(code, cached.get(id));
+                }
+            });
+        }
+        return results;
+    }
+
 
 
     public List<DTO> getByIds(RequestContext requestContext, List<ID> ids) {

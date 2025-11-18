@@ -1,6 +1,5 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -32,7 +31,6 @@ public class ItemController {
 
     final ItemService itemService;
 
-    final ItemCacheService itemCacheService;
 
     @PostMapping
     @Operation(summary = "Create new item")
@@ -115,7 +113,7 @@ public class ItemController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemCacheService.getListByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(itemService.getListByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
