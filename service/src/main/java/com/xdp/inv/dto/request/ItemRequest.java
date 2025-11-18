@@ -29,8 +29,10 @@ public class ItemRequest implements Serializable {
     @Builder.Default
     private String pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
 
+    // Hang hoa luu kho (Mac dinh la False)
     @Builder.Default
-    private Boolean stock=true;
+    private Boolean stock = false;
+
     //Số ngày mua tối thiểu của hàng hoá
     private Integer leadTime;
     //Tồn kho an toàn
