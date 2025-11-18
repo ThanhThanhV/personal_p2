@@ -142,7 +142,11 @@ cache:
 
 nspace:
   calculate:
-    item-cost: company # company/site
+    item-cost:
+      - cid: 137
+        use: site
+      - cid: 1997
+        use: company
   error:
     prefix: FM
   zip-expiry:

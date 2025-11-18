@@ -58,7 +58,7 @@ public class LotAdjustCalculationStrategy
             return result;
         }
 
-        boolean isCompany = Objects.equals(scmProperties.getCalculate().getItemCost(), "company");
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();

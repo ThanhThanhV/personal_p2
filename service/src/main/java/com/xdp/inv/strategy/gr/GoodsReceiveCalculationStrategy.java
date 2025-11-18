@@ -51,7 +51,7 @@ public class GoodsReceiveCalculationStrategy
                 invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
-        boolean isCompany = Objects.equals(scmProperties.getCalculate().getItemCost(), "company");
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
