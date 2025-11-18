@@ -235,7 +235,7 @@ public class LotTransactionService {
         List<LotTransactionDTO> targetDTOs = new ArrayList<>();
 
         Long siteId = transferRequest.getSiteId();
-        Long toSiteId = transferRequest.getSiteId();
+        Long toSiteId = transferRequest.getToSiteId();
 
         Long warehouseId = transferRequest.getWarehouseId();
         Long toWarehouseId = transferRequest.getToWarehouseId();
@@ -485,9 +485,10 @@ public class LotTransactionService {
     public void deleteBy(RequestContext context, LotTransactionRequest request) {
         InvHeader invHeader = invHeaderService.findById(context, request.getInvHeaderId());
 
-        String refType = ("INV".equals(invHeader.getTransaction()) && "INV-TRN".equals(invHeader.getTransCode()))
-                ? ApplicationConstants.LotAction.TRANSFER.name()
-                : ApplicationConstants.Symbol.HASHTAG.getValue();
+        String refType =
+                (Objects.equals(ApplicationConstants.TransactionType.TRN.getValue(), invHeader.getTransaction()))
+                        ? ApplicationConstants.LotAction.TRANSFER.name()
+                        : ApplicationConstants.Symbol.HASHTAG.getValue();
 
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
