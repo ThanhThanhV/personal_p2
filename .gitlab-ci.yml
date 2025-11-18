@@ -17,13 +17,13 @@ dev-deploy:
 
 qas-deploy:
   stage: qas-deploy
-#  variables:
-#    NATIVE_IMAGE: registry.xdp.vn:5000/md-service:qas-2.0.0
+  variables:
+    NATIVE_IMAGE: oci.xdp.vn/qas/scm-inv-service:1.0.0
   tags:
     - xdp-v2
   script:
-    - gradle build
-    - docker build -t registry.xdp.vn:5000/scm-inv-service:qas-1.0.0 --rm=true  -f Dockerfile service/
+    - gradle bootBuildImage
+    # - docker build -t registry.xdp.vn:5000/scm-inv-service:qas-1.0.0 --rm=true  -f Dockerfile service/
     - docker push registry.xdp.vn:5000/scm-inv-service:qas-1.0.0
   only:
     - qas
