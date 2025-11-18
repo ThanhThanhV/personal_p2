@@ -235,7 +235,7 @@ public class LotTransactionService {
         List<LotTransactionDTO> targetDTOs = new ArrayList<>();
 
         Long siteId = transferRequest.getSiteId();
-        Long toSiteId = transferRequest.getSiteId();
+        Long toSiteId = transferRequest.getToSiteId();
 
         Long warehouseId = transferRequest.getWarehouseId();
         Long toWarehouseId = transferRequest.getToWarehouseId();
