@@ -1,6 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -12,9 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.ObjectUtils;
 
 import javax.sql.DataSource;
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDate;
@@ -37,18 +38,18 @@ public class InvHeaderCustomRepo {
     public void updateFields(
             Connection connection,
             RequestContext context,
-            Object headerObj,              // InvHeader hoặc InvHeaderDTO
+            Object headerObj, // InvHeader || InvHeaderDTO
             Map<String, Object> fields
     ) {
-        if (headerObj == null || CollectionUtils.isEmpty(fields)) {
+        if (ObjectUtils.isEmpty(headerObj) || CollectionUtils.isEmpty(fields)) {
             return;
         }
 
-        Long companyId = getField(headerObj, "companyId");
-        Long id = getField(headerObj, "id");
-        Integer version = getField(headerObj, "version");
+        Long cid = context.getCompanyId();
+        Long id = MapUtils.getField(headerObj, "id");
+        Long version = MapUtils.getField(headerObj, "version");
 
-        if (companyId == null || id == null) {
+        if (cid == null || id == null) {
             throw new BusinessException("1997", "Invalid header/dto for updateFields");
         }
 
@@ -73,7 +74,7 @@ public class InvHeaderCustomRepo {
             // fixed columns
             ps.setObject(idx++, context.getRequester());
             ps.setTimestamp(idx++, new Timestamp(System.currentTimeMillis()));
-            ps.setObject(idx++, Optional.ofNullable(version).orElse(0) + 1);
+            ps.setObject(idx++, Optional.ofNullable(version).orElse(0L) + 1);
 
             // dynamic columns
             for (Object val : fields.values()) {
@@ -81,26 +82,12 @@ public class InvHeaderCustomRepo {
             }
 
             // WHERE
-            ps.setObject(idx++, companyId);
+            ps.setObject(idx++, cid);
             ps.setObject(idx, id);
 
             ps.executeUpdate();
         } catch (SQLException e) {
             handleSqlError("InvHeaderCustomRepo.updateFields", e);
-        }
-    }
-
-    /**
-     * Tách hàm lấy field chung cho entity & dto
-     */
-    @SuppressWarnings("unchecked")
-    private <T> T getField(Object obj, String fieldName) {
-        try {
-            Field f = obj.getClass().getDeclaredField(fieldName);
-            f.setAccessible(true);
-            return (T) f.get(obj);
-        } catch (Exception e) {
-            return null;
         }
     }
 

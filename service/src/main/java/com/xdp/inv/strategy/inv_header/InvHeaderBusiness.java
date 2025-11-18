@@ -249,7 +249,7 @@ public class InvHeaderBusiness {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
-        // Gán Last cost nếu có
+        // Gan Last cost neu co
         if (ObjectUtils.isNotEmpty(lastCost)) {
             itemSiteDTO.setLastCost(lastCost);
         }

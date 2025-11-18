@@ -120,7 +120,7 @@ public class LotAdjustCalculationStrategy
             pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastLotTransactionByMap.put(itemSiteKey, tranDTO);
+            lastLotTransactionByMap.put(itemSiteCompanyKey, tranDTO);
 
             // Map theo lotId + itemId + siteId + warehouseId
             String mapKey = StringUtils.buildMultiKey(

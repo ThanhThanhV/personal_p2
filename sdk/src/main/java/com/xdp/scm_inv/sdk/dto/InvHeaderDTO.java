@@ -1,7 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
@@ -17,7 +16,6 @@ import java.util.List;
 @SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-@JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Phieu nhap/xuat/transfer/adjust kho
 public class InvHeaderDTO extends XDPBaseDTO {
@@ -87,9 +85,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Date expiredDate;
 
     String description;
-
-    @Builder.Default
-    Integer status = 1;
 
     // Danh sach du lieu giao dich lo
     List<LotTransactionDTO> lotTransactionDTOs;

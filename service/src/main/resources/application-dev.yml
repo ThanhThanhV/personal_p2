@@ -139,7 +139,7 @@ nspace:
   calculate:
     item-cost:
       - cid: 137
-        use: SITE
+        use: COMPANY
       - cid: 1997
         use: COMPANY
 
