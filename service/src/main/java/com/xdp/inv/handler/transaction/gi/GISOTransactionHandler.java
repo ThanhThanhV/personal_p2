@@ -90,17 +90,17 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                 refCodes.add(refCode);
             }
 
-            ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(transactionDTO.getItemId(), new ItemDTO());
+            // ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(transactionDTO.getItemId(), new ItemDTO());
 
             // Quy doi so luong
-            Double baseQuantity = convertAndValidateQuantity(transactionDTO, itemDTO, showError, infoMessages);
+            /*Double baseQuantity = convertAndValidateQuantity(transactionDTO, itemDTO, showError, infoMessages);
             if (baseQuantity != null && ObjectUtils.isNotEmpty(refCode)) {
                 refResponse.getUpdateQuantityOtherMap().merge(refCode, baseQuantity, Double::sum);
-            }
+            }*/
         });
 
         // Du lieu o noi khac neu la GI
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
+        /*invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
                 .forEach(transactionDTO -> {
                     String refCode = transactionDTO.getRefCode();
                     Long itemId = transactionDTO.getItemId();
@@ -112,7 +112,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                     if (baseQuantity != null && ObjectUtils.isNotEmpty(refCode)) {
                         refResponse.getUpdateQuantityOtherMap().merge(refCode, baseQuantity, Double::sum);
                     }
-                });
+                });*/
 
         List<DoTransactionDTO> doTransactions =
                 sharedDoTransactionAPI.getByCodes(context.getCompanyId(), context.getRequester(), refCodes);
@@ -133,24 +133,24 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                         .build();
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
 
-                ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
+                /*ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
                         .itemId(dto.getItemId())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
                         .build();
-                refResponse.getItemBaseDTOMap().put(code, itemBaseDTO);
+                refResponse.getItemBaseDTOMap().put(code, itemBaseDTO);*/
             }
         }
     }
 
     @Override
     protected void postPersist(RequestContext context, Connection connection, BusinessTransactionResponse response) throws Exception {
-        if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
+        /*if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
             Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
                     response.getUpdateOtherByMap(), response.getItemBaseDTOMap(), response.getItemDTOMap()
             );
             sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
-        }
+        }*/
     }
 
     @Override
