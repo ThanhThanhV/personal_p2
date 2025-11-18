@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 @FieldDefaults(level = AccessLevel.PROTECTED)
-public abstract class AdjustTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
+public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
     final InvHeaderCustomRepo invHeaderCustomRepo;
     final LotTransactionCustomRepo lotTransactionCustomRepo;
@@ -241,18 +241,6 @@ public abstract class AdjustTransactionHandler extends BaseTransactionHandler<In
      */
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
         // Default: Khong lam gi
-    }
-
-    protected void enrichOtherReferences(
-            RequestContext context,
-            boolean showError,
-            InvHeader invHeader,
-            IdCollector idCollector,
-            RefTransactionResponse refResponse,
-            List<InvTransactionDTO> records,
-            Map<Long, List<InfoMessageDTO>> infoMessages
-    ) {
-        // Mac dinh trong, child override khi can
     }
 
 }
