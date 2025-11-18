@@ -76,7 +76,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeader> search(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("ihactions") Set<String> ihactions,
+            @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
