@@ -1,6 +1,5 @@
 package com.xdp.inv.handler.transaction;
 
-import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -15,6 +14,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.*;
+import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -71,7 +72,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
-    protected ItemCacheService itemCacheService;
+    protected ItemClient itemClient;
 
     @Autowired
     protected WarehouseService warehouseService;
@@ -182,14 +183,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
-        boolean checkItem = Set.of("GR-PO", "GI-SO").contains(invHeader.getTransType());
         try {
             CompletableFuture<Map<Long, ItemDTO>> itemF =
                     CompletableFuture.supplyAsync(() -> {
-                        if (checkItem) {
-                            return itemCacheService.getMapDTOByIds(context, null);
-                        }
-                        return itemCacheService.getMapDTOByIds(context, idCollector.getItemIds());
+                        return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
                     }, IO_POOL);
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =

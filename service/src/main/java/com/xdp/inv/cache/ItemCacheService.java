@@ -111,6 +111,8 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        if(ids == null || ids.isEmpty())
+            return Collections.emptyList();
         List<ItemDTO> results=new ArrayList<>();
         Map<Long,ItemDTO> cached= itemClient.getCacheByIds(context,ids);
         if (cached != null && !cached.isEmpty()) {
