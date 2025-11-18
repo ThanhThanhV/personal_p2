@@ -160,11 +160,11 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
-    public ItemResponse getById(RequestContext context, Long id) {
+    public ItemDTO getById(RequestContext context, Long id) {
         Item item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(Item.class, id));
         List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(context.getCompanyId(), id);
-        return ItemResponse.of(item, exchanges);
+        return item.toItemDto(exchanges);
     }
 
     @Transactional(readOnly = true)
@@ -192,18 +192,6 @@ public class ItemService {
     @Transactional(readOnly = true)
     public Stream<Item> findByIds(RequestContext context, Set<Long> ids) {
         return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids);
-    }
-
-    @Transactional(readOnly = true)
-    public Stream<ItemResponse> findItemAndExchangeByIds(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) return Stream.empty();
-
-        Map<Long, List<ItemExchange>> exchangeMap = itemExchangeRepo
-                .findActiveByItems(context.getCompanyId(), ids)
-                .collect(Collectors.groupingBy(ItemExchange::getItemId));
-
-        return itemRepo.findByCompanyIdAndIds(context.getCompanyId(), ids)
-                .map(item -> ItemResponse.of(item, exchangeMap.getOrDefault(item.getId(), Collections.emptyList())));
     }
 
     @Transactional(readOnly = true)
@@ -546,10 +534,10 @@ public class ItemService {
         if (!categoryIds.isEmpty()) {
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
             Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
-            if(found.containsKey(request.getGoodsTypeId())){
+            if (found.containsKey(request.getGoodsTypeId())) {
                 BaseCategory category = found.get(request.getGoodsTypeId());
-                if(category.getProps()!=null && !category.getProps().isEmpty()){
-                    Boolean stock= new JsonObject(category.getProps()).getBoolean("stock",false);
+                if (category.getProps() != null && !category.getProps().isEmpty()) {
+                    Boolean stock = new JsonObject(category.getProps()).getBoolean("stock", false);
                     request.setStock(stock);
                 }
             }

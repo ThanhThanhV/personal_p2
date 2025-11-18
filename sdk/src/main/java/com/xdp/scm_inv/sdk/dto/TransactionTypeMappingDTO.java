@@ -12,12 +12,9 @@ import lombok.experimental.SuperBuilder;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Mapping loai giao dich
 public class TransactionTypeMappingDTO extends XDPBaseDTO {
-
     // Ma cua cac giao dich
     String refCode;
-
     String refType;
-
     // Type GR, GI, ADJ, TRN,...
     String type;
 

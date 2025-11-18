@@ -5,6 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import org.redisson.api.RedissonClient;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public abstract class BaseCacheService<ID, DTO> {
 
@@ -19,14 +20,14 @@ public abstract class BaseCacheService<ID, DTO> {
 
     public abstract List<DTO> fetchByCode(RequestContext requestContext, Set codes);
 
-    public abstract List<DTO> putCache(RequestContext requestContext,List<DTO> items);
+    public abstract List<DTO> putCache(RequestContext requestContext, List<DTO> items);
 
     public List<DTO> getByIds(RequestContext requestContext, Set<ID> ids) {
         if (ids == null || ids.isEmpty()) {
             return new ArrayList<>();
         }
         List<DTO> results = new ArrayList<>();
-        Map<ID, DTO> cached = getCache().get(requestContext,ids);
+        Map<ID, DTO> cached = getCache().get(requestContext, ids);
         if (cached != null && !cached.isEmpty()) {
             results.addAll(cached.values());
             ids.removeAll(cached.keySet());
@@ -38,6 +39,14 @@ public abstract class BaseCacheService<ID, DTO> {
         return results;
     }
 
+    public Map<ID, DTO> getCacheByIds(RequestContext requestContext, Set<ID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return new ConcurrentHashMap<>();
+        }
+        return getCache().get(requestContext, ids);
+    }
+
+
     public List<DTO> getByIds(RequestContext requestContext, List<ID> ids) {
         return getByIds(requestContext, new HashSet<ID>(ids));
     }
@@ -46,12 +55,22 @@ public abstract class BaseCacheService<ID, DTO> {
         return getByIds(requestContext, (List.of(ids)));
     }
 
+    public Optional<DTO> getById(RequestContext requestContext, ID id) {
+        List<DTO> items = getByIds(requestContext, id);
+        if (items == null || items.isEmpty()) {
+            return Optional.empty();
+        } else {
+            return Optional.of(items.getFirst());
+        }
+    }
+
+
     public List<DTO> getByCode(RequestContext requestContext, Set<String> codes) {
         if (codes == null || codes.isEmpty()) {
             return new ArrayList<>();
         }
         List<DTO> results = new ArrayList<>();
-        Map<String, ID> cacheRefer = getCacheCode().get(requestContext,codes);
+        Map<String, ID> cacheRefer = getCacheCode().get(requestContext, codes);
         if (cacheRefer != null && !cacheRefer.isEmpty()) {
             //get by ids
             results = getByIds(requestContext, cacheRefer.values().stream().toList());
@@ -60,7 +79,7 @@ public abstract class BaseCacheService<ID, DTO> {
         }
         if (!codes.isEmpty()) {
             List<DTO> items = fetchByCode(requestContext, codes);
-            results.addAll(putCache(requestContext,items));
+            results.addAll(putCache(requestContext, items));
         }
         return results;
     }

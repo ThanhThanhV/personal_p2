@@ -1,12 +1,12 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.ItemExchangeRequest;
-import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+@Deprecated
 @RestController
 @RequestMapping("/exchange")
 @RequiredArgsConstructor
@@ -143,7 +144,7 @@ public class ItemExchangeController {
             @RequestHeader("uid") String requester,
             @PathVariable Long itemId) {
         try {
-            Optional<ItemResponse> response = itemExchangeService.getItemWithExchanges(RequestContext.of(companyId, requester), itemId);
+            Optional<ItemDTO> response = itemExchangeService.getItemWithExchanges(RequestContext.of(companyId, requester), itemId);
             if (response.isPresent()) {
                 return ResponseUtils.handlerSuccess(response.get());
             } else {

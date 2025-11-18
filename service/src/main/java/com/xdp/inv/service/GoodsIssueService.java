@@ -11,6 +11,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -107,11 +108,11 @@ public class GoodsIssueService {
 
         try {
             // 1) Determine base unit and convert requested quantity if needed
-            Optional<com.xdp.inv.dto.response.ItemResponse> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            Optional<ItemDTO> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
             if (itemOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
-            com.xdp.inv.dto.response.ItemResponse itemInfo = itemOpt.get();
+            ItemDTO itemInfo = itemOpt.get();
             String baseUnit = itemInfo.getUnit();
             String requestUnit = request.getUnit();
 
@@ -326,13 +327,13 @@ public class GoodsIssueService {
         }
 
         try {
-            Optional<com.xdp.inv.dto.response.ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
             if (itemResponseOpt.isEmpty()) {
                 log.warn("Item not found for warehouse allocation update: {}", itemId);
                 return;
             }
 
-            com.xdp.inv.dto.response.ItemResponse itemResponse = itemResponseOpt.get();
+            ItemDTO itemResponse = itemResponseOpt.get();
             String baseUnit = itemResponse.getUnit();
             String requestUnit = unit;
 

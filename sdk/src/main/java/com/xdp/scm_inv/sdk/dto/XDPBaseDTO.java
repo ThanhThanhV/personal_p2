@@ -1,7 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;

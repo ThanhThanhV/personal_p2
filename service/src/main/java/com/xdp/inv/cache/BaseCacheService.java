@@ -20,17 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * BaseCacheService
- * <p>
- * Cache theo ID, PAYLOAD (tìm kiếm)
- * Có TTL, Bloom Filter, Pub/Sub đồng bộ giữa các instance
- * Theo dõi lastModified / version để phát hiện thay đổi
- * Giảm truy vấn DB bằng snapshot cache lastModified
- * Selective invalidation: chỉ xoá cache khi bản ghi cụ thể thay đổi
- * Mở rộng linh hoạt, có thể kế thừa cho mọi Entity có ID / companyId
- * Sẵn sàng chạy trên hệ thống lớn (ERP, Finance, Multi-Tenant)
- */
+
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)

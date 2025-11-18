@@ -1,12 +1,13 @@
 package com.xdp.inv.cache;
 
+import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
@@ -23,11 +24,15 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
 
     final ItemRepo itemRepo;
     final ItemExchangeCacheServiceV2 itemExchangeCacheService;
+    private final ItemClient itemClient;
+    private final ItemExchangeRepo itemExchangeRepo;
 
-    public ItemCacheService(RedissonClient redissonClient, ItemRepo itemRepo, ItemExchangeCacheServiceV2 itemExchangeCacheService) {
+    public ItemCacheService(RedissonClient redissonClient, ItemRepo itemRepo, ItemExchangeCacheServiceV2 itemExchangeCacheService, ItemClient itemClient, ItemExchangeRepo itemExchangeRepo) {
         super(redissonClient);
         this.itemRepo = itemRepo;
         this.itemExchangeCacheService = itemExchangeCacheService;
+        this.itemClient = itemClient;
+        this.itemExchangeRepo = itemExchangeRepo;
     }
 
     @Override
@@ -106,95 +111,28 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getListByIds(RequestContext context, Set<Long> ids) {
-        String mapName = getMapName(context);
-        RMapCache<String, CacheEntry<List<ItemDTO>>> cache = redissonClient.getMapCache(mapName);
-
-        List<ItemDTO> result = new ArrayList<>();
-        List<Long> missingIds = new ArrayList<>();
-
-        // Neu khong truyen ids → lay toan bo du lieu (key ALL_ITEMS)
-        if (ObjectUtils.isEmpty(ids) || (ids.contains(-1L) && ids.size() == 1)) {
-            String keyAll = buildKey("ALL_ITEMS", 0);
-            CacheEntry<List<ItemDTO>> entry = cache.get(keyAll);
-            if (entry != null && !isOutdated(context, entry)) {
-                return enrichWithItemExchange(context, entry.getData()); // Gắn ItemExchange
-            }
-
-            // Lay danh sach trong DB
-            List<ItemDTO> dbData = itemRepo.getAllItemDTO(context.getCompanyId());
-            cache.put(keyAll, new CacheEntry<>(dbData, new Date()));
-
-            // Dong thoi put tung id rieng le vao cache
-            dbData.stream()
-                    .collect(Collectors.groupingBy(ItemDTO::getId))
-                    .forEach((itemId, list) -> {
-                        cache.put(buildKey("ITEM_ID", itemId),
-                                new CacheEntry<>(list, new Date()));
-                    });
-
-            return enrichWithItemExchange(context, dbData); // Gắn ItemExchange
+        List<ItemDTO> results=new ArrayList<>();
+        Map<Long,ItemDTO> cached= itemClient.getCacheByIds(context,ids);
+        if (cached != null && !cached.isEmpty()) {
+            results.addAll(cached.values());
+            ids.removeAll(cached.keySet());
         }
-
-        // Neu co truyen ids → check tung key ITEM_ID
-        for (Long id : ids) {
-            String keyId = buildKey("ITEM_ID", id);
-            CacheEntry<List<ItemDTO>> entry = cache.get(keyId);
-            if (entry != null && !isOutdated(context, entry)) {
-                result.addAll(entry.getData());
-            } else if (mightExist(context, keyId)) {
-                missingIds.add(id);
-            } else {
-                missingIds.add(id);
-            }
+        if(ids.isEmpty()){
+            return results;
         }
-
-        // Neu co ids bi thieu hoac het han → query DB cho cho ID do
-        if (!missingIds.isEmpty()) {
-            List<ItemDTO> dbData =
-                    itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(missingIds)).toList();
-
-            // Gop lai theo id va cache lai tung phan
-            Map<Long, List<ItemDTO>> grouped = dbData.stream()
-                    .collect(Collectors.groupingBy(ItemDTO::getId));
-
-            grouped.forEach((itemId, list) -> {
-                cache.put(buildKey("ITEM_ID", itemId),
-                        new CacheEntry<>(list, new Date()));
-            });
-
-            result.addAll(dbData);
-        }
-
-        // Map ItemDTO voi ItemExchangeDTO
-        return enrichWithItemExchange(context, result);
+        Map<Long,List<ItemExchangeDTO>> dbData = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), new HashSet<>(ids)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+        List<ItemDTO> miss=itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(ids)).map(
+                item -> {
+                    List<ItemExchangeDTO> exchanges = dbData.getOrDefault(item.getId(), Collections.emptyList());
+                    item.setItemExchangeDTOs(exchanges);
+                    return item;
+                }
+        ).toList();
+        itemClient.putCache(context,miss);
+        results.addAll(miss);
+        return results;
     }
 
-    private List<ItemDTO> enrichWithItemExchange(RequestContext context, List<ItemDTO> items) {
-        if (CollectionUtils.isEmpty(items)) {
-            return items;
-        }
-
-        Set<Long> itemIds = items.stream()
-                .map(ItemDTO::getId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        if (itemIds.isEmpty()) return items;
-
-        // Lay toan bo ItemExchangeDTO cho cac ids
-        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOByMap = itemExchangeCacheService
-                .getListByItemIds(context, itemIds)
-                .stream()
-                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
-
-        // Gan vao tung item
-        for (ItemDTO item : items) {
-            List<ItemExchangeDTO> exchanges = itemExchangeDTOByMap.get(item.getId());
-            item.setItemExchangeDTOs(exchanges != null ? exchanges : Collections.emptyList());
-        }
-
-        return items;
-    }
 
     @Transactional(readOnly = true)
     public Map<Long, ItemDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {

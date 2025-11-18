@@ -1,11 +1,11 @@
 package com.xdp.inv.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RMap;
@@ -56,7 +56,7 @@ public class ItemExchangeCacheService {
     /**
      * Get Item with exchanges from cache
      */
-    public Optional<ItemResponse> getItemWithExchangesFromCache(Long companyId, Long itemId) {
+    public Optional<ItemDTO> getItemWithExchangesFromCache(Long companyId, Long itemId) {
         try {
             String itemCacheKey = generateItemCacheKey(companyId, itemId);
             String exchangeCacheKey = generateExchangeCacheKey(companyId, itemId);
@@ -71,8 +71,8 @@ public class ItemExchangeCacheService {
                 Item item = objectMapper.readValue(itemJson, Item.class);
                 List<ItemExchange> exchanges = objectMapper.readValue(exchangesJson, 
                         objectMapper.getTypeFactory().constructCollectionType(List.class, ItemExchange.class));
-                
-                ItemResponse response = ItemResponse.of(item, exchanges);
+
+                ItemDTO response = item.toItemDto(exchanges);
                 log.debug("Cache hit for item with exchanges: {}:{}", companyId, itemId);
                 return Optional.of(response);
             }
@@ -115,9 +115,9 @@ public class ItemExchangeCacheService {
      * Get Item with exchanges by ID with fallback to database
      * This is the main method that implements the cache-first strategy
      */
-    public Optional<ItemResponse> getItemWithExchanges(Long companyId, Long itemId) {
+    public Optional<ItemDTO> getItemWithExchanges(Long companyId, Long itemId) {
         // Step 1: Try to get from cache
-        Optional<ItemResponse> cached = getItemWithExchangesFromCache(companyId, itemId);
+        Optional<ItemDTO> cached = getItemWithExchangesFromCache(companyId, itemId);
         if (cached.isPresent()) {
             return cached;
         }
@@ -134,9 +134,7 @@ public class ItemExchangeCacheService {
             
             Item item = itemOpt.get();
             List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(companyId, itemId);
-            
-            ItemResponse response = ItemResponse.of(item, exchanges);
-            
+            ItemDTO response = item.toItemDto(exchanges);
             // Step 3: Cache the newly fetched data
             putItemWithExchangesToCache(companyId, item, exchanges);
             log.debug("Cached item with exchanges from DB: {}:{}", companyId, itemId);
@@ -152,17 +150,17 @@ public class ItemExchangeCacheService {
     /**
      * Get multiple Items with exchanges by IDs
      */
-    public List<ItemResponse> getItemsWithExchanges(Long companyId, Set<Long> itemIds) {
+    public List<ItemDTO> getItemsWithExchanges(Long companyId, Set<Long> itemIds) {
         if (itemIds == null || itemIds.isEmpty()) {
             return new ArrayList<>();
         }
 
-        List<ItemResponse> result = new ArrayList<>();
+        List<ItemDTO> result = new ArrayList<>();
         Set<Long> missingIds = new HashSet<>();
 
         // Step 1: Try to get from cache
         for (Long itemId : itemIds) {
-            Optional<ItemResponse> cached = getItemWithExchangesFromCache(companyId, itemId);
+            Optional<ItemDTO> cached = getItemWithExchangesFromCache(companyId, itemId);
             if (cached.isPresent()) {
                 result.add(cached.get());
             } else {
@@ -180,7 +178,7 @@ public class ItemExchangeCacheService {
                 
                 for (Item item : items) {
                     List<ItemExchange> exchanges = itemExchangeRepo.findActiveByItem(companyId, item.getId());
-                    ItemResponse response = ItemResponse.of(item, exchanges);
+                    ItemDTO response = item.toItemDto(exchanges);
                     result.add(response);
                     
                     // Cache each item with its exchanges

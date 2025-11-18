@@ -8,6 +8,7 @@ import com.xdp.inv.repository.WarehouseMetricsRepo;
 import com.xdp.inv.repository.WarehouseStatsRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -203,13 +204,13 @@ public class WarehouseStatsService {
         }
 
         // Get item response for unit conversion
-        Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+        Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Could not get item information for item: {} in comprehensive stats", itemId);
             return null;
         }
 
-        ItemResponse itemResponse = itemResponseOpt.get();
+        ItemDTO itemResponse = itemResponseOpt.get();
 
         // Initialize totals
         double totalInQuantity = 0.0;
@@ -790,7 +791,7 @@ public class WarehouseStatsService {
             List<WarehouseTransactionStatsDTO> itemTransactions = entry.getValue();
 
             // Get item response once for this item to avoid multiple cache calls
-            Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
             if (itemResponseOpt.isEmpty()) {
                 log.warn("Could not get item information for item: {} in summary calculation", itemId);
                 // Use original quantities for this item
@@ -801,7 +802,7 @@ public class WarehouseStatsService {
                 continue;
             }
 
-            ItemResponse itemResponse = itemResponseOpt.get();
+            ItemDTO itemResponse = itemResponseOpt.get();
             String baseUnit = itemResponse.getUnit();
 
             for (WarehouseTransactionStatsDTO transaction : itemTransactions) {
@@ -924,12 +925,12 @@ public class WarehouseStatsService {
             return null;
         }
         // Get item response once to avoid multiple cache calls
-        Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
+        Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Could not get item information for item: {}", itemId);
             return null;
         }
-        ItemResponse itemResponse = itemResponseOpt.get();
+        ItemDTO itemResponse = itemResponseOpt.get();
         String baseUnit = itemResponse.getUnit();
         if (baseUnit == null || baseUnit.isEmpty()) {
             log.warn("Base unit not found for item: {}", itemId);

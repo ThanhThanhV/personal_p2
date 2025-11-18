@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.cache.ItemExchangeCacheService;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
-import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
@@ -90,7 +89,7 @@ public class ItemExchangeService {
      * Get Item with exchanges using cache
      */
     @Transactional(readOnly = true)
-    public Optional<ItemResponse> getItemWithExchanges(RequestContext context, Long itemId) {
+    public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
         return cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
     }
 
@@ -102,12 +101,12 @@ public class ItemExchangeService {
     public Double calculateBaseQuantity(RequestContext context, InvTransaction invTransaction) {
         try {
             // Lấy thông tin item để xác định đơn vị cơ sở
-            Optional<ItemResponse> itemResponseOpt = getItemWithExchanges(context, invTransaction.getItemId());
+            Optional<ItemDTO> itemResponseOpt = getItemWithExchanges(context, invTransaction.getItemId());
             if (itemResponseOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
 
-            ItemResponse itemResponse = itemResponseOpt.get();
+            ItemDTO itemResponse = itemResponseOpt.get();
             String baseUnit = itemResponse.getUnit();
             String transactionUnit = invTransaction.getUnit();
 
@@ -157,13 +156,13 @@ public class ItemExchangeService {
         }
 
         // Get item with exchanges from cache
-        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
             return quantity;
         }
 
-        ItemResponse itemResponse = itemResponseOpt.get();
+        ItemDTO itemResponse = itemResponseOpt.get();
         return convertQuantity(context, itemId, fromUnit, quantity, itemResponse);
     }
 
@@ -178,7 +177,7 @@ public class ItemExchangeService {
      * @return Converted quantity in base unit
      */
     @Transactional(readOnly = true)
-    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, Double quantity, ItemResponse itemResponse) {
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, Double quantity, ItemDTO itemResponse) {
         if (quantity == null || quantity <= 0) {
             return 0.0;
         }
@@ -226,13 +225,13 @@ public class ItemExchangeService {
         }
 
         // Get item with exchanges from cache
-        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
             return quantity;
         }
 
-        ItemResponse itemResponse = itemResponseOpt.get();
+        ItemDTO itemResponse = itemResponseOpt.get();
         return convertQuantity(context, itemId, fromUnit, toUnit, quantity, itemResponse);
     }
 
@@ -248,7 +247,7 @@ public class ItemExchangeService {
      * @return Converted quantity
      */
     @Transactional(readOnly = true)
-    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, Double quantity, ItemResponse itemResponse) {
+    public Double convertQuantity(RequestContext context, Long itemId, String fromUnit, String toUnit, Double quantity, ItemDTO itemResponse) {
         if (quantity == null || quantity <= 0) {
             return 0.0;
         }
@@ -262,7 +261,7 @@ public class ItemExchangeService {
             log.warn("ItemResponse is null for item: {}", itemId);
             return quantity;
         }
-        List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
+        List<ItemExchange> itemExchanges = itemResponse.getItemExchangeDTOs().stream()
                 .map(req -> {
                     ItemExchange exchange = new ItemExchange();
                     exchange.setFromUnit(req.getFromUnit());
@@ -345,13 +344,13 @@ public class ItemExchangeService {
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableUnits(RequestContext context, Long itemId) {
-        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
         if (itemResponseOpt.isEmpty()) {
             return List.of();
         }
 
-        ItemResponse itemResponse = itemResponseOpt.get();
-        List<String> units = itemResponse.getExchanges().stream()
+        ItemDTO itemResponse = itemResponseOpt.get();
+        List<String> units = itemResponse.getItemExchangeDTOs().stream()
                 .flatMap(req -> List.of(req.getFromUnit(), req.getToUnit()).stream())
                 .distinct()
                 .sorted()
@@ -392,11 +391,11 @@ public class ItemExchangeService {
         // Nếu quantity null hoặc <= 0 thì toàn bộ đơn vị tính đều là 0
 
 
-        Optional<ItemResponse> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
         if (itemResponseOpt.isEmpty()) {
             return Map.of();
         }
-        ItemResponse itemResponse = itemResponseOpt.get();
+        ItemDTO itemResponse = itemResponseOpt.get();
 
         String baseUnit = itemResponse.getUnit();
         String sourceUnit = (fromUnit == null || fromUnit.isBlank()) ? baseUnit : fromUnit;
@@ -409,7 +408,7 @@ public class ItemExchangeService {
                 result.put(baseUnit, 0.0);
             }
             // Thêm tất cả các đơn vị từ exchanges
-            for (var req : itemResponse.getExchanges()) {
+            for (var req : itemResponse.getItemExchangeDTOs()) {
                 if (req.getFromUnit() != null) {
                     result.put(req.getFromUnit(), 0.0);
                 }
@@ -425,7 +424,7 @@ public class ItemExchangeService {
         if (baseUnit != null) {
             graph.putIfAbsent(baseUnit, new HashMap<>());
         }
-        for (var req : itemResponse.getExchanges()) {
+        for (var req : itemResponse.getItemExchangeDTOs()) {
             if (req.getFromUnit() == null || req.getToUnit() == null || req.getRate() == null || req.getRate() <= 0) {
                 continue;
             }
@@ -490,7 +489,7 @@ public class ItemExchangeService {
         return Math.round(value * p) / p;
     }
 
-    public Map<String, Double> convertQuantities(ItemDTO dto, double quantity) {
+    public Map<String, Double> convertQuantities(com.xdp.scm_inv.sdk.dto.ItemDTO dto, double quantity) {
         Map<String, Double> result = new LinkedHashMap<>();
 
         result.put(dto.getUnit(), quantity);

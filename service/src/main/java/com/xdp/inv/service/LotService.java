@@ -2,7 +2,6 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
-import com.xdp.inv.dto.response.ItemResponse;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
@@ -616,13 +615,13 @@ public class LotService {
 
         try {
             // Get item information to determine base unit
-            Optional<ItemResponse> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
             if (itemResponseOpt.isEmpty()) {
                 log.warn("Item not found for warehouse allocation update: {}", request.getItemId());
                 return;
             }
 
-            ItemResponse itemResponse = itemResponseOpt.get();
+            ItemDTO itemResponse = itemResponseOpt.get();
             String baseUnit = itemResponse.getUnit();
             String requestUnit = request.getUnit();
 

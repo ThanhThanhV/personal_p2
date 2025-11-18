@@ -73,6 +73,7 @@ public class ItemDTO extends XDPBaseDTO {
 
     List<ItemExchangeDTO> itemExchangeDTOs;
 
+
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,

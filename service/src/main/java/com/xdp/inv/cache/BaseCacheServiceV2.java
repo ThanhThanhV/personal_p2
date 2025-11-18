@@ -5,12 +5,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RLock;
 import org.redisson.api.RMapCache;
 import org.redisson.api.RedissonClient;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.text.SimpleDateFormat;
@@ -34,11 +33,10 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PROTECTED)
+@Slf4j
 public abstract class BaseCacheServiceV2<ID, DTO> {
 
     final RedissonClient redissonClient;
-
-    static final Logger log = LoggerFactory.getLogger(BaseCacheService.class);
 
     /**
      * TTL mặc định (giây)
