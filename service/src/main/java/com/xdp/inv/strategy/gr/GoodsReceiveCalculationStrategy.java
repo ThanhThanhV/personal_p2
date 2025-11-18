@@ -1,6 +1,5 @@
 package com.xdp.inv.strategy.gr;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
@@ -117,7 +116,7 @@ public class GoodsReceiveCalculationStrategy
             pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
+            lastInvTransactionDTOByMap.put(itemSiteCompanyKey, tranDTO);
 
             // Gan LotId cho Transaction
             tranDTO.setLotId(lotMasterDTO.getId());
