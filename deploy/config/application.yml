@@ -125,6 +125,8 @@ cache:
   expireAfter: write
 
 nspace:
+  calculate:
+    item-cost: company # company/site
   error:
     prefix: SCM-INV
   zip-expiry:

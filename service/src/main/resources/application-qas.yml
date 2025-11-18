@@ -141,6 +141,8 @@ cache:
   expireAfter: write
 
 nspace:
+  calculate:
+    item-cost: company # company/site
   error:
     prefix: FM
   zip-expiry:
