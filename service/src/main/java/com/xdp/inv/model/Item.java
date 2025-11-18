@@ -193,7 +193,7 @@ public class Item extends PersistableEntity<Long> {
 
     public ItemDTO fromExchangeDTO(List<ItemExchangeDTO> itemExchangeDTOs){
         ItemDTO itemDto = toItemDto();
-        itemDto.setItemExchangeDTOs(itemExchangeDTOs);
+        itemDto.setExchanges(itemExchangeDTOs);
         return itemDto;
     }
 }

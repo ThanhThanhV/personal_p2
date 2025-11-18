@@ -261,7 +261,7 @@ public class ItemExchangeService {
             log.warn("ItemResponse is null for item: {}", itemId);
             return quantity;
         }
-        List<ItemExchange> itemExchanges = itemResponse.getItemExchangeDTOs().stream()
+        List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
                 .map(req -> {
                     ItemExchange exchange = new ItemExchange();
                     exchange.setFromUnit(req.getFromUnit());
@@ -350,7 +350,7 @@ public class ItemExchangeService {
         }
 
         ItemDTO itemResponse = itemResponseOpt.get();
-        List<String> units = itemResponse.getItemExchangeDTOs().stream()
+        List<String> units = itemResponse.getExchanges().stream()
                 .flatMap(req -> List.of(req.getFromUnit(), req.getToUnit()).stream())
                 .distinct()
                 .sorted()
@@ -408,7 +408,7 @@ public class ItemExchangeService {
                 result.put(baseUnit, 0.0);
             }
             // Thêm tất cả các đơn vị từ exchanges
-            for (var req : itemResponse.getItemExchangeDTOs()) {
+            for (var req : itemResponse.getExchanges()) {
                 if (req.getFromUnit() != null) {
                     result.put(req.getFromUnit(), 0.0);
                 }
@@ -424,7 +424,7 @@ public class ItemExchangeService {
         if (baseUnit != null) {
             graph.putIfAbsent(baseUnit, new HashMap<>());
         }
-        for (var req : itemResponse.getItemExchangeDTOs()) {
+        for (var req : itemResponse.getExchanges()) {
             if (req.getFromUnit() == null || req.getToUnit() == null || req.getRate() == null || req.getRate() <= 0) {
                 continue;
             }
@@ -494,11 +494,11 @@ public class ItemExchangeService {
 
         result.put(dto.getUnit(), quantity);
 
-        if (ObjectUtils.isEmpty(dto.getItemExchangeDTOs())) {
+        if (ObjectUtils.isEmpty(dto.getExchanges())) {
             return result;
         }
 
-        for (ItemExchangeDTO itemExchangeDTO : dto.getItemExchangeDTOs()) {
+        for (ItemExchangeDTO itemExchangeDTO : dto.getExchanges()) {
             // Nếu quy đổi từ đơn vị gốc → đơn vị đích
             if (itemExchangeDTO.getFromUnit().equalsIgnoreCase(itemExchangeDTO.getToUnit())) {
                 double converted = quantity * itemExchangeDTO.getRate();

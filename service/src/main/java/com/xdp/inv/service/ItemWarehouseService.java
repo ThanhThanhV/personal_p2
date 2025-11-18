@@ -102,7 +102,7 @@ public class ItemWarehouseService {
             ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
             if (ObjectUtils.isEmpty(itemDTO)) continue;
 
-            List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
+            List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getExchanges();
 
             if (ObjectUtils.isEmpty(itemExchangeDTOs)) {
                 InfoExchangeDTO info = new InfoExchangeDTO();

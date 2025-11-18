@@ -59,7 +59,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
                 .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
 
         return itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(ids))
-                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
+                .peek(dto -> dto.setExchanges(itemExchangeDTOByMap.get(dto.getId())))
                 .toList();
     }
 
@@ -73,7 +73,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
                 .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
 
         return itemRepo.getItemDTOByCodes(context.getCompanyId(), new HashSet<>(codes))
-                .peek(dto -> dto.setItemExchangeDTOs(itemExchangeDTOByMap.get(dto.getId())))
+                .peek(dto -> dto.setExchanges(itemExchangeDTOByMap.get(dto.getId())))
                 .toList();
     }
 
@@ -124,7 +124,7 @@ public class ItemCacheService extends BaseCacheServiceV2<Long, ItemDTO> {
         List<ItemDTO> miss=itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(ids)).map(
                 item -> {
                     List<ItemExchangeDTO> exchanges = dbData.getOrDefault(item.getId(), Collections.emptyList());
-                    item.setItemExchangeDTOs(exchanges);
+                    item.setExchanges(exchanges);
                     return item;
                 }
         ).toList();

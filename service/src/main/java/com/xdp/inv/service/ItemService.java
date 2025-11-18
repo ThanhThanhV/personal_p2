@@ -195,7 +195,7 @@ public class ItemService {
         Map<Long, List<ItemExchangeDTO>> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), new HashSet<>(finds)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
         Map<Long, ItemDTO> miss = itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(finds)).peek(
                 item -> {
-                    item.setItemExchangeDTOs(exchanges.getOrDefault(item.getId(), Collections.emptyList()));
+                    item.setExchanges(exchanges.getOrDefault(item.getId(), Collections.emptyList()));
                 }
         ).collect(Collectors.toMap(ItemDTO::getId, item -> item));
         if (!exchanges.isEmpty()) {
@@ -223,7 +223,7 @@ public class ItemService {
         List<ItemDTO> miss = itemRepo.getItemDTOByCodes(context.getCompanyId(), new HashSet<>(finds)).map(
                 item -> {
                     List<ItemExchangeDTO> exchanges = dbData.getOrDefault(item.getId(), Collections.emptyList());
-                    item.setItemExchangeDTOs(exchanges);
+                    item.setExchanges(exchanges);
                     return item;
                 }
         ).toList();

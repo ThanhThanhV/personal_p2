@@ -37,11 +37,11 @@ public class UnitConverter {
      */
     public static Map<String, Double> convertAll(ItemDTO itemDTO, String unitBase, double baseQuantity) {
         Map<String, Double> result = new LinkedHashMap<>();
-        if (unitBase == null || itemDTO == null || itemDTO.getItemExchangeDTOs() == null) {
+        if (unitBase == null || itemDTO == null || itemDTO.getExchanges() == null) {
             return result;
         }
 
-        List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getItemExchangeDTOs();
+        List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getExchanges();
         if (ObjectUtils.isEmpty(itemExchangeDTOs)) {
             result.put(unitBase, baseQuantity);
             return result;
