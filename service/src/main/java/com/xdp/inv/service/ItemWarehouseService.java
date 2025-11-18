@@ -1,12 +1,12 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
-    final ItemCacheService itemCacheService;
+    private final ItemClient itemClient;
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
@@ -94,7 +94,7 @@ public class ItemWarehouseService {
             grouped.put(StringUtils.buildMultiKey(siteId, warehouseId, itemId), dto);
         });
 
-        Map<Long, ItemDTO> itemDTOByMap = itemCacheService.getMapDTOByIds(context, itemIds);
+        Map<Long, ItemDTO> itemDTOByMap = itemClient.getCacheByIds(context, itemIds);
 
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 

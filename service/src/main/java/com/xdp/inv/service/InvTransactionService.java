@@ -1,29 +1,21 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.ItemCacheService;
-import com.xdp.inv.dto.request.InvTransactionDoRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
-import com.xdp.scm_inv.sdk.utils.UnitConverter;
-import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
-import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
-import com.xdp.scm_so.sdk.dto.request.DoRequest;
-import com.xdp.scm_so.sdk.dto.response.DoResponse;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.collections.CollectionUtils;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -36,7 +28,6 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.xdp.inv.utils.ApplicationConstants.*;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
@@ -45,29 +36,12 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 @Slf4j
 public class InvTransactionService {
 
-    @Autowired
-    private SharedDoTransactionAPI sharedDoTransactionAPI;
 
     @Autowired
     private InvHeaderRepo invHeaderRepo;
 
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
-
-    @Autowired
-    private InvAccountingRepo invAccountingRepo;
-
-    @Autowired
-    private ItemWarehouseRepo itemWarehouseRepo;
-
-    @Autowired
-    private ItemSiteRepo itemSiteRepo;
-
-    @Autowired
-    private LotMasterRepo lotMasterRepo;
-
-    @Autowired
-    private LotService lotService;
 
     @Autowired
     private GoodsIssueService goodsIssueService;
@@ -79,16 +53,11 @@ public class InvTransactionService {
     private InvAccountingService invAccountingService;
 
     @Autowired
-    private ItemExchangeService itemExchangeService;
-
-    @Autowired
     private SupportService supportService;
 
     @Autowired
     private InvTransactionRepo invTransactionRepo;
 
-    @Autowired
-    private ItemCacheService itemCacheService;
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -660,7 +629,6 @@ public class InvTransactionService {
             invTransactionRepo.saveAll(invTransactions);
         }
     }*/
-
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
         invTransactionRepo.saveAll(transactions);

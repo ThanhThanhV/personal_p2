@@ -2,32 +2,25 @@ package com.xdp.scm_inv.sdk.client;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.api.SharedItemAPI;
-import com.xdp.scm_inv.sdk.cache.BaseCacheService;
+import com.xdp.scm_inv.sdk.cache.ReferCacheService;
+import com.xdp.scm_inv.sdk.cache.ReferIndex;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ItemClient extends BaseCacheService<Long, ItemDTO> {
+public class ItemClient extends ReferCacheService<Long, ItemDTO> {
+
     @Autowired
     private SharedItemAPI sharedItemAPI;
-
-    @Autowired
-    RedissonClient redissonClient;
-
-    @Override
-    public RedissonClient getRedissonClient() {
-        return redissonClient;
-    }
 
     @Override
     public String getPrefix() {
@@ -35,36 +28,42 @@ public class ItemClient extends BaseCacheService<Long, ItemDTO> {
     }
 
     @Override
-    protected List<ItemDTO> fetchByIds(RequestContext requestContext, Set<Long> ids) {
-        List<ItemDTO> raws = sharedItemAPI.getByIds(requestContext.getCompanyId(), requestContext.getRequester(), ids);
-        putCache(requestContext, raws);
-        return raws;
+    protected void registerIndexes() {
+        // Register code index
+        registerIndex(new ReferIndex<>(
+                "code",
+                ItemDTO::getCode,
+                this::fetchByCode
+        ));
+        registerIndex(new ReferIndex<>(
+                "sku",
+                ItemDTO::getSku,
+                this::fetchByCode
+        ));
+
     }
+
 
     @Override
-    public List<ItemDTO> fetchByCode(RequestContext requestContext, Set codes) {
-        List<ItemDTO> raws = sharedItemAPI.getByCodes(requestContext.getCompanyId(), requestContext.getRequester(), codes);
-        putCache(requestContext, raws);
-        return raws;
+    protected List<ItemDTO> fetchByIds(RequestContext requestContext, Set<Long> ids) {
+        return sharedItemAPI.getByIds(requestContext.getCompanyId(), requestContext.getRequester(), ids);
     }
 
-    public List<ItemDTO> putCache(RequestContext requestContext, List<ItemDTO> items) {
-        if (items == null || items.isEmpty()) {
-            return new ArrayList<>();
-        }
-        items.forEach(raw -> {
-            getCache().put(requestContext, raw.getId(), raw);
-            getCacheCode().put(requestContext, raw.getCode(), raw.getId());
-        });
-        return items;
+    public Map<String, ItemDTO> getCacheByCodes(RequestContext requestContext, Set<String> codes) {
+        return getMapIndex(requestContext, "code", codes);
+    }
+
+    public List<ItemDTO> getByCode(RequestContext requestContext, Set<String> codes) {
+        return getByIndex(requestContext, "code", codes);
+    }
+
+    public List<ItemDTO> getBySku(RequestContext requestContext, Set<String> skus) {
+        return getByIndex(requestContext, "sku", skus);
     }
 
 
-    public List<ItemDTO> putCache(RequestContext requestContext, ItemDTO... items) {
-        if (items == null || items.length == 0) {
-            return new ArrayList<>();
-        }
-        return putCache(requestContext, List.of(items));
+    protected List<ItemDTO> fetchByCode(RequestContext requestContext, Set<String> codes) {
+        return sharedItemAPI.getByCodes(requestContext.getCompanyId(), requestContext.getRequester(), codes);
     }
 
 }

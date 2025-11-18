@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.scm_inv.sdk.cache.CacheId;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -15,7 +16,7 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Data
 // Hang hoa
-public class ItemDTO extends XDPBaseDTO {
+public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
 
     String code;
 

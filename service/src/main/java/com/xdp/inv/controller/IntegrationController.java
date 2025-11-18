@@ -18,9 +18,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @RestController
 @RequestMapping("/integration")
@@ -54,13 +54,14 @@ public class IntegrationController {
     public ResponseEntity<?> testCache(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody Map<String,Object> payload ) {
+            @RequestBody Map<String, Object> payload) {
         try {
             JsonObject search = new JsonObject(payload);
-            List<Long> ids= (List<Long>)search.getJsonArray("ids").getList();
-            List<ItemDTO> results= itemClient.getByIds(RequestContext.of(cid,uid), ids);
-            List<String> codes= (List<String>)search.getJsonArray("codes").getList();
-            results.addAll(itemClient.getByCode(RequestContext.of(cid,uid), codes));
+            List<Long> ids = (List<Long>) search.getJsonArray("ids").getList();
+            List<ItemDTO> results = itemClient.getByIds(RequestContext.of(cid, uid), ids);
+            List<String> codes = (List<String>) search.getJsonArray("codes").getList();
+            results.addAll(itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(codes)));
+            results.addAll(itemClient.getBySku(RequestContext.of(cid, uid), new HashSet<>(codes)));
             return ResponseUtils.handlerSuccess(results);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
