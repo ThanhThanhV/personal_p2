@@ -174,7 +174,10 @@ public class InvHeaderBusiness {
             List<InvTransactionDTO> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs
     ) {
-        InvTransactionDTO lastInvTransactionDTO = lastTransactionByMap.getOrDefault(itemSiteKey, new InvTransactionDTO());
+        // Xu ly lay hoac tao moi ItemSite
+        ItemSiteKey itemKey = convertItemKey(itemSiteKey);
+
+        InvTransactionDTO lastInvTransactionDTO = lastTransactionByMap.getOrDefault(itemKey.toKey(), new InvTransactionDTO());
 
         double totalAmount = transactions.stream()
                 .mapToDouble(r -> {
@@ -191,16 +194,13 @@ public class InvHeaderBusiness {
                 })
                 .sum();
 
-        // Xu ly lay hoac tao moi ItemSite
-        ItemSiteKey itemKey = convertItemKey(itemSiteKey, lastInvTransactionDTO.getSiteId());
-
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
 
             // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemSiteKey, 0D);
+            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
@@ -225,7 +225,7 @@ public class InvHeaderBusiness {
             double amount = CommonUtils.round(totalAmount / totalQty);
             itemSiteDTO.setStandardCost(amount);
             itemSiteDTO.setAverageCost(amount);
-            /*if (Objects.equals(ApplicationConstants.PricingMethod.AVERAGE.name(), pricingMethodByMap.get(itemSiteKey))) {
+            /*if (Objects.equals(ApplicationConstants.PricingMethod.AVERAGE.name(), pricingMethodByMap.get(itemKey.toKey()))) {
                 double amount = CommonUtils.round((totalAmount) / totalAverageQty);
                 itemSiteDTO.setStandardCost(amount);
                 itemSiteDTO.setAverageCost(amount);
@@ -276,9 +276,11 @@ public class InvHeaderBusiness {
             boolean increase,
             Function<T, Double> getQuantity,
             Function<T, Double> getUnitCost,
-            Function<T, Double> getStandardCost,
-            Function<T, Long> getSiteId
+            Function<T, Double> getStandardCost
     ) {
+        // Xu ly lay hoac tao moi ItemSite
+        ItemSiteKey itemKey = convertItemKey(itemSiteKey);
+
         // Tong amount = sum(qty * cost)
         double totalAmount = transactions.stream()
                 .mapToDouble(r -> {
@@ -295,13 +297,6 @@ public class InvHeaderBusiness {
                     return qty == null ? 0D : qty;
                 })
                 .sum();
-
-        // Xu ly lay hoac tao moi ItemSite
-        Long siteId = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
-                .map(getSiteId)
-                .orElse(null);
-
-        ItemSiteKey itemKey = convertItemKey(itemSiteKey, siteId);
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
@@ -345,12 +340,12 @@ public class InvHeaderBusiness {
         }
 
         // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
+        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getUnitCost)
                 .orElse(null);
 
         // Lay standardCost
-        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
+        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
                 .map(getStandardCost)
                 .orElse(null);
 
@@ -645,19 +640,12 @@ public class InvHeaderBusiness {
         }*/
     }
 
-    public static ItemSiteKey convertItemKey(String itemSiteKey, Long replaceSiteId) {
+    public static ItemSiteKey convertItemKey(String itemSiteKey) {
 
         String[] parts = StringUtils.splitKey(itemSiteKey, 3);
         String unit = parts[0];
-        String itemIdStr = parts[1];
-        String siteIdStr = parts[2];
-
-        Long itemId = Long.valueOf(itemIdStr);
-
-        // Resolve siteId
-        Long siteId = siteIdStr.equalsIgnoreCase("ALL")
-                ? replaceSiteId
-                : Long.valueOf(siteIdStr);
+        Long itemId = Long.valueOf(parts[1]);
+        Long siteId = Long.valueOf(parts[2]);
 
         return new ItemSiteKey(unit, itemId, siteId);
     }
