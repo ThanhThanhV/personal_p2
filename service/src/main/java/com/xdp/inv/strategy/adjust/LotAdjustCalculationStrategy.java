@@ -1,6 +1,5 @@
 package com.xdp.inv.strategy.adjust;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.gi.GoodsIssuesCalculationStrategy;
@@ -109,18 +108,19 @@ public class LotAdjustCalculationStrategy
             }
 
             // Group by unit + itemId + siteId
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
-            String itemSiteCompanyKey = isCompany ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), "ALL") : itemSiteKey;
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), 0)
+                    : StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
 
             lotTransactionDTOGroupByMap
-                    .computeIfAbsent(itemSiteCompanyKey, k -> new ArrayList<>())
+                    .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastLotTransactionByMap.put(itemSiteCompanyKey, tranDTO);
+            lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
             // Map theo lotId + itemId + siteId + warehouseId
             String mapKey = StringUtils.buildMultiKey(
@@ -133,7 +133,9 @@ public class LotAdjustCalculationStrategy
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
+                ? getItemSiteDTOByMap(context, siteIds, itemIds)
+                : getItemSiteDTOByMap(context, itemIds);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
@@ -197,7 +199,9 @@ public class LotAdjustCalculationStrategy
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
-            String itemSiteKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                    : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
@@ -219,8 +223,7 @@ public class LotAdjustCalculationStrategy
                     increase,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
-                    LotTransactionDTO::getStandardCost,
-                    LotTransactionDTO::getSiteId
+                    LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
         });

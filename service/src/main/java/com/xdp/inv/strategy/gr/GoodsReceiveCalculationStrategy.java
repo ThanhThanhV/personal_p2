@@ -104,19 +104,20 @@ public class GoodsReceiveCalculationStrategy
             processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
-            String itemSiteCompanyKey = isCompany ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), "ALL") : itemSiteKey;
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), 0)
+                    : StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
 
             // Gom group theo key
             invTransactionDTOGroupByMap
-                    .computeIfAbsent(itemSiteCompanyKey, k -> new ArrayList<>())
+                    .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
-            lastInvTransactionDTOByMap.put(itemSiteCompanyKey, tranDTO);
+            lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
             // Gan LotId cho Transaction
             tranDTO.setLotId(lotMasterDTO.getId());
@@ -126,7 +127,9 @@ public class GoodsReceiveCalculationStrategy
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
+                ? getItemSiteDTOByMap(context, siteIds, itemIds)
+                : getItemSiteDTOByMap(context, itemIds);
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {

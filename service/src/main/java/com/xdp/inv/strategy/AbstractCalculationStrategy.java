@@ -215,6 +215,18 @@ public abstract class AbstractCalculationStrategy {
                 ));
     }
 
+    protected Map<String, ItemSiteDTO> getItemSiteDTOByMap(
+            RequestContext context,
+            Set<Long> itemIds
+    ) {
+        return itemSiteRepo
+                .getItemSiteDTOsBy(context.getCompanyId(), Set.of(-1L), itemIds)
+                .collect(Collectors.toMap(
+                        is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), 0),
+                        is -> is
+                ));
+    }
+
     protected Map<Long, ItemDTO> getItemDTOByMap(
             RequestContext context,
             Set<Long> itemIds
