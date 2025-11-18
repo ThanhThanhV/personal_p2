@@ -18,6 +18,8 @@ public class LotTransactionTransferRequest {
 
     Long siteId;
 
+    Long toSiteId;
+
     Long warehouseId;
 
     Long toWarehouseId;
