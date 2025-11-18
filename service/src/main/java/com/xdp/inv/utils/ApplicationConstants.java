@@ -459,6 +459,7 @@ public class ApplicationConstants extends Constants {
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
         item_validate_check_with_pricing_method_lot("6501", "item.validate.check_with.pricing_method.lot", "item.validate.check_with.pricing_method.lot"),
+        item_validate_check_with_stock("6502", "item.validate.check_with.stock", "item.validate.check_with.stock"),
         // Lot Master
         lot_master_validate_required_data("7000", "lot_master.validate.required.data", "lot_master.validate.required.data"),
         lot_master_validate_required_data_lot("7001", "lot_master.validate.required.data.lot", "lot_master.validate.required.data.lot"),

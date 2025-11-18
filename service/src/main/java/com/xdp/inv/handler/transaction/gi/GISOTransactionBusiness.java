@@ -1,14 +1,11 @@
 package com.xdp.inv.handler.transaction.gi;
 
-import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
@@ -76,20 +73,20 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
         outputDTO.setRefCode(baseDTO.getRefCode());
         outputDTO.setRefHeaderCode(baseDTO.getRefHeaderCode());
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().get(inputDTO.getItemId());
+        /*ItemDTO itemDTO = refResponse.getItemDTOMap().get(inputDTO.getItemId());
         ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
-        ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemId());
+        ItemDTO soItemDTO = refResponse.getItemDTOMap().get(baseDTO.getItemId());*/
 
-        double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
+        /*double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
         double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);
-        double baseSoQuantity = BaseTransactionHandler.convertToBaseQuantity(soItemDTO, baseDTO.getUnit(), baseDTO.getQuantity());
+        double baseSoQuantity = BaseTransactionHandler.convertToBaseQuantity(soItemDTO, baseDTO.getUnit(), baseDTO.getQuantity());*/
 
-        ValidateUtils.validateAndUpdateQuantity(
+        /*ValidateUtils.validateAndUpdateQuantity(
                 showError, infoMessages, inputDTO.getId(), refCode,
                 baseNewQuantity, baseOldQuantity, baseSoQuantity,
                 refResponse.getUpdateQuantityOtherMap(), refResponse.getUpdateOtherByMap(),
                 ApplicationConstants.ValidationCode.transaction_validate_check_value_do_quantity_exceed
-        );
+        );*/
     }
 
     @Override

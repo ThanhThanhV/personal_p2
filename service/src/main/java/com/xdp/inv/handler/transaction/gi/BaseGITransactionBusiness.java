@@ -82,6 +82,12 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found);
+            return;
+        }
+        if (Boolean.FALSE.equals(itemDTO.getStock())) {
+            handleInfoMessages(showError, infoMessages, checkId, "item",
+                    ApplicationConstants.ValidationCode.item_validate_check_with_stock);
+            return;
         }
         record.setItemCode(itemDTO.getCode());
 
