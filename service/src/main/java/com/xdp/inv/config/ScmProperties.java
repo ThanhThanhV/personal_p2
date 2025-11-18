@@ -49,7 +49,7 @@ public class ScmProperties {
          */
         public static boolean isCompany(String input) {
             if (input == null) return false;
-            return "company".equalsIgnoreCase(input);
+            return "COMPANY".equalsIgnoreCase(input);
         }
 
     }

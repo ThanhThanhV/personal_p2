@@ -139,9 +139,9 @@ nspace:
   calculate:
     item-cost:
       - cid: 137
-        use: site
+        use: SITE
       - cid: 1997
-        use: company
+        use: COMPANY
 
   error:
     prefix: SCM
