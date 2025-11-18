@@ -34,7 +34,7 @@ import java.util.*;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class GoodsIssuesCalculationStrategy
         extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeader> {
+        implements CalculationStrategy<InvHeaderDTO> {
 
     protected GoodsIssuesCalculationStrategy(TenantManager tenantManager) {
         super(tenantManager);
@@ -47,9 +47,9 @@ public class GoodsIssuesCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
+                invHeaderDTO, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
@@ -71,7 +71,7 @@ public class GoodsIssuesCalculationStrategy
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .getLotTransactionBy(context.getCompanyId(), invHeaderDTO.getId())
                 .toList();
 
         if (lotTransactions.isEmpty()) {
@@ -166,7 +166,7 @@ public class GoodsIssuesCalculationStrategy
             for (LotTransactionDTO dto : listDTO) {
                 totalQty += Optional.ofNullable(dto.getQuantity()).orElse(0D);
                 InvHeaderBusiness.processTransactionDTO(
-                        dto, listLotMasterDTO, invHeader, itemWarehouseKey,
+                        dto, listLotMasterDTO, invHeaderDTO, itemWarehouseKey,
                         processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                 );
             }
@@ -205,6 +205,8 @@ public class GoodsIssuesCalculationStrategy
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", GoodsIssuesCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
@@ -218,9 +220,9 @@ public class GoodsIssuesCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
+                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
         );
 
         // Lay danh sach va Map Item tu LotTransaction
@@ -232,7 +234,7 @@ public class GoodsIssuesCalculationStrategy
 
         // Lay danh sach LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .getLotTransactionBy(context.getCompanyId(), invHeaderDTO.getId())
                 .toList();
 
         if (lotTransactions.isEmpty()) {
@@ -298,6 +300,8 @@ public class GoodsIssuesCalculationStrategy
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
+
+            // invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
 
             connection.commit();
         } catch (Exception e) {

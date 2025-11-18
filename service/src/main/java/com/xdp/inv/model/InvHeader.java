@@ -56,6 +56,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Nha may
     Long siteId;
 
+    // Den nha may (Cho dieu chuyen)
+    Long toSiteId;
+
     // Loai giao dich lay tu MD transactionType lay truong Code
     @Column(nullable = false, length = 15)
     String transCode;
@@ -142,6 +145,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
                 .siteId(dto.getSiteId())
+                .toSiteId(dto.getToSiteId())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
                 .transaction(transaction)
@@ -177,6 +181,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.type = dto.getType();
         this.code = dto.getCode();
         this.siteId = dto.getSiteId();
+        this.toSiteId = dto.getToSiteId();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();

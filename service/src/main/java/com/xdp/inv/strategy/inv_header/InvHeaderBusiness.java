@@ -1,6 +1,5 @@
 package com.xdp.inv.strategy.inv_header;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -49,18 +48,18 @@ public class InvHeaderBusiness {
                 .build();
     }
 
-    public static LotHistoryDTO buildLotHistory(LotMasterDTO lotMasterDTO, InvHeader invHeader, String command, boolean increase) {
+    public static LotHistoryDTO buildLotHistory(LotMasterDTO lotMasterDTO, InvHeaderDTO invHeaderDTO, String command, boolean increase) {
         LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
         historyDTO.setId(snowflakeId.nextId());
         historyDTO.setLotMasterId(lotMasterDTO.getId());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMaster.class.getSimpleName());
-        historyDTO.setTransCode(invHeader.getTransCode());
+        historyDTO.setTransCode(invHeaderDTO.getTransCode());
         historyDTO.setTransDate(new Date());
         historyDTO.setNew(true);
 
         // Giao dich Xuat thi khong can update don gia
-        boolean ignoreUnitCost = invHeader.getTransaction().equalsIgnoreCase(ApplicationConstants.TransactionType.GI.name());
+        boolean ignoreUnitCost = invHeaderDTO.getTransaction().equalsIgnoreCase(ApplicationConstants.TransactionType.GI.name());
 
         if (ObjectUtils.isEmpty(historyDTO.getUnitCost())) {
             double unitCost = CommonUtils.round(
@@ -81,7 +80,7 @@ public class InvHeaderBusiness {
         historyDTO.setTotalAmount(BigDecimal.valueOf(historyDTO.getQuantity() * lotMasterDTO.getUnitCost()));
 
         historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-        historyDTO.setAction(invHeader.getTransaction());
+        historyDTO.setAction(invHeaderDTO.getTransaction());
         historyDTO.setCommand(command);
         return historyDTO;
     }
@@ -581,7 +580,7 @@ public class InvHeaderBusiness {
     public static void processTransactionDTO(
             LotTransactionDTO dto,
             List<LotMasterDTO> lotMasterDTOs,
-            InvHeader invHeader,
+            InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
             List<LotHistoryDTO> processLotHistories,
             Map<Long, String> pricingMethodItemByMap,
@@ -606,7 +605,7 @@ public class InvHeaderBusiness {
             double deduct = Math.min(available, remainQty);
 
             // Giam truoc
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.DECREASE.name(), false));
 
             // Cap nhap Lot
@@ -617,7 +616,7 @@ public class InvHeaderBusiness {
             remainQty -= deduct;
 
             // Tang sau
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             // Cap nhap lai map de luu
@@ -628,7 +627,7 @@ public class InvHeaderBusiness {
             );
 
             String description = String.format("- Xuất kho cho phiếu: %s, Số lượng: %s, Ngày: %s",
-                    invHeader.getCode(),
+                    invHeaderDTO.getCode(),
                     deduct,
                     DateUtils.formatDate(new Date(), DateUtils.PATTERN_DATE_FORMAT)
             );
