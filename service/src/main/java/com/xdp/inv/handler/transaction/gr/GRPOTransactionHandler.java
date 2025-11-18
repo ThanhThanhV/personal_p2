@@ -12,7 +12,6 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
@@ -138,10 +137,10 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
     }
 
     @Override
-    protected void postPersist(RequestContext context, Connection connection, BusinessTransactionResponse response) throws Exception {
+    protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
         /*if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
             Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
-                    response.getUpdateOtherByMap(), response.getItemBaseDTOMap(), response.getItemDTOMap()
+                    refResponse.getUpdateOtherByMap(), refResponse.getItemBaseDTOMap(), refResponse.getItemDTOMap()
             );
             sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }*/

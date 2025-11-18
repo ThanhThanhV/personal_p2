@@ -16,7 +16,6 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.TransactionTotalDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
@@ -118,9 +117,9 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     }
 
     @Override
-    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
+    protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
         // Batch save
         Connection connection = DataSourceUtils.getConnection(dataSource);
@@ -131,14 +130,14 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
             }
 
-            response.getDeleteTransactionIds().addAll(deleteIds);
-            if (ObjectUtils.isNotEmpty(response.getDeleteTransactionIds())) {
-                invAccountingCustomRepo.deleteByTransactionIds(connection, context, response.getDeleteTransactionIds());
+            refResponse.getDeleteTransactionIds().addAll(deleteIds);
+            if (ObjectUtils.isNotEmpty(refResponse.getDeleteTransactionIds())) {
+                invAccountingCustomRepo.deleteByTransactionIds(connection, context, refResponse.getDeleteTransactionIds());
             }
 
             // Luu du lieu Account
-            if (ObjectUtils.isNotEmpty(response.getInvAccountingDTOs())) {
-                invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
+            if (ObjectUtils.isNotEmpty(refResponse.getInvAccountingDTOs())) {
+                invAccountingCustomRepo.processSaveAll(connection, context, refResponse.getInvAccountingDTOs());
             }
 
             // Xu ly luu Inv Transaction
@@ -159,7 +158,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 
             // Xu ly subclass thuc hien them custom save logic
-            postPersist(context, connection, response);
+            postPersist(context, connection, refResponse);
 
             connection.commit();
         } catch (Exception e) {
@@ -173,7 +172,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     /**
      * Cho subclass override neu can xu ly them sau khi batch xong.
      */
-    protected void postPersist(RequestContext context, Connection connection, BusinessTransactionResponse response) throws Exception {
+    protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
         // Default: Khong lam gi
     }
 

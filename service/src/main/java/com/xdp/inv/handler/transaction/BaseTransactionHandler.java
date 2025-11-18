@@ -6,7 +6,10 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.*;
+import com.xdp.inv.service.InvTransactionService;
+import com.xdp.inv.service.ItemSiteService;
+import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
@@ -14,7 +17,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_inv.sdk.dto.response.BusinessTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
@@ -149,14 +151,14 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         }
 
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
-        BusinessTransactionResponse response = handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
+        handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
 
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             return infoMessages;
         }
 
         // 7, Luu batch toan bo du lieu
-        persistAll(context, invHeader, response, deleteIds);
+        persistAll(context, invHeader, refResponse, deleteIds);
 
         return infoMessages;
     }
@@ -242,7 +244,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected abstract BusinessHandler<H> getBusinessHandler();
 
     // Luu du lieu theo batch
-    protected void persistAll(RequestContext context, InvHeader invHeader, BusinessTransactionResponse response, Set<Long> deleteIds) {
+    protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         System.out.println("---> BaseTransactionHandler.persistAll()");
     }
 
