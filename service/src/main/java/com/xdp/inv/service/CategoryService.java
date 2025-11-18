@@ -15,6 +15,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,12 +67,24 @@ public class CategoryService {
         return category;
     }
 
+
+    @Transactional
+    public void updateItemGoodsType(RequestContext requestContext, Category goodsType) {
+        if (goodsType!=null && goodsType.getProps() != null && !goodsType.getProps().isEmpty()) {
+            Boolean stock = new JsonObject(goodsType.getProps()).getBoolean("stock", false);
+            repo.updateItemStock(requestContext.getCompanyId(), goodsType.getId(), stock);
+        }
+    }
+
     @Transactional
     public Category update(RequestContext context, Long id, CategoryRequest request) throws Exception {
         Category category = findById(context, id);
         valid(request);
         category.updateFrom(context, request);
         Category updatedCategory = repo.save(category);
+        if ("goods-type".equalsIgnoreCase(updatedCategory.getType())) {
+            updateItemGoodsType(context, updatedCategory);
+        }
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
         cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
         return updatedCategory;

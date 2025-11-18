@@ -5,6 +5,7 @@ import com.xdp.inv.model.Category;
 import com.xdp.lib.repo.BaseRepo;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -60,5 +61,10 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
+    @Modifying
+    @Query("update Item item set item.stock = :stock  where item.companyId = :companyId and  item.goodsTypeId = :goodsTypeId ")
+    void updateItemStock(@Param("companyId") Long companyId, @Param("goodsTypeId") Long goodsTypeId, @Param("stock") Boolean stock);
+
 
 }

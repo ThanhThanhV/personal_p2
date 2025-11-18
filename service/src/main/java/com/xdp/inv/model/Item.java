@@ -185,8 +185,13 @@ public class Item extends PersistableEntity<Long> {
                 .status(getStatus())
                 .build();
     }
-    public ItemDTO toItemDto(List<ItemExchange> exchanges){
+
+    public ItemDTO toItemDto(List<ItemExchange> exchanges) {
         List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDto).toList();
+       return fromExchangeDTO(itemExchangeDTOs);
+    }
+
+    public ItemDTO fromExchangeDTO(List<ItemExchangeDTO> itemExchangeDTOs){
         ItemDTO itemDto = toItemDto();
         itemDto.setItemExchangeDTOs(itemExchangeDTOs);
         return itemDto;

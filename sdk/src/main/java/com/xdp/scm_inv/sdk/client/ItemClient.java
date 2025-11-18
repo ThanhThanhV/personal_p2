@@ -14,14 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-/**
- * ItemClient - Client để lấy thông tin Item với caching
- * - Ưu tiên lấy từ cache (Redis)
- * - Nếu không có trong cache thì gọi API và lưu vào cache
- * - Hỗ trợ multi-tenant theo companyId
- * - Có Bloom Filter để giảm cache miss
- * - Có distributed lock để tránh cache stampede
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -57,7 +49,7 @@ public class ItemClient extends BaseCacheService<Long, ItemDTO> {
     }
 
     public List<ItemDTO> putCache(RequestContext requestContext, List<ItemDTO> items) {
-        if(items==null || items.isEmpty()) {
+        if (items == null || items.isEmpty()) {
             return new ArrayList<>();
         }
         items.forEach(raw -> {
@@ -69,10 +61,10 @@ public class ItemClient extends BaseCacheService<Long, ItemDTO> {
 
 
     public List<ItemDTO> putCache(RequestContext requestContext, ItemDTO... items) {
-        if(items==null || items.length==0) {
+        if (items == null || items.length == 0) {
             return new ArrayList<>();
         }
-        return putCache(requestContext,List.of(items));
+        return putCache(requestContext, List.of(items));
     }
 
 }

@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.ItemCacheService;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
@@ -63,7 +62,6 @@ public class ItemService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
-    private final ItemCacheService itemCacheService;
 
     private final ItemClient itemClient;
 
@@ -120,9 +118,6 @@ public class ItemService {
         }
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
-        // Xoa du lieu cache di
-        itemCacheService.invalidateCache(context, id);
-
         return updatedItem;
     }
 
@@ -131,16 +126,20 @@ public class ItemService {
         Item item = findById(context, id);
         item.changeStatus(context, status);
         Item updatedItem = itemRepo.save(item);
-
         // Send event notification
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
-
         log.info("Changed status for item: {} to status: {}", id, status);
-        itemClient.removeCache(context, Set.of(id));
-        // Xoa du lieu cache di
-        itemCacheService.invalidateCache(context, id);
-
+        ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context,updatedItem));
+        itemClient.putCache(context,itemDTO);
         return updatedItem;
+    }
+
+    public ItemDTO getExchange(RequestContext context, Item item) {
+        if (item == null || item.getId() == null) {
+            return null;
+        }
+        Stream<ItemExchangeDTO> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), Set.of(item.getId()));
+        return item.fromExchangeDTO(exchanges.toList());
     }
 
     @Transactional
@@ -170,7 +169,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
-        return getListByIds(context,ids);
+        return getListByIds(context, ids);
     }
 
 
@@ -184,7 +183,7 @@ public class ItemService {
         if (ids == null || ids.isEmpty()) {
             return results;
         }
-        Set<Long> finds  = new HashSet<>(ids);
+        Set<Long> finds = new HashSet<>(ids);
         Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
         if (cached != null && !cached.isEmpty()) {
             results.putAll(cached);
@@ -199,7 +198,7 @@ public class ItemService {
                     item.setItemExchangeDTOs(exchanges.getOrDefault(item.getId(), Collections.emptyList()));
                 }
         ).collect(Collectors.toMap(ItemDTO::getId, item -> item));
-        if(!exchanges.isEmpty()) {
+        if (!exchanges.isEmpty()) {
             itemClient.putCache(context, miss.values().stream().toList());
         }
 
@@ -211,7 +210,7 @@ public class ItemService {
     @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
-        Set<String> finds  = new HashSet<>(codes);
+        Set<String> finds = new HashSet<>(codes);
         Map<String, ItemDTO> cached = itemClient.getCacheByCodes(context, finds);
         if (cached != null && !cached.isEmpty()) {
             results.addAll(cached.values());
@@ -399,20 +398,18 @@ public class ItemService {
                 return Map.of("errors", errors);
             }
             List<Item> updateRequests = new ArrayList<>();
+            Set<Long> updated=new HashSet<>();
             existItems.forEach((code, item) -> {
                 ItemRequest itemRequest = codeRequests.get(code);
                 item.updateFrom(context, itemRequest);
                 updateRequests.add(item);
                 idRequests.remove(itemRequest.getId());
-
-                // Xoa du lieu cache di
-                itemCacheService.invalidateCache(context, item.getId());
+                updated.add(item.getId());
             });
+            itemClient.removeCache(context,updated);
             itemRepo.saveAll(updateRequests);
             // Send event notification
             updateRequests.forEach(item -> sendItemEvent(context, item, ApplicationConstants.CMD_UPDATE));
-
-
             Map<String, Object> globalParams = new HashMap<>();
             List<ItemRequest> newItemRequest = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
