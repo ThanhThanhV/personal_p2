@@ -41,11 +41,11 @@ public class CalculationStrategyFactory {
         return action.apply(strategy);
     }
 
-    public <T> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
+    public <H> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, H request, boolean isThrow) {
         return execute(type, strategy -> strategy.calculate(context, prevStatus, request, isThrow));
     }
 
-    public <T> Map<String, Object> cancel(RequestContext context, String type, Integer prevStatus, T request, boolean isThrow) {
+    public <H> Map<String, Object> cancel(RequestContext context, String type, Integer prevStatus, H request, boolean isThrow) {
         return execute(type, strategy -> strategy.cancel(context, prevStatus, request, isThrow));
     }
 

@@ -4,16 +4,17 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import javax.sql.DataSource;
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDate;
@@ -36,17 +37,28 @@ public class InvHeaderCustomRepo {
     public void updateFields(
             Connection connection,
             RequestContext context,
-            InvHeader entity,
+            Object headerObj,              // InvHeader hoặc InvHeaderDTO
             Map<String, Object> fields
     ) {
-        if (ObjectUtils.isEmpty(entity) || CollectionUtils.isEmpty(fields)) {
+        if (headerObj == null || CollectionUtils.isEmpty(fields)) {
             return;
         }
 
-        // Build phan SET dong
-        String setClause = fields.keySet().stream()
-                .map(column -> column + " = ?")
-                .collect(Collectors.joining(", ", "update_by = ?, modified_date = ?, version = ?, ", ""));
+        Long companyId = getField(headerObj, "companyId");
+        Long id = getField(headerObj, "id");
+        Integer version = getField(headerObj, "version");
+
+        if (companyId == null || id == null) {
+            throw new BusinessException("1997", "Invalid header/dto for updateFields");
+        }
+
+        // Build SET
+        String dynamicSet = fields.keySet().stream()
+                .map(c -> c + " = ?")
+                .collect(Collectors.joining(", "));
+
+        // SET cố định + dynamic
+        String setClause = "update_by = ?, modified_date = ?, version = ?, " + dynamicSet;
 
         String sql = """
                 UPDATE {db_schema}.inv_header
@@ -55,25 +67,40 @@ public class InvHeaderCustomRepo {
                 """.formatted(setClause)
                 .replace("{db_schema}", dbSchema);
 
-        java.util.Date now = new java.util.Date();
-
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
-            int index = 1;
-            ps.setObject(index++, context.getRequester());
-            ps.setObject(index++, now, Types.TIMESTAMP);
-            ps.setObject(index++, entity.getVersion() + 1);
+            int idx = 1;
 
-            // Gan cac cot
-            for (Object value : fields.values()) {
-                setValue(ps, index++, value);
+            // fixed columns
+            ps.setObject(idx++, context.getRequester());
+            ps.setTimestamp(idx++, new Timestamp(System.currentTimeMillis()));
+            ps.setObject(idx++, Optional.ofNullable(version).orElse(0) + 1);
+
+            // dynamic columns
+            for (Object val : fields.values()) {
+                setValue(ps, idx++, val);
             }
 
-            ps.setObject(index++, entity.getCompanyId());
-            ps.setObject(index, entity.getId());
+            // WHERE
+            ps.setObject(idx++, companyId);
+            ps.setObject(idx, id);
 
             ps.executeUpdate();
         } catch (SQLException e) {
             handleSqlError("InvHeaderCustomRepo.updateFields", e);
+        }
+    }
+
+    /**
+     * Tách hàm lấy field chung cho entity & dto
+     */
+    @SuppressWarnings("unchecked")
+    private <T> T getField(Object obj, String fieldName) {
+        try {
+            Field f = obj.getClass().getDeclaredField(fieldName);
+            f.setAccessible(true);
+            return (T) f.get(obj);
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -90,8 +117,8 @@ public class InvHeaderCustomRepo {
         updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
     }
 
-    public void updateStatus(Connection connection, RequestContext context, InvHeader header) {
-        updateFields(connection, context, header, Map.of("status", header.getStatus()));
+    public void updateStatus(Connection connection, RequestContext context, InvHeaderDTO headerDTO) {
+        updateFields(connection, context, headerDTO, Map.of("status", headerDTO.getStatus()));
     }
 
     public void updateAmountAndStatus(Connection connection, RequestContext context, InvHeader header) {

@@ -6,6 +6,7 @@ import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
@@ -13,13 +14,13 @@ import java.util.List;
 
 @Setter
 @Getter
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Phieu nhap/xuat/transfer/adjust kho
-public class InvHeaderDTO {
+public class InvHeaderDTO extends XDPBaseDTO {
 
     Long id;
 
@@ -34,6 +35,9 @@ public class InvHeaderDTO {
 
     // Nha may
     Long siteId;
+
+    // Den nha may (Cho dieu chuyen)
+    Long toSiteId;
 
     // Loai giao dich lay tu MD transactionType lay truong Code
     String transCode;
@@ -95,6 +99,35 @@ public class InvHeaderDTO {
             transDate = new Date();
         }
         return transDate;
+    }
+
+    public InvHeaderDTO(Long id, String code, String type, Long siteId, Long toSiteId,
+                        String transCode, String transType, Date transDate, String transaction, String period,
+                        String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
+                        String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
+                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        String updateBy, Long version, Integer status
+    ) {
+        this.id = id;
+        this.code = code;
+        this.type = type;
+        this.siteId = siteId;
+        this.toSiteId = toSiteId;
+        this.transCode = transCode;
+        this.transType = transType;
+        this.transDate = transDate;
+        this.transaction = transaction;
+        this.period = period;
+        this.currency = currency;
+        this.exchangeRate = exchangeRate;
+        this.exchangeEffectDate = exchangeEffectDate;
+        this.invoiceNo = invoiceNo;
+        this.documentNo = documentNo;
+        this.documentDate = documentDate;
+        this.totalAmount = totalAmount;
+        this.expiredDate = expiredDate;
+        this.description = description;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
 }

@@ -2,10 +2,10 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import jakarta.persistence.TemporalType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Temporal;
 import org.springframework.data.repository.query.Param;
@@ -76,7 +76,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     List<InvHeader> search(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
-            @Param("transactions") Set<String> transactions,
+            @Param("ihactions") Set<String> ihactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
@@ -84,6 +84,20 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses
     );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status
+            )
+            FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND ih.id = :id
+            """)
+    Optional<InvHeaderDTO> getById(Long cid, Long id);
 
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
     Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);

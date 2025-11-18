@@ -1,9 +1,9 @@
 package com.xdp.inv.strategy.inv_header;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ValidateUtils;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.List;
@@ -17,7 +17,7 @@ public class InvHeaderValidator {
     }
 
     public static Map<String, Object> validate(
-            InvHeader invHeader,
+            InvHeaderDTO invHeaderDTO,
             List<LotMaster> lotMasters,
             Integer prevStatus,
             String checkType,
@@ -28,7 +28,7 @@ public class InvHeaderValidator {
                 ApplicationConstants.STATUS_CANCELLED,
                 ApplicationConstants.STATUS_APPROVED
         );
-        Map<String, Object> result = validateBase(invHeader, prevStatus, checkType, invalidStatuses, isThrow);
+        Map<String, Object> result = validateBase(invHeaderDTO, prevStatus, checkType, invalidStatuses, isThrow);
 
         if (isError(result)) {
             return result;
@@ -42,20 +42,20 @@ public class InvHeaderValidator {
     }
 
     public static Map<String, Object> validate(
-            InvHeader invHeader,
+            InvHeaderDTO invHeaderDTO,
             Integer prevStatus,
             String checkType,
             Set<Integer> invalidStatuses,
             boolean isThrow
     ) {
-        return validateBase(invHeader, prevStatus, checkType, invalidStatuses, isThrow);
+        return validateBase(invHeaderDTO, prevStatus, checkType, invalidStatuses, isThrow);
     }
 
     // -----------------------
     // Ham chung
     // -----------------------
     private static Map<String, Object> validateBase(
-            InvHeader invHeader,
+            InvHeaderDTO invHeaderDTO,
             Integer prevStatus,
             String checkType,
             Set<Integer> invalidStatuses,
@@ -63,16 +63,16 @@ public class InvHeaderValidator {
     ) {
         Map<String, Object> result = Map.of("status", "success");
 
-        if (ObjectUtils.isEmpty(invHeader)) {
+        if (ObjectUtils.isEmpty(invHeaderDTO)) {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
         }
 
-        Long invHeaderId = invHeader.getId();
+        Long invHeaderId = invHeaderDTO.getId();
         if (ObjectUtils.isEmpty(invHeaderId) || invHeaderId <= 0) {
             return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_inv_header_not_found, isThrow);
         }
 
-        if (!Objects.equals(invHeader.getTransaction(), checkType)) {
+        if (!Objects.equals(invHeaderDTO.getTransaction(), checkType)) {
             return result;
         }
 

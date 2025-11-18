@@ -162,6 +162,12 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
+    public InvHeaderDTO getById(RequestContext context, Long id) {
+        return repo.getById(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeaderDTO.class, id));
+    }
+
+    @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
@@ -264,24 +270,24 @@ public class InvHeaderService {
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
-        InvHeader entity = findById(context, id);
-        Integer prevStatus = entity.getStatus();
-        if (!CompareUtil.compare(entity.getStatus(), ApplicationConstants.STATUS_PENDING)) {
+        InvHeaderDTO invHeaderDTO = getById(context, id);
+        Integer prevStatus = invHeaderDTO.getStatus();
+        if (!CompareUtil.compare(invHeaderDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
         }
-        entity.setStatus(status);
-        entity.setModifiedDate(new Date());
+        invHeaderDTO.setStatus(status);
+        invHeaderDTO.setModifiedDate(new Date());
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", entity.getCode(), entity.getTransaction());
+            log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", invHeaderDTO.getCode(), invHeaderDTO.getTransaction());
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationStrategyFactory().calculate(context, entity.getTransaction(), prevStatus, entity, true);
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, entity.getId());
+            getCalculationStrategyFactory().calculate(context, invHeaderDTO.getTransaction(), prevStatus, invHeaderDTO, true);
+            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, invHeaderDTO.getId());
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);
-        repo.save(entity);
+        // repo.save(entity);
     }
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
@@ -378,7 +384,7 @@ public class InvHeaderService {
                     search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
             );
             if (invHeaders != null && !invHeaders.isEmpty()) {
-                ids = new HashSet<Long>(invHeaders.stream().map(InvHeader::getId).toList());
+                ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
             }
         }
         Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
@@ -397,6 +403,9 @@ public class InvHeaderService {
             }
             if (!Objects.equals(dto.getSiteId(), entity.getSiteId())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_change_site_id);
+            }
+            if (ObjectUtils.isNotEmpty(dto.getToSiteId()) && !Objects.equals(dto.getToSiteId(), entity.getToSiteId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_change_to_site_id);
             }
         }
     }

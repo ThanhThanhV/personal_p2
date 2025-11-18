@@ -45,6 +45,9 @@ public abstract class AbstractCalculationStrategy {
     ScmProperties scmProperties;
 
     @Autowired
+    InvHeaderCustomRepo invHeaderCustomRepo;
+
+    @Autowired
     InvTransactionRepo invTransactionRepo;
 
     @Autowired

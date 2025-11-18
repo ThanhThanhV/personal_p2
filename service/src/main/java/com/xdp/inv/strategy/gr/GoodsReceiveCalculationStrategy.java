@@ -33,7 +33,7 @@ import java.util.*;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class GoodsReceiveCalculationStrategy
         extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeader> {
+        implements CalculationStrategy<InvHeaderDTO> {
 
     protected GoodsReceiveCalculationStrategy(TenantManager tenantManager) {
         super(tenantManager);
@@ -46,9 +46,9 @@ public class GoodsReceiveCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
+                invHeaderDTO, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -71,7 +71,7 @@ public class GoodsReceiveCalculationStrategy
 
         // Lay du lieu InvTransaction
         List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), invHeader.getId(), true)
+                .getInvTransactionDTOsBy(context.getCompanyId(), invHeaderDTO.getId(), true)
                 .toList();
 
         if (invTransactions.isEmpty()) {
@@ -100,9 +100,9 @@ public class GoodsReceiveCalculationStrategy
                 tranDTO.setUnitCost(amount);
             }
 
-            lotMasterDTO.setInvHeaderId(invHeader.getId());
+            lotMasterDTO.setInvHeaderId(invHeaderDTO.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeader,
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
@@ -178,6 +178,8 @@ public class GoodsReceiveCalculationStrategy
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
             CommonUtils.saveBatch(InvTransactionDTO.class.getSimpleName(), invTransactions.size(), c -> invTransactionCustomRepo.processUpdateByLot(c, context, invTransactions), connection, context);
 
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", GoodsReceiveCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
@@ -190,7 +192,7 @@ public class GoodsReceiveCalculationStrategy
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
 

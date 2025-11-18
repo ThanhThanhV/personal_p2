@@ -35,7 +35,7 @@ import java.util.*;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotAdjustCalculationStrategy
         extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeader> {
+        implements CalculationStrategy<InvHeaderDTO> {
 
     protected LotAdjustCalculationStrategy(TenantManager tenantManager) {
         super(tenantManager);
@@ -48,9 +48,9 @@ public class LotAdjustCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), checkApprovedStatuses, isThrow
+                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), checkApprovedStatuses, isThrow
         );
 
         boolean isError = result.get("status").equals("error");
@@ -71,7 +71,7 @@ public class LotAdjustCalculationStrategy
         Set<Long> warehouseIds = new HashSet<>();
 
         // Lay command tu transCode
-        String command = ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction())
+        String command = ApplicationConstants.AdjustmentType.fromCode(invHeaderDTO.getTransaction())
                 .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
                         ? ApplicationConstants.Command.INCREASE.name()
                         : ApplicationConstants.Command.DECREASE.name())
@@ -82,7 +82,7 @@ public class LotAdjustCalculationStrategy
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), invHeader.getId())
+                .getLotTransactionBy(context.getCompanyId(), invHeaderDTO.getId())
                 .toList();
 
         if (lotTransactions.isEmpty()) {
@@ -178,17 +178,17 @@ public class LotAdjustCalculationStrategy
             // dto.setQuantity(quantity);
             dto.setAvailable(available);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
-            dto.setInvHeaderId(invHeader.getId());
+            dto.setInvHeaderId(invHeaderDTO.getId());
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
-            LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, invHeader, command, increase);
+            LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, invHeaderDTO, command, increase);
             newHistoryDTO.setQuantity(available);
             newHistoryDTO.setTotalAmount(BigDecimal.valueOf(newHistoryDTO.getQuantity() * newHistoryDTO.getUnitCost()));
             processLotHistories.add(newHistoryDTO);
 
             // Tao ra Lich su cu se bi Giam
-            LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, invHeader, command, false);
+            LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, invHeaderDTO, command, false);
             processLotHistories.add(oldHistoryDTO);
 
             // Xu ly ItemWarehouse
@@ -254,7 +254,7 @@ public class LotAdjustCalculationStrategy
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader request, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
 

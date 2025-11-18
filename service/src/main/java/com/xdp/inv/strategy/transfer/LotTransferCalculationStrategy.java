@@ -1,6 +1,5 @@
 package com.xdp.inv.strategy.transfer;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
@@ -37,7 +36,7 @@ import java.util.function.BiConsumer;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotTransferCalculationStrategy
         extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeader> {
+        implements CalculationStrategy<InvHeaderDTO> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -52,9 +51,9 @@ public class LotTransferCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeader invHeader, boolean isThrow) {
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         Map<String, Object> result = InvHeaderValidator.validate(
-                invHeader, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkApprovedStatuses, isThrow
+                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkApprovedStatuses, isThrow
         );
 
         boolean isError = result.get("status").equals("error");
@@ -104,7 +103,7 @@ public class LotTransferCalculationStrategy
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
-                context, invHeader.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
+                context, invHeaderDTO.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
         );
 
         if (ObjectUtils.isEmpty(lotTransactions)) {
@@ -191,8 +190,8 @@ public class LotTransferCalculationStrategy
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
             processLotHistories.addAll(List.of(
-                    InvHeaderBusiness.buildLotHistory(oldSourceDTO, invHeader, ApplicationConstants.Command.DECREASE.name(), false),
-                    InvHeaderBusiness.buildLotHistory(sourceDTO, invHeader, ApplicationConstants.Command.DECREASE.name(), true)
+                    InvHeaderBusiness.buildLotHistory(oldSourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), false),
+                    InvHeaderBusiness.buildLotHistory(sourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), true)
             ));
 
             // Target: Cong so luong, luu ban cu + Lich su
@@ -202,7 +201,7 @@ public class LotTransferCalculationStrategy
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
                 String code = generateCode(context, Map.of("ITEM", targetDTO.getItemCode()));
                 targetDTO.setCode(code);
-                targetDTO.setTransCode(invHeader.getTransCode());
+                targetDTO.setTransCode(invHeaderDTO.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
                 targetDTO.setWarehouseId(transferDTO.getWarehouseId());
                 targetDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
@@ -210,12 +209,12 @@ public class LotTransferCalculationStrategy
             } else {
                 // Tao ra Lich su cho du lieu cu
                 LotMasterDTO oldTargetDTO = MapperUtils.copy(targetDTO, new LotMasterDTO());
-                processLotHistories.add(InvHeaderBusiness.buildLotHistory(oldTargetDTO, invHeader, ApplicationConstants.Command.INCREASE.name(), true));
+                processLotHistories.add(InvHeaderBusiness.buildLotHistory(oldTargetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
             }
 
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(targetDTO, invHeader, ApplicationConstants.Command.INCREASE.name(), true));
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(targetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
             String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
@@ -295,7 +294,7 @@ public class LotTransferCalculationStrategy
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeader request, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
 
