@@ -1,5 +1,6 @@
 package com.xdp.inv.strategy;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
@@ -39,6 +40,9 @@ public abstract class AbstractCalculationStrategy {
     );
 
     final DataSource dataSource;
+
+    @Autowired
+    ScmProperties scmProperties;
 
     @Autowired
     InvTransactionRepo invTransactionRepo;
