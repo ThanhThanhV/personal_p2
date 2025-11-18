@@ -1,0 +1,143 @@
+package com.xdp.inv.handler.transaction.adjust;
+
+import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.ItemExchangeService;
+import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.LotService;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.StringUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
+
+@Slf4j
+@Component
+public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransactionDTO> {
+
+    private final AdjustTransactionHandler handler;
+
+    @Autowired
+    public AdjustTransactionBusiness(AdjustTransactionHandler handler) {
+        this.handler = handler;
+    }
+
+    protected LotService lotService() {
+        return StaticContextAccessor.getBean(LotService.class);
+    }
+
+    protected InvAccountingService invAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
+    }
+
+    protected ItemExchangeService itemExchangeService() {
+        return StaticContextAccessor.getBean(ItemExchangeService.class);
+    }
+
+    @Override
+    protected void processRecord(
+            RequestContext context,
+            InvHeader header,
+            InvTransactionDTO record,
+            RefTransactionResponse refResponse,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
+        Long id = record.getId();
+        Long checkId = record.getCheckId();
+        Long itemId = record.getItemId();
+        Long warehouseId = record.getWarehouseId();
+        Double quantity = record.getQuantity();
+
+        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
+        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+            handleInfoMessages(showError, infoMessages, checkId, "item",
+                    ApplicationConstants.ValidationCode.item_validate_not_found);
+            return;
+        }
+        if (Boolean.FALSE.equals(itemDTO.getStock())) {
+            handleInfoMessages(showError, infoMessages, checkId, "item",
+                    ApplicationConstants.ValidationCode.item_validate_check_with_stock);
+            return;
+        }
+        record.setItemCode(itemDTO.getCode());
+
+        boolean ignoreUpdateLot = false;
+
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+        if (ObjectUtils.isEmpty(transaction)) {
+            // record.setCode(generateCode(context, header));
+            record.setSiteId(header.getSiteId());
+            record.setInvHeaderId(header.getId());
+            transaction = InvTransactionDTO.create(context, record);
+        } else {
+            String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
+            String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
+            ignoreUpdateLot = oldKey.equals(newKey) && ObjectUtils.isEmpty(record.getLotMasterDTOs());
+
+            transaction.update(context, record);
+        }
+
+        transaction.setCheckId(checkId);
+
+        // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
+        if (Objects.equals(record.getQuantity(), transaction.getQuantity())
+                && !Objects.equals(record.getUnitCost(), transaction.getUnitCost())) {
+            return;
+        }
+
+        // Quy doi sang don vi co ban
+        Double baseQuantity = Optional.ofNullable(record.getQuantity()).orElse(0.0);
+        String baseUnit = record.getUnit();
+        if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
+            baseQuantity = itemExchangeService()
+                    .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+            baseUnit = itemDTO.getUnit();
+        }
+
+        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
+            handleInfoMessages(showError, infoMessages, id, "quantity",
+                    ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
+        }
+
+        // Ghi nhan id de thuc hien xoa lot transaction (Khi cap nhap)
+        if (!transaction.isNew() && !ignoreUpdateLot) {
+            refResponse.getDeleteTransactionIds().add(transaction.getId());
+            // Thuc hien tru vao kho
+            ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+        }
+
+        if (!ignoreUpdateLot) {
+            lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
+                    header, transaction, record.getLotMasterDTOs(), refResponse);
+        }
+
+        // Xu ly tai khoan
+        invAccountingService().processInvAccounting(context, header, transaction, refResponse);
+
+        refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+    }
+
+}
