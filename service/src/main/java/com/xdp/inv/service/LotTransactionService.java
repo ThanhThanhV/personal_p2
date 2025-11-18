@@ -235,6 +235,8 @@ public class LotTransactionService {
         List<LotTransactionDTO> targetDTOs = new ArrayList<>();
 
         Long siteId = transferRequest.getSiteId();
+        Long toSiteId = transferRequest.getSiteId();
+
         Long warehouseId = transferRequest.getWarehouseId();
         Long toWarehouseId = transferRequest.getToWarehouseId();
 
@@ -243,6 +245,7 @@ public class LotTransactionService {
         }
 
         siteService.findById(context, siteId);
+        siteService.findById(context, toSiteId);
         warehouseService.findById(context, warehouseId);
         warehouseService.findById(context, toWarehouseId);
 
@@ -298,7 +301,7 @@ public class LotTransactionService {
             sourceDTO.setTransCode(invHeader.getTransCode());
             sourceDTO.setSiteId(siteId);
             sourceDTO.setWarehouseId(warehouseId);
-            sourceDTO.setAction("INV-TRN");
+            sourceDTO.setAction(ApplicationConstants.TransactionType.INV_TRN.getValue());
 
             // Lay lai thong tin Unit
             LotMaster lotMaster = lotByMap.getOrDefault(sourceDTO.getLotId(), new LotMaster());
@@ -307,6 +310,7 @@ public class LotTransactionService {
 
             LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
             targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
+            targetDTO.setSiteId(toSiteId);
             targetDTO.setWarehouseId(toWarehouseId);
             targetDTOs.add(targetDTO);
         });

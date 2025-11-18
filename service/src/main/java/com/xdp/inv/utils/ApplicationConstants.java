@@ -194,6 +194,7 @@ public class ApplicationConstants extends Constants {
         ADJ_IN("ADJ-IN"),
         ADJ_OUT("ADJ-OUT"),
         TRN("TRN"),
+        INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER");
 
         private final String value;
