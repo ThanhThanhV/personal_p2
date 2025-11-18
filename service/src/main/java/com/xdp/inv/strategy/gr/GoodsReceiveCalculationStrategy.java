@@ -51,6 +51,8 @@ public class GoodsReceiveCalculationStrategy
                 invHeader, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
@@ -104,14 +106,15 @@ public class GoodsReceiveCalculationStrategy
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemSiteCompanyKey = isCompany ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), "ALL") : itemSiteKey;
 
             // Gom group theo key
             invTransactionDTOGroupByMap
-                    .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
+                    .computeIfAbsent(itemSiteCompanyKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);

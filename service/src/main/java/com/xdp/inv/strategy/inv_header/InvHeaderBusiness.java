@@ -175,6 +175,8 @@ public class InvHeaderBusiness {
             List<InvTransactionDTO> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs
     ) {
+        InvTransactionDTO lastInvTransactionDTO = lastTransactionByMap.getOrDefault(itemSiteKey, new InvTransactionDTO());
+
         double totalAmount = transactions.stream()
                 .mapToDouble(r -> {
                     BigDecimal amount = r.getTotalAmount();
@@ -190,16 +192,12 @@ public class InvHeaderBusiness {
                 })
                 .sum();
 
-        // Danh cho PP tinh gia trung binh
-        // double totalAverageQty = totalQty;
-
         // Xu ly lay hoac tao moi ItemSite
-        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
+        ItemSiteKey itemKey = convertItemKey(itemSiteKey, lastInvTransactionDTO.getSiteId());
+
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            String unit = StringUtils.getPart(itemSiteKey, 0);
-            Long itemId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 1)));
-            Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 2)));
-            ItemSite itemSite = ItemSite.of(context, siteId, itemId, unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
 
             // Update available
@@ -240,19 +238,15 @@ public class InvHeaderBusiness {
         }
 
         // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
-                .map(InvTransactionDTO::getUnitCost)
-                .orElse(null);
+        Double lastCost = lastInvTransactionDTO.getUnitCost();
 
         // Lay standardCost
-        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
-                .map(InvTransactionDTO::getStandardCost)
-                .orElse(null);
+        Double standardCost = lastInvTransactionDTO.getStandardCost();
 
         // Xu ly phuong thuc tinh gia SC
         if (!pricingMethodByMap.isEmpty()
                 && ApplicationConstants.PricingMethod.SC.name()
-                .equals(pricingMethodByMap.get(itemSiteKey))) {
+                .equals(pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
@@ -283,7 +277,8 @@ public class InvHeaderBusiness {
             boolean increase,
             Function<T, Double> getQuantity,
             Function<T, Double> getUnitCost,
-            Function<T, Double> getStandardCost
+            Function<T, Double> getStandardCost,
+            Function<T, Long> getSiteId
     ) {
         // Tong amount = sum(qty * cost)
         double totalAmount = transactions.stream()
@@ -303,16 +298,19 @@ public class InvHeaderBusiness {
                 .sum();
 
         // Xu ly lay hoac tao moi ItemSite
-        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
+        Long siteId = Optional.ofNullable(lastTransactionByMap.get(itemSiteKey))
+                .map(getSiteId)
+                .orElse(null);
+
+        ItemSiteKey itemKey = convertItemKey(itemSiteKey, siteId);
+
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            String unit = StringUtils.getPart(itemSiteKey, 0);
-            Long itemId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 1)));
-            Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 2)));
-            ItemSite itemSite = ItemSite.of(context, siteId, itemId, unit);
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
 
             // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemSiteKey, 0D);
+            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
@@ -361,7 +359,7 @@ public class InvHeaderBusiness {
         if (increase
                 && !pricingMethodByMap.isEmpty()
                 && ApplicationConstants.PricingMethod.SC.name()
-                .equals(pricingMethodByMap.get(itemSiteKey))) {
+                .equals(pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
@@ -646,6 +644,33 @@ public class InvHeaderBusiness {
             // Cap nhap trang thai cho Lot Transaction
             dto.setStatus(ApplicationConstants.STATE_ACTIVE);
         }*/
+    }
+
+    public static ItemSiteKey convertItemKey(String itemSiteKey, Long replaceSiteId) {
+
+        String[] parts = StringUtils.splitKey(itemSiteKey, 3);
+        String unit = parts[0];
+        String itemIdStr = parts[1];
+        String siteIdStr = parts[2];
+
+        Long itemId = Long.valueOf(itemIdStr);
+
+        // Resolve siteId
+        Long siteId = siteIdStr.equalsIgnoreCase("ALL")
+                ? replaceSiteId
+                : Long.valueOf(siteIdStr);
+
+        return new ItemSiteKey(unit, itemId, siteId);
+    }
+
+    public record ItemSiteKey(
+            String unit,
+            Long itemId,
+            Long siteId
+    ) {
+        public String toKey() {
+            return StringUtils.buildMultiKey(unit, String.valueOf(itemId), String.valueOf(siteId));
+        }
     }
 
 }

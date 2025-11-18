@@ -58,6 +58,8 @@ public class LotAdjustCalculationStrategy
             return result;
         }
 
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
@@ -107,22 +109,24 @@ public class LotAdjustCalculationStrategy
             }
 
             // Group by unit + itemId + siteId
-            String groupKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemSiteCompanyKey = isCompany ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), "ALL") : itemSiteKey;
+
             lotTransactionDTOGroupByMap
-                    .computeIfAbsent(groupKey, k -> new ArrayList<>())
+                    .computeIfAbsent(itemSiteCompanyKey, k -> new ArrayList<>())
                     .add(tranDTO);
+
+            // Lay pricing method
+            pricingMethodByMap.put(itemSiteCompanyKey, tranDTO.getPricingMethod());
+
+            // Cap nhap transaction cuoi cung theo ngay
+            lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
             // Map theo lotId + itemId + siteId + warehouseId
             String mapKey = StringUtils.buildMultiKey(
                     tranDTO.getLotId(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId()
             );
             lotTransactionMap.put(mapKey, tranDTO);
-
-            // Lay pricing method
-            pricingMethodByMap.put(mapKey, tranDTO.getPricingMethod());
-
-            // Cap nhap transaction cuoi cung theo ngay
-            lastLotTransactionByMap.put(groupKey, tranDTO);
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -215,7 +219,8 @@ public class LotAdjustCalculationStrategy
                     increase,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
-                    LotTransactionDTO::getStandardCost
+                    LotTransactionDTO::getStandardCost,
+                    LotTransactionDTO::getSiteId
             );
             processItemSites.add(itemSiteDTO);
         });
