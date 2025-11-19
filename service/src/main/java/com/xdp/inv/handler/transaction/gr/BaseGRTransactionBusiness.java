@@ -121,7 +121,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 
-        refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+        refResponse.getProcessInvTransactionDTOMap().put(transaction.getId(), transaction);
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

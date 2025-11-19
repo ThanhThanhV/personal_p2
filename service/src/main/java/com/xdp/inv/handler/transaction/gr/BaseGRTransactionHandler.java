@@ -119,7 +119,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
 
         // Batch save
         Connection connection = DataSourceUtils.getConnection(dataSource);

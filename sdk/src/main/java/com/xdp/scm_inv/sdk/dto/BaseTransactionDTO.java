@@ -8,10 +8,10 @@ import java.math.BigDecimal;
 
 @Setter
 @Getter
-@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
-@FieldDefaults(level = AccessLevel.PRIVATE)
+@SuperBuilder
+@FieldDefaults(level = AccessLevel.PROTECTED)
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
 
