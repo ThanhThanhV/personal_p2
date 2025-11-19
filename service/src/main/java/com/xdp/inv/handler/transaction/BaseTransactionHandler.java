@@ -183,19 +183,23 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
-        try {
-            CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(() -> {
-                        return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
-                    }, IO_POOL);
+        RefTransactionResponse response = new RefTransactionResponse();
 
+        try {
+            Map<Long, ItemDTO> itemDTOMap = itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
+            response.setItemDTOMap(itemDTOMap);
+        } catch (Exception e) {
+            throw new BusinessException("---> Error Load ItemDTOs: " + e.getMessage());
+        }
+
+        try {
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
                     CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
                     CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL);
 
-            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
+            CompletableFuture.allOf(warehouseF, invTransactionF)
                     .orTimeout(30, TimeUnit.SECONDS)
                     .exceptionally(e -> {
                         log.error("---> Timeout loading reference data: {}", e.getMessage());
@@ -203,11 +207,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                     })
                     .join();
 
-            return RefTransactionResponse.builder()
-                    .itemDTOMap(itemF.join())
-                    .warehouseDTOMap(warehouseF.join())
-                    .invTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()))
-                    .build();
+            response.setWarehouseDTOMap(warehouseF.join());
+            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
+
+            return response;
         } catch (CompletionException ex) {
             throw new BusinessException("---> Failed to load reference data: " + ex.getCause().getMessage());
         }
