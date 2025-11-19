@@ -48,6 +48,7 @@ public class ErpGL extends GlTransHeaderDTO {
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
                 .sobId(sobId)
+                .funcId(header.getId())
                 .createBy(header.getCreateBy()).updateBy(header.getUpdateBy()).createDate(header.getCreateDate()).modifiedDate(header.getModifiedDate())
                 .periodId(periodId)
                 .referenceDocument(header.getCode())
@@ -67,7 +68,7 @@ public class ErpGL extends GlTransHeaderDTO {
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(accountResponse.getType());
         String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(BigDecimal.valueOf(accountResponse.getAmount())).
+                localAmount(BigDecimal.valueOf(accountResponse.getAmount())).referenceItemId(accountResponse.getItemId()).
                 transactionAmount(BigDecimal.valueOf(accountResponse.getAmount())).build();
     }
 
