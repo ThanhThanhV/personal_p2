@@ -31,12 +31,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     String type;
 
-    Long refId;
-
-    String refCode;
-
-    String refHeaderCode;
-
     Long invHeaderId;
 
     Long lotId;
@@ -171,6 +165,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeaderId(dto.getInvHeaderId())
+                .refId(dto.getRefId())
+                .refCode(dto.getRefCode())
+                .refHeaderCode(dto.getRefHeaderCode())
                 .lotId(dto.getLotId())
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
