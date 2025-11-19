@@ -67,6 +67,14 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             return;
         }
 
+        if (ObjectUtils.isEmpty(baseDTO.getRefHeaderCode())) {
+            handleInfoMessages(
+                    showError, infoMessages, inputDTO.getCheckId(), "refHeaderCode",
+                    ApplicationConstants.ValidationCode.inv_header_validate_required_ref_header_code
+            );
+            return;
+        }
+
         // Gan du lieu khi xu ly nhap tu GI-SO
         outputDTO.setCode(null);
         outputDTO.setRefId(baseDTO.getRefId());
