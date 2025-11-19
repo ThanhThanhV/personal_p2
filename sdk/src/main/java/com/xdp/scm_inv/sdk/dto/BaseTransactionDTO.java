@@ -15,7 +15,7 @@ import java.math.BigDecimal;
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
 
-    Long id;         // Nếu null => insert, !=null => update
+    Long id;
 
     Long checkId;
 
@@ -28,6 +28,10 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     String unit;
 
     Double quantity;
+
+    Long headerId;
+
+    String headerCode;
 
     String refHeaderCode;
 
