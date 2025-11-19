@@ -211,7 +211,7 @@ public class ItemService {
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
         Set<String> finds = new HashSet<>(codes);
-        Map<String, ItemDTO> cached = itemClient.getCacheByCodes(context, finds);
+        Map<String, ItemDTO> cached = itemClient.getMapByCodes(context, finds);
         if (cached != null && !cached.isEmpty()) {
             results.addAll(cached.values());
             finds.removeAll(cached.keySet());
