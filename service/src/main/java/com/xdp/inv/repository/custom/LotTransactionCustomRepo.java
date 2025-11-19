@@ -139,7 +139,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                             main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
+                            main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                             main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -170,13 +170,14 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_id, main.warehouse_id, main.ref_code, main.ref_type, main.unit, main.quantity,
+                                main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
                                 main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 target.site_id              AS to_site_id,
                                 target.warehouse_id         AS to_warehouse_id,
+                                target.location_id          AS to_location_id,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
                                 main.update_by, main.version, main.status
@@ -316,10 +317,10 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(23, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(24, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, \n");
+        sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -331,7 +332,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
-                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
+                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -434,15 +435,16 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(12, dto.getItemId());
         preparedStatement.setObject(13, dto.getSiteId());
         preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, dto.getRefCode());
-        preparedStatement.setObject(16, dto.getRefType());
-        preparedStatement.setObject(17, dto.getUnit());
-        preparedStatement.setObject(18, dto.getQuantity());
-        preparedStatement.setObject(19, dto.getUnitCost());
-        preparedStatement.setObject(20, dto.getTransCode());
-        preparedStatement.setObject(21, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(22, dto.getReason());
-        preparedStatement.setObject(23, dto.getAction());
+        preparedStatement.setObject(15, dto.getLocationId());
+        preparedStatement.setObject(16, dto.getRefCode());
+        preparedStatement.setObject(17, dto.getRefType());
+        preparedStatement.setObject(18, dto.getUnit());
+        preparedStatement.setObject(19, dto.getQuantity());
+        preparedStatement.setObject(20, dto.getUnitCost());
+        preparedStatement.setObject(21, dto.getTransCode());
+        preparedStatement.setObject(22, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(23, dto.getReason());
+        preparedStatement.setObject(24, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -456,17 +458,18 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(8, dto.getItemId());
         preparedStatement.setObject(9, dto.getSiteId());
         preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getRefCode());
-        preparedStatement.setObject(12, dto.getRefType());
-        preparedStatement.setObject(13, dto.getUnit());
-        preparedStatement.setObject(14, dto.getQuantity());
-        preparedStatement.setObject(15, dto.getUnitCost());
-        preparedStatement.setObject(16, dto.getTransCode());
-        preparedStatement.setObject(17, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(18, dto.getReason());
-        preparedStatement.setObject(19, dto.getAction());
-        preparedStatement.setObject(20, context.getCompanyId());
-        preparedStatement.setObject(21, dto.getId());
+        preparedStatement.setObject(11, dto.getLocationId());
+        preparedStatement.setObject(12, dto.getRefCode());
+        preparedStatement.setObject(13, dto.getRefType());
+        preparedStatement.setObject(14, dto.getUnit());
+        preparedStatement.setObject(15, dto.getQuantity());
+        preparedStatement.setObject(16, dto.getUnitCost());
+        preparedStatement.setObject(17, dto.getTransCode());
+        preparedStatement.setObject(18, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(19, dto.getReason());
+        preparedStatement.setObject(20, dto.getAction());
+        preparedStatement.setObject(21, context.getCompanyId());
+        preparedStatement.setObject(22, dto.getId());
     }
 
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
@@ -495,6 +498,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         dto.setStandardCost(rs.getDouble("standard_cost"));
         dto.setSiteId(rs.getLong("site_id"));
         dto.setWarehouseId(rs.getLong("warehouse_id"));
+        dto.setLocationId(rs.getLong("location_id"));
         dto.setRefCode(rs.getString("ref_code"));
         dto.setRefType(rs.getString("ref_type"));
         dto.setUnit(rs.getString("unit"));
@@ -522,6 +526,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
                         .refCode(toRefCode)
                         .siteId(rs.getLong("to_site_id"))
                         .warehouseId(rs.getLong("to_warehouse_id"))
+                        .locationId(rs.getLong("to_location_id"))
                         .unit(rs.getString("to_unit"))
                         .quantity(Optional.ofNullable(dto.getQuantity())
                                 .orElse(0D))

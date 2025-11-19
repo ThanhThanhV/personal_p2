@@ -479,6 +479,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_required_period("8005", "inv_header.validate.required.period", "inv_header.validate.required.period"),
         inv_header_validate_required_currency("8006", "inv_header.validate.required.currency", "inv_header.validate.required.currency"),
         inv_header_validate_required_ref_code("8007", "inv_header.validate.required.ref_code", "inv_header.validate.required.ref_code"),
+        inv_header_validate_required_ref_header_code("8007", "inv_header.validate.required.ref_header_code", "inv_header.validate.required.ref_header_code"),
         inv_header_validate_required_item_id("8008", "inv_header.validate.required.item_id", "inv_header.validate.required.item_id"),
         inv_header_validate_required_site_id("8009", "inv_header.validate.required.site_id", "inv_header.validate.required.site_id"),
         inv_header_validate_required_warehouse_id("8010", "inv_header.validate.required.warehouse_id", "inv_header.validate.required.warehouse_id"),

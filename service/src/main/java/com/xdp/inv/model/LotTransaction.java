@@ -50,13 +50,20 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     Long invTransactionId;
 
+    // Lo
     Long lotId;
 
+    // Hang hoa
     Long itemId;
 
+    // Nha may
     Long siteId;
 
+    // Kho
     Long warehouseId;
+
+    // Vi tri
+    Long locationId;
 
     String refCode;
 
@@ -141,6 +148,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .itemId(dto.getItemId())
                 .siteId(dto.getSiteId())
                 .warehouseId(dto.getWarehouseId())
+                .locationId(dto.getLocationId())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
@@ -204,7 +212,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public void updateFrom(RequestContext context, LotPickItem item) {
+    public void update(RequestContext context, LotPickItem item) {
         setQuantity(item.getPick());
         setUnit(item.getUnit());
         setUnitCost(item.getUnitCost());

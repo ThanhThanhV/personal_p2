@@ -26,6 +26,9 @@ public class LotTransactionTransferDTO {
     // Kho dieu chuyen den
     Long warehouseId;
 
+    // Vi tri
+    Long locationId;
+
     String unit;
 
     Double quantity;

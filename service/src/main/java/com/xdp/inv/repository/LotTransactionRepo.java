@@ -24,8 +24,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
-                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                    lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -76,8 +76,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
-                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                    lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -97,8 +97,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
-                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                    lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -120,8 +120,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit AS unitBase,
-                    lt.siteId, lt.warehouseId, lt.refCode, lt.refType, lt.unit,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                    lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
