@@ -61,7 +61,6 @@ public class IntegrationController {
             List<ItemDTO> results = itemClient.getByIds(RequestContext.of(cid, uid), ids);
             List<String> codes = (List<String>) search.getJsonArray("codes").getList();
             results.addAll(itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(codes)));
-            results.addAll(itemClient.getBySku(RequestContext.of(cid, uid), new HashSet<>(codes)));
             return ResponseUtils.handlerSuccess(results);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
