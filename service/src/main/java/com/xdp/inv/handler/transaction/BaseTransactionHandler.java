@@ -29,10 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
 
@@ -183,23 +180,34 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
-        RefTransactionResponse response = new RefTransactionResponse();
-
         try {
-            Map<Long, ItemDTO> itemDTOMap = itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
-            response.setItemDTOMap(itemDTOMap);
-        } catch (Exception e) {
-            throw new BusinessException("---> Error Load ItemDTOs: " + e.getMessage());
-        }
+            CompletableFuture<Map<Long, ItemDTO>> itemF =
+                    CompletableFuture.supplyAsync(() -> {
+                        return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
+                    }, IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching items: " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });
 
-        try {
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching warehouse : " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching invTransaction : " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });
 
-            CompletableFuture.allOf(warehouseF, invTransactionF)
+            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
                     .orTimeout(30, TimeUnit.SECONDS)
                     .exceptionally(e -> {
                         log.error("---> Timeout loading reference data: {}", e.getMessage());
@@ -207,10 +215,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                     })
                     .join();
 
-            response.setWarehouseDTOMap(warehouseF.join());
-            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
-
-            return response;
+            return RefTransactionResponse.builder()
+                    .itemDTOMap(itemF.join())
+                    .warehouseDTOMap(warehouseF.join())
+                    .invTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()))
+                    .build();
         } catch (CompletionException ex) {
             throw new BusinessException("---> Failed to load reference data: " + ex.getCause().getMessage());
         }

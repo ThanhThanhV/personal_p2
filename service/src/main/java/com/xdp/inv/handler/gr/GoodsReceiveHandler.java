@@ -24,10 +24,6 @@ public class GoodsReceiveHandler extends AbstractHandler {
         return transaction;
     }
 
-    @Override
-    public void calculator(List<LotMaster> lots) {
-
-    }
 
 
 }

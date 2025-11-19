@@ -22,7 +22,6 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
     @CacheIndex(name = "code", priority = 10)
     String code;
 
-    @CacheIndex(name = "sku", priority = 8)
     String sku;
 
     String name;

@@ -1,5 +1,6 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.dto.request.UpdateItemCostRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -85,6 +86,7 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         );
     }
 
+
     public void deleteByIds(RequestContext context, Set<Long> ids) {
         Connection connection = null;
         try {
@@ -142,6 +144,40 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
     private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, id);
+    }
+
+    /**
+     * Batch update standard cost and last cost for ItemSite
+     */
+    public void batchUpdateCost(Connection connection, RequestContext context, List<UpdateItemCostRequest> requests) throws SQLException {
+        String sql = """
+                UPDATE {db_schema}.item_site SET 
+                standard_cost = ?, 
+                last_cost = ?, 
+                update_by = ?, 
+                modified_date = ?,
+                version = version + 1
+                WHERE company_id = ? AND item_id = ?
+                """;
+        String finalSql = sql.replace("{db_schema}", dbSchema);
+        try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
+            Date now = new Date();
+            for (UpdateItemCostRequest request : requests) {
+                ps.setObject(1, request.getStandardCost());
+                ps.setObject(2, request.getLastCost());
+                ps.setObject(3, context.getRequester());
+                ps.setObject(4, now, Types.TIMESTAMP);
+                ps.setObject(5, context.getCompanyId());
+                ps.setObject(6, request.getItemId());
+                ps.addBatch();
+            }
+            int[] results = ps.executeBatch();
+            log.info("Batch updated {} ItemSite cost records", results.length);
+            
+        } catch (SQLException e) {
+            log.error("Failed to batch update ItemSite cost", e);
+            throw e;
+        }
     }
 
 }
