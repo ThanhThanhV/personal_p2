@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -20,6 +21,7 @@ import java.util.Optional;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@JsonIgnoreProperties(ignoreUnknown = true)
 // Giao dich cua Lo, Hang hoa, Site, Warehouse
 public class InvTransactionDTO extends BaseTransactionDTO {
 

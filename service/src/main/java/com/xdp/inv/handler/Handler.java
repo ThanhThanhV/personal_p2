@@ -7,5 +7,4 @@ import java.util.List;
 public interface Handler {
     String geType();
 
-    void calculator(List<LotMaster> lots);
 }

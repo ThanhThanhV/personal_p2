@@ -7,7 +7,6 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import io.dapr.client.DaprClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -28,30 +27,27 @@ import java.util.Set;
 public class CategoryController {
 
     @Autowired
-    private DaprClient daprClient;
-
-    @Autowired
     private CategoryService categoryService;
 
-    @PostMapping("/test")
-    @Operation(summary = "Create new category")
-    @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> test(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Valid @RequestBody Map<String, Object> request
-    ) {
-        try {
-            String dapr = request.get("dapr").toString();
-            String topic = request.get("topic").toString();
-            Map<String, Object> payload = (Map) request.get("payload");
-            daprClient.publishEvent(dapr, topic, payload).block();
-            System.out.println("send" + topic + " " + payload);
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
+//    @PostMapping("/test")
+//    @Operation(summary = "Create new category")
+//    @ActionMapping(action = ApplicationPermission.CREATE)
+//    public ResponseEntity<?> test(
+//            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+//            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+//            @Valid @RequestBody Map<String, Object> request
+//    ) {
+//        try {
+//            String dapr = request.get("dapr").toString();
+//            String topic = request.get("topic").toString();
+//            Map<String, Object> payload = (Map) request.get("payload");
+//            daprClient.publishEvent(dapr, topic, payload).block();
+//            System.out.println("send" + topic + " " + payload);
+//            return ResponseUtils.handlerSuccess();
+//        } catch (Exception ex) {
+//            return ResponseUtils.handlerException(ex);
+//        }
+//    }
 
     @PostMapping
     @Operation(summary = "Create new category")
