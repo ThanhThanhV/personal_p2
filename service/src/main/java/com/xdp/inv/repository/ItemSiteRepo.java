@@ -52,7 +52,7 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
                 )
             FROM ItemSite is
             WHERE is.companyId   = :companyId
-              AND (is.siteId IN :siteIds)
+              AND (-1 IN :siteIds OR is.siteId IN :siteIds)
               AND (is.itemId IN :itemIds)
               AND is.status = 1
             """)
