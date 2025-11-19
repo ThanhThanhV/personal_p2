@@ -24,6 +24,8 @@ public class LotTransactionTransferRequest {
 
     Long toWarehouseId;
 
+    Long toLocationId;
+
     List<LotTransactionDTO> lotTransactionDTOs;
 
 }
