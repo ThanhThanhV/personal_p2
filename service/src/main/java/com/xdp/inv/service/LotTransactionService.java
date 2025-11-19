@@ -240,6 +240,8 @@ public class LotTransactionService {
         Long warehouseId = transferRequest.getWarehouseId();
         Long toWarehouseId = transferRequest.getToWarehouseId();
 
+        Long locationId = transferRequest.getToLocationId();
+
         if (ObjectUtils.isEmpty(sourceDTOs)) {
             throw new BusinessException(ValidationCode.request_required);
         }
@@ -301,6 +303,7 @@ public class LotTransactionService {
             sourceDTO.setTransCode(invHeader.getTransCode());
             sourceDTO.setSiteId(siteId);
             sourceDTO.setWarehouseId(warehouseId);
+            sourceDTO.setLocationId(locationId);
             sourceDTO.setAction(ApplicationConstants.TransactionType.INV_TRN.getValue());
 
             // Lay lai thong tin Unit
@@ -312,6 +315,7 @@ public class LotTransactionService {
             targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
             targetDTO.setSiteId(toSiteId);
             targetDTO.setWarehouseId(toWarehouseId);
+            targetDTO.setLocationId(locationId);
             targetDTOs.add(targetDTO);
         });
 
