@@ -183,7 +183,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         try {
             CompletableFuture<Map<Long, ItemDTO>> itemF =
                     CompletableFuture.supplyAsync(() -> {
-                        return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
+                        return itemClient.getMapByIds(context, idCollector.getItemIds());
                     }, IO_POOL).exceptionally(ex -> {
                         // Log the exception for debugging
                         log.error("Error fetching items: " + ex.getMessage());
