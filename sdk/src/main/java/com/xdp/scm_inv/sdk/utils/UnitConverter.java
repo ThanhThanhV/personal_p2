@@ -33,7 +33,7 @@ public class UnitConverter {
     }
 
     /**
-     * Quy đổi từ một đơn vị bất kỳ sang tất cả đơn vị khác (theo quan hệ trong exchangeRates)
+     * Quy doi tu 1 don vi bat ky sang tat ca cac don vi khac (Theo quan he trong exchangeRates)
      */
     public static Map<String, Double> convertAll(ItemDTO itemDTO, String unitBase, double baseQuantity) {
         Map<String, Double> result = new LinkedHashMap<>();
@@ -47,10 +47,10 @@ public class UnitConverter {
             return result;
         }
 
-        // Xây đồ thị 2 chiều giữa các đơn vị
+        // Do thi 2 chieu giua cac don vi
         Map<String, List<ConversionEdge>> graph = buildGraph(itemExchangeDTOs);
 
-        // BFS tìm tất cả quy đổi từ unitBase
+        // Tim tat ca cac quy doi tu unitBase
         result.put(unitBase, baseQuantity);
         Queue<String> queue = new LinkedList<>();
         queue.add(unitBase);
