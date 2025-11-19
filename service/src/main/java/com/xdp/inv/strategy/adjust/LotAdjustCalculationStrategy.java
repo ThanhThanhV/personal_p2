@@ -134,8 +134,8 @@ public class LotAdjustCalculationStrategy
 
         // Lay danh sach va Map ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, siteIds, itemIds)
-                : getItemSiteDTOByMap(context, itemIds);
+                ? getItemSiteDTOByMap(context, itemIds)
+                : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
