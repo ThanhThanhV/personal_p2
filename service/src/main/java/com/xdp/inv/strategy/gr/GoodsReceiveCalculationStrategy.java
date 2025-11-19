@@ -128,8 +128,8 @@ public class GoodsReceiveCalculationStrategy
 
         // Lay danh sach va Map ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, siteIds, itemIds)
-                : getItemSiteDTOByMap(context, itemIds);
+                ? getItemSiteDTOByMap(context, itemIds)
+                : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
@@ -139,7 +139,9 @@ public class GoodsReceiveCalculationStrategy
             );
             itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
-            String itemSiteKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                    : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
