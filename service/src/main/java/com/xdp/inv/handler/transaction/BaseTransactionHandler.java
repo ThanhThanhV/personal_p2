@@ -29,10 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.*;
 import java.util.stream.Collectors;
 
@@ -187,13 +184,28 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             CompletableFuture<Map<Long, ItemDTO>> itemF =
                     CompletableFuture.supplyAsync(() -> {
                         return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
-                    }, IO_POOL);
+                    }, IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching items: " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching warehouse : " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });;
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching invTransaction : " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });;;
 
             CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
                     .orTimeout(30, TimeUnit.SECONDS)
