@@ -111,8 +111,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
-    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
-                             Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
                              String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
                              String credit, String debit, Long coaId, Long sobId, Long locationId, String locationCode, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, Integer headerStatus,
@@ -123,6 +123,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.type = type;
         this.refId = refId;
         this.refCode = refCode;
+        this.refHeaderCode = refHeaderCode;
         this.invHeaderId = invHeaderId;
         this.lotId = lotId;
         this.itemId = itemId;
