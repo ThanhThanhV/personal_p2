@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.scm_inv.sdk.cache.CacheId;
+import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,8 +19,10 @@ import java.util.Map;
 // Hang hoa
 public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
 
+    @CacheIndex(name = "code", priority = 10)
     String code;
 
+    @CacheIndex(name = "sku", priority = 8)
     String sku;
 
     String name;
@@ -101,6 +104,5 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.accountId = accountId;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
-
 
 }
