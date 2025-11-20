@@ -19,10 +19,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -53,6 +50,10 @@ public class GrTransactionService {
         header.setNew(true);
         header.setVersion(0L);
         header.setApplication("scm-po-service");
+        header.setCreateDate(context.getRequestTime());
+        header.setCreateBy(context.getRequester());
+        header.setModifiedDate(context.getRequestTime());
+        header.setUpdateBy(context.getRequester());
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
 
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -67,6 +68,10 @@ public class GrTransactionService {
             transaction.setRefHeaderCode(null);
             transaction.setId(SnowflakeId.getInstance().nextId());
             transaction.setInvHeaderId(header.getId());
+            transaction.setCreateDate(context.getRequestTime());
+            transaction.setCreateBy(context.getRequester());
+            transaction.setModifiedDate(context.getRequestTime());
+            transaction.setUpdateBy(context.getRequester());
             transaction.setNew(true);
             transaction.setVersion(0L);
 
