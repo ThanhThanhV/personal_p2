@@ -84,11 +84,11 @@ public class Item extends PersistableEntity<Long> {
     private Map<String, Object> attributes;
 
     public static Item of(RequestContext context, ItemSyncRequest request) {
-
         return Item.builder().
                 id(request.getId()).
                 companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
+                .pricingMethod(request.getPricingMethod())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
                 .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
                 .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();

@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.inv.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,6 +24,8 @@ public class ItemSyncRequest {
     Integer status;
     String createBy;
     String updateBy;
+    @Builder.Default
+    String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
     String code;
     String sku;
     String name;
