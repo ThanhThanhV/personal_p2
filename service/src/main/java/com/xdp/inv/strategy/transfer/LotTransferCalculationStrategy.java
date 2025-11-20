@@ -282,6 +282,8 @@ public class LotTransferCalculationStrategy
             // CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
             // CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
 
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> LotTransferCalculationStrategy.calculate() ---> Catch: {}", e.getMessage(), e);
