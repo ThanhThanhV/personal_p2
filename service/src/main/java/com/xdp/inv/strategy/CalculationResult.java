@@ -1,0 +1,43 @@
+package com.xdp.inv.strategy;
+
+import com.xdp.scm_inv.sdk.dto.*;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Setter
+@Getter
+@AllArgsConstructor
+@NoArgsConstructor
+@Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class CalculationResult {
+
+    @Builder.Default
+    Map<String, Object> validate = new HashMap<>();
+
+    @Builder.Default
+    List<ItemWarehouseDTO> itemWarehouses = new ArrayList<>();
+
+    @Builder.Default
+    List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
+
+    @Builder.Default
+    List<ItemSiteDTO> itemSites = new ArrayList<>();
+
+    @Builder.Default
+    List<ItemSiteHistoryDTO> itemSiteHistories = new ArrayList<>();
+
+    @Builder.Default
+    List<LotMasterDTO> lots = new ArrayList<>();
+
+    @Builder.Default
+    List<LotHistoryDTO> lotHistories = new ArrayList<>();
+
+    @Builder.Default
+    List<InvTransactionDTO> invTransactions = new ArrayList<>();
+}

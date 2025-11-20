@@ -13,6 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -256,6 +257,11 @@ public class LotAdjustCalculationStrategy
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        return null;
     }
 
     @Override

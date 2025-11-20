@@ -1,7 +1,10 @@
 package com.xdp.inv.event;
 
+import com.xdp.inv.service.GrTransactionService;
+import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.handler.AbstractHandler;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import io.vertx.core.json.JsonObject;
@@ -18,26 +21,19 @@ import java.util.Map;
 @Component
 public class GREvent extends AbstractHandler<Map<String, Object>> {
 
-
+    private GrTransactionService getGrTransactionService() {
+        return StaticContextAccessor.getBean(GrTransactionService.class);
+    }
 
     @Override
     public String getType() {
         return "GrHeader";
     }
 
-
     @Override
     public Object process(EventRequest<Map<String, Object>> record) {
-        if (record == null || record.getPayload().isEmpty())
-            return null;
-        JsonObject payload = new JsonObject(record.getPayload());
-        InvHeaderDTO header = payload.getJsonObject("header").mapTo(InvHeaderDTO.class);
-        List<InvTransactionDTO> transactions = new ArrayList<>();
-        payload.getJsonArray("transactions").forEach(item -> {
-            JsonObject data = JsonObject.mapFrom(item);
-            InvTransactionDTO invTransaction = data.mapTo(InvTransactionDTO.class);
-            transactions.add(invTransaction);
-        });
-        return null;
+        log.info("---> GREvent.process() ---> Init...");
+        return getGrTransactionService().processSyncData(record);
     }
+
 }
