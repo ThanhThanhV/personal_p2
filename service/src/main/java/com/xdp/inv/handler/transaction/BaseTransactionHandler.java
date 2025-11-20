@@ -25,6 +25,7 @@ import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -82,6 +83,14 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected final DataSource dataSource;
 
     @Autowired
+    @Qualifier("ioPool")
+    protected ExecutorService IO_POOL;
+
+    @Autowired
+    @Qualifier("cpuPool")
+    protected ExecutorService CPU_POOL;
+
+    @Autowired
     protected BaseTransactionHandler(TenantManager tenantManager) {
         this.dataSource = tenantManager.getCurrentDataSource();
     }
@@ -89,20 +98,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected Connection getConnection() throws SQLException {
         return dataSource.getConnection();
     }
-
-    // Thread pool chung IO-bound
-    protected static final ExecutorService IO_POOL = new ThreadPoolExecutor(
-            Math.max(4, Runtime.getRuntime().availableProcessors() / 2),
-            Math.max(8, Runtime.getRuntime().availableProcessors()),
-            60L, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(20000),
-            new ThreadPoolExecutor.CallerRunsPolicy()
-    );
-
-    // Thread pool chung CPU-bound
-    protected static final ExecutorService CPU_POOL = Executors.newWorkStealingPool(
-            Math.max(4, Runtime.getRuntime().availableProcessors())
-    );
 
     @PreDestroy
     public void shutdownPools() {
@@ -180,7 +175,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
         RefTransactionResponse response = new RefTransactionResponse();
-
         try {
             Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, idCollector.getItemIds());
             response.setItemDTOMap(itemDTOMap);
@@ -188,7 +182,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             log.error("---> Error Load Item: {}", e.getMessage(), e);
             throw new BusinessException(e.getMessage());
         }
-
         try {
             /*CompletableFuture<Map<Long, ItemDTO>> itemF =
                     CompletableFuture.supplyAsync(() -> itemClient.getMapByIds(context, idCollector.getItemIds()), IO_POOL).exceptionally(ex -> {
@@ -258,7 +251,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Luu du lieu theo batch
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
-        System.out.println("---> BaseTransactionHandler.persistAll()");
+//        System.out.println("---> BaseTransactionHandler.persistAll()");
     }
 
     /**

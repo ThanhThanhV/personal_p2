@@ -68,8 +68,10 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
         }
         if (!ids.isEmpty()) {
             List<DTO> items = fetchByIds(requestContext, ids);
-            putCache(requestContext, items);
-            results.addAll(items);
+            if(items!=null ) {
+                putCache(requestContext, items);
+                results.addAll(items);
+            }
         }
         return results;
     }

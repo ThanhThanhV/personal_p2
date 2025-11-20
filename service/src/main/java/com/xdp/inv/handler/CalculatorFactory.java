@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 @Slf4j
 public class CalculatorFactory {
+
     @Autowired
     private List<Handler> handlers;
 
@@ -21,8 +22,8 @@ public class CalculatorFactory {
     public Handler getHandler(String type) {
         if (handlerMap.isEmpty()) {
             handlers.forEach(item -> {
-                handlerMap.put(item.geType(), item);
-                log.info("Calculator handler: {}", item.geType());
+                handlerMap.put(item.getType(), item);
+                log.info("Calculator handler: {}", item.getType());
             });
         }
         if (!handlerMap.containsKey(type)) {

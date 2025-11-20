@@ -20,7 +20,7 @@ public class GoodsReceiveHandler extends AbstractHandler {
     public String transaction = "GR";
 
     @Override
-    public String geType() {
+    public String getType() {
         return transaction;
     }
 

@@ -4,6 +4,7 @@ import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.request.ItemSyncRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -23,6 +24,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -129,8 +131,8 @@ public class ItemService {
         // Send event notification
         sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
         log.info("Changed status for item: {} to status: {}", id, status);
-        ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context,updatedItem));
-        itemClient.putCache(context,itemDTO);
+        ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
+        itemClient.putCache(context, itemDTO);
         return updatedItem;
     }
 
@@ -231,6 +233,23 @@ public class ItemService {
         results.addAll(miss);
         return results;
     }
+
+
+    @Transactional
+    public void syncMdItem(RequestContext context, ItemSyncRequest itemSyncRequest) {
+        validateCategories(context, itemSyncRequest);
+        if (itemSyncRequest.getId() == null) {
+            itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
+        }
+        Optional<Item> item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemSyncRequest.getId());
+        if (item.isPresent() ) {
+            item.get().updateFrom(context, itemSyncRequest);
+        } else {
+            item=Optional.of(Item.of(context, itemSyncRequest));
+        }
+        itemRepo.save(item.get());
+    }
+
 
     @Transactional(readOnly = true)
     public Stream<Item> findByIds(RequestContext context, Set<Long> ids) {
@@ -398,7 +417,7 @@ public class ItemService {
                 return Map.of("errors", errors);
             }
             List<Item> updateRequests = new ArrayList<>();
-            Set<Long> updated=new HashSet<>();
+            Set<Long> updated = new HashSet<>();
             existItems.forEach((code, item) -> {
                 ItemRequest itemRequest = codeRequests.get(code);
                 item.updateFrom(context, itemRequest);
@@ -406,7 +425,7 @@ public class ItemService {
                 idRequests.remove(itemRequest.getId());
                 updated.add(item.getId());
             });
-            itemClient.removeCache(context,updated);
+            itemClient.removeCache(context, updated);
             itemRepo.saveAll(updateRequests);
             // Send event notification
             updateRequests.forEach(item -> sendItemEvent(context, item, ApplicationConstants.CMD_UPDATE));
@@ -570,6 +589,31 @@ public class ItemService {
                 request.getGoodsGroupId(),
                 request.getGoodsOriginId(),
                 request.getGoodsPropertyId()
+        ).filter(Objects::nonNull).collect(Collectors.toSet());
+
+        if (!categoryIds.isEmpty()) {
+            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
+            Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
+            if (found.containsKey(request.getGoodsTypeId())) {
+                BaseCategory category = found.get(request.getGoodsTypeId());
+                Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
+                        ? new JsonObject(category.getProps()).getBoolean("stock", false)
+                        : false;
+                request.setStock(stock);
+            }
+            categoryIds.removeAll(found.keySet());
+            if (!categoryIds.isEmpty()) {
+                log.warn("Referenced categories not found: {}", categoryIds);
+                throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
+            }
+        }
+    }
+
+    public void validateCategories(RequestContext context, ItemSyncRequest request) {
+        // Validate that referenced categories exist and are active
+        Set<Long> categoryIds = Stream.of(
+                request.getGoodsTypeId(),
+                request.getGoodsGroupId()
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
         if (!categoryIds.isEmpty()) {

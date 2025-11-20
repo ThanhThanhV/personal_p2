@@ -16,7 +16,7 @@ public class GoodsIssuesHandler extends AbstractHandler {
     public String transaction = "GI";
 
     @Override
-    public String geType() {
+    public String getType() {
         return transaction;
     }
 
