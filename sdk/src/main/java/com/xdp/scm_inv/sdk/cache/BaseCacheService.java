@@ -56,10 +56,11 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
         return putCache(requestContext, Arrays.asList(items));
     }
 
-    public List<DTO> getByIds(RequestContext requestContext, Set<ID> ids) {
-        if (ids == null || ids.isEmpty()) {
+    public List<DTO> getByIds(RequestContext requestContext, Set<ID> founds ) {
+        if (founds == null || founds.isEmpty()) {
             return new ArrayList<>();
         }
+        Set<ID> ids = new HashSet<>(founds);
         List<DTO> results = new ArrayList<>();
         Map<ID, DTO> cached = getCache().get(requestContext, ids);
         if (cached != null && !cached.isEmpty()) {
