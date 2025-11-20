@@ -20,11 +20,17 @@ public class EventFactory {
     @Autowired
     GREvent grEvent;
 
+    @Autowired
+    MDEvent mdEvent;
+
     @PostConstruct
     public void init() {
         HandlerFactory factory = new HandlerFactory();
         factory.addHandlers(grEvent);
         KafkaDisruptor.build(topic, bootstrapServers, group, factory);
+        HandlerFactory mastarDataFactory = new HandlerFactory();
+        mastarDataFactory.addHandlers(mdEvent);
+        KafkaDisruptor.build("sync-to-app.scm-inv-service", bootstrapServers, group, mastarDataFactory);
     }
 
 
