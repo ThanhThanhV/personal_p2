@@ -12,6 +12,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -51,7 +52,7 @@ public abstract class AbstractCalculationStrategy {
     InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    ItemRepo itemRepo;
+    ItemClient itemClient;
 
     @Autowired
     ItemSiteRepo itemSiteRepo;
@@ -231,12 +232,7 @@ public abstract class AbstractCalculationStrategy {
             RequestContext context,
             Set<Long> itemIds
     ) {
-        return itemRepo
-                .getItemDTOByIds(context.getCompanyId(), itemIds)
-                .collect(Collectors.toMap(
-                        XDPBaseDTO::getId,
-                        it -> it
-                ));
+        return itemClient.getMapByIds(context, itemIds);
     }
 
 }
