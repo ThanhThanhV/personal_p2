@@ -245,6 +245,8 @@ public class LotAdjustCalculationStrategy
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.calculate() ---> Catch: {}", GoodsIssuesCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
