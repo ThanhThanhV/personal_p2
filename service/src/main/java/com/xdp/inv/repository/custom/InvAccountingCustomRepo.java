@@ -3,7 +3,9 @@ package com.xdp.inv.repository.custom;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -24,14 +26,16 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
+public class InvAccountingCustomRepo extends AbstractSqlProvider {
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
+    public String getName(){
+        return InvAccountingCustomRepo.class.getSimpleName();
+    }
 
     @Override
     public StringBuilder getInsertSql() {
@@ -69,17 +73,6 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
     }
 
-    public void deleteByIds(Connection connection, RequestContext context, Set<Long> ids) {
-        XDPBaseBatchSaver.processDeleteAll(
-                connection,
-                context,
-                ids,
-                InvAccountingCustomRepo.class.getSimpleName(),
-                this,
-                this::deletePrepared
-        );
-    }
-
     public void processSaveAll(Connection connection, RequestContext context, List<InvAccountingDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -91,36 +84,6 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
                 this::updatePrePared,
                 InvAccountingDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
-        );
-    }
-
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    InvAccountingCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-    }
-
-    public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
-        XDPBaseBatchSaver.processDeleteAllOther(
-                connection,
-                context,
-                transactionIds,
-                InvAccountingCustomRepo.class.getSimpleName(),
-                this,
-                this::deletePrepared,
-                false
         );
     }
 
@@ -165,9 +128,5 @@ public class InvAccountingCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(15, dto.getId());
     }
 
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
-    }
 
 }

@@ -12,6 +12,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -21,6 +22,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
 
@@ -36,10 +38,6 @@ import java.util.*;
 public class GoodsIssuesCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
-
-    protected GoodsIssuesCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -195,10 +193,12 @@ public class GoodsIssuesCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;
+        DataSource dataSource = null;
         try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
-
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
@@ -301,8 +301,10 @@ public class GoodsIssuesCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        DataSource dataSource=getDataSource(context);
+        Connection connection = null;
         try {
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
@@ -319,5 +321,6 @@ public class GoodsIssuesCalculationStrategy
 
         return result;
     }
+
 
 }

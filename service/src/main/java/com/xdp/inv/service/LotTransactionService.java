@@ -14,6 +14,7 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -49,8 +50,6 @@ public class LotTransactionService {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
-
     final InvHeaderRepo invHeaderRepo;
     final LotTransactionRepo lotTransactionRepo;
     final LotTransactionCustomRepo customRepo;
@@ -62,9 +61,10 @@ public class LotTransactionService {
     final SiteService siteService;
     final WarehouseService warehouseService;
     final CalculationStrategyFactory strategyFactory;
+    final TenantManager tenantManager;
 
     @Autowired
-    public LotTransactionService(DataSource dataSource, InvHeaderRepo invHeaderRepo,
+    public LotTransactionService(InvHeaderRepo invHeaderRepo,
                                  LotTransactionRepo lotTransactionRepo,
                                  LotTransactionCustomRepo customRepo,
                                  InvHeaderService invHeaderService,
@@ -73,8 +73,7 @@ public class LotTransactionService {
                                  LotService lotService,
                                  SiteService siteService,
                                  WarehouseService warehouseService,
-                                 CalculationStrategyFactory strategyFactory) {
-        this.dataSource = dataSource;
+                                 CalculationStrategyFactory strategyFactory, TenantManager tenantManager) {
         this.invHeaderRepo = invHeaderRepo;
         this.lotTransactionRepo = lotTransactionRepo;
         this.customRepo = customRepo;
@@ -85,6 +84,7 @@ public class LotTransactionService {
         this.siteService = siteService;
         this.warehouseService = warehouseService;
         this.strategyFactory = strategyFactory;
+        this.tenantManager = tenantManager;
     }
 
     @Transactional
@@ -197,8 +197,12 @@ public class LotTransactionService {
         });
 
         // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;
+        DataSource dataSource = null;
         try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            dataSource = tenantManager.getCurrentDataSource();
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             // Xu ly luu tru du lieu
@@ -323,8 +327,14 @@ public class LotTransactionService {
         DTOs.addAll(targetDTOs);
 
         // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;
+        ;
+        DataSource dataSource = null;
         try {
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            dataSource = tenantManager.getCurrentDataSource();
+
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             // Xu ly luu tru du lieu

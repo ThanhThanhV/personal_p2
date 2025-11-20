@@ -4,8 +4,10 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -27,14 +29,16 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
+public class InvTransactionCustomRepo extends AbstractSqlProvider {
+
+    public String getName(){
+        return LotHistoryCustomRepo.class.getSimpleName();
+    }
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
-    final DataSource dataSource;
 
     @Override
     public StringBuilder getInsertSql() {
@@ -74,17 +78,6 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         return null;
     }
 
-    public void deleteByIds(Connection connection, RequestContext context, Set<Long> ids) {
-        XDPBaseBatchSaver.processDeleteAll(
-                connection,
-                context,
-                ids,
-                LotHistoryCustomRepo.class.getSimpleName(),
-                this,
-                this::deletePrepared
-        );
-    }
-
     public void processSaveAll(Connection connection, RequestContext context, List<InvTransactionDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
@@ -99,23 +92,6 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         );
     }
 
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    LotHistoryCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-    }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
@@ -178,11 +154,6 @@ public class InvTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(23, dto.getState());
         preparedStatement.setObject(24, context.getCompanyId());
         preparedStatement.setObject(25, dto.getId());
-    }
-
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
     }
 
     public StringBuilder getUpdateSqlByLot() {

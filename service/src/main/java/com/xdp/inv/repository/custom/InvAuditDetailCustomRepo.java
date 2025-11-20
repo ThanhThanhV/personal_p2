@@ -3,8 +3,10 @@ package com.xdp.inv.repository.custom;
 import com.xdp.inv.model.InvAuditDetail;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -32,10 +34,6 @@ public class InvAuditDetailCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
-    final DataSource dataSource;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
     private StringBuilder sqlUpdateData() {
         String sql = """
                 UPDATE {db_schema}.inv_audit_detail SET\s
@@ -51,7 +49,11 @@ public class InvAuditDetailCustomRepo {
         }
 
         Connection connection = null;
+        DataSource dataSource = null;
         try {
+            TenantManager tenantManager= StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            dataSource =tenantManager.getCurrentDataSource();
             connection = DataSourceUtils.getConnection(dataSource);
             try (
                     PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString());
@@ -84,6 +86,8 @@ public class InvAuditDetailCustomRepo {
             String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
             log.error("---> InvAuditDetailCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
+        }catch (Exception ex){
+            log.error("---> InvAuditDetailCustomRepo.processSaveAll() ---> Error: {}", ex.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

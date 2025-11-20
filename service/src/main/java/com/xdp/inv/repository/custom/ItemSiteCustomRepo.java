@@ -2,6 +2,8 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.request.UpdateItemCostRequest;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -27,14 +29,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
+public class ItemSiteCustomRepo extends AbstractSqlProvider {
+
+    public String getName(){
+        return ItemSiteCustomRepo.class.getSimpleName();
+    }
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
 
     @Override
     public StringBuilder getInsertSql() {
@@ -87,24 +92,6 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
     }
 
 
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    ItemSiteCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-    }
-
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
@@ -141,10 +128,6 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(14, dto.getId());
     }
 
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
-    }
 
     /**
      * Batch update standard cost and last cost for ItemSite

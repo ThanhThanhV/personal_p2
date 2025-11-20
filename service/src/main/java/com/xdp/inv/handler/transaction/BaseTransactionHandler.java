@@ -5,15 +5,13 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -28,8 +26,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.*;
 import java.util.concurrent.*;
 
@@ -80,8 +76,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Autowired
     protected SupportService supportService;
 
-    protected final DataSource dataSource;
-
     @Autowired
     @Qualifier("ioPool")
     protected ExecutorService IO_POOL;
@@ -91,13 +85,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ExecutorService CPU_POOL;
 
     @Autowired
-    protected BaseTransactionHandler(TenantManager tenantManager) {
-        this.dataSource = tenantManager.getCurrentDataSource();
-    }
+    protected TenantManager tenantManager;
 
-    protected Connection getConnection() throws SQLException {
-        return dataSource.getConnection();
-    }
+    @Autowired
+    protected LotTransactionService lotTransactionService;
 
     @PreDestroy
     public void shutdownPools() {
@@ -270,6 +261,17 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         }
 
         return totalDTO;
+    }
+
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception ex) {
+            log.error("getDatasource error", ex);
+        }
+        return null;
     }
 
     /**

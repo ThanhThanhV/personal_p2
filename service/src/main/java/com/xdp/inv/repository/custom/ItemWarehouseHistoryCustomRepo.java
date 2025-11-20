@@ -1,6 +1,8 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -26,14 +28,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
+public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
+
+    public String getName(){
+        return ItemWarehouseHistoryCustomRepo.class.getSimpleName();
+    }
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
 
 
     @Override
@@ -77,31 +82,13 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
                 connection,
                 context,
                 records,
-                ItemWarehouseHistoryCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
                 ItemWarehouseHistoryDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
-    }
-
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    ItemWarehouseHistoryCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
@@ -136,11 +123,6 @@ public class ItemWarehouseHistoryCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(11, dto.getAllocated());
         preparedStatement.setObject(12, context.getCompanyId());
         preparedStatement.setObject(13, dto.getId());
-    }
-
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
     }
 
 }

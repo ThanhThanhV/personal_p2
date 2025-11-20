@@ -35,27 +35,9 @@ import java.util.Set;
 @Component
 public class GISOTransactionHandler extends BaseGITransactionHandler {
 
-    final SharedDoTransactionAPI sharedDoTransactionAPI;
-
     @Autowired
-    public GISOTransactionHandler(
-            TenantManager tenantManager,
-            InvHeaderCustomRepo invHeaderCustomRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo,
-            InvTransactionRepo invTransactionRepo,
-            InvTransactionCustomRepo invTransactionCustomRepo,
-            LotMasterRepo lotMasterRepo,
-            LotTransactionService lotTransactionService,
-            ItemWarehouseService itemWarehouseService,
-            ItemSiteService itemSiteService,
-            WarehouseService warehouseService,
-            DataSource dataSource,
-            SharedDoTransactionAPI sharedDoTransactionAPI
-    ) {
-        super(tenantManager, invHeaderCustomRepo, lotTransactionCustomRepo, invTransactionRepo, invTransactionCustomRepo,
-                lotMasterRepo, lotTransactionService, itemWarehouseService, itemSiteService, warehouseService, dataSource);
-        this.sharedDoTransactionAPI = sharedDoTransactionAPI;
-    }
+    private SharedDoTransactionAPI sharedDoTransactionAPI;
+
 
     public String generateCode(RequestContext context, InvHeader entity) {
         return super.generateCode(context, entity);

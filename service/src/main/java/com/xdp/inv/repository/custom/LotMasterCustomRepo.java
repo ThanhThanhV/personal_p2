@@ -2,7 +2,9 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -23,14 +25,17 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotMasterCustomRepo implements XDPBaseSqlProvider {
+public class LotMasterCustomRepo extends AbstractSqlProvider {
+
+    public String getName(){
+        return LotMasterCustomRepo.class.getSimpleName();
+    }
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
 
     @Override
     public StringBuilder getInsertSql() {
@@ -83,24 +88,6 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
                 LotMasterDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
-    }
-
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    LotMasterCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
@@ -164,11 +151,6 @@ public class LotMasterCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(24, dto.getDescription());
         preparedStatement.setObject(25, context.getCompanyId());
         preparedStatement.setObject(26, dto.getId());
-    }
-
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
     }
 
 }

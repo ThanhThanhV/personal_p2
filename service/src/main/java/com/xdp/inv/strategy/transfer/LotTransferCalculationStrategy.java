@@ -13,6 +13,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -22,6 +23,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -41,9 +43,7 @@ public class LotTransferCalculationStrategy
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    protected LotTransferCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
+
 
     @Override
     public String getType() {
@@ -272,8 +272,11 @@ public class LotTransferCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        DataSource dataSource=null;
+        Connection connection = null;;
         try {
+            dataSource=getDataSource(context);
+            connection=DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
@@ -295,6 +298,8 @@ public class LotTransferCalculationStrategy
 
         return result;
     }
+
+
 
     @Override
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {

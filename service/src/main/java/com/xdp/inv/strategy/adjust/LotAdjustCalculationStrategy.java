@@ -18,9 +18,11 @@ import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -37,9 +39,6 @@ public class LotAdjustCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
 
-    protected LotAdjustCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -235,9 +234,12 @@ public class LotAdjustCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;;
+        DataSource dataSource=null;
         try {
-            connection.setAutoCommit(false);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            dataSource=tenantManager.getCurrentDataSource();
+            connection= DataSourceUtils.getConnection(dataSource);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);

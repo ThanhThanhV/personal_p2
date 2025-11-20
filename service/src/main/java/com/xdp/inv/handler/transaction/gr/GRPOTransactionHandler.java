@@ -31,24 +31,8 @@ import java.util.Set;
 @Component
 public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
-
-    final LotTransactionRepo lotTransactionRepo;
-    final SharedGrTransactionAPI sharedGrTransactionAPI;
-
     @Autowired
-    public GRPOTransactionHandler(
-            TenantManager tenantManager,
-            InvHeaderCustomRepo invHeaderCustomRepo,
-            InvTransactionRepo invTransactionRepo,
-            InvAccountingRepo invAccountingRepo,
-            WarehouseService warehouseService,
-            DataSource dataSource, LotTransactionRepo lotTransactionRepo,
-            SharedGrTransactionAPI sharedGrTransactionAPI
-    ) {
-        super(tenantManager, invHeaderCustomRepo, invTransactionRepo, invAccountingRepo, warehouseService, dataSource);
-        this.lotTransactionRepo = lotTransactionRepo;
-        this.sharedGrTransactionAPI = sharedGrTransactionAPI;
-    }
+    SharedGrTransactionAPI sharedGrTransactionAPI;
 
     public String generateCode(RequestContext context, InvHeader entity) {
         return super.generateCode(context, entity);

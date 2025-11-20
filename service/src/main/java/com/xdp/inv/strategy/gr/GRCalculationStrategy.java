@@ -12,6 +12,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -21,6 +22,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -39,9 +41,6 @@ public class GRCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
 
-    protected GRCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -251,14 +250,19 @@ public class GRCalculationStrategy
                 .build();
     }
 
+
+
     private void saveBatchAll(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
             boolean isSync
     ) {
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        DataSource dataSource=null;
+        Connection connection = null;
         try {
+            dataSource=getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),

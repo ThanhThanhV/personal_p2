@@ -12,6 +12,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.AccessLevel;
@@ -40,69 +41,67 @@ public abstract class AbstractCalculationStrategy {
             ApplicationConstants.STATUS_PENDING
     );
 
-    final DataSource dataSource;
 
     @Autowired
-    ScmProperties scmProperties;
+    protected ScmProperties scmProperties;
 
     @Autowired
-    InvHeaderCustomRepo invHeaderCustomRepo;
+    protected InvHeaderCustomRepo invHeaderCustomRepo;
 
     @Autowired
-    InvTransactionRepo invTransactionRepo;
+    protected InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    ItemClient itemClient;
+    protected ItemClient itemClient;
 
     @Autowired
-    ItemSiteRepo itemSiteRepo;
+    protected ItemSiteRepo itemSiteRepo;
 
     @Autowired
-    ItemSiteCustomRepo itemSiteCustomRepo;
+    protected ItemSiteCustomRepo itemSiteCustomRepo;
 
     @Autowired
-    ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
+    protected ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
 
     @Autowired
-    ItemWarehouseRepo itemWarehouseRepo;
+    protected ItemWarehouseRepo itemWarehouseRepo;
 
     @Autowired
-    ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
-    ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
+    protected ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
 
     @Autowired
-    LotTransactionRepo lotTransactionRepo;
+    protected LotTransactionRepo lotTransactionRepo;
 
     @Autowired
-    LotTransactionCustomRepo lotTransactionCustomRepo;
+    protected LotTransactionCustomRepo lotTransactionCustomRepo;
 
     @Autowired
-    InvTransactionCustomRepo invTransactionCustomRepo;
+    protected InvTransactionCustomRepo invTransactionCustomRepo;
 
     @Autowired
-    LotMasterRepo lotMasterRepo;
+    protected LotMasterRepo lotMasterRepo;
 
     @Autowired
-    LotMasterCustomRepo lotMasterCustomRepo;
+    protected LotMasterCustomRepo lotMasterCustomRepo;
 
     @Autowired
-    LotHistoryCustomRepo lotHistoryCustomRepo;
+    protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
-    CodeGeneratorService codeGeneratorService;
+    protected CodeGeneratorService codeGeneratorService;
 
     @Autowired
-    ItemExchangeService itemExchangeService;
+    protected ItemExchangeService itemExchangeService;
 
     @Autowired
-    SupportService supportService;
+    protected SupportService supportService;
 
     @Autowired
-    protected AbstractCalculationStrategy(TenantManager tenantManager) {
-        this.dataSource = tenantManager.getCurrentDataSource();
-    }
+    protected TenantManager tenantManager;
+
 
     // ================== COMMON UTILS ==================
 
@@ -130,6 +129,18 @@ public abstract class AbstractCalculationStrategy {
                         lt -> MapperUtils.copy(lt, new LotTransactionDTO()),
                         (oldVal, newVal) -> newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal
                 ));
+    }
+
+
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception ex) {
+            log.error("getDatasource error", ex);
+        }
+        return null;
     }
 
     protected List<LotMasterDTO> getLotMasterDTOs(

@@ -2,26 +2,14 @@ package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.LotTransactionService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.LotAvailableResponse;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
-import lombok.AccessLevel;
-import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -37,46 +25,8 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Component
-@FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class BaseGITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-    final InvHeaderCustomRepo invHeaderCustomRepo;
-    final LotTransactionCustomRepo lotTransactionCustomRepo;
-    final InvTransactionRepo invTransactionRepo;
-    final InvTransactionCustomRepo invTransactionCustomRepo;
-    final LotMasterRepo lotMasterRepo;
-
-    final LotTransactionService lotTransactionService;
-    final ItemWarehouseService itemWarehouseService;
-    final ItemSiteService itemSiteService;
-    final WarehouseService warehouseService;
-    final DataSource dataSource;
-
-    protected BaseGITransactionHandler(
-            TenantManager tenantManager,
-            InvHeaderCustomRepo invHeaderCustomRepo,
-            LotTransactionCustomRepo lotTransactionCustomRepo,
-            InvTransactionRepo invTransactionRepo,
-            InvTransactionCustomRepo invTransactionCustomRepo,
-            LotMasterRepo lotMasterRepo,
-            LotTransactionService lotTransactionService,
-            ItemWarehouseService itemWarehouseService,
-            ItemSiteService itemSiteService,
-            WarehouseService warehouseService,
-            DataSource dataSource
-    ) {
-        super(tenantManager);
-        this.invHeaderCustomRepo = invHeaderCustomRepo;
-        this.lotTransactionCustomRepo = lotTransactionCustomRepo;
-        this.invTransactionRepo = invTransactionRepo;
-        this.invTransactionCustomRepo = invTransactionCustomRepo;
-        this.lotMasterRepo = lotMasterRepo;
-        this.lotTransactionService = lotTransactionService;
-        this.itemWarehouseService = itemWarehouseService;
-        this.itemSiteService = itemSiteService;
-        this.warehouseService = warehouseService;
-        this.dataSource = dataSource;
-    }
 
     @Override
     protected void enrichReferences(
@@ -155,11 +105,12 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
-
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        DataSource dataSource = null;
+        Connection connection = null;
         try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
-
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
             }

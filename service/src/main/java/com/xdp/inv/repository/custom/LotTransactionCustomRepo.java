@@ -4,8 +4,10 @@ import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import lombok.AccessLevel;
@@ -31,7 +33,11 @@ import java.util.*;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
+public class LotTransactionCustomRepo extends AbstractSqlProvider {
+
+    public String getName(){
+        return LotTransactionCustomRepo.class.getSimpleName();
+    }
 
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
@@ -40,7 +46,6 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    final DataSource dataSource;
 
     public List<LotTransactionDTO> getListBy(
             RequestContext context, Long invHeaderId, String refType, Set<Long> ids
@@ -371,23 +376,7 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         );
     }
 
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
 
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    LotTransactionCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-    }
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
         if (ObjectUtils.isEmpty(transactionIds)) {
@@ -473,10 +462,6 @@ public class LotTransactionCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(22, dto.getId());
     }
 
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
-    }
 
     private void deleteTransactionIdPrepared(PreparedStatement ps, RequestContext context, Long transactionId) throws SQLException {
         ps.setLong(1, context.getCompanyId());
