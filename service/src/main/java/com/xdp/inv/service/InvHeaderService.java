@@ -139,6 +139,11 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public void updateTotalAmount(RequestContext context, InvHeader header) {
+        repo.updateTotalAmount(context.getCompanyId(), header.getId());
+    }
+
+    @Transactional
     public InvHeader disable(RequestContext context, Long id) {
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }

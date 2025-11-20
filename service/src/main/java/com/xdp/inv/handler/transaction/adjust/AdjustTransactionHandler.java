@@ -8,10 +8,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.LotTransactionService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -53,6 +50,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     final ItemSiteService itemSiteService;
     final WarehouseService warehouseService;
     final DataSource dataSource;
+    final InvHeaderService invHeaderService;
 
     protected AdjustTransactionHandler(
             TenantManager tenantManager,
@@ -65,8 +63,8 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             ItemWarehouseService itemWarehouseService,
             ItemSiteService itemSiteService,
             WarehouseService warehouseService,
-            DataSource dataSource
-    ) {
+            DataSource dataSource,
+            InvHeaderService invHeaderService) {
         super(tenantManager);
         this.invHeaderCustomRepo = invHeaderCustomRepo;
         this.lotTransactionCustomRepo = lotTransactionCustomRepo;
@@ -78,6 +76,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         this.itemSiteService = itemSiteService;
         this.warehouseService = warehouseService;
         this.dataSource = dataSource;
+        this.invHeaderService=invHeaderService;
     }
 
     protected AdjustTransactionBusiness getBusiness() {
@@ -218,9 +217,10 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
                 );
             }
 
-            // Tinh tong
-            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
+//            // Tinh tong
+//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
             // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 

@@ -1,6 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -10,6 +11,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -33,7 +35,8 @@ public class InvHeaderCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
-    DataSource dataSource;
+    @Autowired
+    InvHeaderService invHeaderService;
 
     public void updateFields(
             Connection connection,
@@ -101,7 +104,8 @@ public class InvHeaderCustomRepo {
     }
 
     public void updateAmount(Connection connection, RequestContext context, InvHeader header) {
-        updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
+        invHeaderService.updateTotalAmount(context,header);
+//        updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
     }
 
     public void updateStatus(Connection connection, RequestContext context, InvHeaderDTO headerDTO) {

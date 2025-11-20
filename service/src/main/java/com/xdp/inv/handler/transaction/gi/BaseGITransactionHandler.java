@@ -206,8 +206,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             }
 
             // Tinh tong
-            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
             // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 
