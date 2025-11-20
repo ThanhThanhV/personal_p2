@@ -42,8 +42,6 @@ public class WarehouseService {
 
     final WarehouseRepo repo;
 
-    final WarehouseCustomRepo customRepo;
-
     final WarehouseCacheService warehouseCacheService;
 
     final SiteService siteService;

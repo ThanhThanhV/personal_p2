@@ -2,7 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.request.ItemSyncRequest;
+import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;

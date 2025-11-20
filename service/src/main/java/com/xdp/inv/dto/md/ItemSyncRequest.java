@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.md;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;

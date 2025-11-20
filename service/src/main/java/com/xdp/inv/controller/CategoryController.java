@@ -17,7 +17,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @RestController
@@ -28,26 +27,6 @@ public class CategoryController {
 
     @Autowired
     private CategoryService categoryService;
-
-//    @PostMapping("/test")
-//    @Operation(summary = "Create new category")
-//    @ActionMapping(action = ApplicationPermission.CREATE)
-//    public ResponseEntity<?> test(
-//            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-//            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-//            @Valid @RequestBody Map<String, Object> request
-//    ) {
-//        try {
-//            String dapr = request.get("dapr").toString();
-//            String topic = request.get("topic").toString();
-//            Map<String, Object> payload = (Map) request.get("payload");
-//            daprClient.publishEvent(dapr, topic, payload).block();
-//            System.out.println("send" + topic + " " + payload);
-//            return ResponseUtils.handlerSuccess();
-//        } catch (Exception ex) {
-//            return ResponseUtils.handlerException(ex);
-//        }
-//    }
 
     @PostMapping
     @Operation(summary = "Create new category")
@@ -212,21 +191,6 @@ public class CategoryController {
         }
     }
 
-    @PostMapping("/cache/warm-up")
-    @Operation(summary = "Warm up category cache")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> warmUpCache(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @RequestBody Set<Long> categoryIds
-    ) {
-        try {
-            categoryService.warmUpCache(RequestContext.of(cid, uid), categoryIds);
-            return ResponseUtils.handlerSuccess("Cache warmed up successfully");
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
 
     @DeleteMapping("/cache/clear")
     @Operation(summary = "Clear category cache for company")
@@ -243,20 +207,5 @@ public class CategoryController {
         }
     }
 
-    @GetMapping("/cache/stats")
-    @Operation(summary = "Get category cache statistics")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getCacheStats(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(
-                    categoryService.getCacheStats(RequestContext.of(cid, uid))
-            );
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
 
 }

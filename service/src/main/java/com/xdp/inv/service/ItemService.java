@@ -4,7 +4,7 @@ import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.request.ItemSyncRequest;
+import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;

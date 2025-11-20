@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 import com.xdp.inv.model.Category;
+import com.xdp.scm_inv.sdk.cache.CacheId;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,13 +14,13 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class BaseCategory implements Serializable {
+public class BaseCategory implements CacheId<Long> {
     private Long id;
     private String code;
     private String name;
     private String type;
     private Long parentId;
-    private Map<String,Object> props;
+    private Map<String, Object> props;
     private Integer status;
 
     public static BaseCategory of(Category category) {

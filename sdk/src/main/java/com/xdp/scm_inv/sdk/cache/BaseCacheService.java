@@ -134,9 +134,8 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
     @Override
     public void clearCompanyCache(RequestContext requestContext) {
         try {
-            String pattern = getPrefix() + ":*:" + requestContext.getCompanyId();
+            String pattern = getPrefix() + ":" + requestContext.getCompanyId()+":*";
             log.info("Clearing all cache for prefix: {} company: {}", getPrefix(), requestContext.getCompanyId());
-
             // Delete all keys matching the pattern
             redissonClient.getKeys().deleteByPattern(pattern);
 

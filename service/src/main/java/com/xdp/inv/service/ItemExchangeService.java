@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.ItemExchangeCacheService;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.InvTransaction;
@@ -11,6 +10,7 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ import java.util.*;
 public class ItemExchangeService {
 
     private final ItemExchangeRepo itemExchangeRepo;
-    private final ItemExchangeCacheService cacheService;
+    private final ItemClient itemClient;
 
     @Transactional
     public ItemExchange create(RequestContext context, ItemExchangeRequest request) {
@@ -37,9 +37,6 @@ public class ItemExchangeService {
         tempItem.setId(request.getItemId());
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
         ItemExchange saved = itemExchangeRepo.save(entity);
-
-        // Evict cache for this item to force refresh
-        cacheService.evictFromCache(context.getCompanyId(), request.getItemId());
 
         return saved;
     }
@@ -55,10 +52,6 @@ public class ItemExchangeService {
         }
         existing.updateFrom(context, request);
         ItemExchange saved = itemExchangeRepo.save(existing);
-
-        // Evict cache for this item to force refresh
-        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
-
         return saved;
     }
 
@@ -67,9 +60,6 @@ public class ItemExchangeService {
         ItemExchange existing = findById(context, id);
         existing.changeStatus(context, status);
         ItemExchange saved = itemExchangeRepo.save(existing);
-
-        // Evict cache for this item to force refresh
-        cacheService.evictFromCache(context.getCompanyId(), existing.getItemId());
 
         return saved;
     }
@@ -90,7 +80,7 @@ public class ItemExchangeService {
      */
     @Transactional(readOnly = true)
     public Optional<ItemDTO> getItemWithExchanges(RequestContext context, Long itemId) {
-        return cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        return itemClient.getById(context, itemId);
     }
 
 
@@ -156,7 +146,7 @@ public class ItemExchangeService {
         }
 
         // Get item with exchanges from cache
-        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = itemClient.getById(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
             return quantity;
@@ -225,7 +215,7 @@ public class ItemExchangeService {
         }
 
         // Get item with exchanges from cache
-        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = itemClient.getById(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemId);
             return quantity;
@@ -344,7 +334,7 @@ public class ItemExchangeService {
      */
     @Transactional(readOnly = true)
     public List<String> getAvailableUnits(RequestContext context, Long itemId) {
-        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = itemClient.getById(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             return List.of();
         }
@@ -391,7 +381,7 @@ public class ItemExchangeService {
         // Nếu quantity null hoặc <= 0 thì toàn bộ đơn vị tính đều là 0
 
 
-        Optional<ItemDTO> itemResponseOpt = cacheService.getItemWithExchanges(context.getCompanyId(), itemId);
+        Optional<ItemDTO> itemResponseOpt = itemClient.getById(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             return Map.of();
         }

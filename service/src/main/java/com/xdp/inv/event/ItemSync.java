@@ -1,6 +1,6 @@
 package com.xdp.inv.event;
 
-import com.xdp.inv.dto.request.ItemSyncRequest;
+import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.service.ItemService;
 import com.xdp.lib.dto.RequestContext;
 import io.vertx.core.json.JsonObject;
