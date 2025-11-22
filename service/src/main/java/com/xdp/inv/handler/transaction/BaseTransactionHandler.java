@@ -74,7 +74,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected InvTransactionService invTransactionService;
 
     @Autowired
+    protected LotTransactionService lotTransactionService;
+
+    @Autowired
     protected SupportService supportService;
+
+    @Autowired
+    protected TenantManager tenantManager;
 
     @Autowired
     @Qualifier("ioPool")
@@ -84,12 +90,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     @Qualifier("cpuPool")
     protected ExecutorService CPU_POOL;
 
-    @Autowired
-    protected TenantManager tenantManager;
-
-    @Autowired
-    protected LotTransactionService lotTransactionService;
-
     @PreDestroy
     public void shutdownPools() {
         log.info("---> Shutting down common thread pools");
@@ -98,6 +98,17 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     }
 
     public abstract List<String> getTypes();
+
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception e) {
+            log.error("---> BaseTransactionHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+        }
+        return null;
+    }
 
     // Entry point xu ly giao dich chung
     @Transactional
@@ -261,17 +272,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         }
 
         return totalDTO;
-    }
-
-    public DataSource getDataSource(RequestContext context) {
-        try {
-            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
-            tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            return tenantManager.getCurrentDataSource();
-        } catch (Exception ex) {
-            log.error("getDatasource error", ex);
-        }
-        return null;
     }
 
     /**

@@ -57,4 +57,5 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
         if (ObjectUtils.isEmpty(deleteIds)) return;
         itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
     }
+
 }

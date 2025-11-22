@@ -2,17 +2,7 @@ package com.xdp.inv.handler.transaction.gi;
 
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.LotTransactionService;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -25,7 +15,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +26,6 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
 
     @Autowired
     private SharedDoTransactionAPI sharedDoTransactionAPI;
-
 
     public String generateCode(RequestContext context, InvHeader entity) {
         return super.generateCode(context, entity);

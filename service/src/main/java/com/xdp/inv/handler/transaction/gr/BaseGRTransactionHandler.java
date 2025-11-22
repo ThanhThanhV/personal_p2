@@ -31,7 +31,6 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-
     @Override
     protected void enrichReferences(
             RequestContext context,
@@ -92,13 +91,12 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
-        // Batch save
+
         Connection connection = null;
         DataSource dataSource = null;
         try {
-
             dataSource = getDataSource(context);
-            connection=DataSourceUtils.getConnection(dataSource);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {

@@ -3,24 +3,17 @@ package com.xdp.inv.repository.custom;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -28,12 +21,7 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvAccountingCustomRepo extends AbstractSqlProvider {
 
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
-    public String getName(){
+    public String getName() {
         return InvAccountingCustomRepo.class.getSimpleName();
     }
 
@@ -46,7 +34,7 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         sql.append("id, inv_transaction_id, accounting, segment_id, type, amount, coa_id, sob_id, description, hash) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -58,19 +46,19 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.inv_accounting WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteOtherSql() {
         String sql = "DELETE FROM {db_schema}.inv_accounting WHERE company_id = ? AND inv_transaction_id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<InvAccountingDTO> records) {
@@ -78,7 +66,7 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
                 connection,
                 context,
                 records,
-                InvAccountingCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
@@ -127,6 +115,5 @@ public class InvAccountingCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, context.getCompanyId());
         preparedStatement.setObject(15, dto.getId());
     }
-
 
 }
