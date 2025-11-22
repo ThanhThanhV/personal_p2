@@ -2,7 +2,7 @@ package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.gi.GoodsIssuesCalculationStrategy;
+import com.xdp.inv.strategy.gi.GICalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -11,14 +11,12 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
@@ -35,10 +33,9 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy
+public class AdjustCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
-
 
     @Override
     public String getType() {
@@ -234,12 +231,12 @@ public class LotAdjustCalculationStrategy
         }
 
         // Batch save
-        Connection connection = null;;
-        DataSource dataSource=null;
+        Connection connection = null;
+        DataSource dataSource = null;
         try {
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            dataSource=tenantManager.getCurrentDataSource();
-            connection= DataSourceUtils.getConnection(dataSource);
+            dataSource = tenantManager.getCurrentDataSource();
+            connection = DataSourceUtils.getConnection(dataSource);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
@@ -252,7 +249,7 @@ public class LotAdjustCalculationStrategy
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GoodsIssuesCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", GICalculationStrategy.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);

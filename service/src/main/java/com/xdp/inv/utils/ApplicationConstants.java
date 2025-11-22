@@ -195,7 +195,9 @@ public class ApplicationConstants extends Constants {
         ADJ_OUT("ADJ-OUT"),
         TRN("TRN"),
         INV_TRN("INV-TRN"),
-        TRANSFER("TRANSFER");
+        TRANSFER("TRANSFER"),
+        GR_PO("GR-PO"),
+        GI_RET("GI-RET");
 
         private final String value;
 
@@ -212,7 +214,6 @@ public class ApplicationConstants extends Constants {
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
     }
-
 
 
     public enum Command {
@@ -312,6 +313,29 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new IllegalArgumentException("Không tìm thấy Entity Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum GenCodeType {
+        TRANSCODE("TRANSCODE"),
+        TRANSTYPE("TRANSTYPE"),
+        INV_HEADER("INV_HEADER"),
+        AUIDT_HEADER("AUDIT_HEADER");
+
+        private final String value;
+
+        GenCodeType(String value) {
+            this.value = value;
+        }
+
+        public static GenCodeType fromValue(String value) {
+            for (GenCodeType genCodeType : GenCodeType.values()) {
+                if (genCodeType.getValue().equalsIgnoreCase(value)) {
+                    return genCodeType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Gen Code Type cho giá trị: " + value);
         }
     }
 

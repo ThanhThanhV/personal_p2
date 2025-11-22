@@ -20,5 +20,4 @@ public interface XDPBaseSqlProvider {
         return 3500; // Mac dinh
     }
 
-
 }

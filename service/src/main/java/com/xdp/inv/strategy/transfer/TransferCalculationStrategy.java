@@ -10,10 +10,8 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -37,12 +35,11 @@ import java.util.function.BiConsumer;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy
+public class TransferCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
 
 
     @Override
@@ -272,11 +269,11 @@ public class LotTransferCalculationStrategy
         }
 
         // Batch save
-        DataSource dataSource=null;
-        Connection connection = null;;
+        DataSource dataSource = null;
+        Connection connection = null;
         try {
-            dataSource=getDataSource(context);
-            connection=DataSourceUtils.getConnection(dataSource);
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
@@ -298,8 +295,6 @@ public class LotTransferCalculationStrategy
 
         return result;
     }
-
-
 
     @Override
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {

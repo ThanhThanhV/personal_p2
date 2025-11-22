@@ -22,8 +22,8 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
             TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
             return tenantManager.getCurrentDataSource();
-        } catch (Exception ex) {
-            log.error("getDatasource error", ex);
+        } catch (Exception e) {
+            log.error("---> AbstractSqlProvider.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
         return null;
     }
@@ -75,7 +75,5 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, id);
     }
-
-
 
 }

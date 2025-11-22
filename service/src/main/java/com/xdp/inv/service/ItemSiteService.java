@@ -36,13 +36,26 @@ public class ItemSiteService {
             Set<Long> siteIds,
             Set<Long> itemIds
     ) {
+        return getBaseItemSiteDTOByMap(context, siteIds, itemIds);
+    }
+
+    public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
+            RequestContext context,
+            Set<Long> itemIds
+    ) {
+        return getBaseItemSiteDTOByMap(context, Set.of(-1L), itemIds);
+    }
+
+    private Map<String, ItemSiteDTO> getBaseItemSiteDTOByMap(
+            RequestContext context,
+            Set<Long> siteIds,
+            Set<Long> itemIds
+    ) {
         Set<Long> defaultValues = Set.of(-1L);
-        if (ObjectUtils.isEmpty(siteIds)) {
-            siteIds = defaultValues;
-        }
-        if (ObjectUtils.isEmpty(itemIds)) {
-            itemIds = defaultValues;
-        }
+
+        siteIds = ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
+        itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
+
         return itemSiteRepo
                 .getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)
                 .collect(Collectors.toMap(
