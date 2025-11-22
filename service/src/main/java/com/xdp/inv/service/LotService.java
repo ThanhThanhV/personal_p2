@@ -32,6 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -851,6 +855,76 @@ public class LotService {
 
     public double processUpdateLot(
             RequestContext context,
+            InvTransactionDTO invTransactionDTO,
+            String pricingMethod,
+            String baseUnit,
+            double baseQuantity,
+            InvHeaderDTO invHeader,
+            List<LotMasterDTO> lotMasterDTOs,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            Map<Long, LotTransactionDTO> lotTransactionDTOByMap
+    ) {
+        invTransactionDTO.setHeaderId(invHeader.getId());
+        invTransactionDTO.setHeaderCode(invHeader.getCode());
+
+        double remainQuantity = baseQuantity;
+
+        // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
+        List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
+                .filter(lot -> lot.getQuantity() > 0
+                        && Objects.equals(lot.getItemId(), invTransactionDTO.getItemId())
+                        && Objects.equals(lot.getSiteId(), invTransactionDTO.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), invTransactionDTO.getWarehouseId()))
+                .sorted(getComparatorBy(pricingMethod))
+                .toList();
+
+        if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
+            return -1;
+        }
+
+        double totalAmount = 0.0;
+
+        for (LotMasterDTO lot : lotMasterDTOsBy) {
+            if (remainQuantity <= 0) break;
+
+            // Lay gia theo phuong phap
+            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, itemSiteDTOByMap);
+
+            double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
+            lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
+
+            if (currentAvailable <= 0) {
+                continue;
+            }
+
+            double deduct = Math.min(currentAvailable, remainQuantity);
+
+            if (itemPrice > 0) {
+                lot.setUnitCost(itemPrice);
+            }
+
+            // Cap nhap lot
+            double newAvailable = currentAvailable - deduct;
+            lot.setAvailable(newAvailable);
+
+            remainQuantity -= deduct;
+
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransactionDTO, lot, deduct);
+            lotTransactionDTO.setUnitBase(baseUnit);
+            lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+            invTransactionDTO.setLotId(lot.getId());
+
+            totalAmount += lot.getUnitCost() * deduct;
+        }
+
+        invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
+
+        return remainQuantity;
+    }
+
+    public double processUpdateLot(
+            RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
             InvTransactionDTO invTransactionDTO,
@@ -1002,201 +1076,6 @@ public class LotService {
         });
     }
 
-    public double processUpdateLot(
-            RequestContext context,
-            boolean showError,
-            Map<Long, List<InfoMessageDTO>> infoMessages,
-            Long checkId,
-            Long itemId,
-            Long siteId,
-            Long warehouseId,
-            String pricingMethod,
-            double baseQuantity,
-            InvHeader invHeader,
-            InvTransaction invTransaction,
-            List<LotMasterDTO> checkLotMasters,
-            // List<LotHistory> lotHistories,
-            List<LotTransaction> lotTransactions,
-            Map<Long, Double> lotAvailableByMap,
-            Map<String, ItemSite> itemSiteByMap
-    ) {
-        double remainQuantity = baseQuantity;
-
-        // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
-        List<LotMasterDTO> lotMasterDTOsBy = checkLotMasters.stream()
-                .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), itemId)
-                        && Objects.equals(lot.getSiteId(), siteId)
-                        && Objects.equals(lot.getWarehouseId(), warehouseId))
-                .sorted(getComparatorBy(pricingMethod))
-                .toList();
-
-        if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
-            handleInfoMessages(
-                    showError, infoMessages, checkId, "lotMasters",
-                    ValidationCode.lot_master_validate_not_found
-            );
-            return -1; // Bo qua khong check nua
-        }
-
-        double totalAmount = 0.0;
-
-        for (LotMasterDTO lot : lotMasterDTOsBy) {
-            if (remainQuantity <= 0) break;
-
-            // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethod(lot, pricingMethod, itemSiteByMap);
-
-            double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
-            double restoreAvailable = lotAvailableByMap.getOrDefault(lot.getId(), 0D);
-
-            double available = currentAvailable + restoreAvailable;
-            lot.setAvailable(available); // Gan de tao lich su ban dau
-
-            if (available <= 0) {
-                continue;
-            }
-
-            double deduct = Math.min(available, remainQuantity);
-
-            // Ghi lai giam truoc
-            /*lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
-                    ApplicationConstants.Command.DECREASE.name(), false));*/
-
-            if (itemPrice > 0) {
-                lot.setUnitCost(itemPrice);
-            }
-
-            // Cap nhap lot
-            double newAvailable = available - deduct;
-            lot.setAvailable(newAvailable);
-
-            remainQuantity -= deduct;
-
-            // Ghi lai tang sau
-            /*lotHistories.add(LotHistory.buildHistory(context, lot, invHeader,
-                    ApplicationConstants.Command.INCREASE.name(), true));*/
-
-            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, lot, deduct));
-            invTransaction.setLotId(lot.getId());
-
-            totalAmount += lot.getUnitCost() * deduct;
-        }
-
-        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
-
-        return remainQuantity;
-    }
-
-    public void processUpdateLot(
-            RequestContext context,
-            boolean showError,
-            Map<Long, List<InfoMessageDTO>> infoMessages,
-            Long checkId,
-            double baseQuantity,
-            String baseUnit,
-            InvHeader invHeader,
-            InvTransaction invTransaction,
-            List<LotMasterDTO> lotMasterDTOs,
-            List<LotMasterDTO> checkLotMasters,
-            // List<LotHistory> lotHistories,
-            List<LotTransaction> lotTransactions,
-            Map<Long, LotMasterDTO> lotMasterDTOByMap
-    ) {
-        if (ObjectUtils.isEmpty(lotMasterDTOs)) {
-            handleInfoMessages(
-                    showError, infoMessages, checkId, "lotMasters",
-                    ValidationCode.lot_master_validate_required_data_lot
-            );
-            return;
-        }
-
-        double totalAmount = 0.0;
-        double totalBaseQuantity = 0.0D;
-
-        for (LotMasterDTO lotMasterDTO : lotMasterDTOs) {
-            // Kiem tra lo
-            LotMasterDTO currentDTO = lotMasterDTOByMap.get(lotMasterDTO.getId());
-            if (ObjectUtils.isEmpty(currentDTO)) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, "lotMasters",
-                        ValidationCode.lot_master_validate_not_found
-                );
-                continue;
-            }
-
-            // Bo qua lo da het hang
-            if (currentDTO.getAvailable() <= 0) {
-                continue;
-            }
-
-            double convertQuantity = itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
-            totalBaseQuantity += convertQuantity;
-            if (totalBaseQuantity > baseQuantity) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, "lotMasters",
-                        ValidationCode.transaction_validate_check_value_total_quantity_gi_lot_exceed
-                );
-                continue;
-            }
-
-            // Ghi lai giam truoc
-            /*lotHistories.add(LotHistory.buildHistory(context, lotMaster, invHeader,
-                    ApplicationConstants.Command.DECREASE.name(), false));*/
-
-            double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
-            currentDTO.setAvailable(newAvailable);
-
-            if (newAvailable <= 0) {
-                handleInfoMessages(
-                        showError, infoMessages, checkId, "lotMasters",
-                        ValidationCode.transaction_validate_check_value_lot_quantity_negative
-                );
-                continue;
-            }
-
-            lotTransactions.add(LotTransaction.build(context, invHeader, invTransaction, currentDTO, lotMasterDTO.getQuantity()));
-            invTransaction.setLotId(currentDTO.getId());
-
-            totalAmount += currentDTO.getUnitCost() * convertQuantity;
-        }
-
-        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
-
-        // Cap nhap du lieu vao List de luu
-        /*for (int i = 0; i < lotMasters.size(); i++) {
-            LotMaster origin = lotMasters.get(i);
-            LotMaster updated = lotMasterByMap.get(origin.getId());
-            if (ObjectUtils.isNotEmpty(updated)) {
-                lotMasters.set(i, updated);
-            }
-        }*/
-        checkLotMasters.forEach(dto -> {
-            LotMasterDTO update = lotMasterDTOByMap.get(dto.getId());
-            if (ObjectUtils.isEmpty(update)) {
-                dto.updateAvailable(update);
-            }
-        });
-    }
-
-    private Double getPriceByMethod(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSite> itemSiteByMap) {
-        String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
-        ItemSite itemSite = itemSiteByMap.get(itemSiteKey);
-        if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
-
-        String method = StringUtils.upperCase(pricingMethod, Locale.ROOT);
-
-        return switch (method) {
-            case "AVG", "AVERAGE" -> itemSite.getAverageCost();
-            case "FIFO", "LIFO", "FEFO" -> itemSite.getLastCost();
-            case "SC" -> itemSite.getStandardCost();
-            default -> {
-                log.warn("---> LotService.getPriceByMethod() ---> Unknown pricing method: {}", method);
-                yield itemSite.getLastCost(); // fallback
-            }
-        };
-    }
-
     private Double getPriceByMethodDTO(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSiteDTO> itemSiteDTOByMap) {
         String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
@@ -1226,6 +1105,19 @@ public class LotService {
             case "LIFO" -> Comparator.comparing(LotMasterDTO::getCreateDate).reversed();
             default -> (a, b) -> 0;
         };
+    }
+
+    @Transactional(readOnly = true)
+    public List<LotMasterDTO> getLotMasterDTOs(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        return lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.STATUS_ACTIVE)
+                .toList();
     }
 
 }

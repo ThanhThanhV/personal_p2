@@ -1,0 +1,72 @@
+package com.xdp.inv.handler.sync;
+
+import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.strategy.CalculationStrategyFactory;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import lombok.RequiredArgsConstructor;
+
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.Optional;
+
+@RequiredArgsConstructor
+public abstract class BaseGrSyncHandler implements GrSyncHandler {
+
+    protected final SupportService supportService;
+
+    protected CalculationStrategyFactory getCalculationStrategyFactory() {
+        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    }
+
+    protected void copyHeader(RequestContext context, InvHeaderDTO header) {
+        header.setId(SnowflakeId.getInstance().nextId());
+        header.setCode(generateCode(context, header));
+        header.setNew(true);
+        header.setVersion(0L);
+        header.setApplication("scm-po-service");
+        header.setCreateDate(context.getRequestTime());
+        header.setCreateBy(context.getRequester());
+        header.setModifiedDate(context.getRequestTime());
+        header.setUpdateBy(context.getRequester());
+        header.setStatus(ApplicationConstants.STATUS_APPROVED);
+    }
+
+    protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction) {
+        transaction.setRefId(transaction.getId());
+        transaction.setRefHeaderCode(null);
+
+        transaction.setId(SnowflakeId.getInstance().nextId());
+        transaction.setInvHeaderId(header.getId());
+
+        transaction.setCreateDate(context.getRequestTime());
+        transaction.setCreateBy(context.getRequester());
+        transaction.setModifiedDate(context.getRequestTime());
+        transaction.setUpdateBy(context.getRequester());
+        transaction.setNew(true);
+        transaction.setVersion(0L);
+
+        BigDecimal quantity = Optional.ofNullable(transaction.getQuantity())
+                .map(BigDecimal::valueOf)
+                .orElse(BigDecimal.ZERO);
+
+        BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost())
+                .map(BigDecimal::valueOf)
+                .orElse(BigDecimal.ZERO);
+
+        transaction.setTotalAmount(quantity.multiply(unitCost));
+    }
+
+    private String generateCode(RequestContext context, InvHeaderDTO dto) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransCode())
+        );
+    }
+
+}

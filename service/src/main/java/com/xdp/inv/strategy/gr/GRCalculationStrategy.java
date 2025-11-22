@@ -10,19 +10,14 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -40,7 +35,6 @@ import java.util.stream.Collectors;
 public class GRCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
-
 
     @Override
     public String getType() {
@@ -60,12 +54,12 @@ public class GRCalculationStrategy
 
         if (transactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate);
+        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
 
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        saveBatchAll(context, header, result, false);
+        super.saveBatchAll(context, header, result, false);
 
         return validate;
     }
@@ -84,11 +78,11 @@ public class GRCalculationStrategy
 
         if (transactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate);
+        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        saveBatchAll(context, header, result, true);
+        super.saveBatchAll(context, header, result, true);
 
         return validate;
     }
@@ -102,7 +96,8 @@ public class GRCalculationStrategy
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             List<InvTransactionDTO> invTransactions,
-            Map<String, Object> validate
+            Map<String, Object> validate,
+            boolean isThrow
     ) {
         CalculationResult calculationResult = CalculationResult.builder().build();
 
@@ -130,11 +125,11 @@ public class GRCalculationStrategy
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
         if (invTransactions.isEmpty()) {
-            // return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
             return calculationResult;
         }
 
-        // Luu y: Tim trong Cache xong no se xoa du lieu trong filterItemIds
+        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
         Map<Long, ItemDTO> itemDTOMap = getItemDTOByMap(context, filterItemIds);
 
@@ -152,11 +147,11 @@ public class GRCalculationStrategy
             String pricingMethod = itemDTO.getPricingMethod();
 
             if (ObjectUtils.isEmpty(unitBase)) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, false);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
                 continue;
             }
             if (ObjectUtils.isEmpty(pricingMethod)) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method, false);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method, isThrow);
                 continue;
             }
 
@@ -250,73 +245,28 @@ public class GRCalculationStrategy
                 .build();
     }
 
-
-
-    private void saveBatchAll(
+    @Override
+    public void saveBatchOptionAll(
+            Connection connection,
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
             boolean isSync
     ) {
-        DataSource dataSource=null;
-        Connection connection = null;
-        try {
-            dataSource=getDataSource(context);
-            connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
-
-            CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
-                    c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
+        if (isSync) {
+            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
+                    c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
                     connection, context
             );
 
-            CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
-                    c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
+            invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+        } else {
+            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
+                    c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
                     connection, context
             );
 
-            CommonUtils.saveBatch("ItemSite", rs.getItemSites().size(),
-                    c -> itemSiteCustomRepo.processSaveAll(c, context, rs.getItemSites()),
-                    connection, context
-            );
-
-            CommonUtils.saveBatch("ItemSiteHistory", rs.getItemSiteHistories().size(),
-                    c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, rs.getItemSiteHistories()),
-                    connection, context
-            );
-
-            CommonUtils.saveBatch("LotMaster", rs.getLots().size(),
-                    c -> lotMasterCustomRepo.processSaveAll(c, context, rs.getLots()),
-                    connection, context
-            );
-
-            CommonUtils.saveBatch("LotHistory", rs.getLotHistories().size(),
-                    c -> lotHistoryCustomRepo.processSaveAll(c, context, rs.getLotHistories()),
-                    connection, context
-            );
-
-            if (isSync) {
-                CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
-                        connection, context
-                );
-
-                invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
-            } else {
-                CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                        c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
-                        connection, context
-                );
-
-                invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
-            }
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
         }
     }
 

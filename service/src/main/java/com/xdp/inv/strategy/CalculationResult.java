@@ -39,5 +39,9 @@ public class CalculationResult {
     List<LotHistoryDTO> lotHistories = new ArrayList<>();
 
     @Builder.Default
+    List<LotTransactionDTO> lotTransactions = new ArrayList<>();
+
+    @Builder.Default
     List<InvTransactionDTO> invTransactions = new ArrayList<>();
+
 }

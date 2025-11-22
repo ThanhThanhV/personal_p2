@@ -33,7 +33,7 @@ public class GREvent extends AbstractHandler<Map<String, Object>> {
     @Override
     public Object process(EventRequest<Map<String, Object>> record) {
         log.info("---> GREvent.process() ---> Init...");
-        return getGrTransactionService().processSyncData(record);
+        return getGrTransactionService().processSync(record);
     }
 
 }

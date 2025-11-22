@@ -14,7 +14,7 @@ public class EventFactory {
     private String bootstrapServers;
     @Value("${spring.application:scm-inv-service}")
     private String group;
-    @Value("${spring.application:scm-inv-service}")
+    @Value("${spring.application:scm-inv-service-test}")
     private String topic;
 
     @Autowired
@@ -25,9 +25,10 @@ public class EventFactory {
 
     @PostConstruct
     public void init() {
-        HandlerFactory factory = new HandlerFactory();
-        factory.addHandlers(grEvent);
-        KafkaDisruptor.build(topic, bootstrapServers, group, factory);
+        HandlerFactory grFactory = new HandlerFactory();
+        grFactory.addHandlers(grEvent);
+        KafkaDisruptor.build(topic, bootstrapServers, group, grFactory);
+
         HandlerFactory mastarDataFactory = new HandlerFactory();
         mastarDataFactory.addHandlers(mdEvent);
         KafkaDisruptor.build("sync-to-app.scm-inv-service", bootstrapServers, group, mastarDataFactory);
