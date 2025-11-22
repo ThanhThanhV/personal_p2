@@ -34,5 +34,4 @@ public class EventFactory {
         KafkaDisruptor.build("sync-to-app.scm-inv-service", bootstrapServers, group, mastarDataFactory);
     }
 
-
 }
