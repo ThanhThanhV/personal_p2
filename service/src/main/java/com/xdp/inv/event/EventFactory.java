@@ -14,7 +14,7 @@ public class EventFactory {
     private String bootstrapServers;
     @Value("${spring.application:scm-inv-service}")
     private String group;
-    @Value("${spring.application:scm-inv-service-test}")
+    @Value("${spring.application:scm-inv-service}")
     private String topic;
 
     @Autowired
