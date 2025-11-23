@@ -120,6 +120,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
+
         DataSource dataSource = null;
         Connection connection = null;
         try {

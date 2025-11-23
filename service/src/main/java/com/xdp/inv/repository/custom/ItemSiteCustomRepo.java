@@ -1,21 +1,15 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.request.UpdateItemCostRequest;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -23,7 +17,6 @@ import java.sql.Types;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -31,15 +24,9 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSiteCustomRepo extends AbstractSqlProvider {
 
-    public String getName(){
+    public String getName() {
         return ItemSiteCustomRepo.class.getSimpleName();
     }
-
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
 
     @Override
     public StringBuilder getInsertSql() {
@@ -50,7 +37,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -63,13 +50,13 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.item_site WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -82,7 +69,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 connection,
                 context,
                 records,
-                ItemSiteCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
@@ -142,7 +129,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 version = version + 1
                 WHERE company_id = ? AND item_id = ?
                 """;
-        String finalSql = sql.replace("{db_schema}", dbSchema);
+        String finalSql = sql.replace("{db_schema}", getDBSchema());
         try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
             Date now = new Date();
             for (UpdateItemCostRequest request : requests) {
@@ -156,7 +143,6 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
             }
             int[] results = ps.executeBatch();
             log.info("Batch updated {} ItemSite cost records", results.length);
-            
         } catch (SQLException e) {
             log.error("Failed to batch update ItemSite cost", e);
             throw e;

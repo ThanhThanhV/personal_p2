@@ -4,10 +4,7 @@ import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import lombok.AccessLevel;
@@ -15,16 +12,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.*;
 import java.util.Date;
 import java.util.*;
@@ -35,17 +29,11 @@ import java.util.*;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
-    public String getName(){
+    public String getName() {
         return LotTransactionCustomRepo.class.getSimpleName();
     }
 
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
     final NamedParameterJdbcTemplate jdbcTemplate;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
 
     public List<LotTransactionDTO> getListBy(
             RequestContext context, Long invHeaderId, String refType, Set<Long> ids
@@ -111,7 +99,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                         """);
             }
 
-            sql = sql.replace("{db_schema}", dbSchema);
+            sql = sql.replace("{db_schema}", getDBSchema());
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
@@ -221,7 +209,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                         """);
             }
 
-            sql = sql.replace("{db_schema}", dbSchema);
+            sql = sql.replace("{db_schema}", getDBSchema());
 
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
@@ -305,7 +293,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                     """);
         }
 
-        countSql = countSql.replace("{db_schema}", dbSchema);
+        countSql = countSql.replace("{db_schema}", getDBSchema());
 
         MapSqlParameterSource parameters = new MapSqlParameterSource();
         parameters.addValue("cid", context.getCompanyId());
@@ -330,7 +318,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -343,13 +331,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -359,7 +347,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
 
     public StringBuilder getDeleteTransactionIdsSql() {
         String sql = "DELETE FROM {db_schema}.lot_transaction WHERE company_id = ? AND inv_transaction_id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     public void processSaveAll(Connection connection, RequestContext context, List<LotTransactionDTO> records) {
@@ -367,7 +355,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 connection,
                 context,
                 records,
-                LotTransactionCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
@@ -375,7 +363,6 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId()))  // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
-
 
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
@@ -405,7 +392,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
-            log.error("---> {}.deleteByTransactionIds() ---> Error: {}", LotTransactionCustomRepo.class.getSimpleName(), messageDetail);
+            log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
     }

@@ -27,7 +27,6 @@ import java.util.stream.Collectors;
 @Component
 public abstract class BaseGITransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
 
-
     @Override
     protected void enrichReferences(
             RequestContext context,
@@ -105,12 +104,14 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
+
         DataSource dataSource = null;
         Connection connection = null;
         try {
             dataSource = getDataSource(context);
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
+
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
             }

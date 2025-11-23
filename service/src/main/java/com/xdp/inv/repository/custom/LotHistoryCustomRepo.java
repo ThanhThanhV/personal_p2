@@ -1,26 +1,21 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.LotHistoryDTO;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.LotHistoryDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -28,15 +23,9 @@ import java.util.*;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotHistoryCustomRepo extends AbstractSqlProvider {
 
-    public String getName(){
+    public String getName() {
         return LotHistoryCustomRepo.class.getSimpleName();
     }
-
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
 
     @Override
     public StringBuilder getInsertSql() {
@@ -48,7 +37,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         sql.append("parent_id, parent_type, quantity, transaction_ref, unit, unit_cost, total_amount) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -62,13 +51,13 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.lot_history WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -81,7 +70,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
                 connection,
                 context,
                 records,
-                LotHistoryCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
@@ -139,6 +128,5 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(20, context.getCompanyId());
         preparedStatement.setObject(21, dto.getId());
     }
-
 
 }

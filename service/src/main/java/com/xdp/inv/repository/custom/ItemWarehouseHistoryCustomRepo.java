@@ -1,20 +1,14 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -22,7 +16,6 @@ import java.sql.Types;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -30,16 +23,9 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
 
-    public String getName(){
+    public String getName() {
         return ItemWarehouseHistoryCustomRepo.class.getSimpleName();
     }
-
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
-
 
     @Override
     public StringBuilder getInsertSql() {
@@ -50,7 +36,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         sql.append("id, warehouse_id, site_id, item_id, unit, available, on_hand, allocated) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -63,13 +49,13 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.item_warehouse_history WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override

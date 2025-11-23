@@ -2,8 +2,12 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import lombok.AccessLevel;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
@@ -13,7 +17,17 @@ import java.sql.SQLException;
 import java.util.Set;
 
 @Slf4j
+@FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
+
+    @Value("${DB_SCHEMA:scm_inv_service}")
+    private String dbSchema;
+
+    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
+
+    public String getDBSchema() {
+        return dbSchema;
+    }
 
     public abstract String getName();
 
@@ -27,7 +41,6 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
         }
         return null;
     }
-
 
     public void deleteByIds(RequestContext context, Set<Long> ids) {
         Connection connection = null;
@@ -46,7 +59,6 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
-
 
     public void deleteByTransactionIds(Connection connection, RequestContext context, Set<Long> transactionIds) {
         XDPBaseBatchSaver.processDeleteAllOther(
