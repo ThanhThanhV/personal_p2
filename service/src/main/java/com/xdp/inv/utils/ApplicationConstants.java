@@ -185,6 +185,11 @@ public class ApplicationConstants extends Constants {
         DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
     }
 
+    public enum BusinessStatus {
+        APPROVED, ERROR
+    }
+
+
     @Getter
     public enum TransactionType {
         LOT("LOT"),

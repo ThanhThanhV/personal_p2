@@ -41,6 +41,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     String itemCode;
 
+    String itemName;
+
     String unitBase;
 
     Integer shelfLife;

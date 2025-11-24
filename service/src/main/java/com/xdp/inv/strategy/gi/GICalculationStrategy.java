@@ -85,7 +85,7 @@ public class GICalculationStrategy
         List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
 
         Map<String, Object> validate = InvHeaderValidator.validate(
-                header, 5, getType(), checkApprovedStatuses, isThrow
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
         if (lotTransactions.isEmpty()) return validate;
