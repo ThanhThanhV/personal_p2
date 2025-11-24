@@ -104,8 +104,11 @@ public class LotService {
     public Page<LotMasterResponse> search(RequestContext context,
                                           LotSearch lotSearch,
                                           Pageable pageable) {
-        return lotMasterRepo.findByWarehouse(context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
-                lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable);
+        return lotMasterRepo.findByWarehouse(
+                context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
+                lotSearch.getLocationId(), lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getItemId(),
+                lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable
+        );
     }
 
 

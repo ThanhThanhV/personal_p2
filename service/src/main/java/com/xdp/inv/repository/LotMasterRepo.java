@@ -174,6 +174,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
                       AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
@@ -189,6 +191,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
                       AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
@@ -201,8 +205,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("code") String code,
             @Param("itemCode") String itemCode,
+            @Param("itemId") Long itemId,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
             @Param("status") Integer status,
