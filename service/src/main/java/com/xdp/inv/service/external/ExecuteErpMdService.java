@@ -1,5 +1,6 @@
 package com.xdp.inv.service.external;
 
+import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -13,9 +14,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -38,25 +37,22 @@ public class ExecuteErpMdService {
         return headers;
     }
 
-    public Map<String, Object> getTransByCode(RequestContext context, String transCode) {
+    public TransCoaDTO getTransByCode(RequestContext context, String transCode) {
         String URI = this.MdServiceURL + "/erp/trans-coa/list-trans-by-code/" + transCode;
         try {
-            Map<String, Object> payload = new HashMap<>();
-
-
             HttpHeaders headers = createHeader(context);
-            HttpEntity<?> request = new HttpEntity<>(payload, headers);
+            HttpEntity<?> request = new HttpEntity<>(headers);
 
             RestTemplate restTemplate = new RestTemplate();
-            ParameterizedTypeReference<BaseResponse<Map<String, Object>>> responseType = new ParameterizedTypeReference<>() {
+            ParameterizedTypeReference<BaseResponse<List<TransCoaDTO>>> responseType = new ParameterizedTypeReference<>() {
             };
             var response = restTemplate.exchange(URI, HttpMethod.GET, request, responseType);
 
-            if (ObjectUtils.isEmpty(response.getBody())) {
-                return Collections.emptyMap();
+            if (ObjectUtils.isEmpty(response.getBody()) || ObjectUtils.isEmpty(response.getBody().getData())) {
+                return null;
             }
 
-            return response.getBody().getData();
+            return response.getBody().getData().getFirst();
         } catch (Exception e) {
             log.error("---> MD-Service ---> Call API: [{}], Message Error: [{}]", URI, e.getMessage());
             throw new BusinessException(e.getMessage(), e);

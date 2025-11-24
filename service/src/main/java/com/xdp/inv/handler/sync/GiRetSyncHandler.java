@@ -1,19 +1,19 @@
 package com.xdp.inv.handler.sync;
 
 import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
-import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,29 +21,13 @@ import java.math.BigDecimal;
 import java.util.*;
 
 @Component
+@RequiredArgsConstructor
 public class GiRetSyncHandler extends BaseGrSyncHandler {
 
-    private final ItemClient itemClient;
     private final ItemSiteService itemSiteService;
     private final ItemExchangeService itemExchangeService;
     private final LotService lotService;
     private final ScmProperties scmProperties;
-
-    public GiRetSyncHandler(
-            SupportService supportService,
-            ItemClient itemClient,
-            ItemSiteService itemSiteService,
-            ItemExchangeService itemExchangeService,
-            LotService lotService,
-            ScmProperties scmProperties
-    ) {
-        super(supportService);
-        this.itemClient = itemClient;
-        this.itemSiteService = itemSiteService;
-        this.itemExchangeService = itemExchangeService;
-        this.lotService = lotService;
-        this.scmProperties = scmProperties;
-    }
 
     @Override
     public TransactionType getType() {
@@ -61,7 +45,8 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
-        List<InvTransactionDTO> transactionDTOs = new ArrayList<>();
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
+        List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
         for (Object object : jsonArray) {
             JsonObject data = JsonObject.mapFrom(object);
@@ -70,7 +55,7 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
             copyTransaction(context, headerDTO, transaction);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
-            transactionDTOs.add(transaction);
+            invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
             warehouseIds.add(transaction.getWarehouseId());
@@ -90,7 +75,10 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
         List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
-        transactionDTOs.forEach(transaction -> {
+        // Lay thong tin tai khoan tu ERP
+        TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
+
+        invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
             String pricingMethod = itemDTO.getPricingMethod();
 
@@ -118,11 +106,15 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
             if (remainQuantity > 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
             }
+
+            // Build du lieu tai khoan
+            invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
         });
 
         HeaderRequest request = HeaderRequest.builder()
                 .header(headerDTO)
-                .transactions(transactionDTOs)
+                .invTransactions(invTransactionDTOs)
+                .invAccountings(invAccountingDTOs)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
