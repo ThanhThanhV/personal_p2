@@ -80,6 +80,11 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
                 false
         );
 
+        boolean isError = response.result().get("status").equals("error");
+        if (isError) {
+            return response.result();
+        }
+
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs);
 

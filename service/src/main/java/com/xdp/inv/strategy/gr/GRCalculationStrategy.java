@@ -235,6 +235,12 @@ public class GRCalculationStrategy
             processItemSites.add(itemSiteDTO);
         });
 
+        boolean isError = validate.get("status").equals("error");
+        if (isError) {
+            calculationResult.setValidate(validate);
+            return calculationResult;
+        }
+
         return CalculationResult.builder()
                 .validate(validate)
                 .itemWarehouses(processItemWarehouses)
