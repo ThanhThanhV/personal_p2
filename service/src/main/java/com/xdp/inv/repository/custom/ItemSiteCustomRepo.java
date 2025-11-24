@@ -1,18 +1,15 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.dto.request.ItemCostRequest;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -20,20 +17,16 @@ import java.sql.Types;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
+public class ItemSiteCustomRepo extends AbstractSqlProvider {
 
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
-    final DataSource dataSource;
+    public String getName() {
+        return ItemSiteCustomRepo.class.getSimpleName();
+    }
 
     @Override
     public StringBuilder getInsertSql() {
@@ -44,7 +37,7 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -57,13 +50,13 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.item_site WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -76,7 +69,7 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
                 connection,
                 context,
                 records,
-                ItemSiteCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
@@ -85,23 +78,6 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         );
     }
 
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    ItemSiteCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-    }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getCompanyId());
@@ -139,9 +115,95 @@ public class ItemSiteCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(14, dto.getId());
     }
 
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
+
+    /**
+     * Batch update standard cost and last cost for ItemSite
+     */
+    public void batchUpdateCost(Connection connection, RequestContext context, List<ItemCostRequest> requests) throws SQLException {
+        String sql = """
+                UPDATE {db_schema}.item_site SET 
+                standard_cost = ?, 
+                update_by = ?, 
+                modified_date = ?,
+                version = version + 1
+                WHERE company_id = ? AND item_id = ?
+                """;
+        String finalSql = sql.replace("{db_schema}", getDBSchema());
+        try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
+            Date now = new Date();
+            for (ItemCostRequest request : requests) {
+                ps.setObject(1, request.getStandardCost());
+                ps.setObject(2, context.getRequester());
+                ps.setObject(3, now, Types.TIMESTAMP);
+                ps.setObject(4, context.getCompanyId());
+                ps.setObject(5, request.getItemId());
+                ps.addBatch();
+            }
+            int[] results = ps.executeBatch();
+            log.info("Batch updated {} ItemSite cost records", results.length);
+        } catch (SQLException e) {
+            log.error("Failed to batch update ItemSite cost", e);
+            throw e;
+        }
     }
+
+    /**
+     * Batch update standard cost with commit after every batchSize records
+     * @param connection Database connection
+     * @param context Request context
+     * @param requests List of cost update requests
+     * @param batchSize Number of records to process before committing (if <= 0, commit all at once)
+     */
+    public void batchUpdateCostWithCommit(Connection connection, RequestContext context, 
+                                          List<ItemCostRequest> requests, int batchSize) throws SQLException {
+        String sql = """
+                UPDATE {db_schema}.item_site SET 
+                standard_cost = ?, 
+                update_by = ?, 
+                modified_date = ?,
+                version = version + 1
+                WHERE company_id = ? AND item_id = ?
+                """;
+        String finalSql = sql.replace("{db_schema}", getDBSchema());
+        
+        try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
+            Date now = new Date();
+            int count = 0;
+            int totalUpdated = 0;
+            
+            for (ItemCostRequest request : requests) {
+                ps.setObject(1, request.getStandardCost());
+                ps.setObject(2, context.getRequester());
+                ps.setObject(3, now, Types.TIMESTAMP);
+                ps.setObject(4, context.getCompanyId());
+                ps.setObject(5, request.getItemId());
+                ps.addBatch();
+                count++;
+                
+                // Execute and commit after every batchSize records
+                if (batchSize > 0 && count % batchSize == 0) {
+                    int[] results = ps.executeBatch();
+                    connection.commit();
+                    totalUpdated += results.length;
+                    log.info("Committed batch: {} records (total: {})", results.length, totalUpdated);
+                }
+            }
+            
+            // Execute and commit remaining records
+            if (batchSize <= 0 || count % batchSize != 0) {
+                int[] results = ps.executeBatch();
+                connection.commit();
+                totalUpdated += results.length;
+                log.info("Committed final batch: {} records (total: {})", results.length, totalUpdated);
+            }
+            
+            log.info("Batch updated total {} ItemSite cost records", totalUpdated);
+        } catch (SQLException e) {
+            log.error("Failed to batch update ItemSite cost", e);
+            throw e;
+        }
+    }
+
+
 
 }

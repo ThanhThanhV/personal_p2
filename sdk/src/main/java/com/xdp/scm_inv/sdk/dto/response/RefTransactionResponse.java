@@ -40,6 +40,9 @@ public class RefTransactionResponse {
     Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
+    Map<Long, InvTransactionDTO> processInvTransactionDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
     Map<Long, LotTransactionDTO> lotTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default

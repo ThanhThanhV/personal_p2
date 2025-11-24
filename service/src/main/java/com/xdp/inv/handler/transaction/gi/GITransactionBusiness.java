@@ -16,12 +16,8 @@ import java.util.Set;
 @Component
 public class GITransactionBusiness extends BaseGITransactionBusiness {
 
-    private final GITransactionHandler handler;
-
     @Autowired
-    public GITransactionBusiness(GITransactionHandler handler) {
-        this.handler = handler;
-    }
+    private GITransactionHandler handler;
 
     @Override
     protected String generateCode(RequestContext context, InvHeader header) {
@@ -61,4 +57,5 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
         if (ObjectUtils.isEmpty(deleteIds)) return;
         itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
     }
+
 }

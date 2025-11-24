@@ -6,19 +6,25 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.strategy.gr.GRCalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,69 +45,66 @@ public abstract class AbstractCalculationStrategy {
             ApplicationConstants.STATUS_PENDING
     );
 
-    final DataSource dataSource;
+    @Autowired
+    protected ScmProperties scmProperties;
 
     @Autowired
-    ScmProperties scmProperties;
+    protected InvHeaderCustomRepo invHeaderCustomRepo;
 
     @Autowired
-    InvHeaderCustomRepo invHeaderCustomRepo;
+    protected InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    InvTransactionRepo invTransactionRepo;
+    protected ItemClient itemClient;
 
     @Autowired
-    ItemRepo itemRepo;
+    protected ItemSiteRepo itemSiteRepo;
 
     @Autowired
-    ItemSiteRepo itemSiteRepo;
+    protected ItemSiteCustomRepo itemSiteCustomRepo;
 
     @Autowired
-    ItemSiteCustomRepo itemSiteCustomRepo;
+    protected ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
 
     @Autowired
-    ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
+    protected ItemWarehouseRepo itemWarehouseRepo;
 
     @Autowired
-    ItemWarehouseRepo itemWarehouseRepo;
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
-    ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+    protected ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
 
     @Autowired
-    ItemWarehouseHistoryCustomRepo itemWarehouseHistoryCustomRepo;
+    protected LotTransactionRepo lotTransactionRepo;
 
     @Autowired
-    LotTransactionRepo lotTransactionRepo;
+    protected LotTransactionCustomRepo lotTransactionCustomRepo;
 
     @Autowired
-    LotTransactionCustomRepo lotTransactionCustomRepo;
+    protected InvTransactionCustomRepo invTransactionCustomRepo;
 
     @Autowired
-    InvTransactionCustomRepo invTransactionCustomRepo;
+    protected LotMasterRepo lotMasterRepo;
 
     @Autowired
-    LotMasterRepo lotMasterRepo;
+    protected LotMasterCustomRepo lotMasterCustomRepo;
 
     @Autowired
-    LotMasterCustomRepo lotMasterCustomRepo;
+    protected LotHistoryCustomRepo lotHistoryCustomRepo;
 
     @Autowired
-    LotHistoryCustomRepo lotHistoryCustomRepo;
+    protected CodeGeneratorService codeGeneratorService;
 
     @Autowired
-    CodeGeneratorService codeGeneratorService;
+    protected ItemExchangeService itemExchangeService;
 
     @Autowired
-    ItemExchangeService itemExchangeService;
+    protected SupportService supportService;
 
     @Autowired
-    SupportService supportService;
+    protected TenantManager tenantManager;
 
-    @Autowired
-    protected AbstractCalculationStrategy(TenantManager tenantManager) {
-        this.dataSource = tenantManager.getCurrentDataSource();
-    }
 
     // ================== COMMON UTILS ==================
 
@@ -131,6 +134,17 @@ public abstract class AbstractCalculationStrategy {
                 ));
     }
 
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception e) {
+            log.error("---> AbstractCalculationStrategy.getDataSource() ---> Error: {}", e.getMessage(), e);
+        }
+        return null;
+    }
+
     protected List<LotMasterDTO> getLotMasterDTOs(
             RequestContext context,
             Set<Long> lotIds,
@@ -142,21 +156,6 @@ public abstract class AbstractCalculationStrategy {
                 context.getCompanyId(), lotIds, itemIds,
                 siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
         ).collect(Collectors.toList());
-    }
-
-    protected Map<Long, LotMasterDTO> getLotMasterDTOByLongMap(
-            RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-        ).collect(Collectors.toMap(
-                LotMasterDTO::getId,
-                dto -> dto
-        ));
     }
 
     protected Map<String, LotMasterDTO> getLotMasterDTOByMap(
@@ -231,12 +230,71 @@ public abstract class AbstractCalculationStrategy {
             RequestContext context,
             Set<Long> itemIds
     ) {
-        return itemRepo
-                .getItemDTOByIds(context.getCompanyId(), itemIds)
-                .collect(Collectors.toMap(
-                        XDPBaseDTO::getId,
-                        it -> it
-                ));
+        return itemClient.getMapByIds(context, itemIds);
+    }
+
+    protected void saveBatchAll(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            CalculationResult rs,
+            boolean isSync
+    ) {
+        DataSource dataSource = null;
+        Connection connection = null;
+        try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
+            connection.setAutoCommit(false);
+
+            CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
+                    c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
+                    c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("ItemSite", rs.getItemSites().size(),
+                    c -> itemSiteCustomRepo.processSaveAll(c, context, rs.getItemSites()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("ItemSiteHistory", rs.getItemSiteHistories().size(),
+                    c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, rs.getItemSiteHistories()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("LotMaster", rs.getLots().size(),
+                    c -> lotMasterCustomRepo.processSaveAll(c, context, rs.getLots()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("LotHistory", rs.getLotHistories().size(),
+                    c -> lotHistoryCustomRepo.processSaveAll(c, context, rs.getLotHistories()),
+                    connection, context
+            );
+
+            saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSync);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+    }
+
+    protected void saveBatchOptionAll(
+            Connection connection,
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            CalculationResult rs,
+            boolean isSync
+    ) {
+        log.info("---> AbstractCalculationStrategy.saveBatchOptionAll() ---> Init...");
     }
 
 }

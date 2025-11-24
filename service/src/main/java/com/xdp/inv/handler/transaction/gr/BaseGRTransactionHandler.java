@@ -3,18 +3,12 @@ package com.xdp.inv.handler.transaction.gr;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvAccountingRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.TransactionTotalDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -36,29 +30,6 @@ import java.util.stream.Collectors;
 @Component
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<InvTransactionDTO> {
-
-    final InvHeaderCustomRepo invHeaderCustomRepo;
-    final InvTransactionRepo invTransactionRepo;
-    final InvAccountingRepo invAccountingRepo;
-
-    final WarehouseService warehouseService;
-    final DataSource dataSource;
-
-    protected BaseGRTransactionHandler(
-            TenantManager tenantManager,
-            InvHeaderCustomRepo invHeaderCustomRepo,
-            InvTransactionRepo invTransactionRepo,
-            InvAccountingRepo invAccountingRepo,
-            WarehouseService warehouseService,
-            DataSource dataSource
-    ) {
-        super(tenantManager);
-        this.invHeaderCustomRepo = invHeaderCustomRepo;
-        this.invTransactionRepo = invTransactionRepo;
-        this.invAccountingRepo = invAccountingRepo;
-        this.warehouseService = warehouseService;
-        this.dataSource = dataSource;
-    }
 
     @Override
     protected void enrichReferences(
@@ -119,11 +90,13 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
 
-        // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;
+        DataSource dataSource = null;
         try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             if (ObjectUtils.isNotEmpty(deleteIds)) {
@@ -152,8 +125,9 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             }
 
             // Tinh tong
-            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
             // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 

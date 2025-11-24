@@ -2,8 +2,7 @@ package com.xdp.scm_inv.sdk.client;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.api.SharedItemAPI;
-import com.xdp.scm_inv.sdk.cache.ReferCacheService;
-import com.xdp.scm_inv.sdk.cache.ReferIndex;
+import com.xdp.scm_inv.sdk.cache.AnnotationCacheService;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,10 +13,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Item cache client using annotation-based auto-discovery
+ * 
+ * Indexes are automatically discovered from @CacheIndex annotations in ItemDTO:
+ * - "code" index (priority 10)
+ * - "sku" index (priority 5)
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class ItemClient extends ReferCacheService<Long, ItemDTO> {
+public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
 
     @Autowired
     private SharedItemAPI sharedItemAPI;
@@ -28,43 +34,48 @@ public class ItemClient extends ReferCacheService<Long, ItemDTO> {
     }
 
     @Override
-    protected void registerIndexes() {
-        // Register code index
-        registerIndex(new ReferIndex<>(
-                "code",
-                ItemDTO::getCode,
-                this::fetchByCode
-        ));
-        registerIndex(new ReferIndex<>(
-                "sku",
-                ItemDTO::getSku,
-                this::fetchByCode
-        ));
-
+    protected Class<ItemDTO> getDtoClass() {
+        return ItemDTO.class;
     }
-
 
     @Override
     protected List<ItemDTO> fetchByIds(RequestContext requestContext, Set<Long> ids) {
         return sharedItemAPI.getByIds(requestContext.getCompanyId(), requestContext.getRequester(), ids);
     }
 
-    public Map<String, ItemDTO> getCacheByCodes(RequestContext requestContext, Set<String> codes) {
-        return getMapIndex(requestContext, "code", codes);
+    @Override
+    protected List<ItemDTO> fetchByIndex(RequestContext context, String indexName, Set<?> keys) {
+        // Cast to appropriate type based on index name
+        @SuppressWarnings("unchecked")
+        Set<String> stringKeys = (Set<String>) keys;
+        return switch (indexName) {
+            case "code" -> sharedItemAPI.getByCodes(context.getCompanyId(), context.getRequester(), stringKeys);
+            default -> throw new IllegalArgumentException("Unknown index: " + indexName);
+        };
     }
 
-    public List<ItemDTO> getByCode(RequestContext requestContext, Set<String> codes) {
-        return getByIndex(requestContext, "code", codes);
-    }
-
-    public List<ItemDTO> getBySku(RequestContext requestContext, Set<String> skus) {
-        return getByIndex(requestContext, "sku", skus);
-    }
 
 
-    protected List<ItemDTO> fetchByCode(RequestContext requestContext, Set<String> codes) {
-        return sharedItemAPI.getByCodes(requestContext.getCompanyId(), requestContext.getRequester(), codes);
+    /**
+     * Get items by code(s)
+     */
+    public List<ItemDTO> getByCode(RequestContext context, Set<String> codes) {
+        return getByIndex(context, "code", codes);
     }
+
+    public List<ItemDTO> getByCode(RequestContext context, String... codes) {
+        return getByIndex(context, "code", codes);
+    }
+
+
+    /**
+     * Get as map by codes
+     */
+    public Map<String, ItemDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+        return getMapByIndex(context, "code", codes);
+    }
+
+
 
 }
 

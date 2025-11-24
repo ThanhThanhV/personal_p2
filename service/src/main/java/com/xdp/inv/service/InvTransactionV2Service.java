@@ -9,11 +9,9 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -25,14 +23,14 @@ import static com.xdp.inv.utils.ApplicationConstants.STATUS_NEW;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
-@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvTransactionV2Service {
 
-    final TransactionProcessor transactionProcessor;
-
-    final InvHeaderService invHeaderService;
-    final SiteService siteService;
+    @Autowired
+    private TransactionProcessor transactionProcessor;
+    @Autowired
+    private InvHeaderService invHeaderService;
+    @Autowired
+    private SiteService siteService;
 
     public InfoResponse processSave(RequestContext context, Long invHeaderId,
                                     TransactionRequest<InvTransactionDTO> request
@@ -64,7 +62,7 @@ public class InvTransactionV2Service {
             response.setInfoMessages(infoMessages);
         }
 
-         return response;
+        return response;
     }
 
 }

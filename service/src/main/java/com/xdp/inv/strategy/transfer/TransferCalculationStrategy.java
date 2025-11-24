@@ -10,10 +10,10 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +21,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -34,15 +35,12 @@ import java.util.function.BiConsumer;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotTransferCalculationStrategy
+public class TransferCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    protected LotTransferCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -271,8 +269,11 @@ public class LotTransferCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        DataSource dataSource = null;
+        Connection connection = null;
         try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
@@ -281,6 +282,8 @@ public class LotTransferCalculationStrategy
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
             // CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
             // CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
+
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
 
             connection.commit();
         } catch (Exception e) {
@@ -291,6 +294,11 @@ public class LotTransferCalculationStrategy
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        return null;
     }
 
     @Override

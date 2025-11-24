@@ -3,6 +3,7 @@ package com.xdp.inv.strategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
@@ -43,6 +44,10 @@ public class CalculationStrategyFactory {
 
     public <H> Map<String, Object> calculate(RequestContext context, String type, Integer prevStatus, H request, boolean isThrow) {
         return execute(type, strategy -> strategy.calculate(context, prevStatus, request, isThrow));
+    }
+
+    public <H> Map<String, Object> calculateSync(RequestContext context, String type, HeaderRequest request, boolean isThrow) {
+        return execute(type, strategy -> strategy.calculateSync(context, request, isThrow));
     }
 
     public <H> Map<String, Object> cancel(RequestContext context, String type, Integer prevStatus, H request, boolean isThrow) {

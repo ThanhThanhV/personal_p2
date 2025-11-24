@@ -1,37 +1,31 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.LotHistoryDTO;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotHistoryCustomRepo implements XDPBaseSqlProvider {
+public class LotHistoryCustomRepo extends AbstractSqlProvider {
 
-    @Value("${DB_SCHEMA:scm_inv_service}")
-    String dbSchema;
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
-    final DataSource dataSource;
+    public String getName() {
+        return LotHistoryCustomRepo.class.getSimpleName();
+    }
 
     @Override
     public StringBuilder getInsertSql() {
@@ -43,7 +37,7 @@ public class LotHistoryCustomRepo implements XDPBaseSqlProvider {
         sql.append("parent_id, parent_type, quantity, transaction_ref, unit, unit_cost, total_amount) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
-        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -57,13 +51,13 @@ public class LotHistoryCustomRepo implements XDPBaseSqlProvider {
                 WHERE company_id = ? AND id = ? \s
                 """;
 
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
     public StringBuilder getDeleteSql() {
         String sql = "DELETE FROM {db_schema}.lot_history WHERE company_id = ? AND id = ?";
-        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+        return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
     @Override
@@ -76,31 +70,13 @@ public class LotHistoryCustomRepo implements XDPBaseSqlProvider {
                 connection,
                 context,
                 records,
-                LotHistoryCustomRepo.class.getSimpleName(),
+                getName(),
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
                 LotHistoryDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them cua Insert neu chua co ID tu tao ID
         );
-    }
-
-    public void deleteByIds(RequestContext context, Set<Long> ids) {
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            XDPBaseBatchSaver.processDeleteAll(
-                    connection,
-                    context,
-                    ids,
-                    LotHistoryCustomRepo.class.getSimpleName(),
-                    this,
-                    this::deletePrepared
-            );
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, LotHistoryDTO dto) throws SQLException {
@@ -151,11 +127,6 @@ public class LotHistoryCustomRepo implements XDPBaseSqlProvider {
         preparedStatement.setObject(19, dto.getTotalAmount());
         preparedStatement.setObject(20, context.getCompanyId());
         preparedStatement.setObject(21, dto.getId());
-    }
-
-    private void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
-        ps.setLong(1, context.getCompanyId());
-        ps.setLong(2, id);
     }
 
 }

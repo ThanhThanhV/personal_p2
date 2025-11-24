@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -20,6 +21,7 @@ import java.util.Optional;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
+@JsonIgnoreProperties(ignoreUnknown = true)
 // Giao dich cua Lo, Hang hoa, Site, Warehouse
 public class InvTransactionDTO extends BaseTransactionDTO {
 
@@ -30,12 +32,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     String code;
 
     String type;
-
-    Long refId;
-
-    String refCode;
-
-    String refHeaderCode;
 
     Long invHeaderId;
 
@@ -111,8 +107,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
-    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, Long invHeaderId, Long lotId,
-                             Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
+    public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
+                             Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
                              String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
                              String credit, String debit, Long coaId, Long sobId, Long locationId, String locationCode, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, Integer headerStatus,
@@ -123,6 +119,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.type = type;
         this.refId = refId;
         this.refCode = refCode;
+        this.refHeaderCode = refHeaderCode;
         this.invHeaderId = invHeaderId;
         this.lotId = lotId;
         this.itemId = itemId;
@@ -170,6 +167,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeaderId(dto.getInvHeaderId())
+                .refId(dto.getRefId())
+                .refCode(dto.getRefCode())
+                .refHeaderCode(dto.getRefHeaderCode())
                 .lotId(dto.getLotId())
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())

@@ -490,7 +490,6 @@ public class InvHeaderBusiness {
             Map<String, T> lastTransactionByMap,
             List<T> transactions,
             List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
-            boolean increase,
             Function<T, Double> getQuantity,
             Function<T, Double> getUnitCost,
             Function<T, Double> getStandardCost
@@ -526,7 +525,7 @@ public class InvHeaderBusiness {
 
             double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
 
-            totalQty = increase ? (oldQty + totalQty) : (oldQty - totalQty);
+            totalQty = oldQty + totalQty;
             itemSiteDTO.setAvailable(totalQty);
         }
 
@@ -541,10 +540,8 @@ public class InvHeaderBusiness {
                 .orElse(null);
 
         // Xu ly phuong thuc tinh gia SC
-        if (increase
-                && !pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.SC.name()
-                .equals(pricingMethodByMap.get(itemSiteKey))) {
+        if (!pricingMethodByMap.isEmpty()
+                && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethodByMap.get(itemSiteKey))) {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
@@ -577,6 +574,7 @@ public class InvHeaderBusiness {
             List<LotMasterDTO> lotMasterDTOs,
             InvHeaderDTO invHeaderDTO,
             String itemWarehouseKey,
+            boolean isSync,
             List<LotHistoryDTO> processLotHistories,
             Map<Long, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
@@ -590,7 +588,7 @@ public class InvHeaderBusiness {
             if (remainQty <= 0) break;
 
             // Phuong phap dich danh
-            if (isLot && !Objects.equals(lotMasterDTO.getId(), dto.getLotId())) {
+            if (!isSync && isLot && !Objects.equals(lotMasterDTO.getId(), dto.getLotId())) {
                 continue;
             }
 

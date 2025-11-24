@@ -6,9 +6,8 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -17,10 +16,10 @@ import java.util.Map;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class TransactionProcessor {
 
-    private final List<BaseTransactionHandler<? extends BaseTransactionDTO>> handlers;
+    @Autowired
+    private List<BaseTransactionHandler<? extends BaseTransactionDTO>> handlers;
 
     @SuppressWarnings("unchecked")
     public <H extends BaseTransactionDTO> Map<Long, List<InfoMessageDTO>> process(
@@ -53,4 +52,5 @@ public class TransactionProcessor {
 
         return result;
     }
+
 }

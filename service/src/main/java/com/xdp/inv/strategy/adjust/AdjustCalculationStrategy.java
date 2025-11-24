@@ -2,7 +2,7 @@ package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
 import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.gi.GoodsIssuesCalculationStrategy;
+import com.xdp.inv.strategy.gi.GICalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -11,8 +11,8 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -20,6 +20,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -32,13 +33,9 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class LotAdjustCalculationStrategy
+public class AdjustCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
-
-    protected LotAdjustCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -134,8 +131,8 @@ public class LotAdjustCalculationStrategy
 
         // Lay danh sach va Map ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, siteIds, itemIds)
-                : getItemSiteDTOByMap(context, itemIds);
+                ? getItemSiteDTOByMap(context, itemIds)
+                : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
@@ -234,9 +231,12 @@ public class LotAdjustCalculationStrategy
         }
 
         // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
+        Connection connection = null;
+        DataSource dataSource = null;
         try {
-            connection.setAutoCommit(false);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            dataSource = tenantManager.getCurrentDataSource();
+            connection = DataSourceUtils.getConnection(dataSource);
 
             CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
             CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
@@ -245,15 +245,22 @@ public class LotAdjustCalculationStrategy
             CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
             CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
 
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GoodsIssuesCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", GICalculationStrategy.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
         return result;
+    }
+
+    @Override
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        return null;
     }
 
     @Override

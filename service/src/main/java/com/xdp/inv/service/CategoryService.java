@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.CategoryCacheService;
+import com.xdp.inv.cache.CategoryCache;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.search.BasicSearch;
@@ -36,7 +36,7 @@ public class CategoryService {
     private CategoryRepo repo;
 
     @Autowired
-    private CategoryCacheService cacheService;
+    private CategoryCache cacheService;
     @Autowired
     private CategoryRepo categoryRepo;
 
@@ -63,14 +63,14 @@ public class CategoryService {
         checkExists(context, request);
         Category category = repo.save(Category.of(context, request));
         sendMd(context, category, ApplicationConstants.CMD_CREATE);
-        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(category));
+        cacheService.putCache(context, BaseCategory.of(category));
         return category;
     }
 
 
     @Transactional
     public void updateItemGoodsType(RequestContext requestContext, Category goodsType) {
-        if (goodsType!=null && goodsType.getProps() != null && !goodsType.getProps().isEmpty()) {
+        if (goodsType != null && goodsType.getProps() != null && !goodsType.getProps().isEmpty()) {
             Boolean stock = new JsonObject(goodsType.getProps()).getBoolean("stock", false);
             repo.updateItemStock(requestContext.getCompanyId(), goodsType.getId(), stock);
         }
@@ -86,7 +86,7 @@ public class CategoryService {
             updateItemGoodsType(context, updatedCategory);
         }
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
+        cacheService.putCache(context, BaseCategory.of(updatedCategory));
         return updatedCategory;
     }
 
@@ -103,7 +103,7 @@ public class CategoryService {
         // Send event notification
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
         // Update cache với BaseCategory representation
-        cacheService.putToCache(context.getCompanyId(), BaseCategory.of(updatedCategory));
+        cacheService.putCache(context, BaseCategory.of(updatedCategory));
 
         return updatedCategory;
     }
@@ -129,7 +129,7 @@ public class CategoryService {
      */
     @Transactional(readOnly = true)
     public List<BaseCategory> getCategoriesByIds(RequestContext context, Set<Long> ids) {
-        return cacheService.getCategoriesByIds(context.getCompanyId(), ids);
+        return cacheService.getByIds(context, ids);
     }
 
     /**
@@ -137,7 +137,7 @@ public class CategoryService {
      */
     @Transactional(readOnly = true)
     public Optional<BaseCategory> getCategoryById(RequestContext context, Long id) {
-        return cacheService.getCategoryById(context.getCompanyId(), id);
+        return cacheService.getById(context, id);
     }
 
     @Transactional(readOnly = true)
@@ -170,25 +170,12 @@ public class CategoryService {
         }
     }
 
-    /**
-     * Warm up cache for frequently used categories
-     */
-    public void warmUpCache(RequestContext context, Set<Long> categoryIds) {
-        cacheService.warmUpCache(context.getCompanyId(), categoryIds);
-    }
 
     /**
      * Clear category cache for company
      */
     public void clearCache(RequestContext context) {
-        cacheService.clearCompanyCache(context.getCompanyId());
-    }
-
-    /**
-     * Get cache statistics
-     */
-    public Map<String, Object> getCacheStats(RequestContext context) {
-        return cacheService.getCacheStats(context.getCompanyId());
+        cacheService.clearCompanyCache(context);
     }
 
     @Transactional
@@ -215,7 +202,7 @@ public class CategoryService {
         categories.forEach(category -> {
             sendMd(requestContext, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
         });
-        cacheService.clearCompanyCache(requestContext.getCompanyId());
+        cacheService.clearCompanyCache(requestContext);
         return Map.of();
     }
 

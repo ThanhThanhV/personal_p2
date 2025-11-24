@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
-public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements CacheService<ID,DTO> {
+public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements CacheService<ID, DTO> {
 
     @Autowired
     protected RedissonClient redissonClient;
@@ -37,14 +37,30 @@ public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements 
         return items;
     }
 
+    public Map<ID, DTO> putMapCache(RequestContext requestContext, List<DTO> items) {
+        if (items == null || items.isEmpty()) {
+            return new ConcurrentHashMap<>();
+        }
+        Map<ID, DTO> results = new ConcurrentHashMap<>();
+        items.forEach(item -> {
+            if (item != null) {
+                // Always cache by ID
+                getCache().put(requestContext, item.getId(), item);
+                results.put(item.getId(), item);
+            }
+        });
+        return results;
+    }
+
     public List<DTO> putCache(RequestContext requestContext, DTO... items) {
         return putCache(requestContext, Arrays.asList(items));
     }
 
-    public List<DTO> getByIds(RequestContext requestContext, Set<ID> ids) {
-        if (ids == null || ids.isEmpty()) {
+    public List<DTO> getByIds(RequestContext requestContext, Set<ID> founds ) {
+        if (founds == null || founds.isEmpty()) {
             return new ArrayList<>();
         }
+        Set<ID> ids = new HashSet<>(founds);
         List<DTO> results = new ArrayList<>();
         Map<ID, DTO> cached = getCache().get(requestContext, ids);
         if (cached != null && !cached.isEmpty()) {
@@ -53,8 +69,10 @@ public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements 
         }
         if (!ids.isEmpty()) {
             List<DTO> items = fetchByIds(requestContext, ids);
-            putCache(requestContext, items);
-            results.addAll(items);
+            if(items!=null ) {
+                putCache(requestContext, items);
+                results.addAll(items);
+            }
         }
         return results;
     }
@@ -71,7 +89,7 @@ public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements 
     }
 
     public List<DTO> getByIds(RequestContext requestContext, ID... ids) {
-        if(ids.length == 0) {
+        if (ids.length == 0) {
             return new ArrayList<>();
         }
         return getByIds(requestContext, (List.of(ids)));
@@ -89,12 +107,56 @@ public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements 
         }
     }
 
+    public Map<ID, DTO> getMapByIds(RequestContext requestContext, Set<ID> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return new ConcurrentHashMap<>();
+        }
+        Map<ID, DTO> results = new ConcurrentHashMap<>();
+        Map<ID, DTO> cached = getCache().get(requestContext, ids);
+        if (cached != null && !cached.isEmpty()) {
+            results.putAll(cached);
+            ids.removeAll(cached.keySet());
+        }
+        if (!ids.isEmpty()) {
+            List<DTO> items = fetchByIds(requestContext, ids);
+            results.putAll(putMapCache(requestContext, items));
+        }
+        return results;
+    }
 
     public void removeCache(RequestContext requestContext, Set<ID> ids) {
         try {
             getCache().remove(requestContext, ids);
-        }catch (Exception ex){
-            log.error("remove error",ex);
+        } catch (Exception ex) {
+            log.error("Failed to remove cache by IDs", ex);
+        }
+    }
+
+    @Override
+    public void clearCompanyCache(RequestContext requestContext) {
+        try {
+            String pattern = getPrefix() + ":" + requestContext.getCompanyId()+":*";
+            log.info("Clearing all cache for prefix: {} company: {}", getPrefix(), requestContext.getCompanyId());
+            // Delete all keys matching the pattern
+            redissonClient.getKeys().deleteByPattern(pattern);
+
+            log.info("Successfully cleared all cache for prefix: {}", getPrefix());
+        } catch (Exception ex) {
+            log.error("Failed to clear cache for prefix: {}", getPrefix(), ex);
+        }
+    }
+
+    @Override
+    public void clearCacheByPattern(RequestContext requestContext, String pattern) {
+        try {
+            String fullPattern = getPrefix() + ":" + pattern + ":" + requestContext.getCompanyId();
+            log.info("Clearing cache by pattern: {}", fullPattern);
+
+            long deletedCount = redissonClient.getKeys().deleteByPattern(fullPattern);
+
+            log.info("Successfully cleared {} keys matching pattern: {}", deletedCount, fullPattern);
+        } catch (Exception ex) {
+            log.error("Failed to clear cache by pattern: {}", pattern, ex);
         }
     }
 
@@ -102,7 +164,7 @@ public abstract class BaseCacheService<ID , DTO extends CacheId<ID>> implements 
         if (cache == null) {
             synchronized (this) {
                 if (cache == null) {
-                    cache = XdpBucketCache.<ID, DTO>builder().redisson(redissonClient).prefix(getPrefix()+":id").build();
+                    cache = XdpBucketCache.<ID, DTO>builder().redisson(redissonClient).prefix(getPrefix() + ":id").build();
                 }
             }
         }

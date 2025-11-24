@@ -6,6 +6,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import jakarta.persistence.TemporalType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Temporal;
 import org.springframework.data.repository.query.Param;
@@ -101,5 +102,24 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
     Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
+
+    @Modifying
+    @Query(value = """
+            WITH transaction_summary AS (
+                SELECT
+                    inv_header_id,
+                    SUM(total_amount) AS sum_total_amount
+                FROM {h-schema}inv_transaction
+                WHERE company_id=:companyId and inv_header_id = :headerId
+                GROUP BY inv_header_id
+            )
+            UPDATE {h-schema}inv_header h
+            SET total_amount = t.sum_total_amount
+            FROM transaction_summary t
+            WHERE h.id = t.inv_header_id
+              and h.company_id= :companyId
+              AND h.id = :headerId
+            """,nativeQuery = true)
+    void updateTotalAmount(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
 }

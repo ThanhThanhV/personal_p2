@@ -32,7 +32,7 @@ dependencies {
     runtimeOnly "org.postgresql:postgresql"
     implementation "org.apache.commons:commons-lang3"
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-    implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
+//    implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
     // Redis and Redisson for distributed caching
     implementation "org.redisson:redisson-spring-boot-starter:${redissonVersion}"
 
@@ -52,12 +52,24 @@ dependencies {
         builder = 'paketobuildpacks/builder-jammy-tiny'
         environment = [
                 'BP_NATIVE_IMAGE': 'true',
-                'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': '--initialize-at-build-time=org.apache.commons.logging.LogFactory ' +
-                        "--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener " +
-                        '-march=compatibility ' +
-                        '-H:IncludeLocales=en,vi ' +
-                        '-H:IncludeResourceBundles=message ' +
-                        '-H:IncludeResourceBundles=language/message '
+                'BP_NATIVE_IMAGE_BUILD_ARGUMENTS' : [
+                    // === INITIALIZE AT BUILD TIME ===
+                    '--initialize-at-build-time=org.apache.commons.logging.LogFactory',
+                    '--initialize-at-run-time=org.slf4j.',
+                    '--initialize-at-run-time=ch.qos.logback.',
+                    '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener',
+//                        // === THÊM CÁC FLAG BẮT BUỘC CHO DAPR ===
+//                        '--enable-preview',
+//                        '--enable-url-protocols=http,https',
+//                        '--report-unsupported-elements-at-runtime',
+//                        '-H:+ReportExceptionStackTraces',
+                    // === RESOURCE & LOCALE ===
+                    '-H:IncludeResourceBundles=messages',
+                    '-H:IncludeResourceBundles=language/message',
+                    '-H:IncludeLocales=en,vi',
+                    // === OPTIMIZATION ===
+                    '-march=compatibility'
+                ].join(' ')
         ]
         createdDate = (new Date()).toInstant().toString()
         imageName = "$System.env.NATIVE_IMAGE"

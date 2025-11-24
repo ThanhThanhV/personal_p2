@@ -5,15 +5,13 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
@@ -25,16 +23,11 @@ import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.SQLException;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.*;
-import java.util.stream.Collectors;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -81,32 +74,21 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected InvTransactionService invTransactionService;
 
     @Autowired
-    protected SupportService supportService;
-
-    protected final DataSource dataSource;
+    protected LotTransactionService lotTransactionService;
 
     @Autowired
-    protected BaseTransactionHandler(TenantManager tenantManager) {
-        this.dataSource = tenantManager.getCurrentDataSource();
-    }
+    protected SupportService supportService;
 
-    protected Connection getConnection() throws SQLException {
-        return dataSource.getConnection();
-    }
+    @Autowired
+    protected TenantManager tenantManager;
 
-    // Thread pool chung IO-bound
-    protected static final ExecutorService IO_POOL = new ThreadPoolExecutor(
-            Math.max(4, Runtime.getRuntime().availableProcessors() / 2),
-            Math.max(8, Runtime.getRuntime().availableProcessors()),
-            60L, TimeUnit.SECONDS,
-            new LinkedBlockingQueue<>(20000),
-            new ThreadPoolExecutor.CallerRunsPolicy()
-    );
+    @Autowired
+    @Qualifier("ioPool")
+    protected ExecutorService IO_POOL;
 
-    // Thread pool chung CPU-bound
-    protected static final ExecutorService CPU_POOL = Executors.newWorkStealingPool(
-            Math.max(4, Runtime.getRuntime().availableProcessors())
-    );
+    @Autowired
+    @Qualifier("cpuPool")
+    protected ExecutorService CPU_POOL;
 
     @PreDestroy
     public void shutdownPools() {
@@ -116,6 +98,17 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     }
 
     public abstract List<String> getTypes();
+
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception e) {
+            log.error("---> BaseTransactionHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+        }
+        return null;
+    }
 
     // Entry point xu ly giao dich chung
     @Transactional
@@ -183,19 +176,38 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
+        RefTransactionResponse response = new RefTransactionResponse();
         try {
-            CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(() -> {
-                        return itemClient.getByIds(context, idCollector.getItemIds()).stream().collect(Collectors.toMap(ItemDTO::getId, item -> item));
-                    }, IO_POOL);
+            Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, idCollector.getItemIds());
+            response.setItemDTOMap(itemDTOMap);
+        } catch (Exception e) {
+            log.error("---> Error Load Item: {}", e.getMessage(), e);
+            throw new BusinessException(e.getMessage());
+        }
+        try {
+            /*CompletableFuture<Map<Long, ItemDTO>> itemF =
+                    CompletableFuture.supplyAsync(() -> itemClient.getMapByIds(context, idCollector.getItemIds()), IO_POOL).exceptionally(ex -> {
+                        // Log the exception for debugging
+                        log.error("Error fetching items: " + ex.getMessage());
+                        // Return a default value (e.g., an empty Map) on failure
+                        return new HashMap<>();
+                    });*/
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL)
+                            .exceptionally(e -> {
+                                log.error("Error fetching Warehouse : " + e.getMessage());
+                                return new HashMap<>();
+                            });
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL);
+                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL)
+                            .exceptionally(e -> {
+                                log.error("---> Error fetching Inv Transaction : " + e.getMessage());
+                                return new HashMap<>();
+                            });
 
-            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
+            CompletableFuture.allOf(warehouseF, invTransactionF)
                     .orTimeout(30, TimeUnit.SECONDS)
                     .exceptionally(e -> {
                         log.error("---> Timeout loading reference data: {}", e.getMessage());
@@ -203,13 +215,12 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                     })
                     .join();
 
-            return RefTransactionResponse.builder()
-                    .itemDTOMap(itemF.join())
-                    .warehouseDTOMap(warehouseF.join())
-                    .invTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()))
-                    .build();
-        } catch (CompletionException ex) {
-            throw new BusinessException("---> Failed to load reference data: " + ex.getCause().getMessage());
+            response.setWarehouseDTOMap(warehouseF.join());
+            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
+
+            return response;
+        } catch (CompletionException e) {
+            throw new BusinessException("---> Failed to load reference data: " + e.getCause().getMessage());
         }
     }
 
@@ -242,7 +253,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     // Luu du lieu theo batch
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
-        System.out.println("---> BaseTransactionHandler.persistAll()");
+//        System.out.println("---> BaseTransactionHandler.persistAll()");
     }
 
     /**

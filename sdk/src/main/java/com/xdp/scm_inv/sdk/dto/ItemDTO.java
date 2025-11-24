@@ -1,6 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.cache.CacheId;
+import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -16,8 +18,10 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Data
 // Hang hoa
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
 
+    @CacheIndex(name = "code", priority = 10)
     String code;
 
     String sku;
@@ -101,6 +105,5 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.accountId = accountId;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
-
 
 }

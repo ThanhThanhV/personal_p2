@@ -139,6 +139,11 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public void updateTotalAmount(RequestContext context, InvHeader header) {
+        repo.updateTotalAmount(context.getCompanyId(), header.getId());
+    }
+
+    @Transactional
     public InvHeader disable(RequestContext context, Long id) {
         return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
     }
@@ -472,7 +477,7 @@ public class InvHeaderService {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                Map.of("TRANSCODE", dto.getTransCode())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransCode())
         );
     }
 

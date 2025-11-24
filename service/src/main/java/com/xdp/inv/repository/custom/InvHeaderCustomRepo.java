@@ -1,7 +1,10 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
@@ -10,12 +13,12 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
-import org.springframework.util.ObjectUtils;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.*;
 import java.time.LocalDate;
@@ -33,7 +36,115 @@ public class InvHeaderCustomRepo {
     @Value("${DB_SCHEMA:scm_inv_service}")
     String dbSchema;
 
-    DataSource dataSource;
+    @Autowired
+    InvHeaderService invHeaderService;
+
+    public StringBuilder sqlInsertData() {
+        StringBuilder sql = new StringBuilder();
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(27, "?") + ")";
+        sql.append("INSERT INTO {db_schema}.inv_header( \n");
+        sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
+        sql.append("id, code, application, ref_type, ref_code, site_id, to_site_id, trans_code, trans_type, trans_date, \n");
+        sql.append("transaction, type, period, currency, exchange_rate, exchange_effect_date, \n");
+        sql.append("document_date, expired_date, total_amount, description) \n");
+        sql.append("VALUES ").append(textSymbol).append(" \n");
+
+        return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
+    }
+
+    private StringBuilder sqlUpdateData() {
+        String sql = """
+                UPDATE {db_schema}.inv_header SET\s
+                update_by = ?, modified_date = ?, version = ?, status = ? \s
+                period = ?, currency = ?, exchange_rate = ?, exchange_effect_date = ?, \s
+                document_date = ?, expired_date = ?, total_amount = ?, description = ? \s
+                WHERE company_id = ? AND id = ?\s
+                """;
+        return new StringBuilder(sql.replace("{db_schema}", dbSchema));
+    }
+
+    public void processSave(Connection connection, RequestContext context, InvHeaderDTO dto) {
+        if (ObjectUtils.isEmpty(dto)) {
+            return;
+        }
+        try (PreparedStatement psInsert = connection.prepareStatement(sqlInsertData().toString());
+             PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString())) {
+
+            boolean isInsert = dto.isNew() || dto.getId() == null;
+
+            if (isInsert) {
+                insertPrePared(psInsert, context, dto);
+
+                psInsert.addBatch();
+                psInsert.executeBatch();
+
+            } else {
+                updatePrePared(psUpdate, context, dto);
+
+                psUpdate.addBatch();
+                psUpdate.executeUpdate();
+            }
+
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            log.error("---> InvHeaderCustomRepo.processSave() ---> Error: {}", messageDetail);
+            throw new BusinessException("1997", messageDetail, e.getMessage());
+        }
+    }
+
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, InvHeaderDTO dto) throws SQLException {
+        Timestamp createdAt = new Timestamp(System.currentTimeMillis());
+        Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
+
+        preparedStatement.setObject(1, context.getCompanyId());
+        preparedStatement.setObject(2, context.getRequester());
+        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
+        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
+        preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
+        preparedStatement.setObject(6, context.getRequester());
+        preparedStatement.setObject(7, 0);
+        preparedStatement.setObject(8, dto.getId());
+        preparedStatement.setObject(9, dto.getCode());
+        preparedStatement.setObject(10, dto.getApplication());
+        preparedStatement.setObject(11, dto.getRefType());
+        preparedStatement.setObject(12, dto.getRefCode());
+        preparedStatement.setObject(13, dto.getSiteId());
+        preparedStatement.setObject(14, dto.getToSiteId());
+        preparedStatement.setObject(15, dto.getTransCode());
+        preparedStatement.setObject(16, dto.getTransType());
+        preparedStatement.setObject(17, dto.getTransDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(18, dto.getTransaction());
+        preparedStatement.setObject(19, dto.getType());
+        preparedStatement.setObject(20, dto.getPeriod());
+        preparedStatement.setObject(21, dto.getCurrency());
+        preparedStatement.setObject(22, dto.getExchangeRate());
+        preparedStatement.setObject(23, dto.getExchangeEffectDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(24, dto.getDocumentDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(25, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(26, dto.getTotalAmount());
+        preparedStatement.setObject(27, dto.getDescription());
+    }
+
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvHeaderDTO dto) throws SQLException {
+        preparedStatement.setObject(1, context.getRequester());
+        preparedStatement.setObject(2, new java.util.Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
+        preparedStatement.setObject(4, dto.getStatus());
+        preparedStatement.setObject(5, dto.getTransDate());
+        preparedStatement.setObject(6, dto.getPeriod());
+        preparedStatement.setObject(7, dto.getCurrency());
+        preparedStatement.setObject(8, dto.getExchangeRate());
+        preparedStatement.setObject(9, dto.getExchangeEffectDate());
+        preparedStatement.setObject(10, dto.getDocumentDate());
+        preparedStatement.setObject(11, dto.getExpiredDate());
+        preparedStatement.setObject(12, dto.getTotalAmount());
+        preparedStatement.setObject(13, dto.getDescription());
+        preparedStatement.setObject(14, context.getCompanyId());
+        preparedStatement.setObject(15, dto.getId());
+    }
 
     public void updateFields(
             Connection connection,
@@ -101,7 +212,8 @@ public class InvHeaderCustomRepo {
     }
 
     public void updateAmount(Connection connection, RequestContext context, InvHeader header) {
-        updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
+        invHeaderService.updateTotalAmount(context, header);
+//        updateFields(connection, context, header, Map.of("total_amount", header.getTotalAmount()));
     }
 
     public void updateStatus(Connection connection, RequestContext context, InvHeaderDTO headerDTO) {

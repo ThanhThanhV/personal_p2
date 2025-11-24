@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -9,7 +10,6 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -83,6 +83,17 @@ public class Item extends PersistableEntity<Long> {
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> attributes;
 
+    public static Item of(RequestContext context, ItemSyncRequest request) {
+        return Item.builder().
+                id(request.getId()).
+                companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
+                .stock(request.getStock())
+                .pricingMethod(request.getPricingMethod())
+                .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())
+                .goodsTypeId(request.getGoodsTypeId()).goodsGroupId(request.getGoodsGroupId())
+                .createBy(request.getCreateBy()).updateBy(request.getUpdateBy()).status(request.getStatus()).build();
+    }
+
     public static Item of(RequestContext context, ItemRequest dto) {
         return Item.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -115,6 +126,21 @@ public class Item extends PersistableEntity<Long> {
                 .build();
     }
 
+    public void updateFrom(RequestContext context, ItemSyncRequest request) {
+        this.setName(request.getName());
+        this.setDescription(request.getDescription());
+        this.setStock(request.getStock());
+        this.setGoodsGroupId(request.getGoodsGroupId());
+        this.setGoodsTypeId(request.getGoodsTypeId());
+        this.setStatus(request.getStatus());
+        this.setUnit(request.getUnit());
+        this.setUpdateBy(request.getUpdateBy());
+        this.setModifiedDate(request.getModifiedDate());
+        //khong update code,sku
+        //this.setCode(request.getCode());
+        //this.setSku(request.getSku());
+
+    }
 
     public void updateFrom(RequestContext context, ItemRequest request) {
         this.setName(request.getName());
@@ -154,7 +180,7 @@ public class Item extends PersistableEntity<Long> {
         return null;
     }
 
-    public ItemDTO toItemDto(){
+    public ItemDTO toItemDto() {
         return ItemDTO.builder()
                 .id(id)
                 .code(code)
@@ -188,10 +214,10 @@ public class Item extends PersistableEntity<Long> {
 
     public ItemDTO toItemDto(List<ItemExchange> exchanges) {
         List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDto).toList();
-       return fromExchangeDTO(itemExchangeDTOs);
+        return fromExchangeDTO(itemExchangeDTOs);
     }
 
-    public ItemDTO fromExchangeDTO(List<ItemExchangeDTO> itemExchangeDTOs){
+    public ItemDTO fromExchangeDTO(List<ItemExchangeDTO> itemExchangeDTOs) {
         ItemDTO itemDto = toItemDto();
         itemDto.setExchanges(itemExchangeDTOs);
         return itemDto;

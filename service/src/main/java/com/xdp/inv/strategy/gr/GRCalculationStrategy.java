@@ -1,24 +1,26 @@
 package com.xdp.inv.strategy.gr;
 
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
+import com.xdp.inv.strategy.CalculationResult;
 import com.xdp.inv.strategy.CalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.jdbc.datasource.DataSourceUtils;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * GR - Goods Receive: Nhap hang
@@ -30,13 +32,9 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class GoodsReceiveCalculationStrategy
+public class GRCalculationStrategy
         extends AbstractCalculationStrategy
         implements CalculationStrategy<InvHeaderDTO> {
-
-    protected GoodsReceiveCalculationStrategy(TenantManager tenantManager) {
-        super(tenantManager);
-    }
 
     @Override
     public String getType() {
@@ -45,10 +43,68 @@ public class GoodsReceiveCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(
-                invHeaderDTO, prevStatus, getType(), checkApprovedStatuses, isThrow
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        Map<String, Object> validate = InvHeaderValidator.validate(
+                header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
+
+        List<InvTransactionDTO> transactions = invTransactionRepo
+                .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
+                .toList();
+
+        if (transactions.isEmpty()) return validate;
+
+        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+
+        if ("error".equals(validate.get("status"))) return validate;
+
+        // Save
+        super.saveBatchAll(context, header, result, false);
+
+        return validate;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        if (ObjectUtils.isEmpty(request)) return null;
+
+        InvHeaderDTO header = request.getHeader();
+        List<InvTransactionDTO> transactions = request.getTransactions();
+
+        Map<String, Object> validate = InvHeaderValidator.validate(
+                header, 5, getType(), checkApprovedStatuses, isThrow
+        );
+
+        if (transactions.isEmpty()) return validate;
+
+        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+
+        if ("error".equals(validate.get("status"))) return validate;
+
+        super.saveBatchAll(context, header, result, true);
+
+        return validate;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+        return Map.of();
+    }
+
+    private CalculationResult processCalculation(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            List<InvTransactionDTO> invTransactions,
+            Map<String, Object> validate,
+            boolean isThrow
+    ) {
+        CalculationResult calculationResult = CalculationResult.builder().build();
+
+        if (ObjectUtils.isEmpty(invTransactions)) {
+            calculationResult.setValidate(validate);
+            return calculationResult;
+        }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
@@ -68,15 +124,14 @@ public class GoodsReceiveCalculationStrategy
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
-        // Lay du lieu InvTransaction
-        List<InvTransactionDTO> invTransactions = invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), invHeaderDTO.getId(), true)
-                .toList();
-
         if (invTransactions.isEmpty()) {
-            // return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            return result;
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            return calculationResult;
         }
+
+        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
+        Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
+        Map<Long, ItemDTO> itemDTOMap = getItemDTOByMap(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
@@ -86,15 +141,29 @@ public class GoodsReceiveCalculationStrategy
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = InvHeaderBusiness.buildLotMasterDTO(tranDTO, lotCode);
 
-            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
+            // Thong tin hang hoa
+            ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
+            String unitBase = itemDTO.getUnit();
+            String pricingMethod = itemDTO.getPricingMethod();
+
+            if (ObjectUtils.isEmpty(unitBase)) {
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_unit_base, isThrow);
+                continue;
+            }
+            if (ObjectUtils.isEmpty(pricingMethod)) {
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_validate_not_found_pricing_method, isThrow);
+                continue;
+            }
+
+            if (!Objects.equals(unitBase, tranDTO.getUnit())) {
                 Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
-                lotMasterDTO.setUnit(tranDTO.getUnitBase());
+                lotMasterDTO.setUnit(unitBase);
                 Double amount = CommonUtils.round(tranDTO.getTotalAmount().longValue() / baseQuantity);
                 lotMasterDTO.setUnitCost(amount);
                 // Gan cho TransactionDTO
-                tranDTO.setUnit(tranDTO.getUnitBase());
+                tranDTO.setUnit(unitBase);
                 tranDTO.setQuantity(baseQuantity);
                 tranDTO.setUnitCost(amount);
             }
@@ -105,8 +174,8 @@ public class GoodsReceiveCalculationStrategy
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = isCompany
-                    ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), 0)
-                    : StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+                    ? StringUtils.buildMultiKey(unitBase, tranDTO.getItemId(), 0)
+                    : StringUtils.buildMultiKey(unitBase, tranDTO.getItemId(), tranDTO.getSiteId());
 
             // Gom group theo key
             invTransactionDTOGroupByMap
@@ -114,7 +183,7 @@ public class GoodsReceiveCalculationStrategy
                     .add(tranDTO);
 
             // Lay pricing method
-            pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
+            pricingMethodByMap.put(itemSiteKey, pricingMethod);
 
             // Cap nhap transaction cuoi cung theo ngay
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
@@ -128,8 +197,8 @@ public class GoodsReceiveCalculationStrategy
 
         // Lay danh sach va Map ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, siteIds, itemIds)
-                : getItemSiteDTOByMap(context, itemIds);
+                ? getItemSiteDTOByMap(context, itemIds)
+                : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
@@ -139,7 +208,9 @@ public class GoodsReceiveCalculationStrategy
             );
             itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
-            String itemSiteKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                    : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
@@ -162,40 +233,41 @@ public class GoodsReceiveCalculationStrategy
             processItemSites.add(itemSiteDTO);
         });
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
-        }
-
-        // Batch save
-        Connection connection = DataSourceUtils.getConnection(dataSource);
-        try {
-            connection.setAutoCommit(false);
-
-            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
-            CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
-            CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
-            CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
-            CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
-            CommonUtils.saveBatch(InvTransactionDTO.class.getSimpleName(), invTransactions.size(), c -> invTransactionCustomRepo.processUpdateByLot(c, context, invTransactions), connection, context);
-
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GoodsReceiveCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-
-        return result;
+        return CalculationResult.builder()
+                .validate(validate)
+                .itemWarehouses(processItemWarehouses)
+                .itemWarehouseHistories(processItemWarehouseHistories)
+                .itemSites(processItemSites)
+                .itemSiteHistories(processItemSiteHistories)
+                .lots(processLotMasters)
+                .lotHistories(processLotHistories)
+                .invTransactions(invTransactions)
+                .build();
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        return Map.of();
+    public void saveBatchOptionAll(
+            Connection connection,
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            CalculationResult rs,
+            boolean isSync
+    ) {
+        if (isSync) {
+            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
+                    c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
+                    connection, context
+            );
+
+            invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+        } else {
+            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
+                    c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
+                    connection, context
+            );
+
+            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+        }
     }
 
 }

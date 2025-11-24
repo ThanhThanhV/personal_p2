@@ -9,7 +9,8 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
