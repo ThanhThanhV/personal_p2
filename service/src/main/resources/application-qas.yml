@@ -148,6 +148,10 @@ nspace:
       - cid: 1997
         use: COMPANY
 
+  sync-handler:
+    inventory:
+      topic-sync-gr: 'scm-inv-service-sync-gr'
+
   error:
     prefix: FM
   zip-expiry:

@@ -42,7 +42,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-            ORDER BY ih.documentDate DESC
+            ORDER BY ih.createDate DESC
             """)
     Page<InvHeader> search(
             @Param("cid") Long cid,

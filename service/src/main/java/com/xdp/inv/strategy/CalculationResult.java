@@ -44,4 +44,7 @@ public class CalculationResult {
     @Builder.Default
     List<InvTransactionDTO> invTransactions = new ArrayList<>();
 
+    @Builder.Default
+    List<InvAccountingDTO> invAccountings = new ArrayList<>();
+
 }

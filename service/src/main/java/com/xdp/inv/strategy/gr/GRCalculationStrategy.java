@@ -70,15 +70,17 @@ public class GRCalculationStrategy
         if (ObjectUtils.isEmpty(request)) return null;
 
         InvHeaderDTO header = request.getHeader();
-        List<InvTransactionDTO> transactions = request.getTransactions();
+        List<InvTransactionDTO> invTransactions = request.getInvTransactions();
+        List<InvAccountingDTO> invAccountings = request.getInvAccountings();
 
         Map<String, Object> validate = InvHeaderValidator.validate(
                 header, 5, getType(), checkApprovedStatuses, isThrow
         );
 
-        if (transactions.isEmpty()) return validate;
+        if (invTransactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+        CalculationResult result = processCalculation(context, header, invTransactions, validate, isThrow);
+        result.setInvAccountings(invAccountings);
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -256,6 +258,11 @@ public class GRCalculationStrategy
         if (isSync) {
             CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                     c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("InvAccounting", rs.getInvTransactions().size(),
+                    c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
                     connection, context
             );
 

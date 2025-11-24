@@ -1,18 +1,24 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.erp.AccountRefDTO;
+import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.AccountType;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -37,7 +43,7 @@ public class InvAccountingService {
 
     final InvHeaderService invHeaderService;
 
-
+    final ExecuteErpMdService executeErpMdService;
     final TransactionTypeSharedService transactionTypeSharedService;
 
     /**
@@ -165,6 +171,61 @@ public class InvAccountingService {
         } else {
             invTransactionDTO.setCredit(itemAccountId);
         }
+    }
+
+    public void buildInvAccounting(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            InvTransactionDTO transactionDTO,
+            ItemDTO itemDTO,
+            TransCoaDTO transCoaDTO,
+            List<InvAccountingDTO> invAccountingDTOs
+    ) {
+        if (ObjectUtils.isEmpty(transCoaDTO)) {
+            return;
+        }
+
+        String transaction = headerDTO.getTransaction();
+
+        // 1 = Ghi no, 2 = Ghi co
+        int accountRefType = 2;
+
+        // Nhap GR, Dieu chinh tang ADJ-IN (Ghi co)
+        switch (ApplicationConstants.TransactionType.fromValue(transaction)) {
+            case GR, ADJ_IN -> accountRefType = 1;
+        }
+
+        transactionDTO.setCoaId(transCoaDTO.getCoaId());
+        transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
+
+        // Lay danh sach Items, cast an toan
+        List<AccountRefDTO> accountRefDTOs = transCoaDTO.getItems();
+
+        // Lay item theo accountRefType
+        int finalAccountRefType = accountRefType;
+        AccountRefDTO accountRefDTO = accountRefDTOs.stream()
+                .filter(i -> i.getAccountRefType().equals(finalAccountRefType))
+                .findFirst()
+                .orElse(null);
+
+        String accountId = ObjectUtils.isNotEmpty(accountRefDTO) ? accountRefDTO.getRefAccountIdText() : StringUtils.EMPTY;
+
+        // Xac dinh loai ghi so
+        String type = accountRefType == 1 ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
+        String typeOpposite = accountRefType == 1 ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
+
+        Long transactionId = transactionDTO.getId();
+        String description = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, type);
+        String descriptionOpposite = String.format("Auto create accounting for transaction: %s, type: %s", transactionId, typeOpposite);
+
+        // Ghi so chinh
+        invAccountingDTOs.add(InvAccountingDTO.create(context, transactionDTO, type, accountId, description));
+
+        // Ghi so doi ung
+        String itemAccountId = Optional.ofNullable(itemDTO)
+                .map(ItemDTO::getAccountId)
+                .orElse("ERROR");
+        invAccountingDTOs.add(InvAccountingDTO.create(context, transactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
     }
 
     /**

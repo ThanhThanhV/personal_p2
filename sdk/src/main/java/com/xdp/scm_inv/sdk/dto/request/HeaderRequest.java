@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
@@ -22,7 +23,10 @@ public class HeaderRequest {
     InvHeaderDTO header;
 
     @Builder.Default
-    List<InvTransactionDTO> transactions = Collections.emptyList();
+    List<InvTransactionDTO> invTransactions = Collections.emptyList();
+
+    @Builder.Default
+    List<InvAccountingDTO> invAccountings = Collections.emptyList();
 
     @Builder.Default
     List<LotTransactionDTO> lotTransactions = Collections.emptyList();

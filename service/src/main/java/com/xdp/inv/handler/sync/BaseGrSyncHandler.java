@@ -1,14 +1,18 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -17,7 +21,17 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public abstract class BaseGrSyncHandler implements GrSyncHandler {
 
-    protected final SupportService supportService;
+    @Autowired
+    protected SupportService supportService;
+
+    @Autowired
+    protected ItemClient itemClient;
+
+    @Autowired
+    protected InvAccountingService invAccountingService;
+
+    @Autowired
+    protected ExecuteErpMdService executeErpMdService;
 
     protected CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
