@@ -1,6 +1,8 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.strategy.CalculationStrategyFactory;
@@ -31,10 +33,20 @@ public abstract class BaseGrSyncHandler implements GrSyncHandler {
     protected InvAccountingService invAccountingService;
 
     @Autowired
+    protected LogSyncDataService logSyncDataService;
+
+    @Autowired
+    protected IntegrationService integrationService;
+
+    @Autowired
     protected ExecuteErpMdService executeErpMdService;
 
     protected CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    }
+
+    protected void syncGL(RequestContext context, Long headerId) {
+        integrationService.syncErpGL(context, headerId);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header) {

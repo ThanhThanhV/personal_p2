@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
@@ -66,7 +67,20 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
                 .invAccountings(invAccountingDTOs)
                 .build();
 
-        return getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false);
+        // Xu ly chay vao luong phe duyet
+        LogSyncDataRecord<Map<String, Object>> response = logSyncDataService.logProcess(
+                context,
+                headerDTO.getCode(),
+                "GrPoSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
+                "APPROVED",
+                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
+                false
+        );
+
+        // Day du lieu tai khoan sang GL
+        syncGL(context, headerDTO.getId());
+
+        return response.result();
     }
 
 }
