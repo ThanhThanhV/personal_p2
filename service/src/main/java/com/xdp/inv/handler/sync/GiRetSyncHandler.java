@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync;
 
 import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
@@ -118,6 +119,18 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
-        return getCalculationStrategyFactory().calculateSync(context, TransactionType.GI.getValue(), request, false);
+        LogSyncDataRecord<Map<String, Object>> response = logSyncDataService.logProcess(
+                context,
+                headerDTO.getCode(),
+                "GiRetSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
+                "APPROVED",
+                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GI.getValue(), request, false),
+                false
+        );
+
+        // Day du lieu tai khoan sang GL
+        syncErpGL(context, headerDTO, invAccountingDTOs);
+
+        return response.result();
     }
 }

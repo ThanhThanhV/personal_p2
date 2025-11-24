@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
@@ -11,6 +12,7 @@ import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -24,6 +26,7 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
     }
 
     @Override
+    @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         copyHeader(context, headerDTO);
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -66,7 +69,20 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
                 .invAccountings(invAccountingDTOs)
                 .build();
 
-        return getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false);
+        // Xu ly chay vao luong phe duyet
+        LogSyncDataRecord<Map<String, Object>> response = logSyncDataService.logProcess(
+                context,
+                headerDTO.getCode(),
+                "GrPoSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
+                "APPROVED",
+                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
+                false
+        );
+
+        // Day du lieu tai khoan sang GL
+        syncErpGL(context, headerDTO, invAccountingDTOs);
+
+        return response.result();
     }
 
 }
