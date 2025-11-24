@@ -288,21 +288,18 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/import/cost/batch")
-    @Operation(summary = "Import cost data with batch commit", 
-               description = "Import data with commit after every N records to prevent transaction timeout. " +
-                           "Useful for large datasets (thousands of records)")
-    public ResponseEntity<?> importStandardCostWithBatch(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Parameter(description = "Number of records to commit at a time (e.g., 100, 500, 1000). If not provided or <= 0, commits all at once.")
-            @RequestParam(value = "batchSize", required = false, defaultValue = "500") Integer batchSize,
-            @RequestBody List<ItemCostRequest> raws) {
+    @PostMapping("/cost/search")
+    @Operation(summary = "Search items with cost information")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getListCost(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
+            @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            itemService.updateItemCostWithBatch(RequestContext.of(companyId, requester), raws, batchSize);
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
+            return ResponseUtils.handlerSuccess(itemService.searchCost(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
         }
     }
 

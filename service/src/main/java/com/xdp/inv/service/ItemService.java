@@ -73,7 +73,6 @@ public class ItemService {
     private final ItemClient itemClient;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
 
-
     // =============== CRUD Operations ===============
 
     @Transactional
@@ -288,6 +287,15 @@ public class ItemService {
                 search.getGoodsGroupIds(), search.getGoodsOriginIds(), search.getGoodsPropertyIds(),
                 search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
     }
+
+    @Transactional(readOnly = true)
+    public Page<StandardCostResponse> searchCost(RequestContext context, ItemSearch search, Pageable pageable) {
+        return itemRepo.searchCost(
+                context.getCompanyId(), search.getKeyword(), search.getGoodsTypeIds(),
+                search.getGoodsGroupIds(), search.getGoodsOriginIds(), search.getGoodsPropertyIds(),
+                search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
+    }
+
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
@@ -672,6 +680,9 @@ public class ItemService {
         }
     }
 
+
+
+
     /**
      * update standCost ItemSite
      *
@@ -683,6 +694,7 @@ public class ItemService {
             log.warn("No cost update requests provided");
             return;
         }
+        Integer batchSize=1000;
         TenantManager tenantManager=StaticContextAccessor.getBean(TenantManager.class);
         Connection connection = null;
         try {
@@ -691,7 +703,7 @@ public class ItemService {
             connection = DataSourceUtils.getConnection(tenantManager.getCurrentDataSource());
             connection.setAutoCommit(false);
             log.info("Starting batch update cost for {} items", requests.size());
-            itemSiteCustomRepo.batchUpdateCost(connection, context, requests);
+            itemSiteCustomRepo.batchUpdateCostWithCommit(connection, context, requests,batchSize);
             connection.commit();
             log.info("Successfully updated cost for {} items", requests.size());
         } catch (Exception e) {
@@ -707,7 +719,7 @@ public class ItemService {
                 }
             }
 
-            throw new BusinessException("1997", "Failed to update ItemSite cost: " + e.getMessage());
+            throw new BusinessException("Failed to update ItemSite cost: " + e.getMessage());
 
         } finally {
             // Release connection
@@ -716,62 +728,6 @@ public class ItemService {
             }
         }
     }
-
-    /**
-     * Update ItemSite cost with batch commit
-     * Commits after every batchSize records to prevent transaction timeout
-     *
-     * @param context Request context
-     * @param requests List of cost update requests
-     * @param batchSize Number of records to commit at a time (e.g., 100, 500, 1000)
-     *                  If <= 0, commits all records in one transaction
-     */
-    public void updateItemCostWithBatch(RequestContext context, List<ItemCostRequest> requests, int batchSize) {
-        if (requests == null || requests.isEmpty()) {
-            log.warn("No cost update requests provided");
-            return;
-        }
-        
-        TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
-        Connection connection = null;
-        try {
-            // Set tenant context
-            tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            connection = DataSourceUtils.getConnection(tenantManager.getCurrentDataSource());
-            connection.setAutoCommit(false);
-            
-            log.info("Starting batch update cost for {} items with batch size: {}", 
-                    requests.size(), batchSize > 0 ? batchSize : "all");
-            
-            // Use batch commit method
-            itemSiteCustomRepo.batchUpdateCostWithCommit(connection, context, requests, batchSize);
-            
-            log.info("Successfully updated cost for {} items", requests.size());
-        } catch (Exception e) {
-            log.error("Failed to update ItemSite cost", e);
-
-            // Rollback on error
-            if (connection != null) {
-                try {
-                    connection.rollback();
-                    log.info("Transaction rolled back");
-                } catch (Exception rollbackEx) {
-                    log.error("Failed to rollback transaction", rollbackEx);
-                }
-            }
-
-            throw new BusinessException("1997", "Failed to update ItemSite cost: " + e.getMessage());
-
-        } finally {
-            // Release connection
-            if (connection != null) {
-                DataSourceUtils.releaseConnection(connection, tenantManager.getCurrentDataSource());
-            }
-        }
-    }
-
-
-
 
     /**
      * Legacy method for backward compatibility
