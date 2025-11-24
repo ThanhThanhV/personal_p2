@@ -63,8 +63,9 @@ public class GICalculationStrategy
         if (lotTransactions.isEmpty()) return validate;
 
         CalculationResult result = processCalculation(
-                context, header, invTransactions, lotTransactions, validate, false, isThrow
+                context, header, lotTransactions, validate, false, isThrow
         );
+        result.setInvTransactions(invTransactions);
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -79,7 +80,8 @@ public class GICalculationStrategy
         if (ObjectUtils.isEmpty(request)) return null;
 
         InvHeaderDTO header = request.getHeader();
-        List<InvTransactionDTO> invTransactions = request.getTransactions();
+        List<InvTransactionDTO> invTransactions = request.getInvTransactions();
+        List<InvAccountingDTO> invAccountings = request.getInvAccountings();
         List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
 
         Map<String, Object> validate = InvHeaderValidator.validate(
@@ -89,8 +91,10 @@ public class GICalculationStrategy
         if (lotTransactions.isEmpty()) return validate;
 
         CalculationResult result = processCalculation(
-                context, header, invTransactions, lotTransactions, validate, true, isThrow
+                context, header, lotTransactions, validate, true, isThrow
         );
+        result.setInvTransactions(invTransactions);
+        result.setInvAccountings(invAccountings);
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -200,7 +204,6 @@ public class GICalculationStrategy
     private CalculationResult processCalculation(
             RequestContext context,
             InvHeaderDTO header,
-            List<InvTransactionDTO> invTransactions,
             List<LotTransactionDTO> lotTransactions,
             Map<String, Object> validate,
             boolean isSync,
@@ -363,7 +366,6 @@ public class GICalculationStrategy
                 .itemSiteHistories(processItemSiteHistories)
                 .lots(processLotMasters)
                 .lotHistories(processLotHistories)
-                .invTransactions(invTransactions)
                 .lotTransactions(lotTransactions)
                 .build();
     }
@@ -404,6 +406,10 @@ public class GICalculationStrategy
             if (isSync) {
                 CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                         c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
+                        connection, context
+                );
+                CommonUtils.saveBatch("InvAccounting", rs.getInvAccountings().size(),
+                        c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
                         connection, context
                 );
 
