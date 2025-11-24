@@ -8,11 +8,9 @@ import lombok.Data;
 @Data
 @AllArgsConstructor
 @Builder
-public class UpdateItemCostRequest {
+public class ItemCostRequest {
 
     public Long itemId;
-    public Double lastCost;
     public Double standardCost;
-
 
 }

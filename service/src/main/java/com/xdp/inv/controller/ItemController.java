@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
@@ -30,7 +31,6 @@ import java.util.Set;
 public class ItemController {
 
     final ItemService itemService;
-
 
     @PostMapping
     @Operation(summary = "Create new item")
@@ -188,7 +188,7 @@ public class ItemController {
             @RequestBody BasicSearch search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(companyId, requester),siteId, search, pageable));
+            return ResponseUtils.handlerSuccess(itemService.getSiteSuggest(RequestContext.of(companyId, requester), siteId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -269,6 +269,38 @@ public class ItemController {
         try {
             Map<String, Object> result = itemService.importItems(RequestContext.of(companyId, requester), update, autoCode, raws);
             return ResponseUtils.handlerSuccess(result);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/import/cost")
+    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
+    public ResponseEntity<?> importStandardCost(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<ItemCostRequest> raws) {
+        try {
+            itemService.updateItemCost(RequestContext.of(companyId, requester), raws);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/import/cost/batch")
+    @Operation(summary = "Import cost data with batch commit", 
+               description = "Import data with commit after every N records to prevent transaction timeout. " +
+                           "Useful for large datasets (thousands of records)")
+    public ResponseEntity<?> importStandardCostWithBatch(
+            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
+            @RequestHeader("uid") String requester,
+            @Parameter(description = "Number of records to commit at a time (e.g., 100, 500, 1000). If not provided or <= 0, commits all at once.")
+            @RequestParam(value = "batchSize", required = false, defaultValue = "500") Integer batchSize,
+            @RequestBody List<ItemCostRequest> raws) {
+        try {
+            itemService.updateItemCostWithBatch(RequestContext.of(companyId, requester), raws, batchSize);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

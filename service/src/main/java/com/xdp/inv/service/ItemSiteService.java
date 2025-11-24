@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.request.UpdateItemCostRequest;
+import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.utils.StringUtils;
@@ -64,48 +64,5 @@ public class ItemSiteService {
                 ));
     }
 
-    /**
-     * update standCost ItemSite
-     *
-     * @param context
-     * @param requests
-     */
-    public void updateCost(RequestContext context, List<UpdateItemCostRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
-            log.warn("No cost update requests provided");
-            return;
-        }
-        Connection connection = null;
-        try {
-            // Set tenant context
-            tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            connection = DataSourceUtils.getConnection(tenantManager.getCurrentDataSource());
-            connection.setAutoCommit(false);
-            log.info("Starting batch update cost for {} items", requests.size());
-            itemSiteCustomRepo.batchUpdateCost(connection, context, requests);
-            connection.commit();
-            log.info("Successfully updated cost for {} items", requests.size());
-        } catch (Exception e) {
-            log.error("Failed to update ItemSite cost", e);
-
-            // Rollback on error
-            if (connection != null) {
-                try {
-                    connection.rollback();
-                    log.info("Transaction rolled back");
-                } catch (Exception rollbackEx) {
-                    log.error("Failed to rollback transaction", rollbackEx);
-                }
-            }
-
-            throw new BusinessException("1997", "Failed to update ItemSite cost: " + e.getMessage());
-
-        } finally {
-            // Release connection
-            if (connection != null) {
-                DataSourceUtils.releaseConnection(connection, tenantManager.getCurrentDataSource());
-            }
-        }
-    }
 
 }

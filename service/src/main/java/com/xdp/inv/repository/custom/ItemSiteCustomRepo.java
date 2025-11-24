@@ -1,6 +1,6 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.dto.request.UpdateItemCostRequest;
+import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
@@ -119,11 +119,10 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     /**
      * Batch update standard cost and last cost for ItemSite
      */
-    public void batchUpdateCost(Connection connection, RequestContext context, List<UpdateItemCostRequest> requests) throws SQLException {
+    public void batchUpdateCost(Connection connection, RequestContext context, List<ItemCostRequest> requests) throws SQLException {
         String sql = """
                 UPDATE {db_schema}.item_site SET 
                 standard_cost = ?, 
-                last_cost = ?, 
                 update_by = ?, 
                 modified_date = ?,
                 version = version + 1
@@ -132,13 +131,12 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         String finalSql = sql.replace("{db_schema}", getDBSchema());
         try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
             Date now = new Date();
-            for (UpdateItemCostRequest request : requests) {
+            for (ItemCostRequest request : requests) {
                 ps.setObject(1, request.getStandardCost());
-                ps.setObject(2, request.getLastCost());
-                ps.setObject(3, context.getRequester());
-                ps.setObject(4, now, Types.TIMESTAMP);
-                ps.setObject(5, context.getCompanyId());
-                ps.setObject(6, request.getItemId());
+                ps.setObject(2, context.getRequester());
+                ps.setObject(3, now, Types.TIMESTAMP);
+                ps.setObject(4, context.getCompanyId());
+                ps.setObject(5, request.getItemId());
                 ps.addBatch();
             }
             int[] results = ps.executeBatch();
@@ -148,5 +146,64 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
             throw e;
         }
     }
+
+    /**
+     * Batch update standard cost with commit after every batchSize records
+     * @param connection Database connection
+     * @param context Request context
+     * @param requests List of cost update requests
+     * @param batchSize Number of records to process before committing (if <= 0, commit all at once)
+     */
+    public void batchUpdateCostWithCommit(Connection connection, RequestContext context, 
+                                          List<ItemCostRequest> requests, int batchSize) throws SQLException {
+        String sql = """
+                UPDATE {db_schema}.item_site SET 
+                standard_cost = ?, 
+                update_by = ?, 
+                modified_date = ?,
+                version = version + 1
+                WHERE company_id = ? AND item_id = ?
+                """;
+        String finalSql = sql.replace("{db_schema}", getDBSchema());
+        
+        try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
+            Date now = new Date();
+            int count = 0;
+            int totalUpdated = 0;
+            
+            for (ItemCostRequest request : requests) {
+                ps.setObject(1, request.getStandardCost());
+                ps.setObject(2, context.getRequester());
+                ps.setObject(3, now, Types.TIMESTAMP);
+                ps.setObject(4, context.getCompanyId());
+                ps.setObject(5, request.getItemId());
+                ps.addBatch();
+                count++;
+                
+                // Execute and commit after every batchSize records
+                if (batchSize > 0 && count % batchSize == 0) {
+                    int[] results = ps.executeBatch();
+                    connection.commit();
+                    totalUpdated += results.length;
+                    log.info("Committed batch: {} records (total: {})", results.length, totalUpdated);
+                }
+            }
+            
+            // Execute and commit remaining records
+            if (batchSize <= 0 || count % batchSize != 0) {
+                int[] results = ps.executeBatch();
+                connection.commit();
+                totalUpdated += results.length;
+                log.info("Committed final batch: {} records (total: {})", results.length, totalUpdated);
+            }
+            
+            log.info("Batch updated total {} ItemSite cost records", totalUpdated);
+        } catch (SQLException e) {
+            log.error("Failed to batch update ItemSite cost", e);
+            throw e;
+        }
+    }
+
+
 
 }
