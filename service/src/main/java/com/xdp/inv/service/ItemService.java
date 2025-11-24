@@ -288,14 +288,6 @@ public class ItemService {
                 search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
     }
 
-    @Transactional(readOnly = true)
-    public Page<StandardCostResponse> searchCost(RequestContext context, ItemSearch search, Pageable pageable) {
-        return itemRepo.searchCost(
-                context.getCompanyId(), search.getKeyword(), search.getGoodsTypeIds(),
-                search.getGoodsGroupIds(), search.getGoodsOriginIds(), search.getGoodsPropertyIds(),
-                search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
-    }
-
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {

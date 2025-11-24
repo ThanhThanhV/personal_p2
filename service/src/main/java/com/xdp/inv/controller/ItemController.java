@@ -288,19 +288,4 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/cost/search")
-    @Operation(summary = "Search items with cost information")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getListCost(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
-            @Parameter(description = "Pageable") Pageable pageable) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.searchCost(RequestContext.of(cid, uid), search, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
-        }
-    }
-
 }

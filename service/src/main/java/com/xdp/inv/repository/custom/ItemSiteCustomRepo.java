@@ -125,12 +125,12 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     public void batchUpdateCostWithCommit(Connection connection, RequestContext context, 
                                           List<ItemCostRequest> requests, int batchSize) throws SQLException {
         String sql = """
-                UPDATE {db_schema}.item_site SET 
+                UPDATE {db_schema}.item SET 
                 standard_cost = ?, 
                 update_by = ?, 
                 modified_date = ?,
                 version = version + 1
-                WHERE company_id = ? AND item_id = ?
+                WHERE company_id = ? AND id = ?
                 """;
         String finalSql = sql.replace("{db_schema}", getDBSchema());
         
