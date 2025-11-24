@@ -12,6 +12,7 @@ import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -25,6 +26,7 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
     }
 
     @Override
+    @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         copyHeader(context, headerDTO);
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -78,7 +80,7 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
         );
 
         // Day du lieu tai khoan sang GL
-        syncGL(context, headerDTO.getId());
+        syncErpGL(context, headerDTO, invAccountingDTOs);
 
         return response.result();
     }

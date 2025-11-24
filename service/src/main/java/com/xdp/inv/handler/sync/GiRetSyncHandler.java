@@ -129,7 +129,7 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
         );
 
         // Day du lieu tai khoan sang GL
-        syncGL(context, headerDTO.getId());
+        syncErpGL(context, headerDTO, invAccountingDTOs);
 
         return response.result();
     }

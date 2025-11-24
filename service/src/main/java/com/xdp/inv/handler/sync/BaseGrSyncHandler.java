@@ -11,12 +11,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -45,8 +48,9 @@ public abstract class BaseGrSyncHandler implements GrSyncHandler {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
     }
 
-    protected void syncGL(RequestContext context, Long headerId) {
-        integrationService.syncErpGL(context, headerId);
+    @Transactional(readOnly = true)
+    protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
+        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header) {

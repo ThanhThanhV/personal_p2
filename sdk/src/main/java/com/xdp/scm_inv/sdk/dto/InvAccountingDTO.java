@@ -43,6 +43,11 @@ public class InvAccountingDTO extends XDPBaseDTO {
 
     String hash;
 
+    // Thong tin hang hoa
+    Long itemId;
+    String itemCode;
+    String itemName;
+
     @Builder.Default
     Integer status = 1;
 
