@@ -32,7 +32,7 @@ dependencies {
     runtimeOnly "org.postgresql:postgresql"
     implementation "org.apache.commons:commons-lang3"
     implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-    implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
+//    implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
     // Redis and Redisson for distributed caching
     implementation "org.redisson:redisson-spring-boot-starter:${redissonVersion}"
 
@@ -55,19 +55,9 @@ dependencies {
                 'BP_NATIVE_IMAGE_BUILD_ARGUMENTS' : [
                     // === INITIALIZE AT BUILD TIME ===
                     '--initialize-at-build-time=org.apache.commons.logging.LogFactory',
-                    // === INITIALIZE AT RUN TIME (CẦN THIẾT) ===
-                    '--initialize-at-run-time=io.grpc.netty.shaded.io.netty.handler.ssl.BouncyCastleAlpnSslUtils',
-                    '--initialize-at-run-time=io.grpc.netty.shaded.io.netty.handler.ssl.PemPrivateKey',
-                    '--initialize-at-run-time=io.grpc.netty.shaded.io.netty.handler.ssl.PemValue',
-                    '--initialize-at-run-time=ch.qos.logback.',
                     '--initialize-at-run-time=org.slf4j.',
+                    '--initialize-at-run-time=ch.qos.logback.',
                     '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener',
-                    // === DAPR + gRPC SPECIFIC ===
-                    '--initialize-at-run-time=io.dapr.client.DaprClientGrpc',
-                    '--initialize-at-run-time=io.dapr.client.DaprClientHttp',
-                    '--initialize-at-run-time=io.dapr.spring.boot.autoconfigure.DaprAutoConfiguration',
-                    // === NETTY SHADDED (QUAN TRỌNG) ===
-                    '--initialize-at-run-time=io.grpc.netty.shaded.io.netty.',
 //                        // === THÊM CÁC FLAG BẮT BUỘC CHO DAPR ===
 //                        '--enable-preview',
 //                        '--enable-url-protocols=http,https',
