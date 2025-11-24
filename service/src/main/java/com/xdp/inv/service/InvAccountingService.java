@@ -162,7 +162,7 @@ public class InvAccountingService {
 
         // Ban ghi doi ung
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemId());
-        String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : "ERROR";
+        String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : ApplicationConstants.BusinessStatus.ERROR.name();
         refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
 
         // Xet nguoc lai vao invTransactionDTO
@@ -185,6 +185,11 @@ public class InvAccountingService {
             return;
         }
 
+        if (ObjectUtils.isNotEmpty(itemDTO)) {
+            transactionDTO.setItemId(itemDTO.getId());
+            transactionDTO.setItemCode(itemDTO.getCode());
+            transactionDTO.setItemName(itemDTO.getName());
+        }
         String transaction = headerDTO.getTransaction();
 
         // 1 = Ghi no, 2 = Ghi co
@@ -224,7 +229,7 @@ public class InvAccountingService {
         // Ghi so doi ung
         String itemAccountId = Optional.ofNullable(itemDTO)
                 .map(ItemDTO::getAccountId)
-                .orElse("ERROR");
+                .orElse(ApplicationConstants.BusinessStatus.ERROR.name());
         invAccountingDTOs.add(InvAccountingDTO.create(context, transactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
     }
 
@@ -245,7 +250,6 @@ public class InvAccountingService {
         validateInvTransaction(context, invTransactionId);
         return invAccountingRepo.findByCompanyIdAndInvTransactionId(context.getCompanyId(), invTransactionId);
     }
-
 
     @Transactional(readOnly = true)
     public List<InvAccounting> findByItemTransaction(RequestContext context, InvTransaction invTransaction) {

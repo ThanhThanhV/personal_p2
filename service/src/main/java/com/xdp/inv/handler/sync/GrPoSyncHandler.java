@@ -2,6 +2,7 @@ package com.xdp.inv.handler.sync;
 
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -74,10 +75,15 @@ public class GrPoSyncHandler extends BaseGrSyncHandler {
                 context,
                 headerDTO.getCode(),
                 "GrPoSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
-                "APPROVED",
+                ApplicationConstants.BusinessStatus.APPROVED.name(),
                 () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
                 false
         );
+
+        boolean isError = response.result().get("status").equals("error");
+        if (isError) {
+            return response.result();
+        }
 
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs);

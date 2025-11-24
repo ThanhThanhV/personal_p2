@@ -123,10 +123,15 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
                 context,
                 headerDTO.getCode(),
                 "GiRetSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
-                "APPROVED",
+                ApplicationConstants.BusinessStatus.APPROVED.name(),
                 () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GI.getValue(), request, false),
                 false
         );
+
+        boolean isError = response.result().get("status").equals("error");
+        if (isError) {
+            return response.result();
+        }
 
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs);

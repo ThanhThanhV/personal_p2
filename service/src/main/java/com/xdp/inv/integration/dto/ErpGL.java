@@ -31,37 +31,33 @@ public class ErpGL extends GlTransHeaderDTO {
             InvHeaderDTO invHeaderDTO,
             List<InvAccountingDTO> invAccountingDTOs
     ) throws Exception {
-        TransactionTypeDto transactionTypeDto = getTransactionType(context, invHeaderDTO.getTransCode());
-        if (transactionTypeDto == null) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
-        }
-        CurrencyDto currencyDto = getCurrency(context, invHeaderDTO.getCurrency());
-        Long currencyId = null;
-        if (currencyDto != null) {
-            currencyId = currencyDto.getId();
-        }
-        TransactionTypeDetailDto transactionTypeDetailDto = getCoa(context, invHeaderDTO.getTransCode());
-        Long sobId = null;
-        if (transactionTypeDetailDto != null) {
-            sobId = transactionTypeDetailDto.getSetOfBooksId();
-        }
-        JsonObject result = getPeriod(context, invHeaderDTO.getTransDate());
 
-        Long fiscalYearId = result.getLong("fiscalYearId");
-        Long periodId = result.getLong("id");
-        List<GlTransDetailsDTO> items = ErpGL.from(context, invAccountingDTOs);
+        TransactionTypeDto transactionType = requireTransactionType(context, invHeaderDTO.getTransCode());
+        Long currencyId = getCurrencyId(context, invHeaderDTO.getCurrency());
+        Long sobId = getSetOfBookId(context, invHeaderDTO.getTransCode());
+
+        JsonObject period = getPeriod(context, invHeaderDTO.getTransDate());
+        Long fiscalYearId = period.getLong("fiscalYearId");
+        Long periodId = period.getLong("id");
+
+        List<GlTransDetailsDTO> items = from(context, invAccountingDTOs);
+
         return GlTransHeaderDTO.builder()
-                .transactionTypeId(transactionTypeDto.getId())
-                .documentTypeId(transactionTypeDto.getDocumentTypeId())
+                .transactionTypeId(transactionType.getId())
+                .documentTypeId(transactionType.getDocumentTypeId())
                 .sobId(sobId)
                 .funcId(invHeaderDTO.getId())
-                .createBy(invHeaderDTO.getCreateBy()).updateBy(invHeaderDTO.getUpdateBy()).createDate(invHeaderDTO.getCreateDate()).modifiedDate(invHeaderDTO.getModifiedDate())
                 .periodId(periodId)
                 .referenceDocument(invHeaderDTO.getCode())
                 .currencyId(currencyId)
                 .docDate(invHeaderDTO.getDocumentDate())
                 .postingDate(invHeaderDTO.getTransDate())
-                .fiscalYearId(fiscalYearId).items(items)
+                .fiscalYearId(fiscalYearId)
+                .items(items)
+                .createBy(invHeaderDTO.getCreateBy())
+                .updateBy(invHeaderDTO.getUpdateBy())
+                .createDate(invHeaderDTO.getCreateDate())
+                .modifiedDate(invHeaderDTO.getModifiedDate())
                 .build();
     }
 
@@ -69,14 +65,21 @@ public class ErpGL extends GlTransHeaderDTO {
         return invAccountingDTOs.stream().map(item -> from(context, item)).toList();
     }
 
-    public static GlTransDetailsDTO from(RequestContext context, InvAccountingDTO invAccountingDTO) {
-        AccountDto accountDto = getAccountDto(context, invAccountingDTO.getAccounting());
-        ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(invAccountingDTO.getType());
-        String description = invAccountingDTO.getItemCode() + "-" + invAccountingDTO.getItemName();
-        return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(invAccountingDTO.getAmount()).referenceItemId(invAccountingDTO.getItemId()).
-                transactionAmount(invAccountingDTO.getAmount()).build();
+    public static GlTransDetailsDTO from(RequestContext context, InvAccountingDTO dto) {
+        AccountDto account = getAccountDto(context, dto.getAccounting());
+        ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(dto.getType());
+
+        return GlTransDetailsDTO.builder()
+                .accountId(account.getId())
+                .description(dto.getItemCode() + "-" + dto.getItemName())
+                .isTax(false)
+                .recordType(recordType.getValue())
+                .localAmount(dto.getAmount())
+                .transactionAmount(dto.getAmount())
+                .referenceItemId(dto.getItemId())
+                .build();
     }
+
 
     public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, Stream<AccountResponse> accountResponseStream) throws Exception {
         TransactionTypeDto transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
@@ -145,6 +148,25 @@ public class ErpGL extends GlTransHeaderDTO {
     public static TransactionTypeDetailDto getCoa(RequestContext requestContext, String code) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).getCOA(requestContext, code);
     }
+
+    private static TransactionTypeDto requireTransactionType(RequestContext context, String transCode) {
+        TransactionTypeDto dto = getTransactionType(context, transCode);
+        if (dto == null) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
+        }
+        return dto;
+    }
+
+    private static Long getCurrencyId(RequestContext context, String currency) {
+        CurrencyDto dto = getCurrency(context, currency);
+        return dto != null ? dto.getId() : null;
+    }
+
+    private static Long getSetOfBookId(RequestContext ctx, String transCode) throws Exception {
+        TransactionTypeDetailDto dto = getCoa(ctx, transCode);
+        return dto != null ? dto.getSetOfBooksId() : null;
+    }
+
 }
 
 
