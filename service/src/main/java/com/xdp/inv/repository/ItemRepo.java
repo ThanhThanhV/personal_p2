@@ -195,12 +195,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, site.standardCost,site.lastCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it
+            FROM Item it left join ItemSite site on it.id=site.itemId
             WHERE it.companyId = :companyId
               AND (it.status = 1)
             ORDER BY it.createDate DESC
@@ -210,12 +210,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, site.standardCost,site.lastCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it
+            FROM Item it left join ItemSite site on it.id=site.itemId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -229,12 +229,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,
+                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, site.standardCost,site.lastCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it
+            FROM Item it left join ItemSite site on it.id=site.itemId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)
@@ -338,12 +338,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword,
             Pageable pageable
     );
-
-
-
-
-
-
 
     @Query(value = """
             SELECT 

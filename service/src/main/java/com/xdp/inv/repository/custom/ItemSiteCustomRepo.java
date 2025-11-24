@@ -147,7 +147,6 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 ps.setObject(5, request.getItemId());
                 ps.addBatch();
                 count++;
-                
                 // Execute and commit after every batchSize records
                 if (batchSize > 0 && count % batchSize == 0) {
                     int[] results = ps.executeBatch();
