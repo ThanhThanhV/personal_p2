@@ -150,7 +150,7 @@ nspace:
 
   sync-handler:
     inventory:
-      topic-sync-gr: 'scm-inv-service-sync-gr'
+      topic-sync: 'scm-inv-service-sync'
 
   error:
     prefix: FM

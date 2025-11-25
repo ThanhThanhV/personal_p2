@@ -16,7 +16,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class GrTransactionService {
+public class SyncTransactionService {
 
     final SyncHandlerFactory handlerFactory;
 
