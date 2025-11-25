@@ -91,8 +91,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
                     }
                 });*/
 
-        List<GrTransactionDTO> grTransactions =
-                sharedGrTransactionAPI.getByCodes(context.getCompanyId(), context.getRequester(), refCodes);
+        List<GrTransactionDTO> grTransactions = sharedGrTransactionAPI.getByCodes(context, refCodes);
 
         if (ObjectUtils.isNotEmpty(grTransactions)) {
             for (GrTransactionDTO dto : grTransactions) {
@@ -104,7 +103,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
                         .itemId(dto.getItemId())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
-                        .refHeaderCode(dto.getGrHeaderCode())
+                        .refHeaderCode(dto.getHeaderCode())
                         .refCode(dto.getCode())
                         .refId(dto.getId())
                         .build();
