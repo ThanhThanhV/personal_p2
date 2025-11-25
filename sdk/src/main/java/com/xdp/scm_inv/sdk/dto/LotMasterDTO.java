@@ -26,6 +26,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     Long invHeaderId;
 
+    String invHeaderCode;
+
     Long invTransactionId;
 
     Long index;
@@ -113,7 +115,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
                         Long index, Long itemId, String itemCode, String itemName, String itemAccountId,
                         Long siteId, Long warehouseId, Date receiverDate, Date expiredDate, Long locationId,
                         String locationCode, Double quantity, Double available, String unit,
@@ -125,6 +127,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.transCode = transCode;
         this.type = type;
         this.invHeaderId = invHeaderId;
+        this.invHeaderCode = invHeaderCode;
         this.invTransactionId = invTransactionId;
         this.index = index;
         this.itemId = itemId;
