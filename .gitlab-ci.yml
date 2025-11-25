@@ -13,8 +13,12 @@ variables:
   QAS_TAG: 1.0.0
   #Build jdk/native
   DEV_BUILD: jdk
+  DEV_APPLICATION: application-prod.yml
   QAS_BUILD: native
+  QAS_APPLICATION: application-prod.yml
   PROD_BUILD: native
+  PROD_APPLICATION: application-prod.yml
+
   KUBE_NAMESPACE: scm
   KUBE_DEPLOYMENT: scm-inv-service
 

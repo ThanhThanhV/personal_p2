@@ -1,56 +1,81 @@
-#KEYCLOAK_FRONTEND_URL=https://id.ngdox.vn/auth
-dbschema: hcm_time_service
-applicationName: hcm-time-service
+APP_NAME: scm-inv-service
+DB_SCHEMA: scm_inv_service
 server:
   port: 8080
   compression:
     enabled: true
     mime-types: text/html,text/xml,text/plain,text/css,text/javascript,application/javascript,application/json
+  shutdown: graceful
+
 spring:
-  main.allow-bean-definition-overriding: true
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+  threads:
+    virtual:
+      enabled: true
+  main:
+    allow-bean-definition-overriding: true
+    banner-mode: off
   jackson:
     date-format: ${DATE_FORMAT}
     time-zone: ${TZ}
+    default-property-inclusion: non_null
   application:
-    name: ${applicationName}
+    name: ${APP_NAME}
   output:
     ansi:
-      enabled: always
-  kafka:
-    bootstrap-servers: ${KAFKA_URL}
-    group: ${applicationName}
+      enabled: never
+  messages:
+    basename: language/message
+    encoding: UTF-8
+    cache-duration: -1
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: update
     properties:
       hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-        default_schema: ${dbschema}
+        default_schema: ${DB_SCHEMA}
   datasource:
     driver-class-name: org.postgresql.Driver
     url: ${DB_URL}
-    username: ${DB_USER}
-    password: ${DB_PASS}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     hikari:
-      pool-name: BusinessHikariPool
-      minimum-idle: 5
-      maximum-pool-size: 20
-    flyway:
+      connectionTimeout: 300000 #1 minutes
+      maximumPoolSize: 16
+      cachePrepStmts: true
+      prepStmtCacheSize: 500
+      prepStmtCacheSqlLimit: 4096
+  flyway:
     schemas:
-      - ${dbschema}
+      - ${DB_SCHEMA}
     enabled: false
-eventuatelocal:
+  servlet:
+    multipart:
+      # Enable multipart uploads
+      enabled: true
+      # Threshold after which files are written to disk.
+      file-size-threshold: 2KB
+      # Total file size cannot exceed 20MB
+      max-file-size: 500MB
+      # Total request size for a multipart/form-data cannot exceed 200MB
+      max-request-size: 510MB
   kafka:
-    bootstrap:
-      servers: ${KAFKA_URL}
+    bootstrap-servers: ${KAFKA_URL}
+    group: ${APP_NAME}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+
+eventuatelocal:
   zookeeper:
     connection:
       string: ${ZOOKEEPER_URL}
+
 management:
+  otlp:
+    metrics:
+      export:
+        enabled: false
   endpoints:
     enabled-by-default: false
     web:
@@ -67,31 +92,166 @@ management:
       show-components: always
     prometheus:
       enabled: true
-cache:
-  expries: 5
-  expireAfter: write
+  metrics:
+    tags:
+      application: bpc-service-v2
+    distribution:
+      percentiles-histogram:
+        http:
+          server:
+            requests: 'true'
+
 logging:
   level:
     io.eventuate: info
     io.eventuate.tram: info
-    org.springframework.orm.jpa: info
-    org.hibernate.SQL: info
-    org.springframework.jdbc.core: info
+    org.springframework.orm.jpa: trace
+    org.hibernate.SQL: debug
+    org.springframework.jdbc.core: debug
     org.hibernate.type.descriptor.sql.BasicBinder: trace
+    org.springframework.boot.actuate: off
+    logging.level.org.springframework.boot.actuate: off
+    c.x.l.l.filter.SpringLoggingFilter: debug
+
+cache:
+  expires: 5
+  expireAfter: write
+
 nspace:
+  calculate:
+    item-cost:
+      - cid: 137
+        use: COMPANY
+      - cid: 1997
+        use: COMPANY
+
+  sync-handler:
+    inventory:
+      topic-sync-gr: 'scm-inv-service-sync-gr-test'
+
+  error:
+    prefix: SCM
+  zip-expiry:
+    max-download-size: 104857600
+    path-delete: zipExpire
+    expiry-time: 86400
+  http:
+    allow:
+      header: domain,authorization,Accept-Encoding,Content-Transfer-Encoding, key, provider, cid, uid, Content-Type, Accept, X-Requested-With, remember-me, TZ
+  tenant:
+    default: true
+  token: 1
+  policy: false
+  cache:
+    config: ${REDIS_CONFIG}
+    expires: 0
+    expireAfter: write
+  application: ${APP_NAME}
+  security:
+    config: '{"policy":["routes"],"routes":{"allow":["/file/preview","/document/activity","/file/download","/attachment/upload","/openkm_file/download","/openkm_file/preview"]}}'
   service:
     storage:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/storage
+      URL: ${ROUTE_CONTEXT}/v3/storage
     signature:
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/signature
     notice:
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/notice
+    config:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/config
+      cache:
+        expires: 5
+        expiresAfter: write
     user:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/account
+      cache:
+        expires: 5
+        expiresAfter: write
     event:
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/event
+    request:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      url: ${ROUTE_CONTEXT}/wf/request
+    system:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/system
+      cache:
+        expires: 1
+        expiresAfter: write
+    workflow:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/workflow
+    md:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/md
+      cache:
+        expires: 5
+        expiresAfter: write
+    erp-md:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/erp/md
+      cache:
+        expires: 5
+        expiresAfter: write
+    bpc-md:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/bpc-md
+      cache:
+        expires: 5
+        expiresAfter: write
+    bpc:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/v2/bpc
+      cache:
+        expires: 5
+        expiresAfter: write
+    scm-po:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-po
+      cache:
+        expires: 5
+        expiresAfter: write
+    scm-inv:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-inv
+      cache:
+        expires: 5
+        expiresAfter: write
+    scm-so:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-so
+      cache:
+        expires: 5
+        expiresAfter: write
+
+otel:
+  service:
+    name: ${APP_NAME}
+  exporter:
+    otlp:
+      endpoint: ${OTEL_EXPORTER_OTLP_ENDPOINT:http://localhost:4317}
+      metrics:
+        enabled: false
+    jaeger:
+      endpoint: http://jaeger:14250
+
+springdoc:
+  api-docs:
+    enabled: ${SPRING_DOC_ENABLE:false}
