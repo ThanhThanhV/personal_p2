@@ -1,4 +1,4 @@
-package com.xdp.inv.handler.sync;
+package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;

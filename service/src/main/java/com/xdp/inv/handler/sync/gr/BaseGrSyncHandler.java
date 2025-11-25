@@ -1,4 +1,4 @@
-package com.xdp.inv.handler.sync;
+package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.InvAccountingService;

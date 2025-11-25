@@ -43,7 +43,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
 
     @Override
     public List<String> getTypes() {
-        return List.of("ADJ");
+        return List.of("ADJ-*");
     }
 
     @Override
@@ -72,11 +72,8 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             if (id > 0) invTransactionIds.add(id);
             else dto.setId(newId);
 
-            if (ObjectUtils.isNotEmpty(dto.getLotMasterDTOs())) {
-                dto.getLotMasterDTOs().stream()
-                        .map(LotMasterDTO::getId)
-                        .filter(ObjectUtils::isNotEmpty)
-                        .forEach(lotIds::add);
+            if (ObjectUtils.isNotEmpty(dto.getLotId())) {
+                lotIds.add(dto.getLotId());
             }
         });
 
@@ -85,7 +82,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
         Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
+                        context.getCompanyId(), lotIds, 1)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getId,
@@ -172,7 +169,6 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
                         context
                 );
             }
-
 
 //            // Tinh tong
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);

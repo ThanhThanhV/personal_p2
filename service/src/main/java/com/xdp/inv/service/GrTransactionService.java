@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.handler.sync.GrSyncHandler;
-import com.xdp.inv.handler.sync.GrSyncHandlerFactory;
+import com.xdp.inv.handler.sync.gr.GrSyncHandler;
+import com.xdp.inv.handler.sync.gr.GrSyncHandlerFactory;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
