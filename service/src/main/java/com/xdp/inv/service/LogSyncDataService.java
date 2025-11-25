@@ -44,7 +44,7 @@ public class LogSyncDataService {
             }
 
         } catch (Exception e) {
-            log.setType(LogSyncDataStatus.ERROR.name());
+            log.setState(LogSyncDataStatus.ERROR.name());
             log.setMessageError(e.getMessage());
             log.setStackTrace(ExceptionUtils.getStackTrace(e));
 
@@ -55,7 +55,7 @@ public class LogSyncDataService {
             log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
             log.setModifiedDate(end);
             log.setUpdateBy(context.getRequester());
-            log.setType(LogSyncDataStatus.SUCCESS.name());
+            log.setState(LogSyncDataStatus.SUCCESS.name());
 
             logSyncDataRepo.save(log);
         }
