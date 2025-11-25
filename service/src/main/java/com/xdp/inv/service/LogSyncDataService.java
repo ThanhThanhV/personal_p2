@@ -9,6 +9,8 @@ import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.function.Supplier;
@@ -20,6 +22,7 @@ public class LogSyncDataService {
     private final LogSyncDataRepo logSyncDataRepo;
     private final ObjectMapper objectMapper;
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public <H> LogSyncDataRecord<H> logProcess(RequestContext context,
                                                String code,
                                                String method,
@@ -28,7 +31,7 @@ public class LogSyncDataService {
                                                boolean throwOnError) {
 
         Date start = new Date();
-        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
+        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.SUCCESS.name());
 
         H result = null;
 
@@ -55,7 +58,6 @@ public class LogSyncDataService {
             log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
             log.setModifiedDate(end);
             log.setUpdateBy(context.getRequester());
-            log.setState(LogSyncDataStatus.SUCCESS.name());
 
             logSyncDataRepo.save(log);
         }
