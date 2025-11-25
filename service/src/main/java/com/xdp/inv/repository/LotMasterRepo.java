@@ -201,7 +201,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     """,
             nativeQuery = true
     )
-    Page<LotMasterResponse> findByWarehouse(
+    Page<LotMasterResponse> search(
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
@@ -438,7 +438,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 AND (lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
-    Page<LotMasterDTO> searchForHeader(
+    Page<LotMasterDTO> searchExtra(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
             @Param("lotCodes") Set<String> lotCodes,

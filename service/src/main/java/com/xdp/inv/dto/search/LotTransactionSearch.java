@@ -11,7 +11,7 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class LotTransactionSearch extends XDPSearch {
+public class LotTransactionSearch extends BasicSearch {
 
     Long invHeaderId;
 
