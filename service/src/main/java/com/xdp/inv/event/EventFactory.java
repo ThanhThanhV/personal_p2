@@ -16,20 +16,24 @@ public class EventFactory {
     @Value("${spring.application:scm-inv-service}")
     private String group;
 
-    @Value("${nspace.sync-handler.inventory.topic-sync-gr:scm-inv-service}")
-    private String grTopic;
+    @Value("${nspace.sync-handler.inventory.topic-sync:scm-inv-service}")
+    private String topic;
 
     @Autowired
     GREvent grEvent;
+
+    @Autowired
+    InvoiceEvent invoiceEvent;
 
     @Autowired
     MDEvent mdEvent;
 
     @PostConstruct
     public void init() {
-        HandlerFactory grFactory = new HandlerFactory();
-        grFactory.addHandlers(grEvent);
-        KafkaDisruptor.build(grTopic, bootstrapServers, group, grFactory);
+        HandlerFactory factory = new HandlerFactory();
+        factory.addHandlers(grEvent);
+        factory.addHandlers(invoiceEvent);
+        KafkaDisruptor.build(topic, bootstrapServers, group, factory);
 
         HandlerFactory mastarDataFactory = new HandlerFactory();
         mastarDataFactory.addHandlers(mdEvent);

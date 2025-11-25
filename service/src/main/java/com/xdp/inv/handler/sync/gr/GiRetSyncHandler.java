@@ -32,8 +32,8 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     private final ScmProperties scmProperties;
 
     @Override
-    public TransactionType getType() {
-        return TransactionType.GI_RET;
+    public List<ApplicationConstants.TransactionType> getTypes() {
+        return List.of(TransactionType.GI_RET);
     }
 
     @Override

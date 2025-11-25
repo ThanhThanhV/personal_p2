@@ -23,8 +23,8 @@ import java.util.*;
 public class GrPoSyncHandler extends BaseSyncHandler {
 
     @Override
-    public TransactionType getType() {
-        return TransactionType.GR_PO;
+    public List<ApplicationConstants.TransactionType> getTypes() {
+        return List.of(TransactionType.GR_PO);
     }
 
     @Override
