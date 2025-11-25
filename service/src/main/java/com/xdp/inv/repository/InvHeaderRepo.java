@@ -38,7 +38,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     OR :keyword = '#'
                 )
                 AND ('#' IN :transactions OR ih.transaction IN :transactions)
-                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
+                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
