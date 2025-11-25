@@ -1,8 +1,8 @@
 package com.xdp.inv.strategy.adjust;
 
 import com.xdp.inv.strategy.AbstractCalculationStrategy;
+import com.xdp.inv.strategy.CalculationResult;
 import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.gi.GICalculationStrategy;
 import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
 import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -10,17 +10,14 @@ import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -44,14 +41,64 @@ public class AdjustCalculationStrategy
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(
-                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.ADJ.name(), checkApprovedStatuses, isThrow
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        Map<String, Object> validate = InvHeaderValidator.validate(
+                header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
+        // Lay du lieu LotTransaction
+        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
+                .getLotTransactionBy(context.getCompanyId(), header.getId())
+                .toList();
+
+        if (lotTransactions.isEmpty()) return validate;
+
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .lotTransactions(lotTransactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, false, isThrow);
+
+        validate = result.getValidate();
+
+        if ("error".equals(validate.get("status"))) return validate;
+
+        // Save
+        super.saveBatchAll(context, header, result, false);
+
+        return validate;
+    }
+
+    @Override
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        return null;
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+        return Map.of();
+    }
+
+    private void processCalculation(
+            RequestContext context,
+            InvHeaderDTO header,
+            CalculationResult result,
+            boolean isSync,
+            boolean isThrow
+    ) {
+        if (ObjectUtils.isEmpty(result)) {
+            return;
+        }
+
+        Map<String, Object> validate = result.getValidate();
+        List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
+
+        if (ObjectUtils.isEmpty(lotTransactions)) {
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -67,7 +114,7 @@ public class AdjustCalculationStrategy
         Set<Long> warehouseIds = new HashSet<>();
 
         // Lay command tu transCode
-        String command = ApplicationConstants.AdjustmentType.fromCode(invHeaderDTO.getTransaction())
+        String command = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
                 .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
                         ? ApplicationConstants.Command.INCREASE.name()
                         : ApplicationConstants.Command.DECREASE.name())
@@ -75,15 +122,6 @@ public class AdjustCalculationStrategy
 
         // Dieu chinh Tang/Giam
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
-
-        // Lay du lieu LotTransaction
-        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), invHeaderDTO.getId())
-                .toList();
-
-        if (lotTransactions.isEmpty()) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-        }
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
@@ -138,7 +176,9 @@ public class AdjustCalculationStrategy
         List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
@@ -152,7 +192,7 @@ public class AdjustCalculationStrategy
             String key = StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
             LotTransactionDTO lotTransactionDTO = lotTransactionMap.get(key);
             if (ObjectUtils.isEmpty(lotTransactionDTO)) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_support_state, isThrow);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
                 return;
             }
 
@@ -169,25 +209,25 @@ public class AdjustCalculationStrategy
             if (available > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
                 dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
             } else if (available < 0) {
-                log.error("---> LotAdjustCalculationStrategy().calculate() ---> key: {}, available: {}", key, available);
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
+                log.error("---> LotAdjustCalculationStrategy().processCalculation() ---> key: {}, available: {}", key, available);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
                 return;
             }
 
             // dto.setQuantity(quantity);
             dto.setAvailable(available);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
-            dto.setInvHeaderId(invHeaderDTO.getId());
+            dto.setInvHeaderId(header.getId());
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
-            LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, invHeaderDTO, command, increase);
+            LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, header, command, increase);
             newHistoryDTO.setQuantity(available);
             newHistoryDTO.setTotalAmount(BigDecimal.valueOf(newHistoryDTO.getQuantity() * newHistoryDTO.getUnitCost()));
             processLotHistories.add(newHistoryDTO);
 
             // Tao ra Lich su cu se bi Giam
-            LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, invHeaderDTO, command, false);
+            LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, header, command, false);
             processLotHistories.add(oldHistoryDTO);
 
             // Xu ly ItemWarehouse
@@ -225,47 +265,50 @@ public class AdjustCalculationStrategy
             processItemSites.add(itemSiteDTO);
         });
 
-        isError = result.get("status").equals("error");
+        boolean isError = validate.get("status").equals("error");
         if (isError) {
-            return result;
+            result.setValidate(validate);
+            return;
         }
 
-        // Batch save
-        Connection connection = null;
-        DataSource dataSource = null;
-        try {
-            tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            dataSource = tenantManager.getCurrentDataSource();
-            connection = DataSourceUtils.getConnection(dataSource);
-
-            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
-            CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
-            CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
-            CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
-            CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
-
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GICalculationStrategy.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-
-        return result;
+        result.setValidate(validate);
+        result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseHistories(processItemWarehouseHistories);
+        result.setItemSites(processItemSites);
+        result.setItemSiteHistories(processItemSiteHistories);
+        result.setLots(processLotMasters);
+        result.setLotHistories(processLotHistories);
+        result.setLotTransactions(lotTransactions);
     }
 
     @Override
-    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
-        return null;
-    }
+    public void saveBatchOptionAll(
+            Connection connection,
+            RequestContext context,
+            InvHeaderDTO header,
+            CalculationResult rs,
+            boolean isSync
+    ) {
+        if (isSync) {
+            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
+                    c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
+                    connection, context
+            );
 
-    @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        return Map.of();
+            CommonUtils.saveBatch("InvAccounting", rs.getInvTransactions().size(),
+                    c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
+                    connection, context
+            );
+
+            CommonUtils.saveBatch("LotTransaction", rs.getLotTransactions().size(),
+                    c -> lotTransactionCustomRepo.processSaveAll(c, context, rs.getLotTransactions()),
+                    connection, context
+            );
+
+            invHeaderCustomRepo.processSave(connection, context, header);
+        } else {
+            invHeaderCustomRepo.updateStatus(connection, context, header);
+        }
     }
 
 }
