@@ -1,43 +1,55 @@
 package com.xdp.inv.dto.search;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
+import java.util.Set;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotSearch {
 
     @Builder.Default
-    private String code = "#";
+    String code = "#";
 
     @Builder.Default
-    private String itemCode = "#";
+    String itemCode = "#";
 
     @Builder.Default
-    private Integer status = -1;
+    Integer status = -1;
 
-    private Date fromExpired;
+    Date fromExpired;
 
-    private Date toExpired;
-
-    @Builder.Default
-    private Long siteId = -1L;
+    Date toExpired;
 
     @Builder.Default
-    private Long warehouseId = -1L;
+    Long siteId = -1L;
 
     @Builder.Default
-    private Long locationId = -1L;
+    Long warehouseId = -1L;
 
     @Builder.Default
-    private Long itemId = -1L;
+    Long locationId = -1L;
+
+    @Builder.Default
+    Long itemId = -1L;
+
+    @Builder.Default
+    Set<Long> lotIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> siteIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> warehouseIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> itemIds = Set.of(-1L);
 
     public Long getSiteId() {
         if (siteId == null) {
@@ -88,6 +100,26 @@ public class LotSearch {
 
     public void setItemId(Long itemId) {
         this.itemId = ObjectUtils.isEmpty(itemId) ? -1L : itemId;
+    }
+
+    public void setLotIds(Set<Long> lotIds) {
+        this.lotIds = ObjectUtils.isEmpty(lotIds) ? Set.of(-1L) : lotIds;
+    }
+
+    public void setSiteIds(Set<Long> siteIds) {
+        this.siteIds = ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
+    }
+
+    public void setWarehouseIds(Set<Long> warehouseIds) {
+        this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? Set.of(-1L) : warehouseIds;
+    }
+
+    public void setItemIds(Set<Long> itemIds) {
+        this.itemIds = ObjectUtils.isEmpty(itemIds) ? Set.of(-1L) : itemIds;
+    }
+
+    public void setStatus(Integer status) {
+        this.status = ObjectUtils.isEmpty(status) ? -1 : status;
     }
 
 }

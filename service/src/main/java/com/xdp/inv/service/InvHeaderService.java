@@ -173,6 +173,11 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<InvHeaderDTO> getByIds(RequestContext context, Set<Long> ids) {
+        return repo.getByIds(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);

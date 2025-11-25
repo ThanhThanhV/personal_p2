@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,10 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1121,6 +1119,31 @@ public class LotService {
         return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.STATUS_ACTIVE)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
+        Page<LotMasterDTO> page = lotMasterRepo.searchForHeader(
+                context.getCompanyId(), search.getLotIds(), search.getSiteIds(),
+                search.getWarehouseIds(), search.getItemIds(), search.getStatus(),
+                pageable
+        );
+
+        List<LotMasterDTO> list = page.getContent();
+
+        if (ObjectUtils.isEmpty(list)) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0);
+        }
+
+        Set<Long> invHeaderIds = list.stream().map(LotMasterDTO::getInvHeaderId).collect(Collectors.toSet());
+        Map<Long, InvHeaderDTO> invHeaderDTOByMap = invHeaderService.getByIds(context, invHeaderIds)
+                .collect(Collectors.toMap(InvHeaderDTO::getId, Function.identity(), (a, b) -> a));
+
+        list.forEach(item -> {
+            item.setInvHeaderDTO(invHeaderDTOByMap.get(item.getInvHeaderId()));
+        });
+
+        return new PageImpl<>(list, pageable, page.getTotalElements());
     }
 
 }
