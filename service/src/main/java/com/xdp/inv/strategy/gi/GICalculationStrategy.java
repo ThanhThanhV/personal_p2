@@ -226,6 +226,7 @@ public class GICalculationStrategy
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
@@ -239,6 +240,7 @@ public class GICalculationStrategy
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
@@ -278,7 +280,9 @@ public class GICalculationStrategy
                 : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
-        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = isSync
+                ? getLotMasterDTOGroupByMap(context, lotIds)
+                : getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

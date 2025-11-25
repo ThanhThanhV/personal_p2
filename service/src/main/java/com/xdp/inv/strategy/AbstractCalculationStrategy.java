@@ -190,6 +190,16 @@ public abstract class AbstractCalculationStrategy {
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
+    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
+            RequestContext context,
+            Set<Long> lotIds
+    ) {
+        return lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
+                )
+                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
+    }
+
     protected Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<Long> siteIds,

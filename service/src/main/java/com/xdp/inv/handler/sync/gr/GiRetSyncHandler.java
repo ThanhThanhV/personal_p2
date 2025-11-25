@@ -16,6 +16,7 @@ import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,8 +46,9 @@ public class GiRetSyncHandler extends BaseSyncHandler {
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        // Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
+        Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
@@ -54,13 +56,17 @@ public class GiRetSyncHandler extends BaseSyncHandler {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
+            if (ObjectUtils.isNotEmpty(transaction.getRefId())) {
+                refIds.add(transaction.getRefId());
+            }
+
             copyTransaction(context, headerDTO, transaction);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
-            warehouseIds.add(transaction.getWarehouseId());
+            // warehouseIds.add(transaction.getWarehouseId());
             itemIds.add(transaction.getItemId());
         }
 
@@ -74,7 +80,8 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
                         : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds);
+        // List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
         // Lay thong tin tai khoan tu ERP
