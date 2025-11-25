@@ -1121,7 +1121,12 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterDTOs(RequestContext context, Set<Long> invTransactionIds) {
-        return lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds, ApplicationConstants.STATUS_ACTIVE).toList();
+        return lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LotMasterDTO> getLotMasterByRefIds(RequestContext context, Set<Long> refIds) {
+        return lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds).toList();
     }
 
     @Transactional(readOnly = true)
