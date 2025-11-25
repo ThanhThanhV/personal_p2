@@ -2,6 +2,7 @@ package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
@@ -19,7 +20,7 @@ import java.math.BigDecimal;
 import java.util.*;
 
 @Component
-public class GrPoSyncHandler extends BaseGrSyncHandler {
+public class GrPoSyncHandler extends BaseSyncHandler {
 
     @Override
     public TransactionType getType() {

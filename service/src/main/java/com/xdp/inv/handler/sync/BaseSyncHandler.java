@@ -1,4 +1,4 @@
-package com.xdp.inv.handler.sync.gr;
+package com.xdp.inv.handler.sync;
 
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.InvAccountingService;
@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
-public abstract class BaseGrSyncHandler implements GrSyncHandler {
+public abstract class BaseSyncHandler implements SyncHandler {
 
     @Autowired
     protected SupportService supportService;

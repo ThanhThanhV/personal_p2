@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.handler.sync.gr.GrSyncHandler;
-import com.xdp.inv.handler.sync.gr.GrSyncHandlerFactory;
+import com.xdp.inv.handler.sync.SyncHandler;
+import com.xdp.inv.handler.sync.SyncHandlerFactory;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
@@ -18,7 +18,7 @@ import java.util.Map;
 @Slf4j
 public class GrTransactionService {
 
-    final GrSyncHandlerFactory handlerFactory;
+    final SyncHandlerFactory handlerFactory;
 
     public Object processSync(EventRequest<Map<String, Object>> record) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
@@ -27,7 +27,7 @@ public class GrTransactionService {
         InvHeaderDTO headerDTO = payload.getJsonObject("header").mapTo(InvHeaderDTO.class);
         TransactionType type = TransactionType.fromValue(headerDTO.getTransType());
 
-        GrSyncHandler syncHandler = handlerFactory.getHandler(type);
+        SyncHandler syncHandler = handlerFactory.getHandler(type);
         return syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
     }
 
