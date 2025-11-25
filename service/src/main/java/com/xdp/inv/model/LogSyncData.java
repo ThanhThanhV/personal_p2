@@ -21,8 +21,9 @@ import java.util.Date;
 @Table(
         name = "log_sync_data",
         indexes = {
-                @Index(name = "log_sync_data_idx_header_code", columnList = "companyId, headerCode"),
+                @Index(name = "log_sync_data_idx_code", columnList = "companyId, code"),
                 @Index(name = "log_sync_data_idx_type", columnList = "companyId, type"),
+                @Index(name = "log_sync_data_idx_state", columnList = "companyId, state"),
                 @Index(name = "log_sync_data_idx_status", columnList = "companyId, status"),
         }
 )
@@ -37,8 +38,8 @@ public class LogSyncData extends PersistableEntity<Long> {
     Long id;
 
     // Ma phieu header cua cac loai
-    @Column(name = "header_code", length = 30, nullable = false)
-    String headerCode;
+    @Column(name = "code", length = 30, nullable = false)
+    String code;
 
     // Loai
     @Column(name = "type", length = 15, nullable = false)
@@ -68,15 +69,22 @@ public class LogSyncData extends PersistableEntity<Long> {
     @Column(name = "stack_trace", columnDefinition = "TEXT")
     String stackTrace;
 
-    public static LogSyncData of(RequestContext context, String headerCode, String method, String type) {
+    String state;
+
+    public static LogSyncData of(
+            RequestContext context,
+            String code, String method,
+            String type, String state
+    ) {
         Date now = new Date();
 
         return LogSyncData.builder()
                 .companyId(context.getCompanyId())
-                .headerCode(headerCode)
+                .code(code)
                 .method(method)
                 .type(type)
                 .startDate(now)
+                .state(state)
                 .status(ApplicationConstants.STATUS_ACTIVE)
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())

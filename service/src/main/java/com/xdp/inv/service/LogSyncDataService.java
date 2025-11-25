@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.LogSyncDataRepo;
+import com.xdp.inv.utils.ApplicationConstants.LogSyncDataStatus;
 import com.xdp.lib.dto.RequestContext;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -27,7 +28,7 @@ public class LogSyncDataService {
                                                boolean throwOnError) {
 
         Date start = new Date();
-        LogSyncData log = LogSyncData.of(context, headerCode, method, type);
+        LogSyncData log = LogSyncData.of(context, headerCode, method, type, LogSyncDataStatus.INIT.name());
 
         H result = null;
 
@@ -43,7 +44,7 @@ public class LogSyncDataService {
             }
 
         } catch (Exception e) {
-            log.setType("ERROR");
+            log.setType(LogSyncDataStatus.ERROR.name());
             log.setMessageError(e.getMessage());
             log.setStackTrace(ExceptionUtils.getStackTrace(e));
 
@@ -54,6 +55,7 @@ public class LogSyncDataService {
             log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
             log.setModifiedDate(end);
             log.setUpdateBy(context.getRequester());
+            log.setType(LogSyncDataStatus.SUCCESS.name());
 
             logSyncDataRepo.save(log);
         }
