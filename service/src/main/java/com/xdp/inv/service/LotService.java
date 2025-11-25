@@ -32,10 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1121,6 +1117,18 @@ public class LotService {
         return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.STATUS_ACTIVE)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
+        return lotMasterRepo.searchForHeader(
+                context.getCompanyId(), search.getKeyword(),
+                search.getLotCodes(), search.getLotIds(),
+                search.getSiteIds(), search.getWarehouseIds(),
+                search.getItemIds(), search.getLocationIds(),
+                search.getLocationCodes(), search.getStatus(),
+                pageable
+        );
     }
 
 }

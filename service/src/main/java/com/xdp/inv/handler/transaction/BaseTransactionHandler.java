@@ -177,26 +177,27 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
         RefTransactionResponse response = new RefTransactionResponse();
-        try {
+        /*try {
             Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, idCollector.getItemIds());
             response.setItemDTOMap(itemDTOMap);
         } catch (Exception e) {
             log.error("---> Error Load Item: {}", e.getMessage(), e);
             throw new BusinessException(e.getMessage());
-        }
+        }*/
         try {
-            /*CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(() -> itemClient.getMapByIds(context, idCollector.getItemIds()), IO_POOL).exceptionally(ex -> {
-                        // Log the exception for debugging
-                        log.error("Error fetching items: " + ex.getMessage());
-                        // Return a default value (e.g., an empty Map) on failure
-                        return new HashMap<>();
-                    });*/
+            // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
+            Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
+            CompletableFuture<Map<Long, ItemDTO>> itemF =
+                    CompletableFuture.supplyAsync(() -> itemClient.getMapByIds(context, filterItemIds), IO_POOL)
+                            .exceptionally(e -> {
+                                log.error("---> Error fetching Item: " + e.getMessage());
+                                return new HashMap<>();
+                            });
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
                     CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL)
                             .exceptionally(e -> {
-                                log.error("Error fetching Warehouse : " + e.getMessage());
+                                log.error("---> Error fetching Warehouse: " + e.getMessage());
                                 return new HashMap<>();
                             });
 
@@ -207,7 +208,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                                 return new HashMap<>();
                             });
 
-            CompletableFuture.allOf(warehouseF, invTransactionF)
+            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
                     .orTimeout(30, TimeUnit.SECONDS)
                     .exceptionally(e -> {
                         log.error("---> Timeout loading reference data: {}", e.getMessage());
@@ -215,6 +216,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                     })
                     .join();
 
+            response.setItemDTOMap(itemF.join());
             response.setWarehouseDTOMap(warehouseF.join());
             response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
 

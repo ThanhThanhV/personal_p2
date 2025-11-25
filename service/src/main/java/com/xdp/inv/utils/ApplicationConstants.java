@@ -34,6 +34,10 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
+    public enum STATE {
+        INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
+    }
+
 //    public enum AccountType {
 //        DEBIT, CREDIT
 //    }
@@ -183,6 +187,10 @@ public class ApplicationConstants extends Constants {
      */
     public enum GI {
         DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
+    }
+
+    public enum LogSyncDataStatus {
+        APPROVED, ERROR, INIT, SUCCESS
     }
 
     @Getter

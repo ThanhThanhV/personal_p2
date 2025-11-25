@@ -100,6 +100,20 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     Optional<InvHeaderDTO> getById(Long cid, Long id);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status
+            )
+            FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND ih.id IN :ids
+            """)
+    Stream<InvHeaderDTO> getByIds(Long cid, Set<Long> ids);
+
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
     Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
@@ -119,7 +133,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             WHERE h.id = t.inv_header_id
               and h.company_id= :companyId
               AND h.id = :headerId
-            """,nativeQuery = true)
+            """, nativeQuery = true)
     void updateTotalAmount(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
 }

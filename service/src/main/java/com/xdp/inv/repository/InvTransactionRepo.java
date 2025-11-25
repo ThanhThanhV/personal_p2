@@ -117,6 +117,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.warehouse_id AS warehouseId,
                 trans.location_id AS locationId,
                 trans.location_code AS locationCode,
+                trans.lot_id AS lotId,
+                lm.code AS lotCode,
                 trans.coa_id AS coaId,
                 trans.sob_id AS sobId,
                 trans.debit AS debit,
@@ -140,6 +142,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.warehouse_id = trans.warehouse_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
+            LEFT JOIN scm_inv_service.lot_master lm
+                ON lm.inv_transaction_id = trans.id
             LEFT JOIN LATERAL (
                 SELECT
                     (
@@ -209,6 +213,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.warehouse_id,
                 trans.location_id,
                 trans.location_code,
+                trans.lot_id,
+                lm.code,
                 trans.coa_id,
                 trans.sob_id,
                 trans.debit,
@@ -264,6 +270,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.warehouse_id AS warehouseId,
                 trans.location_id AS locationId,
                 trans.location_code AS locationCode,
+                trans.lot_id AS lotId,
+                lm.code AS lotCode,
                 trans.coa_id AS coaId,
                 trans.sob_id AS sobId,
                 trans.debit AS debit,
@@ -287,6 +295,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.warehouse_id = trans.warehouse_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
+            LEFT JOIN scm_inv_service.lot_master lm
+                ON lm.inv_transaction_id = trans.id
             LEFT JOIN LATERAL (
                 SELECT
                     (
@@ -356,6 +366,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.warehouse_id,
                 trans.location_id,
                 trans.location_code,
+                trans.lot_id,
+                lm.code,
                 trans.coa_id,
                 trans.sob_id,
                 trans.debit,

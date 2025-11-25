@@ -74,7 +74,7 @@ public class GRCalculationStrategy
         List<InvAccountingDTO> invAccountings = request.getInvAccountings();
 
         Map<String, Object> validate = InvHeaderValidator.validate(
-                header, 5, getType(), checkApprovedStatuses, isThrow
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
         if (invTransactions.isEmpty()) return validate;
@@ -234,6 +234,12 @@ public class GRCalculationStrategy
             );
             processItemSites.add(itemSiteDTO);
         });
+
+        boolean isError = validate.get("status").equals("error");
+        if (isError) {
+            calculationResult.setValidate(validate);
+            return calculationResult;
+        }
 
         return CalculationResult.builder()
                 .validate(validate)

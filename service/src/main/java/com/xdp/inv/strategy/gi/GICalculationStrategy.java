@@ -85,7 +85,7 @@ public class GICalculationStrategy
         List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
 
         Map<String, Object> validate = InvHeaderValidator.validate(
-                header, 5, getType(), checkApprovedStatuses, isThrow
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
         if (lotTransactions.isEmpty()) return validate;
@@ -352,6 +352,12 @@ public class GICalculationStrategy
             }
         });
 
+        boolean isError = validate.get("status").equals("error");
+        if (isError) {
+            calculationResult.setValidate(validate);
+            return calculationResult;
+        }
+
         // Du lieu LotMaster can xu ly
         List<LotMasterDTO> processLotMasters = new ArrayList<>(updateLotMasterDTOByMap.values());
 
@@ -406,6 +412,10 @@ public class GICalculationStrategy
             if (isSync) {
                 CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                         c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
+                        connection, context
+                );
+                CommonUtils.saveBatch("LotTransaction", rs.getLotTransactions().size(),
+                        c -> lotTransactionCustomRepo.processSaveAll(c, context, rs.getLotTransactions()),
                         connection, context
                 );
                 CommonUtils.saveBatch("InvAccounting", rs.getInvAccountings().size(),
