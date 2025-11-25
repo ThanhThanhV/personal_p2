@@ -556,6 +556,9 @@ public class ApplicationConstants extends Constants {
         warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
         warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
         warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
+
+
+
         warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
         warehouse_site_required("4023", "warehouse_site_required", "warehouse_site_required"),
         // Additional warehouse validation codes
@@ -655,7 +658,7 @@ public class ApplicationConstants extends Constants {
         period_required("4101", "period_required", "period_required"),
         trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
         account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
-
+        code_exists("4103", "code_exists", "code_exists"),
         ;
 
 

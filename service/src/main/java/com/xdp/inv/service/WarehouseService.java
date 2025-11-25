@@ -49,7 +49,7 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
         repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(warehouse -> {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_exists);
+            throw new BusinessException(ApplicationConstants.ValidationCode.code_exists);
         });
     }
 
