@@ -100,7 +100,7 @@ public class LotService {
     public Page<LotMasterResponse> search(RequestContext context,
                                           LotSearch lotSearch,
                                           Pageable pageable) {
-        return lotMasterRepo.findByWarehouse(
+        return lotMasterRepo.search(
                 context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
                 lotSearch.getLocationId(), lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getItemId(),
                 lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable
@@ -1121,7 +1121,7 @@ public class LotService {
 
     @Transactional(readOnly = true)
     public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
-        return lotMasterRepo.searchForHeader(
+        return lotMasterRepo.searchExtra(
                 context.getCompanyId(), search.getKeyword(),
                 search.getLotCodes(), search.getLotIds(),
                 search.getSiteIds(), search.getWarehouseIds(),
