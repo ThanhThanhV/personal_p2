@@ -75,14 +75,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // So ke toan
     Long sobId;
 
-    // Long fromSite;
-
-    // Long fromWarehouse;
-
-    // Long toSite;
-
-    // Long toWarehouse;
-
     // ID Vi tri trong kho
     Long locationId;
 
@@ -99,6 +91,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     // Total Amount = unitCost * quantity
     BigDecimal totalAmount;
+
+    // Gia tri chenh lech dung cho Dieu chinh
+    BigDecimal adjustDiffAmount;
 
     String state;
 
@@ -187,6 +182,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
                 .totalAmount(BigDecimal.valueOf(quantity * unitCost))
+                .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .isNew(true)
                 .build();
@@ -207,6 +203,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
+        this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         // Audit
         this.setUpdateBy(context.getRequester());
