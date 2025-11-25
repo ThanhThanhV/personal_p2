@@ -160,7 +160,7 @@ public class InvAccountingService {
 
         // Ban ghi doi ung
         ItemDTO itemDTO = refResponse.getItemDTOMap().get(invTransactionDTO.getItemId());
-        String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : ApplicationConstants.BusinessStatus.ERROR.name();
+        String itemAccountId = ObjectUtils.isNotEmpty(itemDTO) ? itemDTO.getAccountId() : ApplicationConstants.STATE.ERROR.name();
         refResponse.getInvAccountingDTOs().add(InvAccountingDTO.create(context, invTransactionDTO, typeOpposite, itemAccountId, descriptionOpposite));
 
         // Xet nguoc lai vao invTransactionDTO
@@ -222,7 +222,7 @@ public class InvAccountingService {
         // Ghi so doi ung
         String itemAccountId = ObjectUtils.isNotEmpty(itemDTO)
                 ? itemDTO.getAccountId()
-                : ApplicationConstants.BusinessStatus.ERROR.name();
+                : ApplicationConstants.STATE.ERROR.name();
 
         InvAccountingDTO accountingOppositeDTO = InvAccountingDTO.create(
                 context, transactionDTO, typeOpposite, itemAccountId, descOpp);
