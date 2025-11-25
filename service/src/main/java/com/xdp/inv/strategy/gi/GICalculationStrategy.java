@@ -225,8 +225,9 @@ public class GICalculationStrategy
         }
 
         Map<String, Object> validate = result.getValidate();
+        List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
 
-        if (ObjectUtils.isEmpty(result.getLotTransactions())) {
+        if (ObjectUtils.isEmpty(lotTransactions)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
             result.setValidate(validate);
             return;
@@ -252,7 +253,7 @@ public class GICalculationStrategy
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
-        for (LotTransactionDTO tranDTO : result.getLotTransactions()) {
+        for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
@@ -391,11 +392,12 @@ public class GICalculationStrategy
         result.setItemSiteHistories(processItemSiteHistories);
         result.setLots(processLotMasters);
         result.setLotHistories(processLotHistories);
+        result.setLotTransactions(lotTransactions);
     }
 
     protected void saveBatchAll(
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
@@ -440,7 +442,7 @@ public class GICalculationStrategy
                         connection, context
                 );
 
-                invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+                invHeaderCustomRepo.processSave(connection, context, header);
             } else {
                 CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
                         c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
@@ -452,7 +454,7 @@ public class GICalculationStrategy
                         connection, context
                 );
 
-                invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+                invHeaderCustomRepo.updateStatus(connection, context, header);
             }
 
             connection.commit();

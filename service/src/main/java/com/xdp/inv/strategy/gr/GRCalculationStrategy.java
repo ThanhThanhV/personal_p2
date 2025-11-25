@@ -60,7 +60,7 @@ public class GRCalculationStrategy
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, isThrow);
+        processCalculation(context, header, result, false, isThrow);
 
         validate = result.getValidate();
 
@@ -94,7 +94,7 @@ public class GRCalculationStrategy
                 .build();
 
         // Xu ly tinh toan du lieu
-        processCalculation(context, header, result, isThrow);
+        processCalculation(context, header, result, true, isThrow);
 
         validate = result.getValidate();
 
@@ -112,8 +112,9 @@ public class GRCalculationStrategy
 
     private void processCalculation(
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult result,
+            boolean isSync,
             boolean isThrow
     ) {
         if (ObjectUtils.isEmpty(result)) {
@@ -186,9 +187,9 @@ public class GRCalculationStrategy
                 tranDTO.setUnitCost(amount);
             }
 
-            lotMasterDTO.setInvHeaderId(invHeaderDTO.getId());
+            lotMasterDTO.setInvHeaderId(header.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, header,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = isCompany
@@ -271,7 +272,7 @@ public class GRCalculationStrategy
     public void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
@@ -286,14 +287,14 @@ public class GRCalculationStrategy
                     connection, context
             );
 
-            invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+            invHeaderCustomRepo.processSave(connection, context, header);
         } else {
             CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                     c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
                     connection, context
             );
 
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
     }
 
