@@ -73,7 +73,35 @@ public class AdjustCalculationStrategy
 
     @Override
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
-        return null;
+        InvHeaderDTO header = request.getHeader();
+        List<InvTransactionDTO> invTransactions = request.getInvTransactions();
+        List<InvAccountingDTO> invAccountings = request.getInvAccountings();
+        List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
+
+        Map<String, Object> validate = InvHeaderValidator.validate(
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
+        );
+
+        if (lotTransactions.isEmpty()) return validate;
+
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(invTransactions)
+                .invAccountings(invAccountings)
+                .lotTransactions(lotTransactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, true, isThrow);
+
+        validate = result.getValidate();
+
+        if ("error".equals(validate.get("status"))) return validate;
+
+        // Save
+        super.saveBatchAll(context, header, result, false);
+
+        return validate;
     }
 
     @Override
@@ -173,7 +201,9 @@ public class AdjustCalculationStrategy
                 : getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay danh sach LotMaster can dieu chinh
-        List<LotMasterDTO> lotMasterDTOs = getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
+        List<LotMasterDTO> lotMasterDTOs = isSync
+                ? getLotMasterDTOs(context, lotIds)
+                : getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

@@ -150,6 +150,15 @@ public abstract class AbstractCalculationStrategy {
 
     protected List<LotMasterDTO> getLotMasterDTOs(
             RequestContext context,
+            Set<Long> lotIds
+    ) {
+        return lotMasterRepo.getLotMasterDTOsBy(
+                context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
+        ).collect(Collectors.toList());
+    }
+
+    protected List<LotMasterDTO> getLotMasterDTOs(
+            RequestContext context,
             Set<Long> lotIds,
             Set<Long> itemIds,
             Set<Long> siteIds,
