@@ -1,32 +1,75 @@
 package com.xdp.inv.dto.search;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.util.Date;
 import java.util.Set;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class BasicSearch {
+
+    // ===== Default constants =====
+    static final String DEFAULT_STRING = "#";
+    static final Long DEFAULT_LONG = -1L;
+    static final Integer DEFAULT_INT = -1;
+    static final Set<String> DEFAULT_STRING_SET = Set.of(DEFAULT_STRING);
+    static final Set<Long> DEFAULT_LONG_SET = Set.of(DEFAULT_LONG);
 
     // Tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
-    private String keyword = "#";
+    String keyword = DEFAULT_STRING;
 
     @Builder.Default
-    private Integer status = -1;
+    Integer status = DEFAULT_INT;
 
     @Builder.Default
-    private Long id = -1L;
+    Long id = DEFAULT_LONG;
 
     @Builder.Default
-    private Set<Long> ids=Set.of(-1L);
+    Set<Long> ids = DEFAULT_LONG_SET;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Date fromDate;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Date toDate;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Date startDate;
+
+    @Temporal(TemporalType.TIMESTAMP)
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Date endDate;
 
     public Set<Long> getIds() {
         if (ids == null) {
@@ -34,7 +77,6 @@ public class BasicSearch {
         }
         return ids;
     }
-
 
     public String getKeyword() {
         if (keyword != null && !keyword.isEmpty()) {
@@ -52,11 +94,11 @@ public class BasicSearch {
     }
 
     public void setKeyword(String keyword) {
-        this.keyword = ObjectUtils.isEmpty(keyword) ? "#" : keyword;
+        this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword;
     }
 
     public void setId(Long id) {
-        this.id = ObjectUtils.isEmpty(id) ? -1L : id;
+        this.id = ObjectUtils.isEmpty(id) ? DEFAULT_INT : id;
     }
 
 }
