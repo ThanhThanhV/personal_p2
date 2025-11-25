@@ -406,4 +406,32 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status
     );
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            LEFT JOIN Item i ON i.id = lot.itemId
+            WHERE lot.companyId = :cid
+                AND (-1 IN :lotIds OR lot.id IN :lotIds)
+                AND (-1 IN :siteIds OR lot.siteId IN :siteIds)
+                AND (-1 IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
+                AND (-1 IN :itemIds OR lot.itemId IN :itemIds)
+                AND (lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Page<LotMasterDTO> searchForHeader(
+            @Param("cid") Long cid,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
 }
