@@ -1124,8 +1124,11 @@ public class LotService {
     @Transactional(readOnly = true)
     public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
         Page<LotMasterDTO> page = lotMasterRepo.searchForHeader(
-                context.getCompanyId(), search.getLotIds(), search.getSiteIds(),
-                search.getWarehouseIds(), search.getItemIds(), search.getStatus(),
+                context.getCompanyId(), search.getKeyword(),
+                search.getLotCodes(), search.getLotIds(),
+                search.getSiteIds(), search.getWarehouseIds(),
+                search.getItemIds(), search.getLocationIds(),
+                search.getLocationCodes(), search.getStatus(),
                 pageable
         );
 

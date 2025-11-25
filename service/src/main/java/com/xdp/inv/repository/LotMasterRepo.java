@@ -417,19 +417,36 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             FROM LotMaster lot
             LEFT JOIN Item i ON i.id = lot.itemId
             WHERE lot.companyId = :cid
+                AND (
+                    LOWER(
+                        CONCAT(
+                            COALESCE(lot.code, ''),
+                            COALESCE(lot.locationCode, ''),
+                            COALESCE(lot.itemCode, '')
+                        )
+                    )
+                    LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                )
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
                 AND (-1 IN :lotIds OR lot.id IN :lotIds)
                 AND (-1 IN :siteIds OR lot.siteId IN :siteIds)
                 AND (-1 IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
                 AND (-1 IN :itemIds OR lot.itemId IN :itemIds)
+                AND (-1 IN :locationIds OR lot.locationId IN :locationIds)
+                AND ('#' IN :locationCodes OR lot.locationCode IN :locationCodes)
                 AND (lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
     Page<LotMasterDTO> searchForHeader(
             @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("lotCodes") Set<String> lotCodes,
             @Param("lotIds") Set<Long> lotIds,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("itemIds") Set<Long> itemIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
             @Param("status") Integer status,
             Pageable pageable
     );
