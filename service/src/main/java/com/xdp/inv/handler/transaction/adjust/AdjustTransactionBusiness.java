@@ -96,6 +96,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             transaction.update(context, record);
         }
 
+        transaction.setRefHeaderCode(record.getRefHeaderCode());
         transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly

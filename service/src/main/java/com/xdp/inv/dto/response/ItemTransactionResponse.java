@@ -109,6 +109,9 @@ public interface ItemTransactionResponse {
      */
     BigDecimal getTotalAmount();
 
+    // Gia tri chenh lech dung cho Dieu chinh
+    BigDecimal getAdjustDiffAmount();
+
     /**
      * Lấy trạng thái
      */
