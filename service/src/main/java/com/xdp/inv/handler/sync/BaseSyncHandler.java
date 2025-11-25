@@ -10,10 +10,12 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.api.SharedItemWarehouseAPI;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +45,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
     @Autowired
     protected ExecuteErpMdService executeErpMdService;
+
+    @Autowired
+    protected SharedGrTransactionAPI sharedGrTransactionAPI;
 
     protected CalculationStrategyFactory getCalculationStrategyFactory() {
         return StaticContextAccessor.getBean(CalculationStrategyFactory.class);

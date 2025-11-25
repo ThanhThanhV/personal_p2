@@ -1,9 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
-import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,6 +9,7 @@ import lombok.experimental.FieldDefaults;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 @Data
 @AllArgsConstructor
@@ -30,5 +28,8 @@ public class HeaderRequest {
 
     @Builder.Default
     List<LotTransactionDTO> lotTransactions = Collections.emptyList();
+
+    @Builder.Default
+    Set<Long> refIds = Collections.emptySet();
 
 }

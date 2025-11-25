@@ -1120,6 +1120,11 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    public List<LotMasterDTO> getLotMasterDTOs(RequestContext context, Set<Long> invTransactionIds) {
+        return lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds, ApplicationConstants.STATUS_ACTIVE).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
         return lotMasterRepo.searchExtra(
                 context.getCompanyId(), search.getKeyword(),
