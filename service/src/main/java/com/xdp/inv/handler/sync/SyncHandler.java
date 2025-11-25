@@ -12,7 +12,9 @@ public interface SyncHandler {
 
     ApplicationConstants.TransactionType getType();
 
-    Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray transactions);
+    default Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray transactions) {
+        return null;
+    }
 
     default Object processSync(RequestContext context, InvHeaderDTO headerDTO, List<InvTransactionDTO> invTransactionDTOs) {
         return null;

@@ -133,7 +133,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.update_by AS updateBy,
                 ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
                 ex_data.exchanges AS exchanges,
-                ex_data.infoExchanges AS infoExchanges
+                ex_data.infoExchanges AS infoExchanges,
+                jsonb_build_object(
+                    'id', lm.id,
+                    'quantity', lm.quantity,
+                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
+                    'unitCost', lm.unit_cost,
+                )::text AS lotInfo
             FROM scm_inv_service.inv_transaction trans
             INNER JOIN scm_inv_service.item i
                 ON i.id = trans.item_id
@@ -143,7 +149,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
             LEFT JOIN scm_inv_service.lot_master lm
-                ON lm.inv_transaction_id = trans.id
+                ON lm.id = trans.lot_id
             LEFT JOIN LATERAL (
                 SELECT
                     (
@@ -214,7 +220,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_id,
                 trans.location_code,
                 trans.lot_id,
+                lm.id,
                 lm.code,
+                lm.quantity,
+                lm.available,
+                lm.unit_cost,
                 trans.coa_id,
                 trans.sob_id,
                 trans.debit,
@@ -286,7 +296,13 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.update_by AS updateBy,
                 ROUND(COALESCE(iwh.available, 0)::numeric, 2) AS available,
                 ex_data.exchanges AS exchanges,
-                ex_data.infoExchanges AS infoExchanges
+                ex_data.infoExchanges AS infoExchanges,
+                jsonb_build_object(
+                    'id', lm.id,
+                    'quantity', lm.quantity,
+                    'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
+                    'unitCost', lm.unit_cost
+                )::text AS lotInfo
             FROM scm_inv_service.inv_transaction trans
             INNER JOIN scm_inv_service.item i
                 ON i.id = trans.item_id
@@ -296,7 +312,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
             LEFT JOIN scm_inv_service.lot_master lm
-                ON lm.inv_transaction_id = trans.id
+                ON lm.id = trans.lot_id
             LEFT JOIN LATERAL (
                 SELECT
                     (
@@ -367,7 +383,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.location_id,
                 trans.location_code,
                 trans.lot_id,
+                lm.id,
                 lm.code,
+                lm.quantity,
+                lm.available,
+                lm.unit_cost,
                 trans.coa_id,
                 trans.sob_id,
                 trans.debit,
