@@ -123,6 +123,9 @@ public interface ItemTransactionResponse {
     Date getModifiedDate();
 
     @JsonRawValue
+    String getLotInfo();
+
+    @JsonRawValue
     String getExchanges();
 
     @JsonRawValue
