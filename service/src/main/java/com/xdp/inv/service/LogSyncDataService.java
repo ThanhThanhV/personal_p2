@@ -21,14 +21,14 @@ public class LogSyncDataService {
     private final ObjectMapper objectMapper;
 
     public <H> LogSyncDataRecord<H> logProcess(RequestContext context,
-                                               String headerCode,
+                                               String code,
                                                String method,
                                                String type,
                                                Supplier<H> supplier,
                                                boolean throwOnError) {
 
         Date start = new Date();
-        LogSyncData log = LogSyncData.of(context, headerCode, method, type, LogSyncDataStatus.INIT.name());
+        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
 
         H result = null;
 

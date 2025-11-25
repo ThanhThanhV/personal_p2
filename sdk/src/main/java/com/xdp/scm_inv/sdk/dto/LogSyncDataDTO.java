@@ -16,7 +16,7 @@ import java.util.Date;
 public class LogSyncDataDTO extends XDPBaseDTO {
 
     // Ma phieu header cua cac loai
-    String headerCode;
+    String code;
 
     // Loai
     String type;
@@ -38,5 +38,7 @@ public class LogSyncDataDTO extends XDPBaseDTO {
 
     // Thong tin loi cu the
     String stackTrace;
+
+    String state;
 
 }
