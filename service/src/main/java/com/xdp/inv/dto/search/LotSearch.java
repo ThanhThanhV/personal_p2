@@ -7,12 +7,16 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.Date;
 import java.util.Set;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotSearch {
+
+    @Builder.Default
+    String keyword = "#";
 
     @Builder.Default
     String code = "#";
@@ -40,6 +44,9 @@ public class LotSearch {
     Long itemId = -1L;
 
     @Builder.Default
+    Set<String> lotCodes = Set.of("#");
+
+    @Builder.Default
     Set<Long> lotIds = Set.of(-1L);
 
     @Builder.Default
@@ -50,6 +57,12 @@ public class LotSearch {
 
     @Builder.Default
     Set<Long> itemIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<Long> locationIds = Set.of(-1L);
+
+    @Builder.Default
+    Set<String> locationCodes = Set.of("#");
 
     public Long getSiteId() {
         if (siteId == null) {
@@ -86,6 +99,10 @@ public class LotSearch {
         return itemCode.toUpperCase();
     }
 
+    public void setKeyword(String keyword) {
+        this.keyword = ObjectUtils.isEmpty(keyword) ? "#" : keyword;
+    }
+
     public void setSiteId(Long siteId) {
         this.siteId = ObjectUtils.isEmpty(siteId) ? -1L : siteId;
     }
@@ -102,6 +119,10 @@ public class LotSearch {
         this.itemId = ObjectUtils.isEmpty(itemId) ? -1L : itemId;
     }
 
+    public void setLotCodes(Set<String> lotCodes) {
+        this.lotCodes = ObjectUtils.isEmpty(lotCodes) ? Set.of("#") : lotCodes;
+    }
+
     public void setLotIds(Set<Long> lotIds) {
         this.lotIds = ObjectUtils.isEmpty(lotIds) ? Set.of(-1L) : lotIds;
     }
@@ -116,6 +137,14 @@ public class LotSearch {
 
     public void setItemIds(Set<Long> itemIds) {
         this.itemIds = ObjectUtils.isEmpty(itemIds) ? Set.of(-1L) : itemIds;
+    }
+
+    public void setLocationIds(Set<Long> locationIds) {
+        this.locationIds = ObjectUtils.isEmpty(locationIds) ? Set.of(-1L) : locationIds;
+    }
+
+    public void setLocationCodes(Set<String> locationCodes) {
+        this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? Set.of("#") : locationCodes;
     }
 
     public void setStatus(Integer status) {
