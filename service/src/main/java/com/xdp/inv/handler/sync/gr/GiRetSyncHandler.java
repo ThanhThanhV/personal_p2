@@ -3,6 +3,7 @@ package com.xdp.inv.handler.sync.gr;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
@@ -23,7 +24,7 @@ import java.util.*;
 
 @Component
 @RequiredArgsConstructor
-public class GiRetSyncHandler extends BaseGrSyncHandler {
+public class GiRetSyncHandler extends BaseSyncHandler {
 
     private final ItemSiteService itemSiteService;
     private final ItemExchangeService itemExchangeService;
@@ -138,4 +139,5 @@ public class GiRetSyncHandler extends BaseGrSyncHandler {
 
         return response.result();
     }
+
 }
