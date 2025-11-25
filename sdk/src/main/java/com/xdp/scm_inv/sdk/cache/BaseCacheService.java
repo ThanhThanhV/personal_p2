@@ -107,10 +107,11 @@ public abstract class BaseCacheService<ID, DTO extends CacheId<ID>> implements C
         }
     }
 
-    public Map<ID, DTO> getMapByIds(RequestContext requestContext, Set<ID> ids) {
-        if (ids == null || ids.isEmpty()) {
+    public Map<ID, DTO> getMapByIds(RequestContext requestContext, Set<ID> founds) {
+        if (founds == null || founds.isEmpty()) {
             return new ConcurrentHashMap<>();
         }
+        Set<ID> ids = new HashSet<>(founds);
         Map<ID, DTO> results = new ConcurrentHashMap<>();
         Map<ID, DTO> cached = getCache().get(requestContext, ids);
         if (cached != null && !cached.isEmpty()) {
