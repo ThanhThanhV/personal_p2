@@ -11,7 +11,6 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.AccountType;
-import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -193,11 +192,11 @@ public class InvAccountingService {
         String transaction = headerDTO.getTransaction();
 
         // 1 = Ghi no, 2 = Ghi co
-        int accountRefType = 2;
+        int accountRefType = 1;
 
         // Nhap GR, Dieu chinh tang ADJ-IN (Ghi co)
         switch (ApplicationConstants.TransactionType.fromValue(transaction)) {
-            case GR, ADJ_IN -> accountRefType = 1;
+            case GR, ADJ_IN -> accountRefType = 2;
         }
 
         transactionDTO.setCoaId(transCoaDTO.getCoaId());
@@ -213,7 +212,7 @@ public class InvAccountingService {
                 .findFirst()
                 .orElse(null);
 
-        String accountId = ObjectUtils.isNotEmpty(accountRefDTO) ? accountRefDTO.getRefAccountIdText() : StringUtils.EMPTY;
+        String accountId = ObjectUtils.isNotEmpty(accountRefDTO) ? accountRefDTO.getAccountCode() : StringUtils.EMPTY;
 
         // Xac dinh loai ghi so
         String type = accountRefType == 1 ? AccountType.DEBIT.name() : AccountType.CREDIT.name();

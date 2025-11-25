@@ -69,7 +69,7 @@ public class IntegrationService {
             eventRequest.setEvent(event);
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
             eventPublish.publish(erpTopic, invHeaderDTO.getCompanyId(), eventRequest);
-            log.info("---> Publish Topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
         }
