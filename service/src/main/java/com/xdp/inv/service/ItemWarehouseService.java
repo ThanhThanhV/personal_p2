@@ -94,10 +94,9 @@ public class ItemWarehouseService {
             grouped.put(StringUtils.buildMultiKey(siteId, warehouseId, itemId), dto);
         });
 
-
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getCacheByIds(context, filterItemIds);
+        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByIds(context, filterItemIds);
 
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 
