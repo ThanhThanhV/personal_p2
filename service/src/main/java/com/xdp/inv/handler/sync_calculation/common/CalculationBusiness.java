@@ -127,7 +127,7 @@ public class CalculationBusiness {
         double qty = Optional.ofNullable(quantity)
                 .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
 
-        double operand = increase ? qty : -qty;
+        double operand = qty * (increase ? 1 : -1);
 
         return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
             if (ObjectUtils.isEmpty(existing)) {
