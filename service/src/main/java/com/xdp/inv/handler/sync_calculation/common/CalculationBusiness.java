@@ -119,6 +119,56 @@ public class CalculationBusiness {
     public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
             String key,
             LotMasterDTO lotMasterDTO,
+            Double quantity, // null = thi dung lotMasterDTO.getAvailable()
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
+            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
+            boolean increase // Tang
+    ) {
+        double qty = Optional.ofNullable(quantity)
+                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
+
+        double operand = increase ? qty : -qty;
+
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
+            if (ObjectUtils.isEmpty(existing)) {
+                // Tao moi
+                ItemWarehouseDTO dto = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
+                dto.setId(null);
+                dto.setVersion(0L);
+                dto.setAllocated(0D);
+                dto.setStatus(ApplicationConstants.STATE_ACTIVE);
+
+                dto.setAvailable(operand);
+                dto.setOnHand(operand);
+
+                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(dto));
+                return dto;
+            } else {
+                // History truoc update
+                ItemWarehouseHistoryDTO oldHistory = buildItemWarehouseHistory(existing);
+                oldHistory.setAvailable(-oldHistory.getAvailable());
+                itemWarehouseHistoryDTOs.add(oldHistory);
+
+                // Update
+                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+
+                double newOnHand = oldOnHand + operand;
+                double newAvailable = newOnHand - oldAllocated;
+
+                existing.setOnHand(newOnHand);
+                existing.setAvailable(newAvailable);
+
+                itemWarehouseHistoryDTOs.add(buildItemWarehouseHistory(existing));
+
+                return existing;
+            }
+        });
+    }
+
+    public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
+            String key,
+            LotMasterDTO lotMasterDTO,
             Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
             List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
             boolean isDiff // true = Diff (tru), false = Add (cong)
