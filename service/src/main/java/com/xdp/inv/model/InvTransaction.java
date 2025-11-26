@@ -187,7 +187,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction build(
+    /*public static InvTransaction build(
             RequestContext context,
             InvHeader invHeader,
             GrTransactionDTO dto,
@@ -227,7 +227,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         invTransaction.setWarehouseId(dto.getWarehouseId());
         invTransaction.setStatus(dto.getStatus());
         return invTransaction;
-    }
+    }*/
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
