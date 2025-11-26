@@ -1,7 +1,6 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.config.ScmProperties;
-import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
@@ -20,7 +19,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -41,7 +39,6 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     }
 
     @Override
-    @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         copyHeader(context, headerDTO);
 
@@ -70,6 +67,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             siteIds.add(transaction.getSiteId());
             itemIds.add(transaction.getItemId());
         }
+        headerDTO.setSiteId(siteIds.stream().findFirst().orElse(0L));
         headerDTO.setTotalAmount(totalAmount.doubleValue());
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
@@ -126,24 +124,17 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
-        LogSyncDataRecord<Map<String, Object>> response = logSyncDataService.logProcess(
-                context,
-                headerDTO.getCode(),
-                "InvoiceAdjustSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
-                ApplicationConstants.STATE.APPROVED.name(),
-                () -> getCalculationHandlerFactory().calculateSync(context, TransactionType.ADJ.getValue(), request, false),
-                false
-        );
+        Map<String, Object> result = getCalculationHandlerFactory().calculateSync(context, TransactionType.ADJ.getValue(), request, false);
 
-        boolean isError = response.result().get("status").equals("error");
+        boolean isError = result.get("status").equals("error");
         if (isError) {
-            return response.result();
+            return result;
         }
 
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs);
 
-        return response.result();
+        return result;
     }
 
 }

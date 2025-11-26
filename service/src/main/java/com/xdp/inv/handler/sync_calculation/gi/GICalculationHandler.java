@@ -3,9 +3,9 @@ package com.xdp.inv.handler.sync_calculation.gi;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
-import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -82,6 +82,7 @@ public class GICalculationHandler
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
         if (ObjectUtils.isEmpty(request)) return null;
 

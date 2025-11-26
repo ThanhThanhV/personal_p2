@@ -72,6 +72,7 @@ public class AdjustCalculationHandler
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
         InvHeaderDTO header = request.getHeader();
         List<InvTransactionDTO> invTransactions = request.getInvTransactions();
@@ -105,6 +106,7 @@ public class AdjustCalculationHandler
     }
 
     @Override
+    @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
