@@ -17,7 +17,6 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -52,7 +51,6 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
 
-    @Transactional(readOnly = true)
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
         integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
     }

@@ -13,6 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -32,6 +33,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
+
+    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     Set<Integer> checkApprovedStatuses = Set.of(
             ApplicationConstants.STATUS_REJECTED,

@@ -106,6 +106,7 @@ public class GRCalculationHandler
     }
 
     @Override
+    @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
