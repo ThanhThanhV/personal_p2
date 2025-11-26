@@ -129,14 +129,16 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             // Tinh tong
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-            // Luu InvHeader
-            connection.commit();
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
+
+            connection.commit();
+
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", GRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
+            // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
