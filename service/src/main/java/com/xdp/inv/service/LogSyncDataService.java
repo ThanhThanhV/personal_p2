@@ -22,7 +22,7 @@ public class LogSyncDataService {
     private final LogSyncDataRepo logSyncDataRepo;
     private final ObjectMapper objectMapper;
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
     public <H> LogSyncDataRecord<H> logProcess(RequestContext context,
                                                String code,
                                                String method,

@@ -175,7 +175,7 @@ public class GRCalculationHandler
             }
 
             if (!Objects.equals(unitBase, tranDTO.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
