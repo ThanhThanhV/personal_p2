@@ -176,10 +176,10 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
             // Luu InvHeader
-            // Xu ly subclass thuc hien them custom save logic
-            postPersist(context, connection, refResponse);
 
             connection.commit();
+            // Xu ly subclass thuc hien them custom save logic
+            postPersist(context, connection, refResponse);
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
