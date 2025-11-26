@@ -140,6 +140,9 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Xu ly tai khoan
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
+        // Process chi de thuc hien cap nhap vao DB du lieu thay doi, tao moi
+        refResponse.getProcessInvTransactionDTOMap().put(transaction.getId(), transaction);
+        // Inv nay thi gan lai de mang di tinh tong du lieu
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
     }
 
