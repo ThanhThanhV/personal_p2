@@ -12,7 +12,6 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
@@ -52,11 +51,10 @@ public class LotService {
     private final SupportService supportService;
 
     @Transactional
-    public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
-
+    public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
         if (Set.of(ApplicationConstants.TransactionType.TRN.name(), ApplicationConstants.TransactionType.ADJ.name())
                 .contains(invHeader.getTransaction())) {
-            return new InvHeaderRecord(invHeader, List.of(), List.of());
+            return;
         }
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
@@ -83,8 +81,6 @@ public class LotService {
         // Luu du lieu
         lotMasterRepo.saveAll(lotMasters);
         lotHistoryRepo.saveAll(histories);
-
-        return new InvHeaderRecord(invHeader, lotMasters, histories);
     }
 
     @Transactional

@@ -131,7 +131,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 headerDTO.getCode(),
                 "InvoiceAdjustSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
                 ApplicationConstants.STATE.APPROVED.name(),
-                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.ADJ.getValue(), request, false),
+                () -> getCalculationHandlerFactory().calculateSync(context, TransactionType.ADJ.getValue(), request, false),
                 false
         );
 

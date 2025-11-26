@@ -1,14 +1,12 @@
-package com.xdp.inv.strategy;
+package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 
-public interface CalculationStrategy<H> {
+public interface CalculationHandler<H> {
 
     String getType();
 

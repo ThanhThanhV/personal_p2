@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy.inv_header;
+package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -11,9 +11,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-public class InvHeaderValidator {
+public class CalculationValidator {
 
-    private InvHeaderValidator() {
+    private CalculationValidator() {
     }
 
     public static Map<String, Object> validate(

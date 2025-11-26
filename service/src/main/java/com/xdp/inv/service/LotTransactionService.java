@@ -3,11 +3,11 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
 import com.xdp.inv.dto.search.LotTransactionSearch;
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
@@ -60,7 +60,7 @@ public class LotTransactionService {
     final LotService lotService;
     final SiteService siteService;
     final WarehouseService warehouseService;
-    final CalculationStrategyFactory strategyFactory;
+    final CalculationHandlerFactory calculationHandlerFactory;
     final TenantManager tenantManager;
 
     @Autowired
@@ -73,7 +73,9 @@ public class LotTransactionService {
                                  LotService lotService,
                                  SiteService siteService,
                                  WarehouseService warehouseService,
-                                 CalculationStrategyFactory strategyFactory, TenantManager tenantManager) {
+                                 CalculationHandlerFactory calculationHandlerFactory,
+                                 TenantManager tenantManager
+    ) {
         this.invHeaderRepo = invHeaderRepo;
         this.lotTransactionRepo = lotTransactionRepo;
         this.customRepo = customRepo;
@@ -83,14 +85,14 @@ public class LotTransactionService {
         this.lotService = lotService;
         this.siteService = siteService;
         this.warehouseService = warehouseService;
-        this.strategyFactory = strategyFactory;
+        this.calculationHandlerFactory = calculationHandlerFactory;
         this.tenantManager = tenantManager;
     }
 
     @Transactional
     public Map<String, Object> testCalculate(RequestContext context, Long invHeaderId) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return strategyFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
+        return calculationHandlerFactory.calculate(context, invHeader.getTransaction(), invHeader.getStatus(), invHeader, true);
     }
 
     public Page<LotTransactionDTO> search(RequestContext context, LotTransactionSearch search, Pageable pageable) {

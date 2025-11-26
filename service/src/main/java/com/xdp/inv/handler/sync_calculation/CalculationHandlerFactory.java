@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy;
+package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
@@ -17,25 +17,25 @@ import java.util.stream.Collectors;
 
 @Component
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class CalculationStrategyFactory {
+public class CalculationHandlerFactory {
 
-    final Map<String, CalculationStrategy<?>> strategies;
+    final Map<String, CalculationHandler<?>> strategies;
 
-    public CalculationStrategyFactory(List<CalculationStrategy<?>> strategyList) {
+    public CalculationHandlerFactory(List<CalculationHandler<?>> strategyList) {
         this.strategies = strategyList.stream()
-                .collect(Collectors.toMap(CalculationStrategy::getType, s -> s));
+                .collect(Collectors.toMap(CalculationHandler::getType, s -> s));
     }
 
     @SuppressWarnings("unchecked")
     private <T> Map<String, Object> execute(
             String type,
-            Function<CalculationStrategy<T>, Map<String, Object>> action
+            Function<CalculationHandler<T>, Map<String, Object>> action
     ) {
         if (Objects.equals(type, ApplicationConstants.TransactionType.ADJ_IN.getValue())
                 || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
             type = type.split("-")[0];
         }
-        CalculationStrategy<T> strategy = (CalculationStrategy<T>) strategies.get(type);
+        CalculationHandler<T> strategy = (CalculationHandler<T>) strategies.get(type);
         if (ObjectUtils.isEmpty(strategy)) {
             throw new BusinessException("---> Unsupported type: " + type);
         }
