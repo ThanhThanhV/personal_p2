@@ -73,6 +73,7 @@ public class LogSyncDataService {
         return new LogSyncDataRecord<>(result, log);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public LogSyncDataRecord<Void> logProcessVoid(RequestContext context,
                                                   String headerCode,
                                                   String method,
