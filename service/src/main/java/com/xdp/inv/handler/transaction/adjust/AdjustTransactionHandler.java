@@ -172,12 +172,10 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             }
 
             // Tinh tong
-            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
             // Luu InvHeader
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
-
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
@@ -186,6 +184,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
