@@ -41,7 +41,7 @@ public class GrPoSyncHandler extends BaseSyncHandler {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
-            copyTransaction(context, headerDTO, transaction);
+            copyTransaction(context, headerDTO, transaction, false);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
