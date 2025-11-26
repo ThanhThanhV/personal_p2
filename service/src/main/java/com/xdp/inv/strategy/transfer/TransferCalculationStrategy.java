@@ -201,7 +201,9 @@ public class TransferCalculationStrategy
                 targetDTO.setCode(code);
                 targetDTO.setTransCode(invHeaderDTO.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
+                targetDTO.setSiteId(transferDTO.getSiteId());
                 targetDTO.setWarehouseId(transferDTO.getWarehouseId());
+                targetDTO.setLocationId(transferDTO.getLocationId());
                 targetDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
                 targetDTO.setNew(true);
             } else {
