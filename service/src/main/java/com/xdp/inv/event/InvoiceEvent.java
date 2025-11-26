@@ -13,7 +13,7 @@ import java.util.Map;
 @Component
 public class InvoiceEvent extends AbstractHandler<Map<String, Object>> {
 
-    private SyncTransactionService getGrTransactionService() {
+    private SyncTransactionService getSyncTransactionService() {
         return StaticContextAccessor.getBean(SyncTransactionService.class);
     }
 
@@ -25,7 +25,7 @@ public class InvoiceEvent extends AbstractHandler<Map<String, Object>> {
     @Override
     public Object process(EventRequest<Map<String, Object>> record) {
         log.info("---> InvoiceEvent.process() ---> Init...");
-        return getGrTransactionService().processSync(record);
+        return getSyncTransactionService().processSync(record);
     }
 
 }
