@@ -67,4 +67,26 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     void updateItemStock(@Param("companyId") Long companyId, @Param("goodsTypeId") Long goodsTypeId, @Param("stock") Boolean stock);
 
 
+    @Query(value = """
+    WITH RECURSIVE item_hierarchy AS (
+        SELECT i.id, i.company_id, i.type, i.parent_id, 1 AS level
+        FROM {h-schema}category i
+        WHERE i.company_id = :companyId 
+           AND (i.type = :type)
+           AND (i.parent_id IS NULL)
+           AND (i.status = 1)
+        UNION ALL
+        
+        SELECT child.id, child.company_id, child.type, child.parent_id, ih.level + 1
+        FROM {h-schema}category child
+        JOIN item_hierarchy ih ON child.parent_id = ih.id
+    )
+    SELECT i.*
+    FROM {h-schema}category i
+    JOIN item_hierarchy ih ON ih.id = i.id
+    WHERE ih.level = :level
+""", nativeQuery = true)
+    List<Category> findItemsByLevel(@Param("companyId") Long companyId,
+                                    @Param("type") String type,
+                                    @Param("level") Integer level);
 }

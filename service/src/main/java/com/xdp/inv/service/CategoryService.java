@@ -151,6 +151,11 @@ public class CategoryService {
         return repo.findByCompanyId(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
+    @Transactional(readOnly = true)
+    public List<Category> getByLevel(RequestContext context, String type, Integer level) {
+        return repo.findItemsByLevel(context.getCompanyId(), type, level);
+    }
+
     private void sendMd(RequestContext context, Category category, String action) {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
