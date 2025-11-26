@@ -73,24 +73,17 @@ public class GrPoSyncHandler extends BaseSyncHandler {
                 .build();
 
         // Xu ly chay vao luong phe duyet
-        LogSyncDataRecord<Map<String, Object>> response = logSyncDataService.logProcess(
-                context,
-                headerDTO.getCode(),
-                "GrPoSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
-                ApplicationConstants.STATE.APPROVED.name(),
-                () -> getCalculationHandlerFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
-                false
-        );
+        Map<String, Object> result = getCalculationHandlerFactory().calculateSync(context, TransactionType.GR.getValue(), request, false);
 
-        boolean isError = response.result().get("status").equals("error");
+        boolean isError = result.get("status").equals("error");
         if (isError) {
-            return response.result();
+            return result;
         }
 
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs);
 
-        return response.result();
+        return result;
     }
 
 }

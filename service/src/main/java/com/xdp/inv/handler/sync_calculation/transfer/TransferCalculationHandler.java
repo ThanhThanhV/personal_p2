@@ -11,7 +11,6 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -38,9 +37,6 @@ import java.util.function.BiConsumer;
 public class TransferCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
 
     @Override
     public String getType() {
@@ -299,11 +295,13 @@ public class TransferCalculationHandler
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
         return null;
     }
 
     @Override
+    @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
         return Map.of();
     }
