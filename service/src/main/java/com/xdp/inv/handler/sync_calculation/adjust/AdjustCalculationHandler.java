@@ -234,10 +234,9 @@ public class AdjustCalculationHandler
 
             // Dieu chinh So luong & Don gia
             double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity())
-                    .map(qty -> increase ? qty : -qty)
                     .orElse(0D);
 
-            double available = dto.getAvailable() + adjustQty;
+            double available = dto.getAvailable() + (adjustQty * (increase ? 1 : -1));
 
             if (available > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
                 dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
