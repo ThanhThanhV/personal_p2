@@ -1,10 +1,10 @@
-package com.xdp.inv.strategy.adjust;
+package com.xdp.inv.handler.sync_calculation.adjust;
 
-import com.xdp.inv.strategy.AbstractCalculationStrategy;
-import com.xdp.inv.strategy.CalculationResult;
-import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationResult;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -30,9 +30,9 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class AdjustCalculationStrategy
-        extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeaderDTO> {
+public class AdjustCalculationHandler
+        extends AbstractCalculationHandler
+        implements CalculationHandler<InvHeaderDTO> {
 
     @Override
     public String getType() {
@@ -42,7 +42,7 @@ public class AdjustCalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -78,7 +78,7 @@ public class AdjustCalculationStrategy
         List<InvAccountingDTO> invAccountings = request.getInvAccountings();
         List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
 
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -251,18 +251,18 @@ public class AdjustCalculationStrategy
             processLotMasters.add(dto);
 
             // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
-            LotHistoryDTO newHistoryDTO = InvHeaderBusiness.buildLotHistory(dto, header, command, increase);
+            LotHistoryDTO newHistoryDTO = CalculationBusiness.buildLotHistory(dto, header, command, increase);
             newHistoryDTO.setQuantity(available);
             newHistoryDTO.setTotalAmount(BigDecimal.valueOf(newHistoryDTO.getQuantity() * newHistoryDTO.getUnitCost()));
             processLotHistories.add(newHistoryDTO);
 
             // Tao ra Lich su cu se bi Giam
-            LotHistoryDTO oldHistoryDTO = InvHeaderBusiness.buildLotHistory(oldDTO, header, command, false);
+            LotHistoryDTO oldHistoryDTO = CalculationBusiness.buildLotHistory(oldDTO, header, command, false);
             processLotHistories.add(oldHistoryDTO);
 
             // Xu ly ItemWarehouse
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
@@ -278,7 +278,7 @@ public class AdjustCalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,

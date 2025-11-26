@@ -1,16 +1,15 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.api.SharedItemWarehouseAPI;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -49,8 +48,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected SharedGrTransactionAPI sharedGrTransactionAPI;
 
-    protected CalculationStrategyFactory getCalculationStrategyFactory() {
-        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    protected CalculationHandlerFactory getCalculationHandlerFactory() {
+        return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
 
     @Transactional(readOnly = true)

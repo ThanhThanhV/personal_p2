@@ -132,7 +132,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 headerDTO.getCode(),
                 "GiRetSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
                 ApplicationConstants.STATE.APPROVED.name(),
-                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GI.getValue(), request, false),
+                () -> getCalculationHandlerFactory().calculateSync(context, TransactionType.GI.getValue(), request, false),
                 false
         );
 

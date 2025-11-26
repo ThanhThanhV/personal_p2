@@ -1,11 +1,11 @@
-package com.xdp.inv.strategy.gi;
+package com.xdp.inv.handler.sync_calculation.gi;
 
-import com.xdp.inv.strategy.AbstractCalculationStrategy;
-import com.xdp.inv.strategy.CalculationResult;
-import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.gr.GRCalculationStrategy;
-import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationResult;
+import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -34,9 +34,9 @@ import java.util.*;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class GICalculationStrategy
-        extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeaderDTO> {
+public class GICalculationHandler
+        extends AbstractCalculationHandler
+        implements CalculationHandler<InvHeaderDTO> {
 
     @Override
     public String getType() {
@@ -46,7 +46,7 @@ public class GICalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -90,7 +90,7 @@ public class GICalculationStrategy
         List<InvAccountingDTO> invAccountings = request.getInvAccountings();
         List<LotTransactionDTO> lotTransactions = request.getLotTransactions();
 
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -118,7 +118,7 @@ public class GICalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(
+        Map<String, Object> result = CalculationValidator.validate(
                 invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
         );
 
@@ -204,7 +204,7 @@ public class GICalculationStrategy
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GICalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", GICalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
@@ -309,7 +309,7 @@ public class GICalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOSiteGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteForGI(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteForGI(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,
@@ -337,7 +337,7 @@ public class GICalculationStrategy
             // Dong bo tu ben khac khong can xu ly Warehouse
             if (isSync) {
                 for (LotTransactionDTO dto : listDTO) {
-                    InvHeaderBusiness.processTransactionDTO(
+                    CalculationBusiness.processTransactionDTO(
                             dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
                             processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                     );
@@ -350,12 +350,12 @@ public class GICalculationStrategy
                 }
 
                 // Tao ra lich su truoc khi thay doi
-                processItemWarehouseHistories.add(InvHeaderBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
+                processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
 
                 double totalQty = 0D;
                 for (LotTransactionDTO dto : listDTO) {
                     totalQty += Optional.ofNullable(dto.getQuantity()).orElse(0D);
-                    InvHeaderBusiness.processTransactionDTO(
+                    CalculationBusiness.processTransactionDTO(
                             dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
                             processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                     );
@@ -366,7 +366,7 @@ public class GICalculationStrategy
                 itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
 
                 // Tao ra lich su sau khi thay doi
-                processItemWarehouseHistories.add(InvHeaderBusiness.buildItemWarehouseHistory(itemWarehouseDTO, false));
+                processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, false));
 
                 // Gan lai du lieu duoc cap nhap
                 itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
@@ -459,7 +459,7 @@ public class GICalculationStrategy
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);

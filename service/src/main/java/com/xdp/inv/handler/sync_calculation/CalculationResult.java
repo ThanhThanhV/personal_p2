@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy;
+package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;

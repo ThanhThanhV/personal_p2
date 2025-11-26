@@ -1,10 +1,10 @@
-package com.xdp.inv.strategy.gr;
+package com.xdp.inv.handler.sync_calculation.gr;
 
-import com.xdp.inv.strategy.AbstractCalculationStrategy;
-import com.xdp.inv.strategy.CalculationResult;
-import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationResult;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -32,9 +32,9 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class GRCalculationStrategy
-        extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeaderDTO> {
+public class GRCalculationHandler
+        extends AbstractCalculationHandler
+        implements CalculationHandler<InvHeaderDTO> {
 
     @Override
     public String getType() {
@@ -44,7 +44,7 @@ public class GRCalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -81,7 +81,7 @@ public class GRCalculationStrategy
         List<InvTransactionDTO> invTransactions = request.getInvTransactions();
         List<InvAccountingDTO> invAccountings = request.getInvAccountings();
 
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -158,7 +158,7 @@ public class GRCalculationStrategy
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
-            LotMasterDTO lotMasterDTO = InvHeaderBusiness.buildLotMasterDTO(tranDTO, lotCode);
+            LotMasterDTO lotMasterDTO = CalculationBusiness.buildLotMasterDTO(tranDTO, lotCode);
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
@@ -189,7 +189,7 @@ public class GRCalculationStrategy
 
             lotMasterDTO.setInvHeaderId(header.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, header,
+            processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, header,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = isCompany
@@ -222,7 +222,7 @@ public class GRCalculationStrategy
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
             String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
                     key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
@@ -239,7 +239,7 @@ public class GRCalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,

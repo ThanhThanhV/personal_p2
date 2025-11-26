@@ -78,7 +78,7 @@ public class GrPoSyncHandler extends BaseSyncHandler {
                 headerDTO.getCode(),
                 "GrPoSyncHandler ---> processSync() ---> getCalculationStrategyFactory() ---> calculateSync()",
                 ApplicationConstants.STATE.APPROVED.name(),
-                () -> getCalculationStrategyFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
+                () -> getCalculationHandlerFactory().calculateSync(context, TransactionType.GR.getValue(), request, false),
                 false
         );
 

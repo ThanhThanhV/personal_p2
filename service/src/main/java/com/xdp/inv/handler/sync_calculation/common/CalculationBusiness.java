@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy.inv_header;
+package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
@@ -17,7 +17,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 
-public class InvHeaderBusiness {
+public class CalculationBusiness {
 
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
@@ -601,7 +601,7 @@ public class InvHeaderBusiness {
             double deduct = Math.min(available, remainQty);
 
             // Giam truoc
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
+            processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.DECREASE.name(), false));
 
             // Cap nhap Lot
@@ -612,7 +612,7 @@ public class InvHeaderBusiness {
             remainQty -= deduct;
 
             // Tang sau
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
+            processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             // Cap nhap lai map de luu
