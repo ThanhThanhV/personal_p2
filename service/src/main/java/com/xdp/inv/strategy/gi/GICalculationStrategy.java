@@ -62,10 +62,16 @@ public class GICalculationStrategy
 
         if (lotTransactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(
-                context, header, lotTransactions, validate, false, isThrow
-        );
-        result.setInvTransactions(invTransactions);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(invTransactions)
+                .lotTransactions(lotTransactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, false, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -90,11 +96,17 @@ public class GICalculationStrategy
 
         if (lotTransactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(
-                context, header, lotTransactions, validate, true, isThrow
-        );
-        result.setInvTransactions(invTransactions);
-        result.setInvAccountings(invAccountings);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(invTransactions)
+                .invAccountings(invAccountings)
+                .lotTransactions(lotTransactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, true, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -201,19 +213,24 @@ public class GICalculationStrategy
         return result;
     }
 
-    private CalculationResult processCalculation(
+    private void processCalculation(
             RequestContext context,
             InvHeaderDTO header,
-            List<LotTransactionDTO> lotTransactions,
-            Map<String, Object> validate,
+            CalculationResult result,
             boolean isSync,
             boolean isThrow
     ) {
-        CalculationResult calculationResult = CalculationResult.builder().build();
+        if (ObjectUtils.isEmpty(result)) {
+            return;
+        }
+
+        Map<String, Object> validate = result.getValidate();
+        List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
 
         if (ObjectUtils.isEmpty(lotTransactions)) {
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -286,8 +303,8 @@ public class GICalculationStrategy
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            result.setValidate(validate);
+            return;
         }
 
         // Xu ly InvTransaction de tinh gia trung binh
@@ -358,8 +375,8 @@ public class GICalculationStrategy
 
         boolean isError = validate.get("status").equals("error");
         if (isError) {
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            result.setValidate(validate);
+            return;
         }
 
         // Du lieu LotMaster can xu ly
@@ -368,21 +385,19 @@ public class GICalculationStrategy
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
-        return CalculationResult.builder()
-                .validate(validate)
-                .itemWarehouses(processItemWarehouses)
-                .itemWarehouseHistories(processItemWarehouseHistories)
-                .itemSites(processItemSites)
-                .itemSiteHistories(processItemSiteHistories)
-                .lots(processLotMasters)
-                .lotHistories(processLotHistories)
-                .lotTransactions(lotTransactions)
-                .build();
+        result.setValidate(validate);
+        result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseHistories(processItemWarehouseHistories);
+        result.setItemSites(processItemSites);
+        result.setItemSiteHistories(processItemSiteHistories);
+        result.setLots(processLotMasters);
+        result.setLotHistories(processLotHistories);
+        result.setLotTransactions(lotTransactions);
     }
 
     protected void saveBatchAll(
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
@@ -427,7 +442,7 @@ public class GICalculationStrategy
                         connection, context
                 );
 
-                invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+                invHeaderCustomRepo.processSave(connection, context, header);
             } else {
                 CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
                         c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
@@ -439,7 +454,7 @@ public class GICalculationStrategy
                         connection, context
                 );
 
-                invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+                invHeaderCustomRepo.updateStatus(connection, context, header);
             }
 
             connection.commit();

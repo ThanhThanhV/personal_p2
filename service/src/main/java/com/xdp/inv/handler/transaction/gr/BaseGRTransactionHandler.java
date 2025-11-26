@@ -9,6 +9,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.TransactionTotalDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -90,7 +91,8 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
+        List<InvTransactionDTO> processTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
         Connection connection = null;
         DataSource dataSource = null;
@@ -114,19 +116,19 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             }
 
             // Xu ly luu Inv Transaction
-            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
+            if (ObjectUtils.isNotEmpty(processTransactionDTOs)) {
                 CommonUtils.saveBatch(
                         InvTransactionDTO.class.getSimpleName(),
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
+                        processTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, processTransactionDTOs),
                         connection,
                         context
                 );
             }
 
             // Tinh tong
-//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
             // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);

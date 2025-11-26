@@ -30,6 +30,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     Long invTransactionId;
 
+    Long invTransactionRefId;
+
     Long index;
 
     Long itemId;
@@ -83,6 +85,37 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public void updateAvailable(LotMasterDTO update) {
         this.available = update.getAvailable();
+    }
+
+    public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
+                        Long invTransactionRefId, Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
+                        Date expiredDate, Long locationId, String locationCode, Double quantity, Double available, String unit,
+                        Double unitCost, BigDecimal totalAmount, String description,
+                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.transCode = transCode;
+        this.type = type;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.invTransactionRefId = invTransactionRefId;
+        this.index = index;
+        this.itemCode = itemCode;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.receiverDate = receiverDate;
+        this.expiredDate = expiredDate;
+        this.locationId = locationId;
+        this.locationCode = locationCode;
+        this.quantity = quantity;
+        this.available = available;
+        this.unit = unit;
+        this.unitCost = unitCost;
+        this.totalAmount = totalAmount;
+        this.description = description;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,

@@ -854,7 +854,7 @@ public class LotService {
 
     public double processUpdateLot(
             RequestContext context,
-            InvTransactionDTO invTransactionDTO,
+            InvTransactionDTO invTransaction,
             String pricingMethod,
             String baseUnit,
             double baseQuantity,
@@ -863,17 +863,17 @@ public class LotService {
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<Long, LotTransactionDTO> lotTransactionDTOByMap
     ) {
-        invTransactionDTO.setHeaderId(invHeader.getId());
-        invTransactionDTO.setHeaderCode(invHeader.getCode());
+        invTransaction.setHeaderId(invHeader.getId());
+        invTransaction.setHeaderCode(invHeader.getCode());
 
         double remainQuantity = baseQuantity;
 
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
                 .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), invTransactionDTO.getItemId())
-                        && Objects.equals(lot.getSiteId(), invTransactionDTO.getSiteId())
-                        && Objects.equals(lot.getWarehouseId(), invTransactionDTO.getWarehouseId()))
+                        && Objects.equals(lot.getItemId(), invTransaction.getItemId())
+                        && Objects.equals(lot.getSiteId(), invTransaction.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), invTransaction.getWarehouseId()))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -908,16 +908,16 @@ public class LotService {
 
             remainQuantity -= deduct;
 
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransactionDTO, lot, deduct);
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lot, deduct);
             lotTransactionDTO.setUnitBase(baseUnit);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransactionDTO.setLotId(lot.getId());
+            invTransaction.setLotId(lot.getId());
 
             totalAmount += lot.getUnitCost() * deduct;
         }
 
-        invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
 
         return remainQuantity;
     }
@@ -1125,8 +1125,8 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public List<LotMasterDTO> getLotMasterByRefIds(RequestContext context, Set<Long> refIds) {
-        return lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds).toList();
+    public Stream<LotMasterDTO> getLotMasterByRefIds(RequestContext context, Set<Long> refIds) {
+        return lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds);
     }
 
     @Transactional(readOnly = true)

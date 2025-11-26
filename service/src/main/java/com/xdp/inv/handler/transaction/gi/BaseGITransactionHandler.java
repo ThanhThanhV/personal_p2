@@ -101,7 +101,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
+        List<InvTransactionDTO> processTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
@@ -127,11 +128,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 invAccountingCustomRepo.processSaveAll(connection, context, refResponse.getInvAccountingDTOs());
             }
 
-            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
+            if (ObjectUtils.isNotEmpty(processTransactionDTOs)) {
                 CommonUtils.saveBatch(
                         "InvTransactionDTO",
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
+                        processTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, processTransactionDTOs),
                         connection,
                         context
                 );
@@ -158,8 +159,9 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             }
 
             // Tinh tong
-//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
             // Luu InvHeader
             invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 

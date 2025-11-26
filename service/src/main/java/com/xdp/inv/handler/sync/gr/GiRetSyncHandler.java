@@ -60,7 +60,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction);
+            copyTransaction(context, headerDTO, transaction, false);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
@@ -80,7 +80,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
                         : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds);
+        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds).toList();
         // List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 

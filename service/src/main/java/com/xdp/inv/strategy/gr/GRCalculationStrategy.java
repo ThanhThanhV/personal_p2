@@ -54,7 +54,15 @@ public class GRCalculationStrategy
 
         if (transactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(transactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, false, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -79,8 +87,16 @@ public class GRCalculationStrategy
 
         if (invTransactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, invTransactions, validate, isThrow);
-        result.setInvAccountings(invAccountings);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(invTransactions)
+                .invAccountings(invAccountings)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, true, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -94,18 +110,24 @@ public class GRCalculationStrategy
         return Map.of();
     }
 
-    private CalculationResult processCalculation(
+    private void processCalculation(
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
-            List<InvTransactionDTO> invTransactions,
-            Map<String, Object> validate,
+            InvHeaderDTO header,
+            CalculationResult result,
+            boolean isSync,
             boolean isThrow
     ) {
-        CalculationResult calculationResult = CalculationResult.builder().build();
+        if (ObjectUtils.isEmpty(result)) {
+            return;
+        }
+
+        Map<String, Object> validate = result.getValidate();
+        List<InvTransactionDTO> invTransactions = result.getInvTransactions();
 
         if (ObjectUtils.isEmpty(invTransactions)) {
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -125,11 +147,6 @@ public class GRCalculationStrategy
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-
-        if (invTransactions.isEmpty()) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            return calculationResult;
-        }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
@@ -170,9 +187,9 @@ public class GRCalculationStrategy
                 tranDTO.setUnitCost(amount);
             }
 
-            lotMasterDTO.setInvHeaderId(invHeaderDTO.getId());
+            lotMasterDTO.setInvHeaderId(header.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
+            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, header,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = isCompany
@@ -237,27 +254,25 @@ public class GRCalculationStrategy
 
         boolean isError = validate.get("status").equals("error");
         if (isError) {
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            result.setValidate(validate);
+            return;
         }
 
-        return CalculationResult.builder()
-                .validate(validate)
-                .itemWarehouses(processItemWarehouses)
-                .itemWarehouseHistories(processItemWarehouseHistories)
-                .itemSites(processItemSites)
-                .itemSiteHistories(processItemSiteHistories)
-                .lots(processLotMasters)
-                .lotHistories(processLotHistories)
-                .invTransactions(invTransactions)
-                .build();
+        result.setValidate(validate);
+        result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseHistories(processItemWarehouseHistories);
+        result.setItemSites(processItemSites);
+        result.setItemSiteHistories(processItemSiteHistories);
+        result.setLots(processLotMasters);
+        result.setLotHistories(processLotHistories);
+        result.setInvTransactions(invTransactions);
     }
 
     @Override
     public void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
@@ -272,14 +287,14 @@ public class GRCalculationStrategy
                     connection, context
             );
 
-            invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+            invHeaderCustomRepo.processSave(connection, context, header);
         } else {
             CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                     c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
                     connection, context
             );
 
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
     }
 

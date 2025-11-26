@@ -41,7 +41,7 @@ public class GrPoSyncHandler extends BaseSyncHandler {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
-            copyTransaction(context, headerDTO, transaction);
+            copyTransaction(context, headerDTO, transaction, false);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
@@ -60,6 +60,7 @@ public class GrPoSyncHandler extends BaseSyncHandler {
 
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
+            transaction.setShelfLife(itemDTO.getShelfLife());
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

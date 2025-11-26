@@ -125,7 +125,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     public static LotTransactionDTO create(
             RequestContext context, Long invHeaderId, String transCode,
-            InvTransactionDTO invTransactionDTO, LotMasterDTO lotMasterDTO, Double quantity
+            InvTransactionDTO invTransaction, LotMasterDTO lotMasterDTO, Double quantity
     ) {
         return LotTransactionDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -135,14 +135,14 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .invHeaderId(invHeaderId)
-                .invTransactionId(invTransactionDTO.getId())
+                .invTransactionId(invTransaction.getId())
                 .transCode(transCode)
-                .itemId(invTransactionDTO.getItemId())
-                .siteId(invTransactionDTO.getSiteId())
-                .warehouseId(invTransactionDTO.getWarehouseId())
+                .itemId(invTransaction.getItemId())
+                .siteId(invTransaction.getSiteId())
+                .warehouseId(invTransaction.getWarehouseId())
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
-                .unitCost(lotMasterDTO.getUnitCost())
+                .unitCost(invTransaction.getUnitCost())
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)

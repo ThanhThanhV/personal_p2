@@ -198,6 +198,7 @@ public class InvHeaderBusiness {
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GR");
 
             // Update available
             double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
@@ -302,6 +303,7 @@ public class InvHeaderBusiness {
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> ADJUST, TYPE: " + increase);
 
             // Update available
             double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
@@ -510,6 +512,7 @@ public class InvHeaderBusiness {
             Long siteId = Long.valueOf(Objects.requireNonNull(StringUtils.getPart(itemSiteKey, 2)));
             ItemSite itemSite = ItemSite.of(context, siteId, itemId, unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
 
             // Update available
             double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemSiteKey, 0D);

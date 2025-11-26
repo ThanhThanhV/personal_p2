@@ -50,6 +50,8 @@ public class ItemSite extends PersistableEntity<Long> {
 
     String type; // Type từ lot (available, po, so, etc.)
 
+    String description;
+
     public static ItemSite of(RequestContext context, Long siteId, Long itemId) {
         return ItemSite.builder()
                 .companyId(context.getCompanyId())
