@@ -50,6 +50,7 @@ public class LogSyncDataService {
 
         } catch (Exception e) {
             hasError = true;
+            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
             log.setState(LogSyncDataStatus.ERROR.name());
             log.setMessageError(e.getMessage());
             log.setStackTrace(ExceptionUtils.getStackTrace(e));
@@ -61,7 +62,6 @@ public class LogSyncDataService {
             log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
             log.setModifiedDate(end);
             log.setUpdateBy(context.getRequester());
-            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
 
             if (!hasError) {
                 log.setState(LogSyncDataStatus.SUCCESS.name());
