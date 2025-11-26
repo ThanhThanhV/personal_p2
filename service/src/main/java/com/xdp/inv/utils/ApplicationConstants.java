@@ -125,13 +125,25 @@ public class ApplicationConstants extends Constants {
         IN
     }
 
-    /**
-     * ADJ - Điều chỉnh
-     * ADJ-IN  - Nhập kho điều chỉnh (Điều chỉnh tăng)
-     * ADJ-OUT - Xuất  kho điều chỉnh (Điều chỉnh giảm)
-     */
-    public enum ADJ {
-        IN, OUT
+    @Getter
+    public enum AdjustType {
+        DIRECT("DIRECT"),
+        INVOICE("INVOICE");
+
+        private final String value;
+
+        AdjustType(String value) {
+            this.value = value;
+        }
+
+        public static AdjustType fromValue(String value) {
+            for (AdjustType adjustType : AdjustType.values()) {
+                if (adjustType.getValue().equalsIgnoreCase(value)) {
+                    return adjustType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Adjust Type cho giá trị: " + value);
+        }
     }
 
     @Getter
@@ -222,7 +234,6 @@ public class ApplicationConstants extends Constants {
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
     }
-
 
     public enum Command {
         INCREASE, DECREASE
@@ -556,7 +567,6 @@ public class ApplicationConstants extends Constants {
         warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
         warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
         warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
-
 
 
         warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),

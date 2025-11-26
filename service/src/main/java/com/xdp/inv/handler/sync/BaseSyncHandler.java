@@ -74,9 +74,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         if (!keepRef) {
             transaction.setRefId(transaction.getId());
             transaction.setRefCode(transaction.getCode());
-            transaction.setRefHeaderCode(null);
         }
 
+        transaction.setRefHeaderCode(header.getCode());
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setCode(null);
         transaction.setInvHeaderId(header.getId());

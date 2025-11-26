@@ -99,7 +99,7 @@ public class AdjustCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        super.saveBatchAll(context, header, result, false);
+        // super.saveBatchAll(context, header, result, false);
 
         return validate;
     }
@@ -130,6 +130,7 @@ public class AdjustCalculationHandler
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        boolean allowAdjust = Set.of(ApplicationConstants.AdjustType.DIRECT.getValue(), ApplicationConstants.AdjustType.INVOICE.getValue()).contains(header.getType());
 
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
@@ -261,8 +262,9 @@ public class AdjustCalculationHandler
             processLotHistories.add(oldHistoryDTO);
 
             // Xu ly ItemWarehouse
+            double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
             String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false);
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, adjustQuantity, itemWareHouseDTOByMap, processItemWarehouseHistories, increase);
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
