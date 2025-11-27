@@ -3,7 +3,6 @@ package com.xdp.inv.repository;
 import com.xdp.inv.dto.response.ItemStatisticResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
-import com.xdp.inv.dto.response.StandardCostResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -144,12 +143,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it 
+            FROM Item it
+            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.status = 1)
             ORDER BY it.createDate DESC
