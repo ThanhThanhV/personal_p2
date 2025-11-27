@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
@@ -11,6 +12,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +48,35 @@ public class LotController {
         try {
             lotService.createLotsFromInvHeader(RequestContext.of(companyId, requester), invHeaderId);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("/{id}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> update(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable Long id,
+            @Parameter(description = "Payload DTO") @RequestBody LotMasterDTO dto
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.update(RequestContext.of(cid, uid), id, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/{id}")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getById(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.getById(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
