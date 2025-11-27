@@ -848,6 +848,56 @@ public class LotService {
         return result;
     }
 
+    public double processUpdateLotForInvoice(
+            RequestContext context,
+            InvTransactionDTO invTransaction,
+            String baseUnit,
+            double baseQuantity,
+            InvHeaderDTO invHeader,
+            Map<Long, LotMasterDTO> lotMasterDTOByMap,
+            Map<Long, LotTransactionDTO> lotTransactionDTOByMap
+    ) {
+        invTransaction.setHeaderId(invHeader.getId());
+        invTransaction.setHeaderCode(invHeader.getCode());
+
+        double remainQuantity = baseQuantity;
+
+        if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
+            return -1;
+        }
+
+        LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
+        if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
+            return -1;
+        }
+
+        double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
+        if (currentAvailable <= 0) {
+            return 1;
+        }
+
+        double deduct = Math.min(currentAvailable, remainQuantity);
+
+        double currentUnitCost = lotMasterDTO.getUnitCost();
+        lotMasterDTO.setUnitCost(currentUnitCost + invTransaction.getUnitCost());
+
+        // Cap nhap lot
+        double newAvailable = currentAvailable - deduct;
+        lotMasterDTO.setAvailable(newAvailable);
+
+        remainQuantity -= deduct;
+
+        LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
+        );
+        lotTransactionDTO.setUnitBase(baseUnit);
+        lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+        invTransaction.setLotId(lotMasterDTO.getId());
+
+        return remainQuantity;
+    }
+
     public double processUpdateLot(
             RequestContext context,
             InvTransactionDTO invTransaction,

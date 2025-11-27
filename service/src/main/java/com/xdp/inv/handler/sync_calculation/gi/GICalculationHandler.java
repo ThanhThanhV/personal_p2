@@ -268,17 +268,21 @@ public class GICalculationHandler
                 tranDTO.setQuantity(baseQuantity);
             }
 
-            String itemSiteKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId());
             String itemWarehouseKey = StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId());
-
-            // Gom group theo key
-            lotTransactionDTOSiteGroupByMap
-                    .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
-                    .add(tranDTO);
 
             // Gom group theo key
             lotTransactionDTOWareshouseGroupByMap
                     .computeIfAbsent(itemWarehouseKey, k -> new ArrayList<>())
+                    .add(tranDTO);
+
+            // Group by unit + itemId + siteId
+            String itemSiteKey = isCompany
+                    ? StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), 0)
+                    : StringUtils.buildMultiKey(tranDTO.getUnit(), tranDTO.getItemId(), tranDTO.getSiteId());
+
+            // Gom group theo key
+            lotTransactionDTOSiteGroupByMap
+                    .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
                     .add(tranDTO);
 
             // Lay pricing method
