@@ -118,9 +118,9 @@ public class GICalculationHandler
 
     @Override
     @Transactional
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         Map<String, Object> result = CalculationValidator.validate(
-                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
+                header, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
         );
 
         // Lay danh sach va Map Item tu LotTransaction
@@ -132,7 +132,7 @@ public class GICalculationHandler
 
         // Lay danh sach LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), invHeaderDTO.getId())
+                .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
         if (lotTransactions.isEmpty()) {

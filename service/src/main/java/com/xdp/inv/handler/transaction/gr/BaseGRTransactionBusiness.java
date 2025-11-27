@@ -126,9 +126,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
-        BigDecimal totalAmount = BigDecimal.valueOf(transaction.getQuantity())
-                .multiply(BigDecimal.valueOf(transaction.getUnitCost()));
-        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

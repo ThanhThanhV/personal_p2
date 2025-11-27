@@ -212,10 +212,11 @@ public class InvAuditController {
     ResponseEntity<?> cancelRequest(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Status") @RequestParam(value = "status", required = false) Integer status,
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(RequestContext.of(cid, uid), request));
+            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(RequestContext.of(cid, uid), request, status));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
