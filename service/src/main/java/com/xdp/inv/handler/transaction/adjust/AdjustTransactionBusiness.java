@@ -17,6 +17,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -140,11 +141,44 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Xu ly tai khoan
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
+        // Xu lu so tien
+        LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        calculateAmounts(transaction, currentLotMasterDTO);
+
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
         refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
+    }
+
+    public static void calculateAmounts(InvTransactionDTO transaction, LotMasterDTO lotMasterDTO) {
+        if (ObjectUtils.isEmpty(transaction) || ObjectUtils.isEmpty(lotMasterDTO)) {
+            return;
+        }
+
+        // Lay thong tin goc
+        Double originAvailable = lotMasterDTO.getAvailable(); // So luong ton
+        Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(transaction.getQuantity() * originUnitCost);
+
+        // Don gia moi chenh lech
+        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(transaction.getUnitCost() - originUnitCost));
+
+        // So luong nhap moi
+        double newQuantity = originAvailable + transaction.getQuantity();
+
+        // Gia tri chenh lech
+        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity));
+
+        // Tong gia tri
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
+
+        // Gan vao transaction
+        transaction.setAdjustDiffAmount(adjustDiffAmount);
+        transaction.setTotalAmount(totalAmount);
     }
 
 }
