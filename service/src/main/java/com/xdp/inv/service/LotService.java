@@ -17,6 +17,7 @@ import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -49,6 +50,19 @@ public class LotService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+
+    public LotMaster getById(RequestContext context, Long id) {
+        return lotMasterRepo.getById(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+    }
+
+    @Transactional
+    public LotMaster update(RequestContext context, Long id, LotMasterDTO dto) {
+        LotMaster entity = getById(context, id);
+        entity.update(context, dto);
+
+        return lotMasterRepo.save(entity);
+    }
 
     @Transactional
     public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
