@@ -115,7 +115,6 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
-        List<InvTransactionDTO> processTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
@@ -141,11 +140,11 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
                 invAccountingCustomRepo.processSaveAll(connection, context, refResponse.getInvAccountingDTOs());
             }
 
-            if (ObjectUtils.isNotEmpty(processTransactionDTOs)) {
+            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 CommonUtils.saveBatch(
                         "InvTransactionDTO",
-                        processTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, processTransactionDTOs),
+                        invTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
                         connection,
                         context
                 );
@@ -174,8 +173,10 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             // Tinh tong
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);

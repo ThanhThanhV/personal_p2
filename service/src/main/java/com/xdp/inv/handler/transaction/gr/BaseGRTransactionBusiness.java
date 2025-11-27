@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -121,10 +122,13 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 
-        // Process chi de thuc hien cap nhap vao DB du lieu thay doi, tao moi
-        refResponse.getProcessInvTransactionDTOMap().put(transaction.getId(), transaction);
-        // Inv nay thi gan lai de mang di tinh tong du lieu
+        // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+
+        // Cong lai so tien
+        BigDecimal totalAmount = BigDecimal.valueOf(transaction.getQuantity())
+                .multiply(BigDecimal.valueOf(transaction.getUnitCost()));
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

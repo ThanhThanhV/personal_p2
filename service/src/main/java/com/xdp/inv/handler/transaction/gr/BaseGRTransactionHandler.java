@@ -91,7 +91,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> processTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
         Connection connection = null;
@@ -116,11 +115,11 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             }
 
             // Xu ly luu Inv Transaction
-            if (ObjectUtils.isNotEmpty(processTransactionDTOs)) {
+            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 CommonUtils.saveBatch(
                         InvTransactionDTO.class.getSimpleName(),
-                        processTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, processTransactionDTOs),
+                        invTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
                         connection,
                         context
                 );
@@ -129,11 +128,11 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             // Tinh tong
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
             connection.commit();
-
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", GRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
