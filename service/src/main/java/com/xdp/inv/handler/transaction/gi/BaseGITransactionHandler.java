@@ -102,7 +102,6 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
-        List<InvTransactionDTO> processTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
@@ -128,11 +127,11 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                 invAccountingCustomRepo.processSaveAll(connection, context, refResponse.getInvAccountingDTOs());
             }
 
-            if (ObjectUtils.isNotEmpty(processTransactionDTOs)) {
+            if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
                 CommonUtils.saveBatch(
                         "InvTransactionDTO",
-                        processTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, processTransactionDTOs),
+                        invTransactionDTOs.size(),
+                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
                         connection,
                         context
                 );
