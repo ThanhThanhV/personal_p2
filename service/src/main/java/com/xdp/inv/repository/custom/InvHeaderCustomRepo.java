@@ -9,6 +9,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -21,10 +22,10 @@ import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -144,6 +145,61 @@ public class InvHeaderCustomRepo {
         preparedStatement.setObject(13, dto.getDescription());
         preparedStatement.setObject(14, context.getCompanyId());
         preparedStatement.setObject(15, dto.getId());
+    }
+
+    public void updateTotalAmount(Connection connection,
+                                  RequestContext context,
+                                  Long invHeaderId,
+                                  Set<Long> transactionIds,
+                                  BigDecimal newTotalAmount
+    ) throws SQLException {
+
+        String sql = """
+                WITH total_other AS (
+                    SELECT COALESCE(SUM(t.quantity * t.unit_cost), 0) AS total
+                    FROM {db_schema}.inv_transaction t
+                    WHERE t.inv_header_id = ?
+                      AND t.company_id = ?
+                      AND (
+                            ? IS NULL
+                            OR t.id NOT IN (SELECT unnest(?))
+                      )
+                )
+                UPDATE {db_schema}.inv_header h
+                SET total_amount = total_other.total + ?,
+                    modified_date = NOW(),
+                    update_by = ?,
+                    version = h.version + 1
+                FROM total_other
+                WHERE h.id = ?
+                  AND h.company_id = ?;
+                """;
+
+        sql = sql.replace("{db_schema}", dbSchema);
+
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+
+            ps.setLong(1, invHeaderId);
+            ps.setLong(2, context.getCompanyId());
+
+            // transactionIds array
+            if (ObjectUtils.isEmpty(transactionIds)) {
+                ps.setNull(3, Types.ARRAY);
+                ps.setNull(4, Types.ARRAY);
+            } else {
+                Array arr = connection.createArrayOf("bigint",
+                        transactionIds.toArray(new Long[0]));
+                ps.setArray(3, arr);
+                ps.setArray(4, arr);
+            }
+
+            ps.setDouble(5, newTotalAmount.doubleValue());
+            ps.setString(6, context.getRequester());
+            ps.setLong(7, invHeaderId);
+            ps.setLong(8, context.getCompanyId());
+
+            ps.executeUpdate();
+        }
     }
 
     public void updateFields(

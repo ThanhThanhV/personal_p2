@@ -5,6 +5,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -76,5 +77,8 @@ public class RefTransactionResponse {
 
     @Builder.Default
     Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
+
+    @Builder.Default
+    BigDecimal totalAmount = BigDecimal.ZERO;
 
 }

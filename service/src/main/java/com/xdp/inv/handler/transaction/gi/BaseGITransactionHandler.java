@@ -162,11 +162,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
-
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
-            connection.commit();
 
+            connection.commit();
         } catch (Exception e) {
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());

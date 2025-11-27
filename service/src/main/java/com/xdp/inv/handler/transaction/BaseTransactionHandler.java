@@ -202,7 +202,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
                             });
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, invHeader.getId(), deleteIds), IO_POOL)
+                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds), IO_POOL)
                             .exceptionally(e -> {
                                 log.error("---> Error fetching Inv Transaction : " + e.getMessage());
                                 return new HashMap<>();
