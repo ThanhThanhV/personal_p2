@@ -207,5 +207,23 @@ public class CategoryController {
         }
     }
 
+    @GetMapping("/by-level/{type}")
+    @Operation(summary = "Get BaseCategory by ID with Redis cache")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByLevel(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Type") @PathVariable String type,
+            @Parameter(description = "Param Level") @RequestParam(value = "level", defaultValue = "3") Integer level
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    categoryService.getByLevel(RequestContext.of(cid, uid), type, level)
+            );
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
 
 }

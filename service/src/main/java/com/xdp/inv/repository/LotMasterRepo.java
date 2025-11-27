@@ -174,6 +174,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
                       AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
@@ -189,6 +191,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
                       AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
@@ -197,12 +201,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     """,
             nativeQuery = true
     )
-    Page<LotMasterResponse> findByWarehouse(
+    Page<LotMasterResponse> search(
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
             @Param("code") String code,
             @Param("itemCode") String itemCode,
+            @Param("itemId") Long itemId,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
             @Param("status") Integer status,
@@ -398,6 +404,128 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            WHERE lot.companyId = :companyId
+                AND (-1L IN :lotIds OR lot.id IN :lotIds)
+                AND (lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("companyId") Long companyId,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            LEFT JOIN Item i ON i.id = lot.itemId
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
+                AND (-1 IN :invTransactionIds OR lot.invTransactionId IN :invTransactionIds)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("cid") Long cid,
+            @Param("invTransactionIds") Set<Long> invTransactionIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            JOIN InvTransaction ivt ON ivt.id = lot.invTransactionId
+            LEFT JOIN Item i ON i.id = lot.itemId
+            WHERE lot.companyId = :cid
+                AND (-1 IN :refIds OR ivt.refId IN :refIds)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterByRefIds(
+            @Param("cid") Long cid,
+            @Param("refIds") Set<Long> refIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            LEFT JOIN Item i ON i.id = lot.itemId
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
+                AND (lot.id = :id)
+            """)
+    Optional<LotMasterDTO> findById(@Param("cid") Long cid, @Param("id") Long id);
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            LEFT JOIN Item i ON i.id = lot.itemId
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
+                AND (
+                    LOWER(
+                        CONCAT(
+                            COALESCE(lot.code, ''),
+                            COALESCE(lot.locationCode, ''),
+                            COALESCE(lot.itemCode, '')
+                        )
+                    )
+                    LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                )
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
+                AND (-1 IN :lotIds OR lot.id IN :lotIds)
+                AND (-1 IN :siteIds OR lot.siteId IN :siteIds)
+                AND (-1 IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
+                AND (-1 IN :itemIds OR lot.itemId IN :itemIds)
+                AND (-1 IN :locationIds OR lot.locationId IN :locationIds)
+                AND ('#' IN :locationCodes OR lot.locationCode IN :locationCodes)
+                AND (lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Page<LotMasterDTO> searchExtra(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("lotIds") Set<Long> lotIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("locationCodes") Set<String> locationCodes,
+            @Param("status") Integer status,
+            Pageable pageable
     );
 
 }

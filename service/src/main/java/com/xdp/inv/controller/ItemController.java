@@ -288,22 +288,4 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/import/cost/batch")
-    @Operation(summary = "Import cost data with batch commit", 
-               description = "Import data with commit after every N records to prevent transaction timeout. " +
-                           "Useful for large datasets (thousands of records)")
-    public ResponseEntity<?> importStandardCostWithBatch(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @Parameter(description = "Number of records to commit at a time (e.g., 100, 500, 1000). If not provided or <= 0, commits all at once.")
-            @RequestParam(value = "batchSize", required = false, defaultValue = "500") Integer batchSize,
-            @RequestBody List<ItemCostRequest> raws) {
-        try {
-            itemService.updateItemCostWithBatch(RequestContext.of(companyId, requester), raws, batchSize);
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
 }

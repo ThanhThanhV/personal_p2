@@ -101,7 +101,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
         List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
@@ -160,8 +160,6 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             // Tinh tong
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
-            // Luu InvHeader
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
 
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
@@ -171,6 +169,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             log.error("---> {}.persistAll() ---> Catch: {}", this.getClass().getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
+            // Luu InvHeader
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

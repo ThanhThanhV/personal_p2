@@ -270,21 +270,23 @@ public class InvAuditService {
     }
 
     @Transactional
-    public InvAudit cancelRequest(RequestContext context, WorkflowRequest request) {
+    public InvAudit cancelRequest(RequestContext context, WorkflowRequest request, Integer status) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
 
         InvAudit rootEntity = invAuditRepo
                 .findByIdAndCompanyId(rootId, context.getCompanyId())
                 .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
 
+        status = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
+
         if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(ApplicationConstants.STATUS_CANCELLED);
+            rootEntity.setStatus(status);
             invAuditRepo.save(rootEntity);
             return rootEntity;
         }
 
         InvAudit result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
-        result.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        result.setStatus(status);
         invAuditRepo.save(result);
 
         return result;

@@ -31,10 +31,10 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(16, "?") + ")";
+        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(17, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost) \n");
+        sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -46,7 +46,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.item_site SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
                 type = ?, site_id = ?, item_id = ?, unit = ?, available = ?, \s
-                last_cost = ?, average_cost = ?, standard_cost = ?
+                last_cost = ?, average_cost = ?, standard_cost = ?, description = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -96,6 +96,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getLastCost());
         preparedStatement.setObject(15, dto.getAverageCost());
         preparedStatement.setObject(16, dto.getStandardCost());
+        preparedStatement.setObject(17, dto.getDescription());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
@@ -111,66 +112,36 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(10, dto.getLastCost());
         preparedStatement.setObject(11, dto.getAverageCost());
         preparedStatement.setObject(12, dto.getStandardCost());
-        preparedStatement.setObject(13, context.getCompanyId());
-        preparedStatement.setObject(14, dto.getId());
-    }
-
-
-    /**
-     * Batch update standard cost and last cost for ItemSite
-     */
-    public void batchUpdateCost(Connection connection, RequestContext context, List<ItemCostRequest> requests) throws SQLException {
-        String sql = """
-                UPDATE {db_schema}.item_site SET 
-                standard_cost = ?, 
-                update_by = ?, 
-                modified_date = ?,
-                version = version + 1
-                WHERE company_id = ? AND item_id = ?
-                """;
-        String finalSql = sql.replace("{db_schema}", getDBSchema());
-        try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
-            Date now = new Date();
-            for (ItemCostRequest request : requests) {
-                ps.setObject(1, request.getStandardCost());
-                ps.setObject(2, context.getRequester());
-                ps.setObject(3, now, Types.TIMESTAMP);
-                ps.setObject(4, context.getCompanyId());
-                ps.setObject(5, request.getItemId());
-                ps.addBatch();
-            }
-            int[] results = ps.executeBatch();
-            log.info("Batch updated {} ItemSite cost records", results.length);
-        } catch (SQLException e) {
-            log.error("Failed to batch update ItemSite cost", e);
-            throw e;
-        }
+        preparedStatement.setObject(13, dto.getDescription());
+        preparedStatement.setObject(14, context.getCompanyId());
+        preparedStatement.setObject(15, dto.getId());
     }
 
     /**
      * Batch update standard cost with commit after every batchSize records
+     *
      * @param connection Database connection
-     * @param context Request context
-     * @param requests List of cost update requests
-     * @param batchSize Number of records to process before committing (if <= 0, commit all at once)
+     * @param context    Request context
+     * @param requests   List of cost update requests
+     * @param batchSize  Number of records to process before committing (if <= 0, commit all at once)
      */
-    public void batchUpdateCostWithCommit(Connection connection, RequestContext context, 
+    public void batchUpdateCostWithCommit(Connection connection, RequestContext context,
                                           List<ItemCostRequest> requests, int batchSize) throws SQLException {
         String sql = """
-                UPDATE {db_schema}.item_site SET 
+                UPDATE {db_schema}.item SET 
                 standard_cost = ?, 
                 update_by = ?, 
                 modified_date = ?,
                 version = version + 1
-                WHERE company_id = ? AND item_id = ?
+                WHERE company_id = ? AND id = ?
                 """;
         String finalSql = sql.replace("{db_schema}", getDBSchema());
-        
+
         try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
             Date now = new Date();
             int count = 0;
             int totalUpdated = 0;
-            
+
             for (ItemCostRequest request : requests) {
                 ps.setObject(1, request.getStandardCost());
                 ps.setObject(2, context.getRequester());
@@ -179,7 +150,6 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 ps.setObject(5, request.getItemId());
                 ps.addBatch();
                 count++;
-                
                 // Execute and commit after every batchSize records
                 if (batchSize > 0 && count % batchSize == 0) {
                     int[] results = ps.executeBatch();
@@ -188,7 +158,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                     log.info("Committed batch: {} records (total: {})", results.length, totalUpdated);
                 }
             }
-            
+
             // Execute and commit remaining records
             if (batchSize <= 0 || count % batchSize != 0) {
                 int[] results = ps.executeBatch();
@@ -196,14 +166,13 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
                 totalUpdated += results.length;
                 log.info("Committed final batch: {} records (total: {})", results.length, totalUpdated);
             }
-            
+
             log.info("Batch updated total {} ItemSite cost records", totalUpdated);
         } catch (SQLException e) {
             log.error("Failed to batch update ItemSite cost", e);
             throw e;
         }
     }
-
 
 
 }

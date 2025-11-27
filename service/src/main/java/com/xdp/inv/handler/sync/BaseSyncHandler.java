@@ -1,26 +1,58 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
-public abstract class BaseGrSyncHandler implements GrSyncHandler {
+public abstract class BaseSyncHandler implements SyncHandler {
 
-    protected final SupportService supportService;
+    @Autowired
+    protected SupportService supportService;
 
-    protected CalculationStrategyFactory getCalculationStrategyFactory() {
-        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    @Autowired
+    protected ItemClient itemClient;
+
+    @Autowired
+    protected InvAccountingService invAccountingService;
+
+    @Autowired
+    protected LogSyncDataService logSyncDataService;
+
+    @Autowired
+    protected IntegrationService integrationService;
+
+    @Autowired
+    protected ExecuteErpMdService executeErpMdService;
+
+    @Autowired
+    protected SharedGrTransactionAPI sharedGrTransactionAPI;
+
+    protected CalculationHandlerFactory getCalculationHandlerFactory() {
+        return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
+    }
+
+    protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
+        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header) {
@@ -36,14 +68,18 @@ public abstract class BaseGrSyncHandler implements GrSyncHandler {
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
     }
 
-    protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction) {
-        transaction.setRefId(transaction.getId());
-        transaction.setRefCode(transaction.getCode());
-        transaction.setRefHeaderCode(null);
+    protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, boolean keepRef) {
+        if (!keepRef) {
+            transaction.setRefId(transaction.getId());
+            transaction.setRefCode(transaction.getCode());
+        }
 
+        transaction.setRefHeaderCode(header.getCode());
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setCode(null);
         transaction.setInvHeaderId(header.getId());
+        transaction.setLocationId(Optional.ofNullable(transaction.getLocationId()).orElse(transaction.getWarehouseId()));
+        transaction.setTransDate(header.getTransDate());
 
         transaction.setCreateDate(context.getRequestTime());
         transaction.setCreateBy(context.getRequester());

@@ -1,10 +1,10 @@
-package com.xdp.inv.strategy.gr;
+package com.xdp.inv.handler.sync_calculation.gr;
 
-import com.xdp.inv.strategy.AbstractCalculationStrategy;
-import com.xdp.inv.strategy.CalculationResult;
-import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationResult;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -32,9 +32,9 @@ import java.util.stream.Collectors;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class GRCalculationStrategy
-        extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeaderDTO> {
+public class GRCalculationHandler
+        extends AbstractCalculationHandler
+        implements CalculationHandler<InvHeaderDTO> {
 
     @Override
     public String getType() {
@@ -44,7 +44,7 @@ public class GRCalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        Map<String, Object> validate = InvHeaderValidator.validate(
+        Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
@@ -54,7 +54,15 @@ public class GRCalculationStrategy
 
         if (transactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(transactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, false, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -70,15 +78,25 @@ public class GRCalculationStrategy
         if (ObjectUtils.isEmpty(request)) return null;
 
         InvHeaderDTO header = request.getHeader();
-        List<InvTransactionDTO> transactions = request.getTransactions();
+        List<InvTransactionDTO> invTransactions = request.getInvTransactions();
+        List<InvAccountingDTO> invAccountings = request.getInvAccountings();
 
-        Map<String, Object> validate = InvHeaderValidator.validate(
-                header, 5, getType(), checkApprovedStatuses, isThrow
+        Map<String, Object> validate = CalculationValidator.validate(
+                header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
-        if (transactions.isEmpty()) return validate;
+        if (invTransactions.isEmpty()) return validate;
 
-        CalculationResult result = processCalculation(context, header, transactions, validate, isThrow);
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .invTransactions(invTransactions)
+                .invAccountings(invAccountings)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, true, isThrow);
+
+        validate = result.getValidate();
 
         if ("error".equals(validate.get("status"))) return validate;
 
@@ -88,22 +106,28 @@ public class GRCalculationStrategy
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         return Map.of();
     }
 
-    private CalculationResult processCalculation(
+    private void processCalculation(
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
-            List<InvTransactionDTO> invTransactions,
-            Map<String, Object> validate,
+            InvHeaderDTO header,
+            CalculationResult result,
+            boolean isSync,
             boolean isThrow
     ) {
-        CalculationResult calculationResult = CalculationResult.builder().build();
+        if (ObjectUtils.isEmpty(result)) {
+            return;
+        }
+
+        Map<String, Object> validate = result.getValidate();
+        List<InvTransactionDTO> invTransactions = result.getInvTransactions();
 
         if (ObjectUtils.isEmpty(invTransactions)) {
-            calculationResult.setValidate(validate);
-            return calculationResult;
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -124,11 +148,6 @@ public class GRCalculationStrategy
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
 
-        if (invTransactions.isEmpty()) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-            return calculationResult;
-        }
-
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
         Map<Long, ItemDTO> itemDTOMap = getItemDTOByMap(context, filterItemIds);
@@ -139,7 +158,7 @@ public class GRCalculationStrategy
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
-            LotMasterDTO lotMasterDTO = InvHeaderBusiness.buildLotMasterDTO(tranDTO, lotCode);
+            LotMasterDTO lotMasterDTO = CalculationBusiness.buildLotMasterDTO(tranDTO, lotCode);
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
@@ -156,7 +175,7 @@ public class GRCalculationStrategy
             }
 
             if (!Objects.equals(unitBase, tranDTO.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
@@ -168,9 +187,9 @@ public class GRCalculationStrategy
                 tranDTO.setUnitCost(amount);
             }
 
-            lotMasterDTO.setInvHeaderId(invHeaderDTO.getId());
+            lotMasterDTO.setInvHeaderId(header.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(lotMasterDTO, invHeaderDTO,
+            processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, header,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
             String itemSiteKey = isCompany
@@ -203,7 +222,7 @@ public class GRCalculationStrategy
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
             String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
                     key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
@@ -220,7 +239,7 @@ public class GRCalculationStrategy
 
         // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = InvHeaderBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,
@@ -233,23 +252,27 @@ public class GRCalculationStrategy
             processItemSites.add(itemSiteDTO);
         });
 
-        return CalculationResult.builder()
-                .validate(validate)
-                .itemWarehouses(processItemWarehouses)
-                .itemWarehouseHistories(processItemWarehouseHistories)
-                .itemSites(processItemSites)
-                .itemSiteHistories(processItemSiteHistories)
-                .lots(processLotMasters)
-                .lotHistories(processLotHistories)
-                .invTransactions(invTransactions)
-                .build();
+        boolean isError = validate.get("status").equals("error");
+        if (isError) {
+            result.setValidate(validate);
+            return;
+        }
+
+        result.setValidate(validate);
+        result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseHistories(processItemWarehouseHistories);
+        result.setItemSites(processItemSites);
+        result.setItemSiteHistories(processItemSiteHistories);
+        result.setLots(processLotMasters);
+        result.setLotHistories(processLotHistories);
+        result.setInvTransactions(invTransactions);
     }
 
     @Override
     public void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
-            InvHeaderDTO invHeaderDTO,
+            InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
@@ -259,14 +282,19 @@ public class GRCalculationStrategy
                     connection, context
             );
 
-            invHeaderCustomRepo.processSave(connection, context, invHeaderDTO);
+            CommonUtils.saveBatch("InvAccounting", rs.getInvTransactions().size(),
+                    c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
+                    connection, context
+            );
+
+            invHeaderCustomRepo.processSave(connection, context, header);
         } else {
             CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                     c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
                     connection, context
             );
 
-            invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
+            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
     }
 

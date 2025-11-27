@@ -10,16 +10,14 @@ import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -94,11 +92,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         } else {
             String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
             String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
-            ignoreUpdateLot = oldKey.equals(newKey) && ObjectUtils.isEmpty(record.getLotMasterDTOs());
+            ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotId(), record.getLotId());
 
             transaction.update(context, record);
         }
 
+        transaction.setRefHeaderCode(record.getRefHeaderCode());
         transaction.setCheckId(checkId);
 
         // Neu chi thay doi don gia ma khong doi so luong thi k can xu ly
@@ -129,6 +128,12 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         if (!ignoreUpdateLot) {
+            LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
+                    .id(record.getLotId())
+                    .quantity(record.getQuantity())
+                    .status(ApplicationConstants.STATUS_ACTIVE)
+                    .build();
+            record.getLotMasterDTOs().add(lotMasterDTO);
             lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
                     header, transaction, record.getLotMasterDTOs(), refResponse);
         }
@@ -136,7 +141,44 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Xu ly tai khoan
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
+        // Xu lu so tien
+        LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        calculateAmounts(transaction, currentLotMasterDTO);
+
+        // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
+
+        // Cong lai so tien
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
+    }
+
+    public static void calculateAmounts(InvTransactionDTO transaction, LotMasterDTO lotMasterDTO) {
+        if (ObjectUtils.isEmpty(transaction) || ObjectUtils.isEmpty(lotMasterDTO)) {
+            return;
+        }
+
+        // Lay thong tin goc
+        Double originAvailable = lotMasterDTO.getAvailable(); // So luong ton
+        Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(transaction.getQuantity() * originUnitCost);
+
+        // Don gia moi chenh lech
+        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(transaction.getUnitCost() - originUnitCost));
+
+        // So luong nhap moi
+        double newQuantity = originAvailable + transaction.getQuantity();
+
+        // Gia tri chenh lech
+        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity));
+
+        // Tong gia tri
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
+
+        // Gan vao transaction
+        transaction.setAdjustDiffAmount(adjustDiffAmount);
+        transaction.setTotalAmount(totalAmount);
     }
 
 }

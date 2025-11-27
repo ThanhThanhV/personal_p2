@@ -1,9 +1,9 @@
-package com.xdp.inv.strategy.transfer;
+package com.xdp.inv.handler.sync_calculation.transfer;
 
-import com.xdp.inv.strategy.AbstractCalculationStrategy;
-import com.xdp.inv.strategy.CalculationStrategy;
-import com.xdp.inv.strategy.inv_header.InvHeaderBusiness;
-import com.xdp.inv.strategy.inv_header.InvHeaderValidator;
+import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
+import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -11,7 +11,6 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import jakarta.transaction.Transactional;
@@ -35,12 +34,9 @@ import java.util.function.BiConsumer;
 @Component
 @Slf4j
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class TransferCalculationStrategy
-        extends AbstractCalculationStrategy
-        implements CalculationStrategy<InvHeaderDTO> {
-
-    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
-
+public class TransferCalculationHandler
+        extends AbstractCalculationHandler
+        implements CalculationHandler<InvHeaderDTO> {
 
     @Override
     public String getType() {
@@ -50,7 +46,7 @@ public class TransferCalculationStrategy
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        Map<String, Object> result = InvHeaderValidator.validate(
+        Map<String, Object> result = CalculationValidator.validate(
                 invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkApprovedStatuses, isThrow
         );
 
@@ -188,8 +184,8 @@ public class TransferCalculationStrategy
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
             processLotHistories.addAll(List.of(
-                    InvHeaderBusiness.buildLotHistory(oldSourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), false),
-                    InvHeaderBusiness.buildLotHistory(sourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), true)
+                    CalculationBusiness.buildLotHistory(oldSourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), false),
+                    CalculationBusiness.buildLotHistory(sourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), true)
             ));
 
             // Target: Cong so luong, luu ban cu + Lich su
@@ -201,18 +197,20 @@ public class TransferCalculationStrategy
                 targetDTO.setCode(code);
                 targetDTO.setTransCode(invHeaderDTO.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
+                targetDTO.setSiteId(transferDTO.getSiteId());
                 targetDTO.setWarehouseId(transferDTO.getWarehouseId());
+                targetDTO.setLocationId(transferDTO.getLocationId());
                 targetDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
                 targetDTO.setNew(true);
             } else {
                 // Tao ra Lich su cho du lieu cu
                 LotMasterDTO oldTargetDTO = MapperUtils.copy(targetDTO, new LotMasterDTO());
-                processLotHistories.add(InvHeaderBusiness.buildLotHistory(oldTargetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
+                processLotHistories.add(CalculationBusiness.buildLotHistory(oldTargetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
             }
 
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
-            processLotHistories.add(InvHeaderBusiness.buildLotHistory(targetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
+            processLotHistories.add(CalculationBusiness.buildLotHistory(targetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
             String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
@@ -230,7 +228,7 @@ public class TransferCalculationStrategy
                 boolean isDiff = key.equals(sourceItemWarehouseKey);
 
                 // Xu ly ItemWarehouse
-                ItemWarehouseDTO itemWarehouseDTO = InvHeaderBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff);
+                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff);
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap
@@ -297,12 +295,13 @@ public class TransferCalculationStrategy
     }
 
     @Override
+    @Transactional
     public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
         return null;
     }
 
     @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         return Map.of();
     }
 

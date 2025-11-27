@@ -91,11 +91,12 @@ public abstract class ReferCacheService<ID, DTO extends CacheId<ID>> extends Bas
             }
         }
 
-        public Map<KEY, DTO> getMapByKeys(RequestContext requestContext, Set<KEY> keys) {
+        public Map<KEY, DTO> getMapByKeys(RequestContext requestContext, Set<KEY> founds) {
             Map<KEY, DTO> results = new HashMap<>();
-            if (keys == null || keys.isEmpty()) {
+            if (founds == null || founds.isEmpty()) {
                 return new ConcurrentHashMap<>();
             }
+            Set<KEY> keys=new HashSet<>(founds);
             Map<KEY, ID> cacheRefer = getCache().get(requestContext, keys);
             if (cacheRefer != null && !cacheRefer.isEmpty()) {
                 //get by ids
@@ -117,11 +118,11 @@ public abstract class ReferCacheService<ID, DTO extends CacheId<ID>> extends Bas
             return getByKeys(requestContext, Arrays.asList(keys));
         }
 
-        List<DTO> getByKeys(RequestContext context, Set<KEY> keys) {
-            if (keys == null || keys.isEmpty()) {
+        List<DTO> getByKeys(RequestContext context, Set<KEY> founds) {
+            if (founds == null || founds.isEmpty()) {
                 return new ArrayList<>();
             }
-
+            Set<KEY> keys=new HashSet<>(founds);
             List<DTO> results = new ArrayList<>();
             Map<KEY, ID> mapping = getCache().get(context, keys);
 

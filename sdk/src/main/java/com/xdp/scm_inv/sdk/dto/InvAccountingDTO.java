@@ -43,6 +43,11 @@ public class InvAccountingDTO extends XDPBaseDTO {
 
     String hash;
 
+    // Thong tin hang hoa
+    Long itemId;
+    String itemCode;
+    String itemName;
+
     @Builder.Default
     Integer status = 1;
 
@@ -72,6 +77,9 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .hash(hash)
                 .type(type)
                 .amount(totalAmount)
+                .itemId(invTransactionDTO.getItemId())
+                .itemCode(invTransactionDTO.getItemCode())
+                .itemName(invTransactionDTO.getItemName())
                 .description(description)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())

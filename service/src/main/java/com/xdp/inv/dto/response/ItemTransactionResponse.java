@@ -77,6 +77,10 @@ public interface ItemTransactionResponse {
      */
     String getLocationCode();
 
+    String getLotId();
+
+    String getLotCode();
+
     Long getCoaId();
 
     Long getSobId();
@@ -105,6 +109,9 @@ public interface ItemTransactionResponse {
      */
     BigDecimal getTotalAmount();
 
+    // Gia tri chenh lech dung cho Dieu chinh
+    BigDecimal getAdjustDiffAmount();
+
     /**
      * Lấy trạng thái
      */
@@ -117,6 +124,9 @@ public interface ItemTransactionResponse {
     Date getCreateDate();
 
     Date getModifiedDate();
+
+    @JsonRawValue
+    String getLotInfo();
 
     @JsonRawValue
     String getExchanges();

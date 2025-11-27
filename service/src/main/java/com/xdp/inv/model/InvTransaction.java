@@ -93,6 +93,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Total amount = unitCost * quantity
     BigDecimal totalAmount;
 
+    // Gia tri chenh lech dung cho Dieu chinh
+    BigDecimal adjustDiffAmount;
+
     String state;
 
     public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
@@ -114,10 +117,6 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
-                //.fromSite(dto.getFromSite())
-                //.fromWarehouse(dto.getFromWarehouse())
-                //.toSite(dto.getToSite())
-                //.toWarehouse(dto.getToWarehouse())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())
@@ -151,10 +150,6 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
-                //.fromSite(dto.getFromSite())
-                //.fromWarehouse(dto.getFromWarehouse())
-                //.toSite(dto.getToSite())
-                //.toWarehouse(dto.getToWarehouse())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .quantity(dto.getQuantity())
@@ -192,7 +187,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction build(
+    /*public static InvTransaction build(
             RequestContext context,
             InvHeader invHeader,
             GrTransactionDTO dto,
@@ -232,7 +227,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         invTransaction.setWarehouseId(dto.getWarehouseId());
         invTransaction.setStatus(dto.getStatus());
         return invTransaction;
-    }
+    }*/
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
@@ -244,10 +239,6 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.debit = dto.getDebit();
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
-        // this.fromSite = dto.getFromSite();
-        // this.fromWarehouse = dto.getFromWarehouse();
-        // this.toSite = dto.getToSite();
-        // this.toWarehouse = dto.getToWarehouse();
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
         this.quantity = dto.getQuantity();

@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy;
+package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.*;
@@ -6,7 +6,6 @@ import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.CodeGeneratorService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.gr.GRCalculationStrategy;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -14,6 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -32,7 +32,9 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
-public abstract class AbstractCalculationStrategy {
+public abstract class AbstractCalculationHandler {
+
+    final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
     Set<Integer> checkApprovedStatuses = Set.of(
             ApplicationConstants.STATUS_REJECTED,
@@ -83,6 +85,9 @@ public abstract class AbstractCalculationStrategy {
 
     @Autowired
     protected InvTransactionCustomRepo invTransactionCustomRepo;
+
+    @Autowired
+    protected InvAccountingCustomRepo invAccountingCustomRepo;
 
     @Autowired
     protected LotMasterRepo lotMasterRepo;
@@ -147,6 +152,15 @@ public abstract class AbstractCalculationStrategy {
 
     protected List<LotMasterDTO> getLotMasterDTOs(
             RequestContext context,
+            Set<Long> lotIds
+    ) {
+        return lotMasterRepo.getLotMasterDTOsBy(
+                context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
+        ).collect(Collectors.toList());
+    }
+
+    protected List<LotMasterDTO> getLotMasterDTOs(
+            RequestContext context,
             Set<Long> lotIds,
             Set<Long> itemIds,
             Set<Long> siteIds,
@@ -183,6 +197,16 @@ public abstract class AbstractCalculationStrategy {
     ) {
         return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
+                )
+                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
+    }
+
+    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
+            RequestContext context,
+            Set<Long> lotIds
+    ) {
+        return lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
                 )
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
@@ -280,7 +304,7 @@ public abstract class AbstractCalculationStrategy {
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationStrategy.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", AbstractCalculationHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);

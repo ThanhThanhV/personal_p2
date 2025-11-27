@@ -11,6 +11,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -340,6 +341,15 @@ public class LotMaster extends PersistableEntity<Long> {
                 .totalAmount(request.getTotalAmount())
                 .description(request.getDescription())
                 .build();
+    }
+
+    public void update(RequestContext context, LotMasterDTO dto) {
+        this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
+
+        // Audit
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
     }
 
     public void updateAvailable(RequestContext context, LotMaster entity) {

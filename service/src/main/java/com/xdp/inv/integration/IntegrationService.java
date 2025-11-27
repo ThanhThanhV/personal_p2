@@ -12,6 +12,8 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -55,6 +58,22 @@ public class IntegrationService {
         }
     }
 
+    @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
+    public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
+        try {
+            getTenantManager().setCurrentTenant(context.getCompanyId().toString());
+
+            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs);
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            eventRequest.setCompanyId(invHeaderDTO.getCompanyId());
+            eventRequest.setEvent(event);
+            eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
+            eventPublish.publish(erpTopic, invHeaderDTO.getCompanyId(), eventRequest);
+            log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
+        } catch (Exception e) {
+            log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
+        }
+    }
 
     public InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);

@@ -34,6 +34,10 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
+    public enum STATE {
+        INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
+    }
+
 //    public enum AccountType {
 //        DEBIT, CREDIT
 //    }
@@ -121,13 +125,25 @@ public class ApplicationConstants extends Constants {
         IN
     }
 
-    /**
-     * ADJ - Điều chỉnh
-     * ADJ-IN  - Nhập kho điều chỉnh (Điều chỉnh tăng)
-     * ADJ-OUT - Xuất  kho điều chỉnh (Điều chỉnh giảm)
-     */
-    public enum ADJ {
-        IN, OUT
+    @Getter
+    public enum AdjustType {
+        DIRECT("DIRECT"),
+        INVOICE("INVOICE");
+
+        private final String value;
+
+        AdjustType(String value) {
+            this.value = value;
+        }
+
+        public static AdjustType fromValue(String value) {
+            for (AdjustType adjustType : AdjustType.values()) {
+                if (adjustType.getValue().equalsIgnoreCase(value)) {
+                    return adjustType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Adjust Type cho giá trị: " + value);
+        }
     }
 
     @Getter
@@ -185,6 +201,10 @@ public class ApplicationConstants extends Constants {
         DIS, FA, ICR, PROD, PROJ, RET, SFG, SO, SUB, TOOL, COST, CHANGE
     }
 
+    public enum LogSyncDataStatus {
+        APPROVED, ERROR, INIT, SUCCESS
+    }
+
     @Getter
     public enum TransactionType {
         LOT("LOT"),
@@ -214,7 +234,6 @@ public class ApplicationConstants extends Constants {
             throw new IllegalArgumentException("Không tìm thấy Transfer Type cho giá trị: " + value);
         }
     }
-
 
     public enum Command {
         INCREASE, DECREASE
@@ -548,6 +567,8 @@ public class ApplicationConstants extends Constants {
         warehouse_not_found_or_inactive("4019", "warehouse_not_found_or_inactive", "warehouse_not_found_or_inactive"),
         warehouse_code_exists("4020", "warehouse_code_exists", "warehouse_code_exists"),
         warehouse_code_required("4021", "warehouse_code_required", "warehouse_code_required"),
+
+
         warehouse_name_required("4022", "warehouse_name_required", "warehouse_name_required"),
         warehouse_site_required("4023", "warehouse_site_required", "warehouse_site_required"),
         // Additional warehouse validation codes
@@ -647,7 +668,7 @@ public class ApplicationConstants extends Constants {
         period_required("4101", "period_required", "period_required"),
         trans_code_not_found("4101", "trans_code_not_found", "trans_code_not_found"),
         account_type_not_found("4102", "account_type_not_found", "account_type_not_found"),
-
+        code_exists("4103", "code_exists", "code_exists"),
         ;
 
 

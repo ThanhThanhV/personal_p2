@@ -12,12 +12,12 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.inv_header.InvHeaderRecord;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -32,10 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -55,12 +51,27 @@ public class LotService {
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
 
-    @Transactional
-    public InvHeaderRecord createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
+    @Transactional(readOnly = true)
+    public LotMasterDTO findById(RequestContext context, Long id) {
+        return lotMasterRepo.findById(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+    }
 
+    @Transactional
+    public LotMaster update(RequestContext context, Long id, LotMasterDTO dto) {
+        LotMaster entity = lotMasterRepo.getById(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+
+        entity.update(context, dto);
+
+        return lotMasterRepo.save(entity);
+    }
+
+    @Transactional
+    public void createLotsFromInvHeader(RequestContext context, InvHeader invHeader) {
         if (Set.of(ApplicationConstants.TransactionType.TRN.name(), ApplicationConstants.TransactionType.ADJ.name())
                 .contains(invHeader.getTransaction())) {
-            return new InvHeaderRecord(invHeader, List.of(), List.of());
+            return;
         }
         //todo test thì remove all lot
         removeAllLot(context, invHeader.getId());
@@ -87,8 +98,6 @@ public class LotService {
         // Luu du lieu
         lotMasterRepo.saveAll(lotMasters);
         lotHistoryRepo.saveAll(histories);
-
-        return new InvHeaderRecord(invHeader, lotMasters, histories);
     }
 
     @Transactional
@@ -104,8 +113,11 @@ public class LotService {
     public Page<LotMasterResponse> search(RequestContext context,
                                           LotSearch lotSearch,
                                           Pageable pageable) {
-        return lotMasterRepo.findByWarehouse(context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
-                lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable);
+        return lotMasterRepo.search(
+                context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
+                lotSearch.getLocationId(), lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getItemId(),
+                lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable
+        );
     }
 
 
@@ -853,9 +865,59 @@ public class LotService {
         return result;
     }
 
+    public double processUpdateLotForInvoice(
+            RequestContext context,
+            InvTransactionDTO invTransaction,
+            String baseUnit,
+            double baseQuantity,
+            InvHeaderDTO invHeader,
+            Map<Long, LotMasterDTO> lotMasterDTOByMap,
+            Map<Long, LotTransactionDTO> lotTransactionDTOByMap
+    ) {
+        invTransaction.setHeaderId(invHeader.getId());
+        invTransaction.setHeaderCode(invHeader.getCode());
+
+        double remainQuantity = baseQuantity;
+
+        if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
+            return -1;
+        }
+
+        LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
+        if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
+            return -1;
+        }
+
+        double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
+        if (currentAvailable <= 0) {
+            return 1;
+        }
+
+        double deduct = Math.min(currentAvailable, remainQuantity);
+
+        double currentUnitCost = lotMasterDTO.getUnitCost();
+        lotMasterDTO.setUnitCost(currentUnitCost + invTransaction.getUnitCost());
+
+        // Cap nhap lot
+        double newAvailable = currentAvailable - deduct;
+        lotMasterDTO.setAvailable(newAvailable);
+
+        remainQuantity -= deduct;
+
+        LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
+        );
+        lotTransactionDTO.setUnitBase(baseUnit);
+        lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+        invTransaction.setLotId(lotMasterDTO.getId());
+
+        return remainQuantity;
+    }
+
     public double processUpdateLot(
             RequestContext context,
-            InvTransactionDTO invTransactionDTO,
+            InvTransactionDTO invTransaction,
             String pricingMethod,
             String baseUnit,
             double baseQuantity,
@@ -864,17 +926,17 @@ public class LotService {
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<Long, LotTransactionDTO> lotTransactionDTOByMap
     ) {
-        invTransactionDTO.setHeaderId(invHeader.getId());
-        invTransactionDTO.setHeaderCode(invHeader.getCode());
+        invTransaction.setHeaderId(invHeader.getId());
+        invTransaction.setHeaderCode(invHeader.getCode());
 
         double remainQuantity = baseQuantity;
 
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
                 .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), invTransactionDTO.getItemId())
-                        && Objects.equals(lot.getSiteId(), invTransactionDTO.getSiteId())
-                        && Objects.equals(lot.getWarehouseId(), invTransactionDTO.getWarehouseId()))
+                        && Objects.equals(lot.getItemId(), invTransaction.getItemId())
+                        && Objects.equals(lot.getSiteId(), invTransaction.getSiteId())
+                        && Objects.equals(lot.getWarehouseId(), invTransaction.getWarehouseId()))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -909,16 +971,16 @@ public class LotService {
 
             remainQuantity -= deduct;
 
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransactionDTO, lot, deduct);
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lot, deduct);
             lotTransactionDTO.setUnitBase(baseUnit);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransactionDTO.setLotId(lot.getId());
+            invTransaction.setLotId(lot.getId());
 
             totalAmount += lot.getUnitCost() * deduct;
         }
 
-        invTransactionDTO.setTotalAmount(BigDecimal.valueOf(totalAmount));
+        invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
 
         return remainQuantity;
     }
@@ -1118,6 +1180,28 @@ public class LotService {
         return lotMasterRepo.getLotMasterDTOsBy(
                         context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.STATUS_ACTIVE)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LotMasterDTO> getLotMasterDTOs(RequestContext context, Set<Long> invTransactionIds) {
+        return lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), invTransactionIds).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<LotMasterDTO> getLotMasterByRefIds(RequestContext context, Set<Long> refIds) {
+        return lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<LotMasterDTO> searchExtra(RequestContext context, LotSearch search, Pageable pageable) {
+        return lotMasterRepo.searchExtra(
+                context.getCompanyId(), search.getKeyword(),
+                search.getLotCodes(), search.getLotIds(),
+                search.getSiteIds(), search.getWarehouseIds(),
+                search.getItemIds(), search.getLocationIds(),
+                search.getLocationCodes(), search.getStatus(),
+                pageable
+        );
     }
 
 }

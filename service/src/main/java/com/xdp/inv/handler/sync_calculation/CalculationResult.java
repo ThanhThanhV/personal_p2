@@ -1,4 +1,4 @@
-package com.xdp.inv.strategy;
+package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
@@ -43,5 +43,8 @@ public class CalculationResult {
 
     @Builder.Default
     List<InvTransactionDTO> invTransactions = new ArrayList<>();
+
+    @Builder.Default
+    List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
 }

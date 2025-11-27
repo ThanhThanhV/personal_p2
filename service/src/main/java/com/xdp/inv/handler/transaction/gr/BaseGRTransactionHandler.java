@@ -90,7 +90,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         // Lay invTransactionDTOs map tu refResponse
-        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getProcessInvTransactionDTOMap().values());
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
         Connection connection = null;
         DataSource dataSource = null;
@@ -128,9 +128,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 //            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
 //            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
-            // Luu InvHeader
-            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
-
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
 
@@ -139,6 +136,8 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             log.error("---> {}.persistAll() ---> Catch: {}", GRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
+            // Luu InvHeader
+            invHeaderCustomRepo.updateAmount(connection, context, invHeader);
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

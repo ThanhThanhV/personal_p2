@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -11,12 +12,12 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.strategy.CalculationStrategyFactory;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
@@ -75,8 +76,8 @@ public class InvHeaderService {
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
 
-    private CalculationStrategyFactory getCalculationStrategyFactory() {
-        return StaticContextAccessor.getBean(CalculationStrategyFactory.class);
+    private CalculationHandlerFactory getCalculationHandlerFactory() {
+        return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
 
     private InvTransactionService getInvTransactionService() {
@@ -173,6 +174,11 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<InvHeaderDTO> getByIds(RequestContext context, Set<Long> ids) {
+        return repo.getByIds(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
@@ -243,27 +249,30 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request) {
+    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request, Integer status) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
 
         InvHeader rootEntity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        status = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
+
         Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
         if (validStatus.contains(rootEntity.getStatus())) {
             // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
-            getCalculationStrategyFactory().cancel(context, rootEntity.getTransaction(), rootEntity.getStatus(), rootEntity, true);
+            InvHeaderDTO headerDTO = MapperUtils.copy(rootEntity, new InvHeaderDTO());
+            getCalculationHandlerFactory().cancel(context, headerDTO.getTransaction(), headerDTO.getStatus(), headerDTO, true);
         }
 
         if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(ApplicationConstants.STATUS_CANCELLED);
+            rootEntity.setStatus(status);
             repo.save(rootEntity);
             return rootEntity;
         }
 
         InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
-        result.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        result.setStatus(status);
         repo.save(result);
 
         return result;
@@ -287,7 +296,7 @@ public class InvHeaderService {
             log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", invHeaderDTO.getCode(), invHeaderDTO.getTransaction());
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationStrategyFactory().calculate(context, invHeaderDTO.getTransaction(), prevStatus, invHeaderDTO, true);
+            getCalculationHandlerFactory().calculate(context, invHeaderDTO.getTransaction(), prevStatus, invHeaderDTO, true);
             StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, invHeaderDTO.getId());
         }
         // Luu du lieu
