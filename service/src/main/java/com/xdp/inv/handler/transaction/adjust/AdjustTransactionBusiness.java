@@ -17,7 +17,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -145,9 +144,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
-        BigDecimal totalAmount = BigDecimal.valueOf(transaction.getQuantity())
-                .multiply(BigDecimal.valueOf(transaction.getUnitCost()));
-        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
     }
 
 }
