@@ -100,7 +100,7 @@ public class AdjustCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        // super.saveBatchAll(context, header, result, false);
+        super.saveBatchAll(context, header, result, false);
 
         return validate;
     }
@@ -131,7 +131,8 @@ public class AdjustCalculationHandler
         }
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
-        boolean allowAdjust = Set.of(ApplicationConstants.AdjustType.DIRECT.getValue(), ApplicationConstants.AdjustType.INVOICE.getValue()).contains(header.getType());
+        boolean allowAdjust = ObjectUtils.isNotEmpty(header.getType())
+                && Set.of(ApplicationConstants.AdjustType.DIRECT.getValue(), ApplicationConstants.AdjustType.INVOICE.getValue()).contains(header.getType());
 
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
@@ -280,7 +281,7 @@ public class AdjustCalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteAdjust(
                     context,
                     itemSiteKey,
                     itemSiteDTOByMap,

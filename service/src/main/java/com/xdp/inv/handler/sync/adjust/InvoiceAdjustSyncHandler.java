@@ -1,10 +1,8 @@
 package com.xdp.inv.handler.sync.adjust;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
@@ -22,16 +20,16 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
-    final ItemSiteService itemSiteService;
     final ItemExchangeService itemExchangeService;
     final LotService lotService;
-    final ScmProperties scmProperties;
 
     @Override
     public List<TransactionType> getTypes() {
@@ -41,8 +39,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     @Override
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         copyHeader(context, headerDTO);
-
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
+        if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
+            headerDTO.setTransaction(headerDTO.getTransType());
+        }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
         Set<Long> siteIds = new HashSet<>();
@@ -74,11 +74,9 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         Set<Long> filterItemIds = new HashSet<>(itemIds);
         Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
 
-        Map<String, ItemSiteDTO> itemSiteDTOByMap =
-                isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
-                        : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<Long, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterByRefIds(context, refIds)
+                .collect(Collectors.toMap(LotMasterDTO::getInvTransactionRefId, Function.identity(), (a, b) -> a));
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds).toList();
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
         // Lay thong tin tai khoan tu ERP
@@ -86,7 +84,6 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
-            String pricingMethod = itemDTO.getPricingMethod();
 
             Double baseQty = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
             String baseUnit = transaction.getUnit();
@@ -101,9 +98,9 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 baseUnit = itemDTO.getUnit();
             }
 
-            double remainQuantity = lotService.processUpdateLot(
-                    context, transaction, pricingMethod, baseUnit, baseQty, headerDTO,
-                    lotMasterDTOs, itemSiteDTOByMap, lotTransactionDTOByMap
+            double remainQuantity = lotService.processUpdateLotForInvoice(
+                    context, transaction, baseUnit, baseQty, headerDTO,
+                    lotMasterDTOByMap, lotTransactionDTOByMap
             );
 
             if (remainQuantity == -1) {
