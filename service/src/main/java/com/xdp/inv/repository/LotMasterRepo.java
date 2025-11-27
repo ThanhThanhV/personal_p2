@@ -478,6 +478,22 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             LEFT JOIN Item i ON i.id = lot.itemId
             LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
             WHERE lot.companyId = :cid
+                AND (lot.id = :id)
+            """)
+    Optional<LotMasterDTO> findById(@Param("cid") Long cid, @Param("id") Long id);
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
+                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available, lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            LEFT JOIN Item i ON i.id = lot.itemId
+            LEFT JOIN InvHeader ivh ON ivh.id = lot.invHeaderId
+            WHERE lot.companyId = :cid
                 AND (
                     LOWER(
                         CONCAT(
