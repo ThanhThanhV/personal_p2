@@ -17,6 +17,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
@@ -248,27 +249,30 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request) {
+    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request, Integer status) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
 
         InvHeader rootEntity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        status = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
+
         Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
         if (validStatus.contains(rootEntity.getStatus())) {
             // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
-            getCalculationHandlerFactory().cancel(context, rootEntity.getTransaction(), rootEntity.getStatus(), rootEntity, true);
+            InvHeaderDTO headerDTO = MapperUtils.copy(rootEntity, new InvHeaderDTO());
+            getCalculationHandlerFactory().cancel(context, headerDTO.getTransaction(), headerDTO.getStatus(), headerDTO, true);
         }
 
         if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(ApplicationConstants.STATUS_CANCELLED);
+            rootEntity.setStatus(status);
             repo.save(rootEntity);
             return rootEntity;
         }
 
         InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
-        result.setStatus(ApplicationConstants.STATUS_CANCELLED);
+        result.setStatus(status);
         repo.save(result);
 
         return result;

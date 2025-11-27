@@ -301,8 +301,7 @@ public class TransferCalculationHandler
     }
 
     @Override
-    @Transactional
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         return Map.of();
     }
 
