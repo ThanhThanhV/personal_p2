@@ -1,6 +1,5 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
@@ -70,13 +69,13 @@ public class LotController {
 
     @GetMapping("/{id}")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getById(
+    public ResponseEntity<?> findById(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable ID") @PathVariable Long id
     ) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.getById(RequestContext.of(cid, uid), id));
+            return ResponseUtils.handlerSuccess(lotService.findById(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

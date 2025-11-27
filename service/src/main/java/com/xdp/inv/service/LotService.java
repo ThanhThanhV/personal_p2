@@ -51,14 +51,17 @@ public class LotService {
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
 
-    public LotMaster getById(RequestContext context, Long id) {
-        return lotMasterRepo.getById(context.getCompanyId(), id)
+    @Transactional(readOnly = true)
+    public LotMasterDTO findById(RequestContext context, Long id) {
+        return lotMasterRepo.findById(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
     }
 
     @Transactional
     public LotMaster update(RequestContext context, Long id, LotMasterDTO dto) {
-        LotMaster entity = getById(context, id);
+        LotMaster entity = lotMasterRepo.getById(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(LotMasterDTO.class, id));
+
         entity.update(context, dto);
 
         return lotMasterRepo.save(entity);
