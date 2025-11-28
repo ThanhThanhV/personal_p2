@@ -103,7 +103,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransCode())
+                Map.of(ApplicationConstants.GenCodeType.TRANSCODE.getValue(), dto.getTransCode())
         );
     }
 
