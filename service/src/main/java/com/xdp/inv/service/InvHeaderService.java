@@ -384,6 +384,7 @@ public class InvHeaderService {
         return errors;
     }
 
+    @Transactional(readOnly = true)
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         InvHeaderSearch.setDefaultData(search);
         List<InvHeader> invHeaders;
