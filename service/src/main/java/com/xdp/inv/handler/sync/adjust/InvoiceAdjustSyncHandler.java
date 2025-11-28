@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -37,6 +38,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     }
 
     @Override
+    @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         copyHeader(context, headerDTO);
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
@@ -83,6 +85,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
+            transaction.setAdjustDiffAmount(BigDecimal.valueOf(transaction.getUnitCost()));
+
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
 
             Double baseQty = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
@@ -121,7 +125,15 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
-        Map<String, Object> result = getCalculationHandlerFactory().calculateSync(context, TransactionType.ADJ.getValue(), request, false);
+        Map<String, Object> result = new HashMap<>();
+        try {
+            result = getCalculationHandlerFactory()
+                    .calculateSync(context, TransactionType.ADJ.getValue(), request, false);
+        } catch (Exception e) {
+            result.put("status", "error");
+            result.put("messages", e.getMessage());
+            throw new BusinessException(e.getMessage());
+        }
 
         boolean isError = result.get("status").equals("error");
         if (isError) {

@@ -137,7 +137,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         }
 
         if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
-            handleInfoMessages(showError, infoMessages, id, "quantity",
+            handleInfoMessages(showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
 
