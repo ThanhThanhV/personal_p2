@@ -145,6 +145,12 @@ public class CategoryService {
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
     }
 
+    @Transactional(readOnly = true)
+    public List<Category> getByType(RequestContext context, String type, Integer status) {
+        return repo.getByType(context.getCompanyId(), type, status);
+    }
+
+
 
     @Transactional(readOnly = true)
     public Page<Category> getAll(RequestContext context, BasicSearch search, Pageable pageable) {

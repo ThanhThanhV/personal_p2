@@ -50,6 +50,18 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +
+            "       AND (c.type = :type) " +
+            "       AND (-1 = :status OR c.status = :status)" +
+            "    ORDER BY c.createDate DESC ")
+    List<Category> getByType(
+            @Param("companyId") Long companyId,
+            @Param("type") String type,
+            @Param("status") Integer status
+    );
+
+
+    @Query("SELECT c FROM Category c" +
+            "    WHERE c.companyId = :companyId " +
             "       AND (LOWER(CONCAT( " +
             "               COALESCE(c.code, ''), " +
             "               COALESCE(c.name, ''))) " +
