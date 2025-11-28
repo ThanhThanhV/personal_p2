@@ -172,8 +172,8 @@ public class GICalculationHandler
 
             // Cap nhap lai ton kho
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
-            itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
-            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated() + recoverQty);
+            // itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand());
+            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
 
             if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
                 ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow);

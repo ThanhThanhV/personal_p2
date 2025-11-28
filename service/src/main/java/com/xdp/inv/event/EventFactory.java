@@ -13,7 +13,7 @@ public class EventFactory {
     @Value("${spring.kafka.bootstrap-servers}")
     private String bootstrapServers;
 
-    @Value("${spring.application:scm-inv-service-test}")
+    @Value("${nspace.sync-handler.group:scm-inv-service}")
     private String group;
 
     @Value("${nspace.sync-handler.inventory.topic-sync:scm-inv-service}")
