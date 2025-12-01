@@ -90,7 +90,7 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
         for (H record : batch) {
             try {
-                validateCommon(record, showError, refResponse, infoMessages);
+                validateCommon(header, record, showError, refResponse, infoMessages);
                 processRecord(context, header, record, refResponse, showError, infoMessages);
             } catch (BusinessException ex) {
                 handleInfoMessages(showError, infoMessages, record.getId(), "exception", ApplicationConstants.ValidationCode.data_save_error);
@@ -108,7 +108,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     );
 
     protected void validateCommon(
-            H record, boolean showError,
+            InvHeader header,
+            H record,
+            boolean showError,
             RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
@@ -126,7 +128,11 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
                     ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
             );
         }
-        if (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0) {
+
+        //  Kiem tra co phai Loai dieu chinh khong?
+        boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
+
+        if (!isAdjust && (ObjectUtils.isEmpty(record.getQuantity()) || record.getQuantity() <= 0)) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_quantity

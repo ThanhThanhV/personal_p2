@@ -84,7 +84,7 @@ public class MasterDataService {
 
             if (isThrow) {
                 // Lỗi API cũng coi là đóng kỳ
-                throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed_period, e);
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed_period);
             }
 
             return false; // không throw thì trả đóng kỳ
