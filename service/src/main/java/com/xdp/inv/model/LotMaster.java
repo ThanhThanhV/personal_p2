@@ -81,13 +81,17 @@ public class LotMaster extends PersistableEntity<Long> {
     // Ma Vi tri trong Kho
     String locationCode;
 
-    // Tổng số hàng nhập về
+    // Tong so hang nhap ve
     @Builder.Default
     Double quantity = 0D;
 
-    // Số lượng còn lại
+    // So luong con lai
     @Builder.Default
     Double available = 0D;
+
+    // Hang giu cho
+    @Builder.Default
+    Double allocated = 0D;
 
     // Đơn vị tính
     String unit;
@@ -132,7 +136,6 @@ public class LotMaster extends PersistableEntity<Long> {
     public static LotMaster createLotMaster(RequestContext context, LotMaster request, String lotCode) {
         return createLotMaster(context, request, lotCode, 0L);
     }
-
 
     public static LotMaster splitLotMaster(RequestContext context, LotMaster master, LotSplitItem request, Long index) {
         BigDecimal totalAmount = BigDecimal.valueOf(request.getQuantity()).multiply(BigDecimal.valueOf(master.getUnitCost()));
