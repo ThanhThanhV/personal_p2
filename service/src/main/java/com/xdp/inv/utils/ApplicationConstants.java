@@ -498,8 +498,8 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_value_gr_quantity_exceed("3302", "transaction.validate.check_value.gr.quantity.exceed", "transaction.validate.check_value.gr.quantity.exceed"),
         transaction_validate_check_value_do_quantity_exceed("3303", "transaction.validate.check_value.do.quantity.exceed", "transaction.validate.check_value.do.quantity.exceed"),
         transaction_validate_check_unit_gr_with_inv("3303", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
-        transaction_validate_check_unit_cost_bigger_origin("3304", "transaction.validate.check_unit_cost.bigger.origin", "transaction.validate.check_unit_cost.bigger.origin"),
-        transaction_validate_check_unit_cost_smaller_origin("3305", "transaction.validate.check_unit_cost.smaller.origin", "transaction.validate.check_unit_cost.smaller.origin"),
+        transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
+        transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
         // Lot Transaction
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),

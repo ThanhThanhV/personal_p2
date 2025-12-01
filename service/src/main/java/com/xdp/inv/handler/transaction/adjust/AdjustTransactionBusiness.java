@@ -130,9 +130,11 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
                     .id(record.getLotId())
                     .quantity(baseQuantity)
+                    .unitCost(record.getUnitCost())
                     .status(ApplicationConstants.STATUS_ACTIVE)
                     .build();
             record.getLotMasterDTOs().add(lotMasterDTO);
+            // Dieu chinh so luong va don gia
             lotService().processUpdateLot(context, showError, infoMessages, baseQuantity, baseUnit,
                     header, transaction, record.getLotMasterDTOs(), refResponse);
         }
@@ -177,18 +179,18 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
 
         // Thong tin nhap
-        Double inputQuantity = transaction.getQuantity();
-        Double inputUnitCost = transaction.getUnitCost();
+        Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+        Double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
 
-        boolean invalid = increase
+        boolean invalid = (increase && inputUnitCost != 0)
                 ? inputUnitCost <= originUnitCost
                 : inputUnitCost >= originUnitCost;
 
         // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
         if (invalid) {
             ApplicationConstants.ValidationCode validationCode = increase
-                    ? ApplicationConstants.ValidationCode.transaction_validate_check_unit_cost_bigger_origin
-                    : ApplicationConstants.ValidationCode.transaction_validate_check_unit_cost_smaller_origin;
+                    ? ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_bigger_origin
+                    : ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_smaller_origin;
 
             handleInfoMessages(
                     showError,

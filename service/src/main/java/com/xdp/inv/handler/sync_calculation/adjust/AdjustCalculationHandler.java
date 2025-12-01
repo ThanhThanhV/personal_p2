@@ -51,8 +51,6 @@ public class AdjustCalculationHandler
                 .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
-        if (lotTransactions.isEmpty()) return validate;
-
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
                 .lotTransactions(lotTransactions)
@@ -82,8 +80,6 @@ public class AdjustCalculationHandler
         Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
-
-        if (lotTransactions.isEmpty()) return validate;
 
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
