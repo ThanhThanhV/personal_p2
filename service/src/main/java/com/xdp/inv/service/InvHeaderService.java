@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -7,9 +8,11 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -30,6 +33,7 @@ import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -76,6 +80,12 @@ public class InvHeaderService {
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
 
+    @Autowired
+    private LogSyncDataRepo logSyncDataRepo;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
     private CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
@@ -115,6 +125,10 @@ public class InvHeaderService {
         dto.setCode(generateCode(context, dto));
         checkExists(context, dto);
         InvHeader entity = InvHeader.of(context, dto);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
+
         // Xu ly tao cac danh sach lot transaction neu co
         if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
@@ -132,6 +146,9 @@ public class InvHeaderService {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
         entity.update(context, dto);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
 
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
@@ -220,6 +237,9 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
 
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
+
         // Kiem tra Nhap, Xuat
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GR.name())
                 || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.name())) {
@@ -284,20 +304,23 @@ public class InvHeaderService {
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
-        InvHeaderDTO invHeaderDTO = getById(context, id);
-        Integer prevStatus = invHeaderDTO.getStatus();
-        if (!CompareUtil.compare(invHeaderDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
+        InvHeaderDTO headerDTO = getById(context, id);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
+        Integer prevStatus = headerDTO.getStatus();
+        if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
         }
-        invHeaderDTO.setStatus(status);
-        invHeaderDTO.setModifiedDate(new Date());
+        headerDTO.setStatus(status);
+        headerDTO.setModifiedDate(new Date());
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            log.info("---> InvHeaderService.finishRequest() ---> Process Calculation for InvHeader: {}, Type: {}", invHeaderDTO.getCode(), invHeaderDTO.getTransaction());
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationHandlerFactory().calculate(context, invHeaderDTO.getTransaction(), prevStatus, invHeaderDTO, true);
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, invHeaderDTO.getId());
+            getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
+            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);
@@ -384,6 +407,7 @@ public class InvHeaderService {
         return errors;
     }
 
+    @Transactional(readOnly = true)
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         InvHeaderSearch.setDefaultData(search);
         List<InvHeader> invHeaders;
@@ -486,7 +510,7 @@ public class InvHeaderService {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransCode())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
     }
 

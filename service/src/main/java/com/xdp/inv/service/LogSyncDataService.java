@@ -32,7 +32,7 @@ public class LogSyncDataService {
                                                boolean throwOnError) {
 
         Date start = new Date();
-        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.SUCCESS.name());
+        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
 
         H result = null;
         boolean hasError = false;

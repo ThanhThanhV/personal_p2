@@ -215,7 +215,7 @@ public class ItemWarehouseService {
 
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
             handleInfoMessages(
-                    showError, infoMessages, transactionDTO.getId(), "itemWarehouse",
+                    showError, infoMessages, transactionDTO.getCheckId(), "itemWarehouse",
                     ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
             );
             return;
@@ -232,7 +232,7 @@ public class ItemWarehouseService {
 
         if (available < 0) {
             handleInfoMessages(
-                    showError, infoMessages, transactionDTO.getId(), "available",
+                    showError, infoMessages, transactionDTO.getCheckId(), "available",
                     ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
             );
             return;

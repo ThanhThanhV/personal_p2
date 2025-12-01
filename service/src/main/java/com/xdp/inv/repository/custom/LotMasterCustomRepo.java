@@ -45,7 +45,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, \s
                 type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_code = ?, item_id = ?, \s
                 site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
-                location_id = ?, location_code = ?, quantity = ?, available = ?, unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
+                location_id = ?, location_code = ?, quantity = ?, available = ?,
+                unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 

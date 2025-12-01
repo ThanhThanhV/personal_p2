@@ -139,6 +139,22 @@ public class CategoryController {
         }
     }
 
+    @GetMapping("/list/type/{type}")
+    @Operation(summary = "Get all category by type with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByType(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Type") @PathVariable String type,
+            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.getByType(RequestContext.of(cid, uid), type, status));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

@@ -4,8 +4,11 @@ import com.xdp.inv.dto.md.AccountDto;
 import com.xdp.inv.dto.md.CurrencyDto;
 import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
+import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.HttpUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.Getter;
@@ -21,8 +24,10 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 @Slf4j
 public class MasterDataService {
+
     @Value("${nspace.service.md.url}")
     public String uri;
+
     @Value("${nspace.service.md.headers}")
     public String headers;
 
@@ -37,11 +42,52 @@ public class MasterDataService {
         TRANSACTION_COA("/erp/trans-coa/list-trans-by-code/"),
         CURRENCY("/unit/list?type=currency&status=1"),
         ACCOUNTING("/erp/account/list?status=1"),
+        PERIOD_IS_OPEN("/erp/period/check-period-is-open"),
         PERIOD_BY_DATE("/erp/period/get-period-by-date");
+
         final String path;
 
         ContextPath(String path) {
             this.path = path;
+        }
+    }
+
+    public Boolean checkPeriodIsOpen(RequestContext context, String module, Date date, boolean isThrow) {
+        try {
+            ApplicationConstants.MODULE_ID moduleType = ApplicationConstants.MODULE_ID.valueOf(module);
+
+            String url = String.format(
+                    "%s%s?moduleId=%d&date=%s",
+                    this.uri,
+                    ContextPath.PERIOD_IS_OPEN.getPath(),
+                    moduleType.getValue(),
+                    DateUtils.format(date, DateUtils.PATTERN_DATE_FORMAT_DMY)
+            );
+
+            JsonObject headersJson = new JsonObject(headers)
+                    .put("cid", context.getCompanyId())
+                    .put("uid", context.getRequester());
+
+            BaseResponse<Boolean> response = HttpUtils.internalGetRequest(url, headersJson, Boolean.class);
+
+            // false = đóng kỳ hoặc API trả null/false
+            boolean result = Boolean.TRUE.equals(response.getData());
+
+            if (isThrow && !result) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed_period);
+            }
+
+            return result;
+
+        } catch (Exception e) {
+            log.error("---> Error while checking period open: {}", e.getMessage(), e);
+
+            if (isThrow) {
+                // Lỗi API cũng coi là đóng kỳ
+                throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed_period);
+            }
+
+            return false; // không throw thì trả đóng kỳ
         }
     }
 

@@ -51,8 +51,6 @@ public class AdjustCalculationHandler
                 .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
-        if (lotTransactions.isEmpty()) return validate;
-
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
                 .lotTransactions(lotTransactions)
@@ -83,8 +81,6 @@ public class AdjustCalculationHandler
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
-        if (lotTransactions.isEmpty()) return validate;
-
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
                 .invTransactions(invTransactions)
@@ -100,7 +96,7 @@ public class AdjustCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        super.saveBatchAll(context, header, result, false);
+        super.saveBatchAll(context, header, result, true);
 
         return validate;
     }
@@ -232,9 +228,16 @@ public class AdjustCalculationHandler
             // Tao ra du lieu cu
             LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
-            // Dieu chinh So luong & Don gia
+            // Dieu chinh So luong
             double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity())
                     .orElse(0D);
+
+            // Dieu chinh Don gia
+            double adjustUnitCost = Optional.ofNullable(lotTransactionDTO.getUnitCost())
+                    .orElse(0D);
+            if (adjustUnitCost > 0) {
+                dto.setUnitCost(adjustUnitCost);
+            }
 
             double available = dto.getAvailable() + (adjustQty * (increase ? 1 : -1));
 
