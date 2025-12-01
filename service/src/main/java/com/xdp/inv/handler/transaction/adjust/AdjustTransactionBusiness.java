@@ -61,7 +61,6 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long warehouseId = record.getWarehouseId();
-        Double quantity = record.getQuantity();
 
         ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
@@ -115,7 +114,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             baseUnit = itemDTO.getUnit();
         }
 
-        if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
+        if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
                     ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
@@ -130,7 +129,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (!ignoreUpdateLot) {
             LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
                     .id(record.getLotId())
-                    .quantity(record.getQuantity())
+                    .quantity(baseQuantity)
                     .status(ApplicationConstants.STATUS_ACTIVE)
                     .build();
             record.getLotMasterDTOs().add(lotMasterDTO);
