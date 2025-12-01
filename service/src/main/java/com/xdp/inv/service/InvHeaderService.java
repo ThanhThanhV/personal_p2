@@ -486,7 +486,7 @@ public class InvHeaderService {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                Map.of(ApplicationConstants.GenCodeType.TRANSCODE.getValue(), dto.getTransCode())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
     }
 

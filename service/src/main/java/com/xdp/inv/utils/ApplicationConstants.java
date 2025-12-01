@@ -337,7 +337,6 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum GenCodeType {
-        TRANSCODE("TRANSCODE"),
         TRANSTYPE("TRANSTYPE"),
         INV_HEADER("INV_HEADER"),
         AUIDT_HEADER("AUDIT_HEADER");
