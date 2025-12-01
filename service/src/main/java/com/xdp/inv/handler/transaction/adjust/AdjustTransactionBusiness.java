@@ -180,7 +180,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         // Thong tin nhap
         Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-        Double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+        double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
 
         boolean invalid = (increase && inputUnitCost != 0)
                 ? inputUnitCost <= originUnitCost

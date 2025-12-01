@@ -228,9 +228,16 @@ public class AdjustCalculationHandler
             // Tao ra du lieu cu
             LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
-            // Dieu chinh So luong & Don gia
+            // Dieu chinh So luong
             double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity())
                     .orElse(0D);
+
+            // Dieu chinh Don gia
+            double adjustUnitCost = Optional.ofNullable(lotTransactionDTO.getUnitCost())
+                    .orElse(0D);
+            if (adjustUnitCost > 0) {
+                dto.setUnitCost(adjustUnitCost);
+            }
 
             double available = dto.getAvailable() + (adjustQty * (increase ? 1 : -1));
 
