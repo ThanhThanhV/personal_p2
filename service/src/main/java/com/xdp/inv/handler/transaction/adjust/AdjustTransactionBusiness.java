@@ -205,8 +205,11 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Gia tri dieu chinh tu so luong
         BigDecimal valueAdjustQuantity = BigDecimal.valueOf(inputQuantity * originUnitCost);
 
+        // Don gia dieu chinh (Neu don gia dieu chinh = 0 ---> Lay luon don gia goc)
+        Double adjustUnitCost = inputUnitCost == 0 ? originUnitCost : inputUnitCost;
+
         // Don gia moi chenh lech
-        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(inputUnitCost - originUnitCost));
+        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(adjustUnitCost - originUnitCost));
 
         // So luong nhap moi
         double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
