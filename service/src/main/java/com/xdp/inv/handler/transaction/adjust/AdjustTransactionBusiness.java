@@ -143,7 +143,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         // Xu lu so tien
         LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
-        calculateAmounts(transaction, currentLotMasterDTO);
+        calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
@@ -152,23 +152,63 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
     }
 
-    public static void calculateAmounts(InvTransactionDTO transaction, LotMasterDTO lotMasterDTO) {
+    public static void calculateAmounts(
+            InvHeader header,
+            InvTransactionDTO transaction,
+            LotMasterDTO lotMasterDTO,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages
+    ) {
         if (ObjectUtils.isEmpty(transaction) || ObjectUtils.isEmpty(lotMasterDTO)) {
             return;
         }
+
+        // Lay adjustType tu transaction
+        String adjustType = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
+                .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
+                        ? ApplicationConstants.Command.INCREASE.name()
+                        : ApplicationConstants.Command.DECREASE.name())
+                .orElse(StringUtils.EMPTY);
+
+        // Dieu chinh Tang/Giam
+        boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Lay thong tin goc
         Double originAvailable = lotMasterDTO.getAvailable(); // So luong ton
         Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
 
+        // Thong tin nhap
+        Double inputQuantity = transaction.getQuantity();
+        Double inputUnitCost = transaction.getUnitCost();
+
+        boolean invalid = increase
+                ? inputUnitCost <= originUnitCost
+                : inputUnitCost >= originUnitCost;
+
+        // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
+        if (invalid) {
+            ApplicationConstants.ValidationCode validationCode = increase
+                    ? ApplicationConstants.ValidationCode.transaction_validate_check_unit_cost_bigger_origin
+                    : ApplicationConstants.ValidationCode.transaction_validate_check_unit_cost_smaller_origin;
+
+            handleInfoMessages(
+                    showError,
+                    infoMessages,
+                    transaction.getCheckId(),
+                    "unitCost",
+                    validationCode
+            );
+            return;
+        }
+
         // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(transaction.getQuantity() * originUnitCost);
+        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(inputQuantity * originUnitCost);
 
         // Don gia moi chenh lech
-        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(transaction.getUnitCost() - originUnitCost));
+        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(inputUnitCost - originUnitCost));
 
         // So luong nhap moi
-        double newQuantity = originAvailable + transaction.getQuantity();
+        double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
 
         // Gia tri chenh lech
         BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity));
