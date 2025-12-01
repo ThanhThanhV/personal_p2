@@ -35,8 +35,6 @@ public interface LotMasterResponse {
 
     Double getAvailable();
 
-    Double getAllocated();
-
     Double getTotalAmount();
 
     Integer getStatus();

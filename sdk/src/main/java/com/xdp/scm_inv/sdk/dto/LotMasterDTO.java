@@ -66,8 +66,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     Double available = 0D;
 
     // Hang giu cho
-    @Builder.Default
-    Double allocated = 0D;
+    // @Builder.Default
+    // Double allocated = 0D;
 
     // Don vi tinh
     String unit;
@@ -94,7 +94,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long invTransactionRefId, Long index, String itemCode, Long itemId, Long siteId, Long warehouseId,
                         Date receiverDate, Date expiredDate, Long locationId, String locationCode, Double quantity,
-                        Double available, Double allocated, String unit, Double unitCost, BigDecimal totalAmount, String description,
+                        Double available, String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
@@ -115,7 +115,6 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.locationCode = locationCode;
         this.quantity = quantity;
         this.available = available;
-        this.allocated = allocated;
         this.unit = unit;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
@@ -125,7 +124,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, Long locationId, String locationCode, Double quantity, Double available, Double allocated,
+                        Date expiredDate, Long locationId, String locationCode, Double quantity, Double available,
                         String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -156,7 +155,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
                         Long index, Long itemId, String itemCode, String itemName, String itemAccountId,
                         Long siteId, Long warehouseId, Date receiverDate, Date expiredDate, Long locationId,
-                        String locationCode, Double quantity, Double available, Double allocated, String unit,
+                        String locationCode, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -180,7 +179,6 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.locationCode = locationCode;
         this.quantity = quantity;
         this.available = available;
-        this.allocated = allocated;
         this.unit = unit;
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;

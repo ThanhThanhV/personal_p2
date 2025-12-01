@@ -90,8 +90,8 @@ public class LotMaster extends PersistableEntity<Long> {
     Double available = 0D;
 
     // Hang giu cho
-    @Builder.Default
-    Double allocated = 0D;
+    // @Builder.Default
+    // Double allocated = 0D;
 
     // Đơn vị tính
     String unit;
