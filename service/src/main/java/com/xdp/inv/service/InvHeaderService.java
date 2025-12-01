@@ -115,6 +115,10 @@ public class InvHeaderService {
         dto.setCode(generateCode(context, dto));
         checkExists(context, dto);
         InvHeader entity = InvHeader.of(context, dto);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
+
         // Xu ly tao cac danh sach lot transaction neu co
         if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
             getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
@@ -132,6 +136,9 @@ public class InvHeaderService {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
         entity.update(context, dto);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
 
         // Luu mapping loai giao dich
         transactionTypeMappingService.processSave(context, entity);
@@ -220,6 +227,9 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_init);
         }
 
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
+
         // Kiem tra Nhap, Xuat
         if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GR.name())
                 || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.name())) {
@@ -285,6 +295,10 @@ public class InvHeaderService {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
         InvHeaderDTO invHeaderDTO = getById(context, id);
+
+        // Kiem tra chan ky
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeaderDTO.getTransDate());
+
         Integer prevStatus = invHeaderDTO.getStatus();
         if (!CompareUtil.compare(invHeaderDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
