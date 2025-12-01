@@ -1,5 +1,6 @@
 package com.xdp.inv.service.support;
 
+import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.StringUtils;
@@ -12,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -25,6 +27,12 @@ public class SupportService {
     public String application;
 
     final MdServiceShare mdServiceShare;
+    final MasterDataService masterDataService;
+
+    public void checkIsOpenPeriod(RequestContext context, ApplicationConstants.MODULE_ID moduleId, Date checkDate) {
+        masterDataService.checkPeriodIsOpen(context, ApplicationConstants.MODULE_ID.ALL.name(), checkDate, true);
+        masterDataService.checkPeriodIsOpen(context, moduleId.name(), checkDate, true);
+    }
 
     public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType) {
         return generateCode(context, entityType, null);
