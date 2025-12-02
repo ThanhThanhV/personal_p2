@@ -64,7 +64,7 @@ public class AdjustCalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        // super.saveBatchAll(context, header, result, false);
+        super.saveBatchAll(context, header, result, false);
 
         return validate;
     }
