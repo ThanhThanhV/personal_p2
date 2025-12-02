@@ -387,6 +387,11 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum EventHandler {
+        GrHeader, PurchaseAllocation
+    }
+
+    @Getter
     public enum KeyMapper {
         id("id"), code("code"), states("states"), isInit("isInit"), isComplete("isComplete"), to("to"), subject("subject"), content("content"), title("title"),
         from("from"), cid("cid"), application("application"), refId("refId"), refType("refType"), web("web"), email("email"), status("status"), type("type"),

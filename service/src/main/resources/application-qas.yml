@@ -4,7 +4,7 @@ DB_HOST: 172.16.101.43
 DB_PORT: 5432
 DB_USERNAME: xdp
 DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
-DB_NAME: pvcollege
+DB_NAME: masterise
 DB_URL: jdbc:postgresql://${DB_HOST:172.16.101.43}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified&characterEncoding=UTF-8
 DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssZ"
 TZ: "Asia/Ho_Chi_Minh"
@@ -52,7 +52,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      ddl-auto: none
+      ddl-auto: update
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
@@ -149,8 +149,10 @@ nspace:
         use: COMPANY
 
   sync-handler:
-    inventory:
-      topic-sync: 'scm-inv-service-sync'
+    topic-sync:
+      inventory:
+        gr: 'scm-inv-service-sync-gr'
+        invoice: 'scm-inv-service-sync-invoice'
 
   error:
     prefix: FM
