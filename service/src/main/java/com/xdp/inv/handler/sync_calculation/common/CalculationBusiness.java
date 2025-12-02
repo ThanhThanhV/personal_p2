@@ -482,7 +482,7 @@ public class CalculationBusiness {
 
             double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
 
-            totalQty = oldQty + totalQty;
+            totalQty = oldQty - totalQty;
             itemSiteDTO.setAvailable(totalQty);
         }
 
