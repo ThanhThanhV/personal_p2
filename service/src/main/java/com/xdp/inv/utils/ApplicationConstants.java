@@ -127,8 +127,9 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum AdjustType {
-        DIRECT("DIRECT"),
-        INVOICE("INVOICE");
+        IN("IN"), // Kiem ke
+        DIRECT("DIRECT"), // Truc tiep
+        INVOICE("INVOICE"); // Hoa don
 
         private final String value;
 

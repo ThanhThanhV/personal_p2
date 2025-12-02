@@ -79,10 +79,12 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    invt.adjustDiffAmount, invt.totalAmount,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
+                    LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                 WHERE lt.companyId = :cid

@@ -11,12 +11,14 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 
+@Slf4j
 public class CalculationBusiness {
 
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
@@ -317,6 +319,7 @@ public class CalculationBusiness {
 
     public static <T> ItemSiteDTO buildOrUpdateItemSiteAdjust(
             RequestContext context,
+            String type,
             String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
@@ -327,17 +330,26 @@ public class CalculationBusiness {
             boolean increase,
             Function<T, Double> getQuantity,
             Function<T, Double> getUnitCost,
+            Function<T, BigDecimal> getTotalAmount,
             Function<T, Double> getStandardCost
     ) {
         // Xu ly lay hoac tao moi ItemSite
         ItemSiteKey itemKey = convertItemKey(itemSiteKey);
 
-        // Tong amount = sum(qty * cost), 1 so truong hop se chi dieu chinh don gia
+        // Tong amount = sum(total_amount) || sum(qty & cost), 1 so truong hop se chi dieu chinh don gia
         double totalAdjustAmount = transactions.stream()
                 .mapToDouble(r -> {
-                    Double qty = getQuantity.apply(r);
-                    Double cost = getUnitCost.apply(r);
-                    return (qty == null || qty == 0D ? 1D : qty) * (cost == null ? 0D : cost);
+                    // Luong kiem ke
+                    if (Objects.equals(type, ApplicationConstants.AdjustType.IN.getValue())) {
+                        Double qty = getQuantity.apply(r);
+                        Double cost = getUnitCost.apply(r);
+                        return (qty == null || qty == 0D ? 1D : qty) * (cost == null ? 0D : cost);
+                    }
+                    // Luong truc tiep, hoa don
+                    else {
+                        BigDecimal totalAmount = getTotalAmount.apply(r);
+                        return totalAmount == null ? 0D : totalAmount.doubleValue();
+                    }
                 })
                 .sum();
 
@@ -379,14 +391,18 @@ public class CalculationBusiness {
         double totalAvaiable = increase ? (oldAvailable + totalAdjustQty) : (oldAvailable - totalAdjustQty);
         itemSiteDTO.setAvailable(totalAvaiable);
 
-        if (increase && totalAdjustAmount > 0) {
-            double totalAmount = CommonUtils.round((oldAmount + totalAdjustAmount) / (totalAdjustQty + oldAvailable));
-            itemSiteDTO.setAverageCost(totalAmount);
-            itemSiteDTO.setStandardCost(totalAmount);
-        }
+        // Mau so
+        double denominator = totalAdjustQty + oldAvailable;
+        log.warn("---> Average cost calculation: denominator = {}", denominator);
 
-        itemSiteDTO.setStandardCost(Optional.ofNullable(itemSiteDTO.getStandardCost()).orElse(0.0));
-        itemSiteDTO.setAverageCost(Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0.0));
+        // Tu so
+        double numerator = oldAmount + (totalAdjustAmount * (increase ? 1 : -1));
+        log.warn("---> Average cost calculation: numerator = {}", numerator);
+
+        // Tu so / mau so
+        double totalAmount = CommonUtils.round(numerator / (denominator));
+        itemSiteDTO.setAverageCost(totalAmount);
+        itemSiteDTO.setStandardCost(totalAmount);
 
         // Lay lastCost
         Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
