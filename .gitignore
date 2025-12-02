@@ -12,6 +12,7 @@ build/
 .settings
 .springBeans
 .sts4-cache
+./log
 opentelemetry-javaagent.jar
 bin/
 !**/src/main/**/bin/
