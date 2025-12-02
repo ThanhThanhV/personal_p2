@@ -3,8 +3,8 @@ version: '3.8'
 services:
   # Grafana - Dashboard và visualization
   grafana:
-    image: grafana/grafana:10.2.0
-    container_name: taskcenter-grafana
+    image: grafana/grafana:12.3.0
+    container_name: grafana
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -14,132 +14,91 @@ services:
       - GF_USERS_ALLOW_SIGN_UP=false
       - GF_INSTALL_PLUGINS=grafana-piechart-panel
     volumes:
-      - grafana-storage:/var/lib/grafana
+      - ./log/grafana:/var/lib/grafana
       - ./docker/grafana/provisioning:/etc/grafana/provisioning
       - ./docker/grafana/dashboards:/etc/grafana/dashboards
     networks:
       - monitoring
     depends_on:
-      - prometheus
+      - victoriametrics
       - loki
       - tempo
 
-  # Prometheus - Metrics collection và storage
-  prometheus:
-    image: prom/prometheus:v2.47.0
-    container_name: taskcenter-prometheus
+  # VictoriaMetrics - Fast, cost-effective metrics storage with OTLP support
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.106.1
+    container_name: victoriametrics
     restart: unless-stopped
     ports:
-      - "9090:9090"
+      - "8428:8428"   # HTTP API (Prometheus + OTLP)
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--storage.tsdb.retention.time=30d'
-      - '--web.enable-lifecycle'
-      - '--web.enable-admin-api'
+      - '--storageDataPath=/victoria-metrics-data'
+      - '--httpListenAddr=:8428'
+      - '--retentionPeriod=30d'
     volumes:
-      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
-      - prometheus-storage:/prometheus
+      - ./log/metrics:/victoria-metrics-data
     networks:
       - monitoring
 
   # Loki - Log aggregation
   loki:
-    image: grafana/loki:2.9.0
-    container_name: taskcenter-loki
+    image: grafana/loki:3.0.1
+    container_name: loki
     restart: unless-stopped
     ports:
       - "3100:3100"
     command: -config.file=/etc/loki/local-config.yaml
     volumes:
-      - loki-storage:/loki
+      - ./log/loki:/loki
       - ./docker/loki/loki-config.yml:/etc/loki/local-config.yaml
     networks:
       - monitoring
 
-  # Promtail - Log shipper cho Loki
-  promtail:
-    image: grafana/promtail:2.9.0
-    container_name: taskcenter-promtail
-    restart: unless-stopped
-    volumes:
-      - /var/log:/var/log:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-      - ./docker/promtail/promtail-config.yml:/etc/promtail/config.yml
-      - ./service/logs:/app/logs:ro
-    command: -config.file=/etc/promtail/config.yml
-    networks:
-      - monitoring
-    depends_on:
-      - loki
-
   # Tempo - Distributed tracing
+  # Tempo chỉ nhận traces từ otel-collector qua internal network
+  # Không expose port 4317/4318 ra ngoài để tránh conflict với otel-collector
   tempo:
-    image: grafana/tempo:2.3.0
-    container_name: taskcenter-tempo
+    image: grafana/tempo:2.6.1
+    container_name: tempo
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yml"]
     volumes:
-      - tempo-storage:/tmp/tempo
+      - ./log/tempo:/tmp/tempo
+      - ./docker/tempo/tempo.yml:/etc/tempo/tempo.yml
     ports:
-      - "3200:3200"   # tempo
-      - "4317:4317"   # otlp grpc
-      - "4318:4318"   # otlp http
+      - "3200:3200"   # Tempo HTTP API (để query traces từ Grafana)
     networks:
       - monitoring
 
   # OpenTelemetry Collector
+  # Collector nhận telemetry từ Spring Boot và forward đến các backends
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.91.0
-    container_name: taskcenter-otel-collector
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    container_name: otel-collector
     restart: unless-stopped
     command: ["--config=/etc/otel/config.yml"]
     volumes:
       - ./docker/otel/otel-collector-config.yml:/etc/otel/config.yml
     ports:
-      - "4317:4317"   # OTLP gRPC receiver
-      - "4318:4318"   # OTLP HTTP receiver
-      - "8888:8888"   # Prometheus metrics exposed by the collector
-      - "8889:8889"   # Prometheus exporter metrics
+      - "4317:4317"   # OTLP gRPC receiver (Spring Boot gửi đến đây)
+      - "4318:4318"   # OTLP HTTP receiver (Spring Boot gửi đến đây)
+      - "8888:8888"   # Prometheus metrics exposed by the collector (internal metrics)
+      - "8889:8889"   # Prometheus exporter metrics (metrics từ Spring Boot)
+      - "13133:13133" # Health check endpoint
     networks:
       - monitoring
     depends_on:
-      - prometheus
+      - victoriametrics
       - loki
       - tempo
-
-  # Node Exporter - System metrics (optional)
-  node-exporter:
-    image: prom/node-exporter:v1.6.1
-    container_name: taskcenter-node-exporter
-    restart: unless-stopped
-    ports:
-      - "9100:9100"
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.rootfs=/rootfs'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    networks:
-      - monitoring
-
-volumes:
-  grafana-storage:
-    driver: local
-  prometheus-storage:
-    driver: local
-  loki-storage:
-    driver: local
-  tempo-storage:
-    driver: local
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://localhost:13133 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
 networks:
   monitoring:
     driver: bridge
-    name: taskcenter-monitoring 
+    name: monitoring
