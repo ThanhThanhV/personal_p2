@@ -174,13 +174,13 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Dieu chinh Tang/Giam
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
-        // Lay thong tin goc
-        Double originAvailable = lotMasterDTO.getAvailable(); // So luong ton
-        Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
-
         // Thong tin nhap
         Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
         double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+
+        // Lay thong tin goc (Do ham truoc no tru di so luong cua du lieu cua LotMaster de check, len phai cong lai coi nhu hoan lai de tinh tiep)
+        double originAvailable = lotMasterDTO.getAvailable() + inputQuantity; // So luong ton
+        Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
 
         boolean invalid = (increase && inputUnitCost != 0)
                 ? inputUnitCost <= originUnitCost
@@ -214,8 +214,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // So luong nhap moi
         double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
 
-        // Gia tri chenh lech
-        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity));
+        // Gia tri dieu chinh
+        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
 
         // Tong gia tri
         BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);

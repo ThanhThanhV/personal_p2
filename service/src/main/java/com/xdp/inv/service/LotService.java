@@ -908,6 +908,7 @@ public class LotService {
                 context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
         );
         lotTransactionDTO.setUnitBase(baseUnit);
+        lotTransactionDTO.setTotalAmount(BigDecimal.valueOf(invTransaction.getUnitCost())); // Mang di dieu chinh
         lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
         invTransaction.setLotId(lotMasterDTO.getId());
