@@ -1,0 +1,13 @@
+# VictoriaMetrics scrape configuration (optional)
+# Tương tự Prometheus scrape config
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # Scrape VictoriaMetrics itself
+  - job_name: 'victoriametrics'
+    static_configs:
+      - targets: ['localhost:8428']
+
