@@ -14,7 +14,7 @@ variables:
   #Build jdk/native
   DEV_BUILD: jdk
   DEV_APPLICATION: application-prod.yml
-  QAS_BUILD: native
+  QAS_BUILD: jdk
   QAS_APPLICATION: application-prod.yml
   PROD_BUILD: native
   PROD_APPLICATION: application-prod.yml
