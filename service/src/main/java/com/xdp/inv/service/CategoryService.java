@@ -146,6 +146,14 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Category> searchByType(RequestContext context, String type, Map<String,Object> payload, Pageable pageable) {
+        JsonObject search = new JsonObject(payload);
+        String keyword= search.getString("keyword","#");
+        Integer status= search.getInteger("status",-1);
+        return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<Category> getByType(RequestContext context, String type, Integer status) {
         return repo.getByType(context.getCompanyId(), type, status);
     }
