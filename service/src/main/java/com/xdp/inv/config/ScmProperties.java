@@ -5,6 +5,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.Collections;
@@ -41,6 +42,10 @@ public class ScmProperties {
          */
         public boolean isCompany(Long cid) {
             ApplicationConstants.UseType useType = getItemCostMap().getOrDefault(cid, ApplicationConstants.UseType.COMPANY); // fallback default
+            // Default la Company
+            if (ObjectUtils.isEmpty(useType)) {
+                return true;
+            }
             return useType == ApplicationConstants.UseType.COMPANY;
         }
 
