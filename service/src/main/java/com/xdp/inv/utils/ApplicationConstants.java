@@ -337,7 +337,6 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum GenCodeType {
-        TRANSCODE("TRANSCODE"),
         TRANSTYPE("TRANSTYPE"),
         INV_HEADER("INV_HEADER"),
         AUIDT_HEADER("AUDIT_HEADER");
@@ -355,6 +354,30 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new IllegalArgumentException("Không tìm thấy Gen Code Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum MODULE_ID {
+        GL(1L),
+        AR(2L),
+        INV(3L),
+        FA(4L),
+        AP(5L),
+        ALL(6L),
+        PO(7L),
+        POR(-7L),
+        SO(8L),
+        DOR(-8L);
+
+        private final Long value;
+
+        MODULE_ID(Long v) {
+            this.value = v;
+        }
+
+        public Long v() {
+            return this.value;
         }
     }
 
@@ -390,6 +413,7 @@ public class ApplicationConstants extends Constants {
         data_refresh_table_view("0007", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
         data_approved("0008", "common.data.approved", "common.data.approved"),
         data_has_closed("0009", "common.data.has_closed", "common.data.has_closed"),
+        data_has_closed_period("0010", "common.data.has_closed.period", "common.data.has_closed.period"),
         // Not Change
         not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
         not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),
@@ -474,6 +498,8 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_value_gr_quantity_exceed("3302", "transaction.validate.check_value.gr.quantity.exceed", "transaction.validate.check_value.gr.quantity.exceed"),
         transaction_validate_check_value_do_quantity_exceed("3303", "transaction.validate.check_value.do.quantity.exceed", "transaction.validate.check_value.do.quantity.exceed"),
         transaction_validate_check_unit_gr_with_inv("3303", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
+        transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
+        transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
         // Lot Transaction
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),

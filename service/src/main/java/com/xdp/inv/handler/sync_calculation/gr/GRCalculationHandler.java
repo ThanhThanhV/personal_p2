@@ -52,8 +52,6 @@ public class GRCalculationHandler
                 .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
                 .toList();
 
-        if (transactions.isEmpty()) return validate;
-
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
                 .invTransactions(transactions)
@@ -84,8 +82,6 @@ public class GRCalculationHandler
         Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
-
-        if (invTransactions.isEmpty()) return validate;
 
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)

@@ -133,6 +133,7 @@ nspace:
         use: COMPANY
 
   sync-handler:
+    group: 'scm-inv-service-sync'
     inventory:
       topic-sync: 'scm-inv-service-sync'
 

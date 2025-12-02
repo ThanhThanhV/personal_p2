@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @RequiredArgsConstructor
@@ -58,6 +59,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void copyHeader(RequestContext context, InvHeaderDTO header) {
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(generateCode(context, header));
+        header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
+        header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
         header.setVersion(0L);
         header.setApplication("scm-po-service");
@@ -103,7 +106,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                Map.of(ApplicationConstants.GenCodeType.TRANSCODE.getValue(), dto.getTransCode())
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
     }
 

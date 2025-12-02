@@ -60,8 +60,6 @@ public class GICalculationHandler
                 .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
-        if (lotTransactions.isEmpty()) return validate;
-
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
                 .invTransactions(invTransactions)
@@ -94,8 +92,6 @@ public class GICalculationHandler
         Map<String, Object> validate = CalculationValidator.validate(
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
-
-        if (lotTransactions.isEmpty()) return validate;
 
         CalculationResult result = CalculationResult.builder()
                 .validate(validate)
@@ -172,8 +168,8 @@ public class GICalculationHandler
 
             // Cap nhap lai ton kho
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
-            itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - recoverQty);
-            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated() + recoverQty);
+            // itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand());
+            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
 
             if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
                 ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow);
