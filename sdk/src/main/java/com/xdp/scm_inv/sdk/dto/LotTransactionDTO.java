@@ -58,11 +58,17 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     Double unitCost;
 
-    // So tien chenh lech
+    // So tien chenh lech (Kiem ke)
     BigDecimal differentAmount;
 
-    // So luong chenh lech
+    // So luong chenh lech (Kiem ke)
     BigDecimal differentQuantity;
+
+    // Gia tri dieu chinh chenh lech
+    BigDecimal adjustDiffAmount;
+
+    // Dung de dieu chinh don gia
+    BigDecimal totalAmount;
 
     String transCode;
 
@@ -104,6 +110,42 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.expiredDate = expiredDate;
         this.reason = reason;
         this.action = action;
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    // Co Total Amount de dieu chinh don gia
+    public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
+                             Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
+                             Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
+                             Double quantity, Double standardCost, Double unitCost, String transCode,
+                             Date expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
+                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             String updateBy, Long version, Integer status) {
+        this.id = id;
+        this.invHeaderId = invHeaderId;
+        this.invTransactionId = invTransactionId;
+        this.lotId = lotId;
+        this.lotCode = lotCode;
+        this.itemId = itemId;
+        this.itemCode = itemCode;
+        this.itemName = itemName;
+        this.pricingMethod = pricingMethod;
+        this.unitBase = unitBase;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.locationId = locationId;
+        this.refCode = refCode;
+        this.refType = refType;
+        this.unit = unit;
+        this.quantity = quantity;
+        this.standardCost = standardCost;
+        this.unitCost = unitCost;
+        this.transCode = transCode;
+        this.expiredDate = expiredDate;
+        this.reason = reason;
+        this.action = action;
+        this.adjustDiffAmount = adjustDiffAmount;
+        this.totalAmount = totalAmount;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

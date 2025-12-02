@@ -17,6 +17,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @RestController
@@ -154,6 +155,24 @@ public class CategoryController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+    @PostMapping("/search/type/{type}")
+    @Operation(summary = "Get all category by type with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> searchByType(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Type") @PathVariable String type,
+            @Parameter(description = "Param Status") @RequestBody Map<String,Object> search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.searchByType(RequestContext.of(cid, uid), type, search,pageable));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
+
+
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all category by type with paging and status filter")

@@ -286,6 +286,7 @@ public class AdjustCalculationHandler
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
             ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteAdjust(
                     context,
+                    header.getType(),
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
@@ -296,6 +297,7 @@ public class AdjustCalculationHandler
                     increase,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
+                    LotTransactionDTO::getTotalAmount,
                     LotTransactionDTO::getStandardCost
             );
             processItemSites.add(itemSiteDTO);
