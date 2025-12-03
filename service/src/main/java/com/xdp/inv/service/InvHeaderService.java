@@ -8,7 +8,6 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -33,7 +32,6 @@ import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -430,7 +428,7 @@ public class InvHeaderService {
     }
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
-        validateRequired(context, dto.getSiteId(), dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod());
+        validateRequired(context, dto.getSiteId(), dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
 
         if (isUpdate) {
             if (!Objects.equals(dto.getCode(), entity.getCode())) {
@@ -449,10 +447,10 @@ public class InvHeaderService {
     }
 
     private void validate(RequestContext context, InvHeader entity) {
-        validateRequired(context, entity.getSiteId(), entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod());
+        validateRequired(context, entity.getSiteId(), entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod(), entity.getInvoiceNo());
     }
 
-    private void validateRequired(RequestContext context, Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period) {
+    private void validateRequired(RequestContext context, Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period, Object invoiceNo) {
         if (ObjectUtils.isEmpty(transCode)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_trans_code);
         }
@@ -484,6 +482,9 @@ public class InvHeaderService {
         }
         if (ObjectUtils.isEmpty(period)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_period);
+        }
+        if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.toString().length() > 255) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_max_length_invoice_no);
         }
     }
 
