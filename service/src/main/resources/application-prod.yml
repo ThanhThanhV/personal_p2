@@ -126,12 +126,13 @@ nspace:
         use: COMPANY
 
   sync-handler:
-    group: 'scm-inv-service-sync'
-    inventory:
-      topic-sync: 'scm-inv-service-sync'
+    topic-sync:
+      inventory:
+        gr: 'scm-inv-service-sync-gr'
+        invoice: 'scm-inv-service-sync-invoice'
 
   error:
-    prefix: SCM
+    prefix: SCM-INV
   zip-expiry:
     max-download-size: 104857600
     path-delete: zipExpire
