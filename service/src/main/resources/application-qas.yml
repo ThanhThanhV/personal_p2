@@ -155,7 +155,7 @@ nspace:
         invoice: 'scm-inv-service-sync-invoice'
 
   error:
-    prefix: FM
+    prefix: SCM-INV
   zip-expiry:
     max-download-size: 104857600
     path-delete: zipExpire
