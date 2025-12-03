@@ -2,79 +2,145 @@ receivers:
   otlp:
     protocols:
       grpc:
-        endpoint: 0.0.0.0:4317
+        endpoint: 0.0.0.0:4317  # Nhận traces/metrics/logs qua gRPC từ Spring Boot
       http:
-        endpoint: 0.0.0.0:4318
+        endpoint: 0.0.0.0:4318  # Nhận qua HTTP từ Spring Boot
+        # OTLP HTTP endpoint tự động handle /v1/traces, /v1/metrics, /v1/logs
+        cors:
+          allowed_origins:
+            - "*"
+          allowed_headers:
+            - "*"
 
 processors:
+  # Batch processor để tối ưu hiệu suất
   batch:
-    timeout: 1s
-    send_batch_size: 1024
+    timeout: 5s
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+  
+  # Memory limiter để tránh OOM
   memory_limiter:
-    limit_mib: 512
+    limit_mib: 1000
+    check_interval: 1s
+  
+  # Attributes processor cho traces và logs
   attributes:
     actions:
       - key: environment
-        value: "docker"
+        value: production
         action: insert
+      - key: collector
+        value: otel-collector
+        action: insert
+  
+  # Resource processor để đảm bảo resource attributes được set
   resource:
     attributes:
       - key: service.name
-        value: "taskcenter-service"
-        action: insert
-
+        from_attribute: service.name
+        action: upsert
+      - key: deployment.environment
+        from_attribute: deployment.environment
+        action: upsert
+  
+  # Attributes processor riêng cho logs - extract Spring Boot log fields
+  attributes/logs:
+    actions:
+      # Extract log level (INFO, DEBUG, WARN, ERROR, TRACE)
+      - key: level
+        from_attribute: SeverityText
+        action: upsert
+      # Extract logger name (Java class name)
+      - key: logger
+        from_attribute: LoggerName
+        action: upsert
+      # Extract thread name
+      - key: thread
+        from_attribute: ThreadName
+        action: upsert
+      # Extract trace ID từ MDC
+      - key: trace_id
+        from_attribute: traceId
+        action: upsert
+      # Extract span ID từ MDC
+      - key: span_id
+        from_attribute: spanId
+        action: upsert
+      # Map service name cho dễ query
+      - key: service
+        from_attribute: service.name
+        action: upsert
+      # Map environment
+      - key: env
+        from_attribute: deployment.environment
+        action: upsert
 exporters:
-  # Export traces to Tempo
+  # Exporter cho Traces -> Tempo (sử dụng OTLP)
   otlp/tempo:
     endpoint: tempo:4317
     tls:
       insecure: true
-
-  # Export metrics to Prometheus
-  prometheus:
-    endpoint: "0.0.0.0:8889"
-    const_labels:
-      environment: docker
-
-  # Export logs to Loki
+    compression: gzip
+  
+  # Exporter cho Traces -> Jaeger (nếu có Jaeger service)
+  # Uncomment nếu bạn có Jaeger service trong docker-compose
+  # jaeger:
+  #   endpoint: jaeger:14250
+  #   tls:
+  #     insecure: true
+  
+  # Exporter cho Logs -> Loki
   loki:
-    endpoint: "http://loki:3100/loki/api/v1/push"
-    tls:
-      insecure: true
-    labels:
-      resource:
-        service.name: service_name
-        environment: environment
-      attributes:
-        level: severity
-        event.domain: domain
+    endpoint: http://loki:3100/loki/api/v1/push
+    # Tất cả resource attributes và log attributes sẽ được chuyển thành Loki labels
+    # Labels từ resource attributes (service.name, deployment.environment, etc.)
+    # Labels từ log attributes được tạo bởi attributes/logs processor
+    default_labels_enabled:
+      exporter: false
+      job: false
 
-  # Export metrics to Prometheus remote write (optional)
-  prometheusremotewrite:
-    endpoint: "http://prometheus:9090/api/v1/write"
+  
+  # Exporter cho Metrics -> VictoriaMetrics (qua Prometheus Remote Write)
+  # VictoriaMetrics tương thích 100% với Prometheus Remote Write protocol
+  prometheusremotewrite/victoriametrics:
+    endpoint: http://victoriametrics:8428/api/v1/write
     tls:
       insecure: true
+    resource_to_telemetry_conversion:
+      enabled: true  # Convert resource attributes to metric labels
+  
+  # Debug exporter để debug (thay thế logging exporter deprecated)
+  debug:
+    verbosity: detailed
+    sampling_initial: 5
+    sampling_thereafter: 200
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+  pprof:
+    endpoint: 0.0.0.0:1777
+  zpages:
+    endpoint: 0.0.0.0:55679
 
 service:
+  extensions: [health_check, pprof, zpages]
   pipelines:
+    # Pipeline cho Traces
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, attributes, resource, batch]
-      exporters: [otlp/tempo, logging]
-
+      processors: [memory_limiter, attributes, batch]
+      exporters: [otlp/tempo, debug]  # Export traces đến Tempo
+    
+    # Pipeline cho Metrics -> VictoriaMetrics (Prometheus Remote Write)
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, attributes, resource, batch]
-      exporters: [prometheus, prometheusremotewrite, logging]
-
+      processors: [memory_limiter, batch]
+      exporters: [prometheusremotewrite/victoriametrics, debug]  # Export metrics đến VictoriaMetrics
+    
+    # Pipeline cho Logs
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, attributes, resource, batch]
-      exporters: [loki, logging]
-
-  extensions: []
-  telemetry:
-    logs:
-      level: "debug"
-    metrics:
-      address: 0.0.0.0:8888 
+      processors: [memory_limiter, resource, attributes, attributes/logs, batch]
+      exporters: [loki, debug]  # Export logs đến Loki

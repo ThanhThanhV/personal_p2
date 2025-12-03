@@ -66,6 +66,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     Boolean updateAudit;
 
     // Muc dich
+    @Column(columnDefinition = "text")
     String purpose;
 
     // Mo ta

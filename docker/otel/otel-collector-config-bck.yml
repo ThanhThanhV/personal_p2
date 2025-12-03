@@ -1,0 +1,48 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+      http:
+
+processors:
+  batch:
+
+exporters:
+  # Exporter cho Traces (dấu vết) -> Tempo
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+  # Exporter cho Logs (nhật ký) -> Loki
+  loki:
+    endpoint: http://loki:3100/loki/api/v1/push
+    # Thêm các thẻ (labels) mặc định cho Logs
+    labels:
+      resource:
+        host.name:
+        service.name:
+      attributes:
+        level:
+
+  # Exporter cho Metrics (chỉ số) -> Prometheus (sử dụng remote_write)
+  prometheusremotewrite:
+    endpoint: http://prometheus:9090/api/v1/write
+
+service:
+  extensions: [health_check, pprof, zpages]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo] # Traces gửi đến Tempo
+
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [prometheusremotewrite] # Metrics gửi đến Prometheus
+
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [loki] # Logs gửi đến Loki

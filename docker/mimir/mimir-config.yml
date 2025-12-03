@@ -1,0 +1,96 @@
+# Grafana Mimir - Monolithic mode configuration
+# Simple config for development/testing
+# Docs: https://grafana.com/docs/mimir/latest/references/configuration-parameters/
+
+# Run all components in a single process
+target: all
+
+# Disable multitenancy for simplicity
+multitenancy_enabled: false
+
+# Server configuration
+server:
+  http_listen_port: 9009
+  grpc_listen_port: 9095
+  log_level: info
+  log_format: logfmt
+
+# Common configuration
+common:
+  storage:
+    backend: filesystem
+    filesystem:
+      dir: /data/mimir
+
+# Distributor receives metrics via remote write
+distributor:
+  pool:
+    health_check_ingesters: true
+  ring:
+    kvstore:
+      store: memberlist
+
+# Ingester writes metrics to storage
+ingester:
+  ring:
+    kvstore:
+      store: memberlist
+    replication_factor: 1
+
+# Memberlist for service discovery
+memberlist:
+  bind_port: 7946
+  join_members:
+    - 127.0.0.1
+
+# Blocks storage configuration
+blocks_storage:
+  backend: filesystem
+  filesystem:
+    dir: /data/mimir-blocks
+  tsdb:
+    dir: /data/mimir-tsdb
+  bucket_store:
+    sync_dir: /data/mimir-tsdb-sync
+
+# Store gateway for querying blocks
+store_gateway:
+  sharding_ring:
+    replication_factor: 1
+    kvstore:
+      store: memberlist
+
+# Compactor compacts blocks
+compactor:
+  data_dir: /data/mimir-compactor
+  sharding_ring:
+    kvstore:
+      store: memberlist
+
+# Ruler for recording and alerting rules
+ruler:
+  enable_api: true
+  rule_path: /data/mimir-ruler
+  ring:
+    kvstore:
+      store: memberlist
+
+# Limits configuration
+limits:
+  # Ingestion limits
+  max_global_series_per_user: 1000000
+  max_global_series_per_metric: 0
+  ingestion_rate: 100000
+  ingestion_burst_size: 200000
+  
+  # Query limits  
+  max_query_lookback: 720h  # 30 days in hours
+  
+  # Label limits
+  max_label_names_per_series: 30
+  max_label_name_length: 1024
+  max_label_value_length: 2048
+
+# Disable usage stats
+usage_stats:
+  enabled: false

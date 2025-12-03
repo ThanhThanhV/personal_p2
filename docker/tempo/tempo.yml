@@ -20,6 +20,7 @@ compactor:
   compaction:
     block_retention: 24h
 
+# Metrics Generator: Generate service graphs and span metrics from traces
 metrics_generator:
   registry:
     external_labels:
@@ -28,8 +29,30 @@ metrics_generator:
   storage:
     path: /tmp/tempo/generator/wal
     remote_write:
-      - url: http://prometheus:9090/api/v1/write
+      # Update: Send metrics to VictoriaMetrics instead of Prometheus
+      - url: http://victoriametrics:8428/api/v1/write
         send_exemplars: true
+        headers:
+          X-Scope-OrgID: tempo
+  # Enable processors for TraceQL metrics and service graphs
+  processor:
+    service_graphs:
+      dimensions: []
+      histogram_buckets: [0.1, 0.2, 0.4, 0.8, 1, 2, 4, 8, 16]
+      max_items: 10000
+    span_metrics:
+      dimensions: []
+      histogram_buckets: [0.002, 0.004, 0.008, 0.016, 0.032, 0.064, 0.128, 0.256, 0.512, 1.024, 2.048, 4.096, 8.192, 16.384]
+    # Add local-blocks processor for TraceQL metrics queries
+    local_blocks:
+      max_live_traces: 10000
+      max_block_duration: 5m
+      flush_check_period: 1m
+      trace_idle_period: 30s
+      complete_block_timeout: 1m
 
 overrides:
-  metrics_generator_processors: [service-graphs, span-metrics] 
+  metrics_generator_processors: 
+    - service-graphs     # Generate service dependency graph
+    - span-metrics       # Generate RED metrics (Rate, Errors, Duration)
+    - local-blocks       # Required for TraceQL metrics queries in Grafana 
