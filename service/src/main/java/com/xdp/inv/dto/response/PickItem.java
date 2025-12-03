@@ -5,10 +5,19 @@ import java.util.Date;
 public interface PickItem {
 
     Long getLotId();
+
     String getLotCode();
+
     Double getQuantity();
+
     Double getPick();
+
     String getUnit();
+
+    String getPricingMethod();
+
     Double getUnitCost();
+
     Date getExpiredDate();
+
 }

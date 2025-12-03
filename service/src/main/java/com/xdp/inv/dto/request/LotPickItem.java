@@ -14,17 +14,34 @@ import java.util.Date;
 @NoArgsConstructor
 @AllArgsConstructor
 public class LotPickItem implements PickItem {
-    private Long lotId;
-    private String lotCode;
-    private Double quantity;
-    private Double pick;
-    private String unit;
-    private Double unitCost;
-    private Date expiredDate;
+
+    Long lotId;
+
+    String lotCode;
+
+    Double quantity;
+
+    Double pick;
+
+    String unit;
+
+    String pricingMethod;
+
+    Double unitCost;
+
+    Date expiredDate;
 
     public static LotPickItem of(LotMaster lot, Double quantity, Double pick) {
-        return LotPickItem.builder().lotId(lot.getId()).lotCode(lot.getCode()).unit(lot.getUnit()).
-                quantity(quantity).pick(pick).expiredDate(lot.getExpiredDate()).unitCost(lot.getUnitCost()).build();
+        return LotPickItem.builder()
+                .lotId(lot.getId())
+                .lotCode(lot.getCode())
+                .unit(lot.getUnit())
+                .unit(lot.getUnit())
+                .quantity(quantity)
+                .pick(pick)
+                .expiredDate(lot.getExpiredDate())
+                .unitCost(lot.getUnitCost())
+                .build();
     }
 
 }
