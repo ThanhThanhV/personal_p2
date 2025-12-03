@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
@@ -57,6 +58,9 @@ public class InvTransactionService {
 
     @Autowired
     private InvTransactionRepo invTransactionRepo;
+
+    @Autowired
+    private ScmProperties scmProperties;
 
 
     private InvHeaderService getInvHeaderService() {
@@ -666,8 +670,15 @@ public class InvTransactionService {
         InvHeader header = getInvHeaderService().findById(context, invTransaction.getInvHeaderId());
         List<PickItem> transactions = null;
         if (header.getTransaction().equals("GI")) {
+            boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
             // Get pick item if so
-            transactions = lotTransactionRepo.findReservedByItemAndWarehouse(context.getCompanyId(), invTransaction.getId(), invTransaction.getItemId(), invTransaction.getWarehouseId());
+            transactions = lotTransactionRepo.findReservedByItemAndWarehouseV2(
+                    context.getCompanyId(),
+                    invTransaction.getId(),
+                    invTransaction.getItemId(),
+                    invTransaction.getWarehouseId(),
+                    isCompany
+            );
         }
 
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
