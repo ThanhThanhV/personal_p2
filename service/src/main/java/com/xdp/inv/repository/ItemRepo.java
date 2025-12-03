@@ -230,7 +230,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -277,7 +277,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
               AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
               AND (-1 in :itemIds or  i.id  in :itemIds )
-            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
+            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, c.account_id,c.revenue_account, c.cogs_account , i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
             order by i.code desc
             """,
             countQuery = """
@@ -331,7 +331,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account, i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
