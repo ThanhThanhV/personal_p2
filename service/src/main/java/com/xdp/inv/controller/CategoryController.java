@@ -156,7 +156,7 @@ public class CategoryController {
         }
     }
 
-    @PostMapping("/search/type/{type}")
+    @PostMapping("/list/search/{type}")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> searchByType(
@@ -171,8 +171,6 @@ public class CategoryController {
             return ResponseUtils.handlerException(ex);
         }
     }
-
-
 
     @PostMapping("/list/search")
     @Operation(summary = "Get all category by type with paging and status filter")
@@ -189,6 +187,8 @@ public class CategoryController {
             return ResponseUtils.handlerException(ex);
         }
     }
+
+
 
     // =============== Cache Management Endpoints ===============
 
