@@ -150,6 +150,9 @@ public class CategoryService {
         JsonObject search = new JsonObject(payload);
         String keyword= search.getString("keyword","#");
         Integer status= search.getInteger("status",-1);
+        if(keyword==null || keyword.isEmpty()){
+            keyword="#";
+        }
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
     }
 
