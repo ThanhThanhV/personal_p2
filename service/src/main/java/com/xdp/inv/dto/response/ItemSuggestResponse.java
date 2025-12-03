@@ -8,6 +8,8 @@ public interface ItemSuggestResponse {
 
     String getPricingMethod();
 
+    Double getLastCost();
+
     String getAccountId();
 
     String getCode();
