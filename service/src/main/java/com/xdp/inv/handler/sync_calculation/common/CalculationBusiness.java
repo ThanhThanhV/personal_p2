@@ -388,14 +388,11 @@ public class CalculationBusiness {
         double oldAmount = oldAvailable * oldAvgCost;
 
         // Cap nhap so luong dieu chinh
-        double totalAvaiable = increase ? (oldAvailable + totalAdjustQty) : (oldAvailable - totalAdjustQty);
-        itemSiteDTO.setAvailable(totalAvaiable);
-
-        // Mau so
-        double denominator = totalAdjustQty + oldAvailable;
+        // Mau so (So luong moi)
+        double denominator = oldAvailable + (totalAdjustQty * (increase ? 1 : -1));
         log.warn("---> Average cost calculation: denominator = {}", denominator);
 
-        // Tu so
+        // Tu so (So tien moi)
         double numerator = oldAmount + (totalAdjustAmount * (increase ? 1 : -1));
         log.warn("---> Average cost calculation: numerator = {}", numerator);
 
@@ -403,6 +400,7 @@ public class CalculationBusiness {
         double totalAmount = CommonUtils.round(numerator / (denominator));
         itemSiteDTO.setAverageCost(totalAmount);
         itemSiteDTO.setStandardCost(totalAmount);
+        itemSiteDTO.setAvailable(denominator);
 
         // Lay lastCost
         Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
