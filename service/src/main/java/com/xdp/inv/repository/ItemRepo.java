@@ -221,7 +221,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM scm_inv_service.item i
-            LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id    = i.id
+            LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             left join scm_inv_service.category c on c.id = i.goods_category_id
             WHERE i.company_id = :companyId
               AND (
