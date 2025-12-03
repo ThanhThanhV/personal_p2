@@ -8,6 +8,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -15,6 +16,7 @@ import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -238,22 +240,8 @@ public class InvHeaderService {
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, invHeader.getTransDate());
 
-        // Kiem tra Nhap, Xuat
-        if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GR.name())
-                || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.GI.name())) {
-            invTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeader.getId())
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
-        }
-        // Kiem tra Dieu chinh, Dieu chuyen
-        if (Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.ADJ.name())
-                || Objects.equals(invHeader.getTransaction(), ApplicationConstants.TransactionType.TRANSFER.name())) {
-            lotTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeader.getId())
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
-        }
+        // Validate giao dich
+        validateTransaction(context, invHeader);
 
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
@@ -368,6 +356,66 @@ public class InvHeaderService {
         return InvHeader.of(context, dto);
     }
 
+    private void validateTransaction(RequestContext context, InvHeader invHeader) {
+        String trans = invHeader.getTransaction();
+        String transType = invHeader.getTransType();
+        Long cid = context.getCompanyId();
+        Long headerId = invHeader.getId();
+
+        // Dieu kien nhom
+        boolean isGRorGI =
+                TransactionType.GR.name().equals(trans) ||
+                        TransactionType.GI.name().equals(trans);
+
+        boolean isTransfer =
+                TransactionType.TRANSFER.name().equals(trans);
+
+        boolean isAdj =
+                TransactionType.ADJ_IN.name().equals(transType) ||
+                        TransactionType.ADJ_OUT.name().equals(transType);
+
+        // GR, GI ---> Can co invTransaction
+        if (isGRorGI) {
+            invTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
+        }
+
+        // TRANSFER ---> Can co lotTransaction
+        if (isTransfer) {
+            lotTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
+                    .findFirst()
+                    .orElseThrow(() -> new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
+        }
+
+        // ADJ_IN, ADJ_OUT ---> Can co:
+        //  - Co inv
+        //  - Co lot
+        //  - So ban ghi inv == So ban ghi lot
+        if (isAdj) {
+            List<InvTransaction> invTransactions = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(cid, headerId)
+                    .toList();
+
+            List<LotTransaction> lotTransactions = lotTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(cid, headerId)
+                    .toList();
+
+            if (ObjectUtils.isEmpty(invTransactions) || ObjectUtils.isEmpty(lotTransactions)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_required_transaction
+                );
+            }
+            if (invTransactions.size() != lotTransactions.size()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
+                );
+            }
+        }
+    }
+
     public Map<Long, Object> valid(RequestContext context, List<InvHeaderBatch> headers) {
         Map<Long, Object> error = new ConcurrentHashMap<>();
         headers.forEach(header -> {
@@ -458,8 +506,8 @@ public class InvHeaderService {
         String transaction = transCode.toString().split("-")[0];
 
         Set<String> allowedTransactions = Set.of(
-                ApplicationConstants.TransactionType.GI.name(),
-                ApplicationConstants.TransactionType.GR.name()
+                TransactionType.GI.name(),
+                TransactionType.GR.name()
         );
 
         if (allowedTransactions.contains(transaction)) {
