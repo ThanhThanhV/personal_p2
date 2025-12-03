@@ -340,10 +340,12 @@ public class CalculationBusiness {
         double totalAdjustAmount = transactions.stream()
                 .mapToDouble(r -> {
                     // Luong kiem ke
-                    if (Objects.equals(type, ApplicationConstants.AdjustType.IN.getValue())) {
+                    if (Set.of(ApplicationConstants.AdjustType.IN.getValue(), ApplicationConstants.AdjustType.AUDIT.getValue())
+                            .contains(type)
+                    ) {
                         Double qty = getQuantity.apply(r);
                         Double cost = getUnitCost.apply(r);
-                        return (qty == null || qty == 0D ? 1D : qty) * (cost == null ? 0D : cost);
+                        return (qty == null || qty == 0D ? 1D : Math.abs(qty)) * (cost == null ? 0D : cost);
                     }
                     // Luong truc tiep, hoa don
                     else {
