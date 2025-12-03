@@ -884,7 +884,7 @@ public class LotService {
         }
 
         LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
-        if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
+        if (ObjectUtils.isEmpty(lotMasterDTO)) {
             return -1;
         }
 
