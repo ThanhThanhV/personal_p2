@@ -63,7 +63,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
             copyTransaction(context, headerDTO, transaction, true);
 
-            totalAmount = totalAmount.add(transaction.getTotalAmount());
+            // Hoa don nhan don gia tu Unit Cost
+            totalAmount = totalAmount.add(BigDecimal.valueOf(transaction.getUnitCost()));
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
