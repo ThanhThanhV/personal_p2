@@ -11,6 +11,8 @@ public interface ItemSuggestResponse {
     Double getLastCost();
 
     String getAccountId();
+    String getRevenueAccount();
+    String getCogsAccount();
 
     String getCode();
 
