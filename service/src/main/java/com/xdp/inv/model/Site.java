@@ -1,17 +1,19 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
-import com.xdp.inv.dto.request.SiteRequest;
 import com.xdp.lib.utils.SnowflakeId;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.util.Map;
+import java.util.Optional;
 
 @Entity
 @Data
@@ -20,44 +22,55 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "site_code_idx", columnList = "companyId, code"),
-        @Index(name = "site_status_idx", columnList = "companyId, status"),
-        @Index(name = "site_name_idx", columnList = "companyId, name"),
+        @Index(name = "site_idx_code", columnList = "companyId, code"),
+        @Index(name = "site_idx_status", columnList = "companyId, status"),
+        @Index(name = "site_idx_name", columnList = "companyId, name"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class Site extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
-    private String code;
-    private String name;
-    private String address;
+    Long id;
+
+    String code;
+
+    String name;
+
+    String address;
+
+    @Convert(converter = HashMapConverter.class)
+    @Column(columnDefinition = "jsonb")
+    Map<String, Object> config;
 
     @Column(columnDefinition = "text")
-    private String description;
+    String description;
 
-    public static Site of(RequestContext context, SiteRequest dto) {
+    public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
+                .code(dto.getCode())
+                .name(dto.getName())
+                .address(dto.getAddress())
+                .config(dto.getConfig())
+                .description(dto.getDescription())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(Constants.ENTITY_ACTIVE)
-                .code(dto.getCode())
-                .name(dto.getName())
-                .address(dto.getAddress())
-                .description(dto.getDescription())
                 .build();
     }
 
-    public void updateFrom(RequestContext context, SiteRequest request) {
-        this.setName(request.getName());
-        this.setAddress(request.getAddress());
-        this.setDescription(request.getDescription());
+    public void update(RequestContext context, SiteDTO dto) {
+        this.setName(dto.getName());
+        this.setAddress(dto.getAddress());
+        this.setConfig(dto.getConfig());
+        this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+        this.setStatus(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_INACTIVE));
     }
 
     public void changeStatus(RequestContext context, Integer status) {
@@ -65,4 +78,5 @@ public class Site extends PersistableEntity<Long> {
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
     }
+
 }

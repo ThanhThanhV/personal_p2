@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.request.SiteRequest;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
@@ -12,6 +11,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,50 +27,51 @@ import java.util.Optional;
 @Service
 @Slf4j
 public class SiteService {
+
     @Autowired
     private SiteRepo repo;
 
     @Transactional(readOnly = true)
-    public void checkExists(RequestContext context, SiteRequest request) {
-        repo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode()).ifPresent(site -> {
+    public void checkExists(RequestContext context, SiteDTO dto) {
+        repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(site -> {
             throw new BusinessException(ApplicationConstants.ValidationCode.site_validate_exists_code);
         });
     }
 
-    private void valid(SiteRequest request) {
-        Optional.ofNullable(request.getCode())
+    private void validate(SiteDTO dto) {
+        Optional.ofNullable(dto.getCode())
                 .filter(StringUtils::isNotBlank)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_required_code));
 
-        Optional.of(request.getCode())
+        Optional.of(dto.getCode())
                 .filter(code -> code.length() <= 20)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_max_length_code));
 
-        Optional.ofNullable(request.getName())
+        Optional.ofNullable(dto.getName())
                 .filter(StringUtils::isNotBlank)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_required_name));
 
-        Optional.of(request.getName())
+        Optional.of(dto.getName())
                 .filter(name -> name.length() <= 255)
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.site_validate_max_length_name));
     }
 
     @Transactional
-    public Site create(RequestContext context, SiteRequest request) {
-        valid(request);
-        checkExists(context, request);
+    public Site create(RequestContext context, SiteDTO dto) {
+        validate(dto);
+        checkExists(context, dto);
         // Send event notification
-        Site site = Site.of(context, request);
+        Site site = Site.of(context, dto);
         Site saveSite = repo.save(site);
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
         return saveSite;
     }
 
     @Transactional
-    public Site update(RequestContext context, Long id, SiteRequest request) {
+    public Site update(RequestContext context, Long id, SiteDTO request) {
         Site site = findById(context, id);
-        valid(request);
-        site.updateFrom(context, request);
+        validate(request);
+        site.update(context, request);
         Site updatedSite = repo.save(site);
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
@@ -103,8 +104,8 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Site> getAll(RequestContext context, BasicSearch search, Pageable pageable) {
-        return repo.findByCompanyId(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    public Page<Site> search(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {
@@ -134,4 +135,5 @@ public class SiteService {
             // Don't throw exception - event publishing should not break main flow
         }
     }
+
 }
