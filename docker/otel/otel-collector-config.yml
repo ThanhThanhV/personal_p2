@@ -90,15 +90,12 @@ exporters:
   #   tls:
   #     insecure: true
   
-  # Exporter cho Logs -> Loki
-  loki:
-    endpoint: http://loki:3100/loki/api/v1/push
-    # Tất cả resource attributes và log attributes sẽ được chuyển thành Loki labels
-    # Labels từ resource attributes (service.name, deployment.environment, etc.)
-    # Labels từ log attributes được tạo bởi attributes/logs processor
-    default_labels_enabled:
-      exporter: false
-      job: false
+  # Exporter cho Logs -> Loki (sử dụng OTLP HTTP vì Loki 3.x hỗ trợ native OTLP)
+  # Loki exporter đã bị loại bỏ trong OTel Collector mới, dùng otlphttp thay thế
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+    tls:
+      insecure: true
 
   
   # Exporter cho Metrics -> VictoriaMetrics (qua Prometheus Remote Write)
@@ -139,8 +136,8 @@ service:
       processors: [memory_limiter, batch]
       exporters: [prometheusremotewrite/victoriametrics, debug]  # Export metrics đến VictoriaMetrics
     
-    # Pipeline cho Logs
+    # Pipeline cho Logs -> Loki (via OTLP HTTP)
     logs:
       receivers: [otlp]
       processors: [memory_limiter, resource, attributes, attributes/logs, batch]
-      exporters: [loki, debug]  # Export logs đến Loki
+      exporters: [otlphttp/loki, debug]  # Export logs đến Loki qua OTLP
