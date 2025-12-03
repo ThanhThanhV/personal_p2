@@ -25,6 +25,8 @@ public class ApplicationConstants extends Constants {
     public static final Integer STATUS_RE_OPEN = 6;
     public static final Integer STATUS_EXPIRED = 7;
     public static final Integer STATUS_REQUEST = 8;
+
+
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
