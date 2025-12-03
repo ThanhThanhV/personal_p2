@@ -8,6 +8,7 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -358,7 +359,7 @@ public class InvHeaderService {
     private void validateTransaction(RequestContext context, InvHeader invHeader) {
         String trans = invHeader.getTransaction();
         String transType = invHeader.getTransType();
-        Long companyId = context.getCompanyId();
+        Long cid = context.getCompanyId();
         Long headerId = invHeader.getId();
 
         // Dieu kien nhom
@@ -375,32 +376,31 @@ public class InvHeaderService {
 
         // GR, GI ---> Can co invTransaction
         if (isGRorGI) {
-            invTransactionRepo.findByCompanyIdAndInvHeaderId(companyId, headerId)
+            invTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(
                             ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
-
 
         // TRANSFER ---> Can co lotTransaction
         if (isTransfer) {
-            lotTransactionRepo.findByCompanyIdAndInvHeaderId(companyId, headerId)
+            lotTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
                     .findFirst()
                     .orElseThrow(() -> new BusinessException(
                             ApplicationConstants.ValidationCode.inv_header_validate_required_transaction));
         }
 
-        // ADJ_IN, ADJ_OUT --- Can co:
+        // ADJ_IN, ADJ_OUT ---> Can co:
         //  - Co inv
         //  - Co lot
         //  - So ban ghi inv == So ban ghi lot
         if (isAdj) {
-            List<?> invTransactions = invTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(companyId, headerId)
+            List<InvTransaction> invTransactions = invTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(cid, headerId)
                     .toList();
 
-            List<?> lotTransactions = lotTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(companyId, headerId)
+            List<LotTransaction> lotTransactions = lotTransactionRepo
+                    .findByCompanyIdAndInvHeaderId(cid, headerId)
                     .toList();
 
             if (ObjectUtils.isEmpty(invTransactions) || ObjectUtils.isEmpty(lotTransactions)) {
