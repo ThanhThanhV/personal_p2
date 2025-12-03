@@ -32,6 +32,7 @@ import java.util.Map;
         @Index(name = "item_status_idx", columnList = "companyId, status"),
         @Index(name = "item_goods_type_idx", columnList = "companyId, goodsTypeId"),
         @Index(name = "item_goods_group_idx", columnList = "companyId, goodsGroupId"),
+        @Index(name = "item_goods_group_id_idx", columnList = "goodsGroupId"),
         @Index(name = "item_goods_origin_idx", columnList = "companyId, goodsOriginId"),
         @Index(name = "item_goods_property_idx", columnList = "companyId, goodsPropertyId"),
         @Index(name = "item_pricing_method_idx", columnList = "companyId, pricingMethod"),
