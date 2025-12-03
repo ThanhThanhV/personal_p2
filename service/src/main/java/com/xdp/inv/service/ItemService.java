@@ -10,6 +10,7 @@ import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
@@ -92,6 +93,13 @@ public class ItemService {
             List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
             itemDTO = savedItem.toItemDto(exchanges);
         }
+
+        // Gan ma nhom hang hoa vao cache
+        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
+            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
+            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
+        }
+
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
@@ -123,6 +131,13 @@ public class ItemService {
         } else {
             itemDTO = updatedItem.toItemDto();
         }
+
+        // Gan ma nhom hang hoa vao cache
+        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
+            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
+            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
+        }
+
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
         return updatedItem;
@@ -247,10 +262,10 @@ public class ItemService {
             itemSyncRequest.setId(SnowflakeId.getInstance().nextId());
         }
         Optional<Item> item = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemSyncRequest.getId());
-        if (item.isPresent() ) {
+        if (item.isPresent()) {
             item.get().updateFrom(context, itemSyncRequest);
         } else {
-            item=Optional.of(Item.of(context, itemSyncRequest));
+            item = Optional.of(Item.of(context, itemSyncRequest));
         }
         itemRepo.save(item.get());
     }
@@ -678,13 +693,13 @@ public class ItemService {
      * @param context
      * @param requests
      */
-    public void updateItemCost(RequestContext context,List<ItemCostRequest> requests) {
+    public void updateItemCost(RequestContext context, List<ItemCostRequest> requests) {
         if (requests == null || requests.isEmpty()) {
             log.warn("No cost update requests provided");
             return;
         }
-        Integer batchSize=1000;
-        TenantManager tenantManager=StaticContextAccessor.getBean(TenantManager.class);
+        Integer batchSize = 1000;
+        TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
         Connection connection = null;
         try {
             // Set tenant context
@@ -692,7 +707,7 @@ public class ItemService {
             connection = DataSourceUtils.getConnection(tenantManager.getCurrentDataSource());
             connection.setAutoCommit(false);
             log.info("Starting batch update cost for {} items", requests.size());
-            itemSiteCustomRepo.batchUpdateCostWithCommit(connection, context, requests,batchSize);
+            itemSiteCustomRepo.batchUpdateCostWithCommit(connection, context, requests, batchSize);
             connection.commit();
             log.info("Successfully updated cost for {} items", requests.size());
         } catch (Exception e) {
