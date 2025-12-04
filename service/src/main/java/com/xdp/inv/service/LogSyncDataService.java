@@ -24,6 +24,10 @@ public class LogSyncDataService {
     private final ObjectMapper objectMapper;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void saveLog(LogSyncData log) {
+        logSyncDataRepo.save(log);
+    }
+
     public <H> LogSyncDataRecord<H> logProcess(RequestContext context,
                                                String code,
                                                String method,
@@ -32,7 +36,7 @@ public class LogSyncDataService {
                                                boolean throwOnError) {
 
         Date start = new Date();
-        LogSyncData log = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
+        LogSyncData logSyncData = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
 
         H result = null;
         boolean hasError = false;
@@ -42,45 +46,44 @@ public class LogSyncDataService {
 
             if (result != null) {
                 try {
-                    log.setMessageError(objectMapper.writeValueAsString(result));
+                    logSyncData.setMessageError(objectMapper.writeValueAsString(result));
                 } catch (Exception e) {
-                    log.setMessageError("---> Serialize error: " + e.getMessage());
+                    logSyncData.setMessageError("---> Serialize error: " + e.getMessage());
                 }
             }
 
         } catch (Exception e) {
             hasError = true;
-            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            log.setState(LogSyncDataStatus.ERROR.name());
-            log.setMessageError(e.getMessage());
-            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+            logSyncData.setStatus(ApplicationConstants.ENTITY_INACTIVE);
+            logSyncData.setState(LogSyncDataStatus.ERROR.name());
+            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
 
             if (throwOnError) throw e;
         } finally {
             Date end = new Date();
-            log.setEndDate(end);
-            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
-            log.setModifiedDate(end);
-            log.setUpdateBy(context.getRequester());
+            logSyncData.setEndDate(end);
+            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setModifiedDate(end);
+            logSyncData.setUpdateBy(context.getRequester());
 
             if (!hasError) {
-                log.setState(LogSyncDataStatus.SUCCESS.name());
+                logSyncData.setState(LogSyncDataStatus.SUCCESS.name());
             }
 
-            logSyncDataRepo.save(log);
+            saveLog(logSyncData);
         }
 
-        return new LogSyncDataRecord<>(result, log);
+        return new LogSyncDataRecord<>(result, logSyncData);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public LogSyncDataRecord<Void> logProcessVoid(RequestContext context,
-                                                  String headerCode,
+                                                  String code,
                                                   String method,
                                                   String type,
                                                   Runnable runnable,
                                                   boolean throwOnError) {
-        return logProcess(context, headerCode, method, type, () -> {
+        return logProcess(context, code, method, type, () -> {
             runnable.run();
             return null;
         }, throwOnError);
