@@ -28,8 +28,8 @@ import java.util.stream.Collectors;
 public class ItemSiteService {
 
     final ItemSiteRepo itemSiteRepo;
-    private final ItemSiteCustomRepo itemSiteCustomRepo;
-    private final TenantManager tenantManager;
+    // private final ItemSiteCustomRepo itemSiteCustomRepo;
+    // private final TenantManager tenantManager;
 
     public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
             RequestContext context,
