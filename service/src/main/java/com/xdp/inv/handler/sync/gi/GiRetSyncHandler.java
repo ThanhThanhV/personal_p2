@@ -37,6 +37,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
 
     @Override
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO);
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
@@ -57,7 +58,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction, false);
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);

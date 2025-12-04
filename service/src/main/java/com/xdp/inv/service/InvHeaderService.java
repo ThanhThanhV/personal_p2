@@ -17,6 +17,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -255,14 +256,16 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public InvHeader cancelRequest(RequestContext context, WorkflowRequest request, Integer status) {
+    public InvHeader cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
+
+        // Validate trang thai
+        ValidateUtils.validateStatusCancel(processStatus);
 
         InvHeader rootEntity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
-
-        status = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
 
         Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
         if (validStatus.contains(rootEntity.getStatus())) {
@@ -272,20 +275,20 @@ public class InvHeaderService {
         }
 
         if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(status);
+            rootEntity.setStatus(processStatus);
             repo.save(rootEntity);
             return rootEntity;
         }
 
         InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
-        result.setStatus(status);
+        result.setStatus(processStatus);
         repo.save(result);
 
         return result;
     }
 
     @Transactional
-    public void finishRequest(RequestContext context, WorkflowRequest request, Integer status) {
+    public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
