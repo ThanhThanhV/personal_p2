@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.transaction;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -78,6 +79,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
 
     @Autowired
     protected SupportService supportService;
+
+    @Autowired
+    protected ScmProperties scmProperties;
 
     @Autowired
     protected TenantManager tenantManager;
