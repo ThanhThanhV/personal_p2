@@ -1140,7 +1140,19 @@ public class LotService {
                 continue;
             }
 
-            double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
+            // Kiem tra loai dieu chinh
+            Optional<ApplicationConstants.AdjustmentType> optAdjustType =
+                    ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction());
+
+            // Neu co AdjustType va la ADJ_IN → increase = true
+            boolean increase = optAdjustType
+                    .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN)
+                    .orElse(false);
+
+            // Neu la dieu chinh tang (+ 1), nguoc lai (-1)
+            int adjustmentFactor = increase ? 1 : -1;
+
+            double newAvailable = currentDTO.getAvailable() + lotMasterDTO.getQuantity() * adjustmentFactor;
             currentDTO.setAvailable(newAvailable);
 
             if (newAvailable < 0) {
