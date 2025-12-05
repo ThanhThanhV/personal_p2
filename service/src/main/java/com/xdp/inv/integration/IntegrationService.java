@@ -78,10 +78,10 @@ public class IntegrationService {
 
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(invHeaderDTO.getCompanyId());
+            eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, invHeaderDTO.getCompanyId(), eventRequest);
+            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
             log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
@@ -95,6 +95,5 @@ public class IntegrationService {
     public TenantManager getTenantManager() {
         return StaticContextAccessor.getBean(TenantManager.class);
     }
-
 
 }

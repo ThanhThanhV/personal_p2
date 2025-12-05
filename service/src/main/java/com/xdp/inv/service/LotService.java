@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -867,7 +868,7 @@ public class LotService {
         return result;
     }
 
-    public double processUpdateLotForInvoice(
+    public void processUpdateLotForInvoice(
             RequestContext context,
             InvTransactionDTO invTransaction,
             String baseUnit,
@@ -882,27 +883,55 @@ public class LotService {
         double remainQuantity = baseQuantity;
 
         if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
-            return -1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
         if (ObjectUtils.isEmpty(lotMasterDTO)) {
-            return -1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
         if (currentAvailable <= 0) {
-            return 1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         double deduct = Math.min(currentAvailable, remainQuantity);
 
         double currentUnitCost = lotMasterDTO.getUnitCost();
-        lotMasterDTO.setUnitCost(currentUnitCost + invTransaction.getUnitCost());
 
         // Cap nhap lot
         double newAvailable = currentAvailable - deduct;
         lotMasterDTO.setAvailable(newAvailable);
+
+        // Gia tri dieu chinh duoc nhan tu Invoice
+        BigDecimal adjustDiffAmount = invTransaction.getAdjustDiffAmount();
+        if (ObjectUtils.isEmpty(adjustDiffAmount)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_unit_cost_adjust);
+        }
+
+        // So luong dau vao
+        double inputQuantity = Optional.ofNullable(invTransaction.getQuantity()).orElse(0.0);
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal adjustedValue = BigDecimal.valueOf(inputQuantity * currentUnitCost);
+
+        // Gia tri chenh lech
+        BigDecimal differentialValue = adjustedValue.add(adjustDiffAmount);
+
+        // Don gia dieu chinh = ((Don gia Lo * So luong Lo) + Gia tri chenh lech) / So luong Lo
+        BigDecimal adjustUnitCost =
+                BigDecimal.valueOf(currentUnitCost)
+                        .multiply(BigDecimal.valueOf(currentAvailable))
+                        .add(differentialValue)
+                        .divide(BigDecimal.valueOf(currentAvailable), RoundingMode.HALF_UP);
+
+        // Don gia dieu chinh mang cot nay di tinh toan
+        invTransaction.setUnitCost(adjustUnitCost.doubleValue());
+        invTransaction.setTotalAmount(differentialValue);
+
+        // Gan lai don gia cua Lo
+        lotMasterDTO.setUnitCost(adjustUnitCost.doubleValue());
 
         remainQuantity -= deduct;
 
@@ -910,12 +939,14 @@ public class LotService {
                 context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
         );
         lotTransactionDTO.setUnitBase(baseUnit);
-        lotTransactionDTO.setTotalAmount(BigDecimal.valueOf(invTransaction.getUnitCost())); // Mang di dieu chinh
+        lotTransactionDTO.setTotalAmount(invTransaction.getTotalAmount()); // Mang di dieu chinh
         lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
         invTransaction.setLotId(lotMasterDTO.getId());
 
-        return remainQuantity;
+        if (remainQuantity > 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+        }
     }
 
     public double processUpdateLot(
