@@ -385,6 +385,21 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum ManageType {
+        QUANTITY("quantity"),
+        PRICE("price");
+
+        private final String key;
+
+        ManageType(String key) {
+            this.key = key;
+        }
+
+        public String key() {
+            return key;
+        }
+    }
+
     public enum UseType {
         COMPANY,
         SITE

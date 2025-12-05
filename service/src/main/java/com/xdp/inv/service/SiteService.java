@@ -13,6 +13,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -20,9 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 @Slf4j
@@ -106,6 +105,26 @@ public class SiteService {
     @Transactional(readOnly = true)
     public Page<Site> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Boolean hasManageQuantity(RequestContext context, Long siteId) {
+        Site site = findById(context, siteId);
+        return hasManageType(site.getConfig(), ApplicationConstants.ManageType.QUANTITY.key());
+    }
+
+    public static boolean hasManageType(Map<String, Object> config, String type) {
+        if (ObjectUtils.isEmpty(config) || ObjectUtils.isEmpty(type)) return false;
+
+        Object manageObj = config.get("manage");
+        if (!(manageObj instanceof List<?> list)) {
+            return false;
+        }
+
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .anyMatch(type::equals);
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {
