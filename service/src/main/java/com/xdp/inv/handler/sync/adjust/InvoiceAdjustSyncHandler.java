@@ -63,10 +63,9 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             }
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
-            transaction.setRefHeaderCode(refHeaderCode);
 
             // Hoa don nhan don gia tu Unit Cost
-            transaction.setTotalAmount(BigDecimal.valueOf(transaction.getUnitCost()));
+            transaction.setTotalAmount(transaction.getAdjustDiffAmount());
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
@@ -106,17 +105,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 baseUnit = itemDTO.getUnit();
             }
 
-            double remainQuantity = lotService.processUpdateLotForInvoice(
+            lotService.processUpdateLotForInvoice(
                     context, transaction, baseUnit, baseQty, headerDTO,
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
-
-            if (remainQuantity == -1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
-            }
-            if (remainQuantity > 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
-            }
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

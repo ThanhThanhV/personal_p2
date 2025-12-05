@@ -7,6 +7,7 @@ import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.SiteService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -35,18 +36,30 @@ public class IntegrationService {
 
     @Autowired
     InvAccountingService invAccountingService;
+
+    @Autowired
+    SiteService siteService;
+
     @Autowired
     EventPublish eventPublish;
+
     @Value("${nspace.service.erp.gl.sync.topic:erp-accounting-service-v2}")
     String erpTopic;
+
     @Value("${nspace.service.erp.gl.sync.event:CREATE_GL_SCM}")
     String event;
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void syncErpGL(RequestContext requestContext, Long header) {
+    public void syncErpGL(RequestContext context, Long header) {
         try {
-            getTenantManager().setCurrentTenant(requestContext.getCompanyId().toString());
-            InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
+            getTenantManager().setCurrentTenant(context.getCompanyId().toString());
+            InvHeader invHeader = getInvHeaderService().findById(context, header);
+
+            boolean hasQuantity = siteService.hasManageQuantity(context, invHeader.getSiteId());
+            if (!hasQuantity) {
+                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> hasQuantity: false");
+                return;
+            }
 
             // Loai dieu chuyen thi khong day sang
             String transfer = ApplicationConstants.TransactionType.TRN.name();
@@ -55,16 +68,17 @@ public class IntegrationService {
                     || Optional.ofNullable(invHeader.getTransType())
                     .map(t -> t.toUpperCase().contains(transfer.toUpperCase()))
                     .orElse(false)) {
+                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> transfer: {}", transfer);
                 return;
             }
 
-            Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
-            GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
+            Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader);
+            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(requestContext.getCompanyId());
+            eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, requestContext.getCompanyId(), eventRequest);
+            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
             log.info("publish topic {} msg {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
         } catch (Exception ex) {
             log.error("sync erp gl error", ex);
@@ -76,12 +90,18 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
+            boolean hasQuantity = siteService.hasManageQuantity(context, invHeaderDTO.getSiteId());
+            if (!hasQuantity) {
+                log.error("---> IntegrationService.syncErpGL() ---> (II) ---> hasQuantity: false");
+                return;
+            }
+
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
-            eventRequest.setCompanyId(invHeaderDTO.getCompanyId());
+            eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
             eventRequest.setPayload(JsonObject.mapFrom(glHeader).getMap());
-            eventPublish.publish(erpTopic, invHeaderDTO.getCompanyId(), eventRequest);
+            eventPublish.publish(erpTopic, context.getCompanyId(), eventRequest);
             log.info("---> Publish Topic: {}, Message: {}", erpTopic.trim(), JsonObject.mapFrom(glHeader).encode());
         } catch (Exception e) {
             log.error("---> Sync ERP-GL error: {}", e.getMessage(), e);
@@ -95,6 +115,5 @@ public class IntegrationService {
     public TenantManager getTenantManager() {
         return StaticContextAccessor.getBean(TenantManager.class);
     }
-
 
 }
