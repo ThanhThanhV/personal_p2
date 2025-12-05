@@ -7,6 +7,7 @@ import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 @Service
@@ -45,6 +47,17 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(requestContext.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(requestContext, header);
+
+            // Loai dieu chuyen thi khong day sang
+            String transfer = ApplicationConstants.TransactionType.TRN.name();
+
+            if (transfer.equalsIgnoreCase(invHeader.getTransaction())
+                    || Optional.ofNullable(invHeader.getTransType())
+                    .map(t -> t.toUpperCase().contains(transfer.toUpperCase()))
+                    .orElse(false)) {
+                return;
+            }
+
             Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(requestContext, invHeader);
             GlTransHeaderDTO glHeader = ErpGL.from(requestContext, invHeader, responseStream);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
