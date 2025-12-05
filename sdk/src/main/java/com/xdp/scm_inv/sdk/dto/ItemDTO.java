@@ -75,6 +75,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
     // Tai khoan hach toan
     String accountId;
 
+    String revenueAccount;
+    String cogsAccount;
+
     Map<String, Object> attributes;
 
     Map<String, Double> convertedQuantities;
@@ -84,7 +87,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost, Double lastCost,
-                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,String revenueAccount, String cogsAccount,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -107,12 +110,14 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.minOnHand = minOnHand;
         this.maxOnHand = maxOnHand;
         this.accountId = accountId;
+        this.cogsAccount=cogsAccount;
+        this.revenueAccount=revenueAccount;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String pricingMethod, Double standardCost, Double lastCost,
-                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,String revenueAccount, String cogsAccount,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -136,6 +141,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.minOnHand = minOnHand;
         this.maxOnHand = maxOnHand;
         this.accountId = accountId;
+        this.cogsAccount=cogsAccount;
+        this.revenueAccount=revenueAccount;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

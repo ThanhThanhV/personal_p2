@@ -35,11 +35,12 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +
             "       AND c.type = :type " +
-            "       AND (LOWER(CONCAT( " +
+            "       AND ((:keyword = '#') or LOWER(CONCAT( " +
             "               COALESCE(c.code, ''), " +
             "               COALESCE(c.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR c.status = :status) " +
-            "    ORDER BY c.createDate DESC ")
+            "           LIKE CONCAT('%', LOWER(:keyword), '%'))  " +
+            "       AND ((-1 = :status) OR (c.status = :status)) " +
+            "    ORDER BY c.code, c.createDate DESC ")
     Page<Category> findByCompanyIdAndType(
             @Param("companyId") Long companyId,
             @Param("type") String type,

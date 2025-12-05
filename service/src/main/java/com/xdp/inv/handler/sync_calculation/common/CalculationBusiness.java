@@ -340,10 +340,12 @@ public class CalculationBusiness {
         double totalAdjustAmount = transactions.stream()
                 .mapToDouble(r -> {
                     // Luong kiem ke
-                    if (Objects.equals(type, ApplicationConstants.AdjustType.IN.getValue())) {
+                    if (Set.of(ApplicationConstants.AdjustType.IN.getValue(), ApplicationConstants.AdjustType.AUDIT.getValue())
+                            .contains(type)
+                    ) {
                         Double qty = getQuantity.apply(r);
                         Double cost = getUnitCost.apply(r);
-                        return (qty == null || qty == 0D ? 1D : qty) * (cost == null ? 0D : cost);
+                        return (qty == null || qty == 0D ? 1D : Math.abs(qty)) * (cost == null ? 0D : cost);
                     }
                     // Luong truc tiep, hoa don
                     else {
@@ -388,14 +390,11 @@ public class CalculationBusiness {
         double oldAmount = oldAvailable * oldAvgCost;
 
         // Cap nhap so luong dieu chinh
-        double totalAvaiable = increase ? (oldAvailable + totalAdjustQty) : (oldAvailable - totalAdjustQty);
-        itemSiteDTO.setAvailable(totalAvaiable);
-
-        // Mau so
-        double denominator = totalAdjustQty + oldAvailable;
+        // Mau so (So luong moi)
+        double denominator = oldAvailable + (totalAdjustQty * (increase ? 1 : -1));
         log.warn("---> Average cost calculation: denominator = {}", denominator);
 
-        // Tu so
+        // Tu so (So tien moi)
         double numerator = oldAmount + (totalAdjustAmount * (increase ? 1 : -1));
         log.warn("---> Average cost calculation: numerator = {}", numerator);
 
@@ -403,6 +402,7 @@ public class CalculationBusiness {
         double totalAmount = CommonUtils.round(numerator / (denominator));
         itemSiteDTO.setAverageCost(totalAmount);
         itemSiteDTO.setStandardCost(totalAmount);
+        itemSiteDTO.setAvailable(denominator);
 
         // Lay lastCost
         Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))

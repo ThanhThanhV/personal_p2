@@ -53,6 +53,12 @@ public class Category extends PersistableEntity<Long> {
 
     @Column(columnDefinition = "text")
     private String description;
+    //tài khoản hoạch toán kế toán
+    private String accountId;
+    //tài khoản doanh thu
+    private String revenueAccount;
+    //Cost of goods sold account: tài khoản giá vốn
+    private String cogsAccount;
 
 
     public static List<Category> of(RequestContext context, String type, List<CategoryRequest> requests) {
@@ -66,7 +72,10 @@ public class Category extends PersistableEntity<Long> {
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .parentId(dto.getParentId())
+                .revenueAccount(dto.getRevenueAccount())
                 .locale(dto.getLocale())
+                .accountId(dto.getAccountId())
+                .cogsAccount(dto.getCogsAccount())
                 .props(dto.getProps())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
@@ -87,6 +96,10 @@ public class Category extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
+                .revenueAccount(dto.getRevenueAccount())
+                .locale(dto.getLocale())
+                .accountId(dto.getAccountId())
+                .cogsAccount(dto.getCogsAccount())
                 .parentId(dto.getParentId())
                 .props(dto.getProps())
                 .locale(dto.getLocale())
@@ -115,6 +128,9 @@ public class Category extends PersistableEntity<Long> {
         this.setLocale(request.getLocale());
         this.setUpdateBy(context.getRequester());
         this.setParentId(request.getParentId());
+        this.setAccountId(request.getAccountId());
+        this.setRevenueAccount(request.getRevenueAccount());
+        this.setCogsAccount(request.getCogsAccount());
         this.setProps(request.getProps());
         this.setLocale(request.getLocale());
         this.setModifiedDate(context.getRequestTime());

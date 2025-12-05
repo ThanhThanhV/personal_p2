@@ -16,7 +16,9 @@ import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-@SpringBootApplication(scanBasePackages = {"com.xdp"})
+@SpringBootApplication(
+    scanBasePackages = {"com.xdp"}
+)
 @EnableRetry
 @EnableScheduling
 @EnableStringTrim
@@ -32,5 +34,6 @@ public class Application {
     public static void main(String[] args) {
         SpringApplication.run(Application.class, args);
     }
+
 
 }

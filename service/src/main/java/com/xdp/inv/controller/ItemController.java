@@ -61,7 +61,6 @@ public class ItemController {
         }
     }
 
-
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item")
     @ActionMapping(action = ApplicationPermission.UPDATE)

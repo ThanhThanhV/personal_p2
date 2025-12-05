@@ -26,7 +26,7 @@ services:
 
   # VictoriaMetrics - Fast, cost-effective metrics storage with OTLP support
   victoriametrics:
-    image: victoriametrics/victoria-metrics:v1.106.1
+    image: victoriametrics/victoria-metrics:v1.130.0
     container_name: victoriametrics
     restart: unless-stopped
     ports:
@@ -42,7 +42,7 @@ services:
 
   # Loki - Log aggregation
   loki:
-    image: grafana/loki:3.0.1
+    image: grafana/loki:3.5.8
     container_name: loki
     restart: unless-stopped
     ports:
@@ -58,7 +58,7 @@ services:
   # Tempo chỉ nhận traces từ otel-collector qua internal network
   # Không expose port 4317/4318 ra ngoài để tránh conflict với otel-collector
   tempo:
-    image: grafana/tempo:2.6.1
+    image: grafana/tempo:2.9.0
     container_name: tempo
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/tempo.yml"]
@@ -73,7 +73,7 @@ services:
   # OpenTelemetry Collector
   # Collector nhận telemetry từ Spring Boot và forward đến các backends
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.114.0
+    image: otel/opentelemetry-collector-contrib:0.140.0
     container_name: otel-collector
     restart: unless-stopped
     command: ["--config=/etc/otel/config.yml"]

@@ -25,6 +25,8 @@ public class ApplicationConstants extends Constants {
     public static final Integer STATUS_RE_OPEN = 6;
     public static final Integer STATUS_EXPIRED = 7;
     public static final Integer STATUS_REQUEST = 8;
+
+
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
@@ -128,6 +130,7 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum AdjustType {
         IN("IN"), // Kiem ke
+        AUDIT("AUDIT"), // Kiem ke
         DIRECT("DIRECT"), // Truc tiep
         INVOICE("INVOICE"); // Hoa don
 
@@ -568,7 +571,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
-        inv_header_validate_max_length_invoice_no("8300", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
+        inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
+        inv_header_validate_max_length_invoice_no("8400", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
         // Warehouse
         warehouse_validate_not_found("8300", "warehouse.validate.not_found", "warehouse.validate.not_found"),
         //

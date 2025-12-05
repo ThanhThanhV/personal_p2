@@ -40,6 +40,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     @Override
     @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO);
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
         if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
@@ -61,7 +62,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction, true);
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
+            transaction.setRefHeaderCode(refHeaderCode);
 
             // Hoa don nhan don gia tu Unit Cost
             transaction.setTotalAmount(BigDecimal.valueOf(transaction.getUnitCost()));

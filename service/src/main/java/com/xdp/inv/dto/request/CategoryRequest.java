@@ -20,6 +20,12 @@ public class CategoryRequest {
     private String name;
     private String code;
     private String type;
+    //tài khoản hoạch toán kế toán
+    private String accountId;
+    //tài khoản doanh thu
+    private String revenueAccount;
+    //Cost of goods sold account: tài khoản giá vốn
+    private String cogsAccount;
     private Map<String, Object> locale;
     private Map<String,Object> props;
     private String description;

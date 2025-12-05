@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
@@ -50,6 +51,7 @@ public class LotService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+    private final ScmProperties scmProperties;
 
     @Transactional(readOnly = true)
     public LotMasterDTO findById(RequestContext context, Long id) {
@@ -951,7 +953,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, itemSiteDTOByMap);
+            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, itemSiteDTOByMap);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
@@ -1021,7 +1023,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, refResponse.getItemSiteDTOMap());
+            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, refResponse.getItemSiteDTOMap());
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             // double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
@@ -1139,8 +1141,17 @@ public class LotService {
         });
     }
 
-    private Double getPriceByMethodDTO(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSiteDTO> itemSiteDTOByMap) {
-        String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+    private Double getPriceByMethodDTO(
+            RequestContext context,
+            LotMasterDTO lotMasterDTO,
+            String pricingMethod,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap
+    ) {
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        String itemSiteKey = isCompany
+                ? StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), 0)
+                : StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
 
@@ -1148,7 +1159,7 @@ public class LotService {
 
         return switch (method) {
             case "AVG", "AVERAGE" -> itemSite.getAverageCost();
-            case "FIFO", "LIFO", "FEFO" -> itemSite.getLastCost();
+            case "FIFO", "LIFO", "FEFO" -> lotMasterDTO.getUnitCost();
             case "SC" -> itemSite.getStandardCost();
             default -> {
                 log.warn("---> LotService.getPriceByMethodDTO() ---> Unknown pricing method: {}", method);

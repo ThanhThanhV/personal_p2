@@ -71,13 +71,13 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setStatus(ApplicationConstants.STATUS_APPROVED);
     }
 
-    protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, boolean keepRef) {
+    protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
         if (!keepRef) {
             transaction.setRefId(transaction.getId());
             transaction.setRefCode(transaction.getCode());
         }
 
-        transaction.setRefHeaderCode(header.getCode());
+        transaction.setRefHeaderCode(Optional.ofNullable(refHeaderCode).orElse(header.getCode()));
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setCode(null);
         transaction.setInvHeaderId(header.getId());

@@ -128,7 +128,12 @@ public class AdjustCalculationHandler
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
         boolean allowAdjust = ObjectUtils.isNotEmpty(header.getType())
-                && Set.of(ApplicationConstants.AdjustType.DIRECT.getValue(), ApplicationConstants.AdjustType.INVOICE.getValue()).contains(header.getType());
+                && Set.of(
+                        ApplicationConstants.AdjustType.AUDIT.getValue(),
+                        ApplicationConstants.AdjustType.DIRECT.getValue(),
+                        ApplicationConstants.AdjustType.INVOICE.getValue()
+                )
+                .contains(header.getType());
 
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();

@@ -75,9 +75,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code as code,
                 i.name as name,
                 i.unit as unit,
-                i.accountId as accountId
+                c.accountId as accountId,
+                c.revenueAccount as revenueAccount,
+                c.cogsAccount as cogsAccount
+                
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
+                inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
@@ -143,13 +147,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
             FROM Item it
-            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category c ON c.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.status = 1)
             ORDER BY it.createDate DESC
@@ -159,13 +163,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
             FROM Item it
-            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category c ON c.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -179,13 +183,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, it.accountId,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
             FROM Item it
-            LEFT JOIN Category gg ON gg.id = it.goodsGroupId
+            LEFT JOIN Category c ON c.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)
@@ -200,7 +204,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT 
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
-                i.account_id                 AS accountId,
+                c.account_id                 AS accountId,
+                c.cogs_account                as cogsAccount,
+                c.revenue_account             as revenueAccount,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
@@ -214,10 +220,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                              || ARRAY[i.unit]
                         ) AS t(u)
                 )                            AS exchanges
-            FROM scm_inv_service.item i
-            LEFT JOIN scm_inv_service.item_exchange e 
-                ON e.company_id = i.company_id 
-               AND e.item_id    = i.id
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+            left join {h-schema}category c on c.id = i.goods_group_id
             WHERE i.company_id = :companyId
               AND (
                     LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
@@ -225,12 +230,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM scm_inv_service.item i
+                    FROM {h-schema}item i
                     WHERE i.company_id = :companyId
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
@@ -249,7 +254,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query(value = """
             SELECT i.id AS id,
                i.pricing_method                                        AS pricingMethod,
-               i.account_id                                            AS accountId,
+               c.account_id                                            AS accountId,
+               c.revenue_account                                       AS revenueAccount,
+               c.cogs_account                                          AS cogsAccount,
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
@@ -258,23 +265,25 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
                warehouse.site as site, 
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses
-            FROM scm_inv_service.item_warehouse wh
-                Inner JOIN scm_inv_service.item  i ON 
+            FROM {h-schema}item_warehouse wh
+                
+                Inner JOIN {h-schema}item  i ON 
                     wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1 and wh.available > 0
+                left join {h-schema}category c on c.id = i.goods_group_id
                 LEFT JOIN LATERAL(
                     SELECT sum(iw.available) as site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                    FROM scm_inv_service.item_warehouse iw where iw.item_id=i.id and iw.available>0 ) AS warehouse ON TRUE
-                LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+                    FROM {h-schema}item_warehouse iw where iw.item_id=i.id and iw.available>0 ) AS warehouse ON TRUE
+                LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
               AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
               AND (-1 in :itemIds or  i.id  in :itemIds )
-            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, i.account_id, i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
+            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, c.account_id,c.revenue_account, c.cogs_account , i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
             order by i.code desc
             """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM scm_inv_service.item_warehouse wh 
-                        inner join scm_inv_service.item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1
+                    FROM {h-schema}item_warehouse wh 
+                        inner join {h-schema}item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1
                     WHERE wh.company_id = :companyId   and i.status = 1 and wh.available>0 and wh.site_id= :siteId 
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
@@ -294,7 +303,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT 
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
-                i.account_id                 AS accountId,
+                 c.account_id                                            AS accountId,
+               c.revenue_account                                       AS revenueAccount,
+               c.cogs_account                                          AS cogsAccount,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
@@ -308,10 +319,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                              || ARRAY[i.unit]
                         ) AS t(u)
                 )                            AS exchanges
-            FROM scm_inv_service.item i
-            LEFT JOIN scm_inv_service.item_exchange e 
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e 
                 ON e.company_id = i.company_id 
                AND e.item_id    = i.id
+            left join {h-schema}category c on c.id = i.goods_group_id
             WHERE i.company_id = :companyId
               AND (
                     LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
@@ -319,12 +331,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, i.account_id, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account, i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM scm_inv_service.item i
+                    FROM {h-schema}item i
                     WHERE i.company_id = :companyId
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 

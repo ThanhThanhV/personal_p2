@@ -39,6 +39,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
@@ -86,7 +88,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
         // Load ItemSite
         Map<String, ItemSiteDTO> itemSiteMap =
-                itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+                isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
+                        : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteMap));
 
         // Load Lot Available

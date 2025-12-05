@@ -182,6 +182,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public ItemDTO getById(RequestContext context, Long id) {
+        log.info("Get item by id: {}", id);
         List<ItemDTO> items = getByIds(context, Set.of(id));
         if (items == null || items.isEmpty()) {
             return null;

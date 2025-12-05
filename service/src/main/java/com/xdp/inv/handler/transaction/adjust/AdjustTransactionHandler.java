@@ -58,6 +58,8 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+
         Set<Long> siteIds = Set.of(invHeader.getSiteId());
         Set<Long> itemIds = idCollector.getItemIds();
         Set<Long> warehouseIds = idCollector.getWarehouseIds();
@@ -99,7 +101,8 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
 
         // Load ItemSite
         Map<String, ItemSiteDTO> itemSiteMap =
-                itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+                isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
+                        : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteMap));
 
         // Load Lot Available

@@ -151,7 +151,7 @@ public class InvHeaderController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invHeaderService.cancelRequest(RequestContext.of(cid, uid), request, status));
+            return ResponseUtils.handlerSuccess(invHeaderService.cancelRequest(RequestContext.of(cid, uid), status, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -166,7 +166,7 @@ public class InvHeaderController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            invHeaderService.finishRequest(RequestContext.of(cid, uid), request, status);
+            invHeaderService.finishRequest(RequestContext.of(cid, uid), status, request);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
