@@ -111,7 +111,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
 
     @Query("""
-            SELECT i FROM Item i 
+                SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                     i.id, i.code, i.sku, i.name, i.description, i.unit, i.goodsTypeId,
+                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost,s.lastCost,
+                     i.leadTime, i.safetyStock, i.stock, i.shelfLife, i.minOnHand, i.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
+                     i.companyId, i.createDate, i.createBy, i.modifiedDate,
+                     i.updateBy, i.version, i.status
+                 )
+            FROM Item i inner join ItemSite s on i.id = s.itemId  LEFT JOIN Category c ON c.id = i.goodsGroupId
                 WHERE i.companyId = :companyId
                   AND (
                         LOWER(CONCAT(
@@ -130,7 +137,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                   AND (-1 = :status OR i.status = :status)
                 ORDER BY i.code DESC
             """)
-    Page<Item> findSearch(
+    Page<ItemDTO> findSearch(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("goodsTypeIds") Set<Long> goodsTypeIds,
