@@ -15,6 +15,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -270,23 +271,25 @@ public class InvAuditService {
     }
 
     @Transactional
-    public InvAudit cancelRequest(RequestContext context, WorkflowRequest request, Integer status) {
+    public InvAudit cancelRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long rootId = Optional.ofNullable(request.getRootId()).orElse(0L);
+        Integer processStatus = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
+
+        // Validate trang thai
+        ValidateUtils.validateStatusCancel(processStatus);
 
         InvAudit rootEntity = invAuditRepo
                 .findByIdAndCompanyId(rootId, context.getCompanyId())
                 .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
 
-        status = Optional.ofNullable(status).orElse(ApplicationConstants.STATUS_CANCELLED);
-
         if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(status);
+            rootEntity.setStatus(processStatus);
             invAuditRepo.save(rootEntity);
             return rootEntity;
         }
 
         InvAudit result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
-        result.setStatus(status);
+        result.setStatus(processStatus);
         invAuditRepo.save(result);
 
         return result;

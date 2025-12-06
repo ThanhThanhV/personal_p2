@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
@@ -50,6 +52,7 @@ public class LotService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+    private final ScmProperties scmProperties;
 
     @Transactional(readOnly = true)
     public LotMasterDTO findById(RequestContext context, Long id) {
@@ -865,7 +868,7 @@ public class LotService {
         return result;
     }
 
-    public double processUpdateLotForInvoice(
+    public void processUpdateLotForInvoice(
             RequestContext context,
             InvTransactionDTO invTransaction,
             String baseUnit,
@@ -880,27 +883,55 @@ public class LotService {
         double remainQuantity = baseQuantity;
 
         if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
-            return -1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
         if (ObjectUtils.isEmpty(lotMasterDTO)) {
-            return -1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
         if (currentAvailable <= 0) {
-            return 1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         double deduct = Math.min(currentAvailable, remainQuantity);
 
         double currentUnitCost = lotMasterDTO.getUnitCost();
-        lotMasterDTO.setUnitCost(currentUnitCost + invTransaction.getUnitCost());
 
         // Cap nhap lot
         double newAvailable = currentAvailable - deduct;
         lotMasterDTO.setAvailable(newAvailable);
+
+        // Gia tri dieu chinh duoc nhan tu Invoice
+        BigDecimal adjustDiffAmount = invTransaction.getAdjustDiffAmount();
+        if (ObjectUtils.isEmpty(adjustDiffAmount)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.transaction_validate_not_found_unit_cost_adjust);
+        }
+
+        // So luong dau vao
+        double inputQuantity = Optional.ofNullable(invTransaction.getQuantity()).orElse(0.0);
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal adjustedValue = BigDecimal.valueOf(inputQuantity * currentUnitCost);
+
+        // Gia tri chenh lech
+        BigDecimal differentialValue = adjustedValue.add(adjustDiffAmount);
+
+        // Don gia dieu chinh = ((Don gia Lo * So luong Lo) + Gia tri chenh lech) / So luong Lo
+        BigDecimal adjustUnitCost =
+                BigDecimal.valueOf(currentUnitCost)
+                        .multiply(BigDecimal.valueOf(currentAvailable))
+                        .add(differentialValue)
+                        .divide(BigDecimal.valueOf(currentAvailable), RoundingMode.HALF_UP);
+
+        // Don gia dieu chinh mang cot nay di tinh toan
+        invTransaction.setUnitCost(adjustUnitCost.doubleValue());
+        invTransaction.setTotalAmount(differentialValue);
+
+        // Gan lai don gia cua Lo
+        lotMasterDTO.setUnitCost(adjustUnitCost.doubleValue());
 
         remainQuantity -= deduct;
 
@@ -908,12 +939,14 @@ public class LotService {
                 context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
         );
         lotTransactionDTO.setUnitBase(baseUnit);
-        lotTransactionDTO.setTotalAmount(BigDecimal.valueOf(invTransaction.getUnitCost())); // Mang di dieu chinh
+        lotTransactionDTO.setTotalAmount(invTransaction.getTotalAmount()); // Mang di dieu chinh
         lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
         invTransaction.setLotId(lotMasterDTO.getId());
 
-        return remainQuantity;
+        if (remainQuantity > 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+        }
     }
 
     public double processUpdateLot(
@@ -951,7 +984,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, itemSiteDTOByMap);
+            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, itemSiteDTOByMap);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
@@ -1021,7 +1054,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(lot, pricingMethod, refResponse.getItemSiteDTOMap());
+            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, refResponse.getItemSiteDTOMap());
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             // double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
@@ -1107,7 +1140,19 @@ public class LotService {
                 continue;
             }
 
-            double newAvailable = currentDTO.getAvailable() - lotMasterDTO.getQuantity();
+            // Kiem tra loai dieu chinh
+            Optional<ApplicationConstants.AdjustmentType> optAdjustType =
+                    ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction());
+
+            // Neu co AdjustType va la ADJ_IN → increase = true
+            boolean increase = optAdjustType
+                    .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN)
+                    .orElse(false);
+
+            // Neu la dieu chinh tang (+ 1), nguoc lai (-1)
+            int adjustmentFactor = increase ? 1 : -1;
+
+            double newAvailable = currentDTO.getAvailable() + lotMasterDTO.getQuantity() * adjustmentFactor;
             currentDTO.setAvailable(newAvailable);
 
             if (newAvailable < 0) {
@@ -1139,8 +1184,17 @@ public class LotService {
         });
     }
 
-    private Double getPriceByMethodDTO(LotMasterDTO lotMasterDTO, String pricingMethod, Map<String, ItemSiteDTO> itemSiteDTOByMap) {
-        String itemSiteKey = StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+    private Double getPriceByMethodDTO(
+            RequestContext context,
+            LotMasterDTO lotMasterDTO,
+            String pricingMethod,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap
+    ) {
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        String itemSiteKey = isCompany
+                ? StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), 0)
+                : StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
 
@@ -1148,7 +1202,7 @@ public class LotService {
 
         return switch (method) {
             case "AVG", "AVERAGE" -> itemSite.getAverageCost();
-            case "FIFO", "LIFO", "FEFO" -> itemSite.getLastCost();
+            case "FIFO", "LIFO", "FEFO" -> lotMasterDTO.getUnitCost();
             case "SC" -> itemSite.getStandardCost();
             default -> {
                 log.warn("---> LotService.getPriceByMethodDTO() ---> Unknown pricing method: {}", method);

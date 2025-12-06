@@ -40,6 +40,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     @Override
     @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO);
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
         if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
@@ -61,10 +62,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction, true);
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
 
             // Hoa don nhan don gia tu Unit Cost
-            transaction.setTotalAmount(BigDecimal.valueOf(transaction.getUnitCost()));
+            transaction.setTotalAmount(transaction.getAdjustDiffAmount());
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
@@ -104,17 +105,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 baseUnit = itemDTO.getUnit();
             }
 
-            double remainQuantity = lotService.processUpdateLotForInvoice(
+            lotService.processUpdateLotForInvoice(
                     context, transaction, baseUnit, baseQty, headerDTO,
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
-
-            if (remainQuantity == -1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
-            }
-            if (remainQuantity > 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
-            }
 
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);

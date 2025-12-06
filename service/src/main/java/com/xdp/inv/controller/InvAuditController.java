@@ -216,7 +216,7 @@ public class InvAuditController {
             @Parameter(description = "Payload Request") @RequestBody WorkflowRequest request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(RequestContext.of(cid, uid), request, status));
+            return ResponseUtils.handlerSuccess(invAuditService.cancelRequest(RequestContext.of(cid, uid), status, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
