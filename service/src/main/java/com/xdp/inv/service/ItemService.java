@@ -297,7 +297,7 @@ public class ItemService {
 
 
     @Transactional(readOnly = true)
-    public Page<Item> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
+    public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
         return itemRepo.findSearch(
                 context.getCompanyId(), search.getKeyword(), search.getGoodsTypeIds(),
                 search.getGoodsGroupIds(), search.getGoodsOriginIds(), search.getGoodsPropertyIds(),
