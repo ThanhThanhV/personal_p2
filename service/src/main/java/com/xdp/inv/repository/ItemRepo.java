@@ -113,7 +113,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                      i.id, i.code, i.sku, i.name, i.description, i.unit, i.goodsTypeId,
-                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.averageCost,
+                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.lastCost,
                      i.leadTime, i.safetyStock, i.stock, i.shelfLife, i.minOnHand, i.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                      i.companyId, i.createDate, i.createBy, i.modifiedDate,
                      i.updateBy, i.version, i.status
