@@ -43,6 +43,8 @@ public class Category extends PersistableEntity<Long> {
     private String code;
     private Long parentId;
 
+    private String itemType;
+
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> locale;
@@ -83,6 +85,7 @@ public class Category extends PersistableEntity<Long> {
                 .name(dto.getName())
                 .code(dto.getCode())
                 .type(type)
+                .itemType(dto.getItemType())
                 .description(dto.getDescription())
                 .build();
     }
@@ -109,6 +112,7 @@ public class Category extends PersistableEntity<Long> {
                 .name(dto.getName())
                 .code(dto.getCode())
                 .type(dto.getType())
+                .itemType(dto.getItemType())
                 .description(dto.getDescription())
                 .build();
     }
@@ -131,6 +135,7 @@ public class Category extends PersistableEntity<Long> {
         this.setAccountId(request.getAccountId());
         this.setRevenueAccount(request.getRevenueAccount());
         this.setCogsAccount(request.getCogsAccount());
+        this.setItemType(request.getItemType());
         this.setProps(request.getProps());
         this.setLocale(request.getLocale());
         this.setModifiedDate(context.getRequestTime());

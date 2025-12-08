@@ -20,6 +20,7 @@ public class BaseCategory implements CacheId<Long> {
     private String name;
     private String type;
     private Long parentId;
+    private String itemType;
     private Map<String, Object> props;
     private Integer status;
 
@@ -30,6 +31,7 @@ public class BaseCategory implements CacheId<Long> {
                 .name(category.getName())
                 .type(category.getType())
                 .status(category.getStatus())
+                .itemType(category.getItemType())
                 .build();
 
     }
