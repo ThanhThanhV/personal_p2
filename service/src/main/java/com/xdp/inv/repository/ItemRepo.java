@@ -208,7 +208,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query(value = """
-            SELECT 
+            SELECT
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
@@ -246,12 +246,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     FROM {h-schema}item i
                     WHERE i.company_id = :companyId
                       AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
                                 LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#'
                           )
                       AND i.status = 1
-                      AND (c.item_type in :itemTypes or '#' in :itemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
