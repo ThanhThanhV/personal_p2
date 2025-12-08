@@ -228,11 +228,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM {h-schema}item i
+            Inner join {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            left join {h-schema}category c on c.id = i.goods_group_id
             WHERE i.company_id = :companyId
               AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
                         LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                   )
@@ -244,6 +244,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item i
+                    Inner join {h-schema}category c on c.id = i.goods_group_id
                     WHERE i.company_id = :companyId
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
@@ -251,6 +252,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             OR :keyword = '#'
                           )
                       AND i.status = 1
+                      AND (c.item_type in :itemTypes or '#' in :itemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
