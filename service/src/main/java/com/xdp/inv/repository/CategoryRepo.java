@@ -28,7 +28,7 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
 
     Optional<Category> findByCompanyIdAndId(Long cid, Long id);
 
-    @Query("select NEW com.xdp.inv.dto.response.BaseCategory(c.id, c.code, c.name,c.type,c.parentId,c.props, c.status, c.itemType) " +
+    @Query("select NEW com.xdp.inv.dto.response.BaseCategory(c.id, c.code, c.name,c.type,c.parentId,c.props, c.status) " +
             " from Category c where  c.companyId = :cid and c.id in :ids ")
     Stream<BaseCategory> findByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
