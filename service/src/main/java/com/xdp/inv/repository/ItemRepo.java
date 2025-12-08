@@ -113,7 +113,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                      i.id, i.code, i.sku, i.name, i.description, i.unit, i.goodsTypeId,
-                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.lastCost,
+                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.lastCost,s.averageCost,
                      i.leadTime, i.safetyStock, i.stock, i.shelfLife, i.minOnHand, i.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                      i.companyId, i.createDate, i.createBy, i.modifiedDate,
                      i.updateBy, i.version, i.status
@@ -153,32 +153,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-    @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
-            FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
-            WHERE it.companyId = :companyId
-              AND (it.status = 1)
-            ORDER BY it.createDate DESC
-            """)
-    List<ItemDTO> getAllItemDTO(@Param("companyId") Long companyId);
 
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
+            FROM Item it left join ItemSite s on it.id = s.itemId 
+            inner JOIN Category c ON c.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -192,13 +177,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
             FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
+            inner JOIN Category c ON c.id = it.goodsGroupId
+            left join ItemSite s on it.id = s.itemId             
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)
