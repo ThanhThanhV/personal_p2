@@ -237,6 +237,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
+              AND (c.item_type in :itemTypes or '#' in :itemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
@@ -250,11 +251,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             OR :keyword = '#'
                           )
                       AND i.status = 1
+                      AND (c.item_type in :itemTypes or '#' in :itemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
+            @Param("itemTypes") Set<String> itemTypes,
             Pageable pageable
     );
 
