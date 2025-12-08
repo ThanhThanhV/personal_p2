@@ -231,6 +231,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 )                            AS exchanges
             FROM {h-schema}item i
             Inner join {h-schema}category c on c.id = i.goods_group_id
+            Inner join {h-schema}category ct on ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE i.company_id = :companyId
               AND (
@@ -239,7 +240,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-              AND (c.item_type in :itemTypes or '#' in :itemTypes)
+              AND (ct.item_type in :itemTypes or '#' in :itemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
@@ -247,6 +248,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     SELECT COUNT(*)
                     FROM {h-schema}item i
                     Inner join {h-schema}category c on c.id = i.goods_group_id
+                    Inner join {h-schema}category ct on ct.id = i.goods_type_id
                     WHERE i.company_id = :companyId
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
@@ -254,7 +256,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                             OR :keyword = '#'
                           )
                       AND i.status = 1
-                      AND (c.item_type in :itemTypes or '#' in :itemTypes)
+                      AND (ct.item_type in :itemTypes or '#' in :itemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
