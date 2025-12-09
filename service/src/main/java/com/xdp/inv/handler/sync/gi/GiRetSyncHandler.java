@@ -38,7 +38,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     @Override
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         String refHeaderCode = headerDTO.getCode();
-        copyHeader(context, headerDTO);
+        copyHeader(context, headerDTO, true);
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
@@ -58,7 +58,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
 
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
@@ -78,7 +78,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
                         : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds).toList();
+        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
         // List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 

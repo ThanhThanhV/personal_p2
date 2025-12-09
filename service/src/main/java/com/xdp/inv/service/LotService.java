@@ -34,6 +34,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -1243,8 +1244,27 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<LotMasterDTO> getLotMasterByRefIds(RequestContext context, Set<Long> refIds) {
-        return lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds);
+    public List<LotMasterDTO> getLotMasterListByRefIds(RequestContext context, Set<Long> refIds) {
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)) {
+            return stream.toList();
+        } catch (Exception e) {
+            log.error("---> Error fetching LotMasterDTO list for refIds={}", refIds, e);
+            return Collections.emptyList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, LotMasterDTO> getLotMasterMapByRefIds(RequestContext context, Set<Long> refIds) {
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)) {
+            return stream.collect(Collectors.toMap(
+                    LotMasterDTO::getInvTransactionRefId,
+                    Function.identity(),
+                    (existing, replacement) -> existing
+            ));
+        } catch (Exception e) {
+            log.error("---> Error fetching LotMasterDTO map for refIds={}", refIds, e);
+            return Collections.emptyMap();
+        }
     }
 
     @Transactional(readOnly = true)

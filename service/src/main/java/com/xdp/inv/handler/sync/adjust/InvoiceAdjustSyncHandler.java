@@ -21,8 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.*;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -41,7 +39,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     @Transactional
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         String refHeaderCode = headerDTO.getCode();
-        copyHeader(context, headerDTO);
+        copyHeader(context, headerDTO, false);
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
         if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
             headerDTO.setTransaction(headerDTO.getTransType());
@@ -79,8 +77,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         Set<Long> filterItemIds = new HashSet<>(itemIds);
         Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
 
-        Map<Long, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterByRefIds(context, refIds)
-                .collect(Collectors.toMap(LotMasterDTO::getInvTransactionRefId, Function.identity(), (a, b) -> a));
+        Map<Long, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterMapByRefIds(context, refIds);
 
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
