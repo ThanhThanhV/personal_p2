@@ -142,8 +142,9 @@ public class TransferCalculationHandler
             return result;
         }
 
-        // Lay danh sach va Map ItemWarehouseDTO
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        // Lay danh sach va Map ItemWarehouse
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSiteDTO
         // Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);

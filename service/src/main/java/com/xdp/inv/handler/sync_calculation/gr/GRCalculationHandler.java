@@ -147,7 +147,7 @@ public class GRCalculationHandler
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemDTOMap = getItemDTOByMap(context, filterItemIds);
+        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
@@ -209,12 +209,11 @@ public class GRCalculationHandler
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, itemIds)
-                : getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {

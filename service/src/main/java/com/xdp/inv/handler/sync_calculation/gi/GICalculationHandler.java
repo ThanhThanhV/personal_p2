@@ -157,7 +157,8 @@ public class GICalculationHandler
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Xu ly khoi phuc lai so lieu tren ItemWarehouse
         lotTransactionQtyByMap.forEach((itemWarehouseKey, recoverQty) -> {
@@ -291,12 +292,11 @@ public class GICalculationHandler
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, itemIds)
-                : getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = isSync

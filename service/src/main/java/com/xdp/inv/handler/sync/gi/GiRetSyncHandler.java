@@ -67,9 +67,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
         Set<Long> filterItemIds = new HashSet<>(itemIds);
         Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
 
-        Map<String, ItemSiteDTO> itemSiteDTOByMap =
-                isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
-                        : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();

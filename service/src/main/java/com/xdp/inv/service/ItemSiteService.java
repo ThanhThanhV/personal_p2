@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -11,10 +12,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Collections;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -25,9 +23,8 @@ import java.util.stream.Stream;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ItemSiteService {
 
+    final ScmProperties scmProperties;
     final ItemSiteRepo itemSiteRepo;
-    // private final ItemSiteCustomRepo itemSiteCustomRepo;
-    // private final TenantManager tenantManager;
 
     @Transactional(readOnly = true)
     public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
@@ -38,14 +35,6 @@ public class ItemSiteService {
         return getBaseItemSiteDTOByMap(context, siteIds, itemIds);
     }
 
-    @Transactional(readOnly = true)
-    public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
-            RequestContext context,
-            Set<Long> itemIds
-    ) {
-        return getBaseItemSiteDTOByMap(context, Set.of(-1L), itemIds);
-    }
-
     private Map<String, ItemSiteDTO> getBaseItemSiteDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
@@ -53,7 +42,9 @@ public class ItemSiteService {
     ) {
         Set<Long> defaultValues = Set.of(-1L);
 
-        siteIds = ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
+        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+
+        siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
         itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
 
         // Neu tra ve Stream, phai try-with-resources
@@ -65,15 +56,24 @@ public class ItemSiteService {
             return stream
                     .filter(Objects::nonNull)
                     .collect(Collectors.toMap(
-                            is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
+                            dto -> buildKey(isCompany, dto),
                             Function.identity(),
-                            (existing, replacement) -> replacement
+                            (existing, replacement) -> {
+                                log.warn("---> getBaseItemSiteDTOByMap() ---> Duplicate key detected for: {}", replacement);
+                                return replacement;
+                            }
                     ));
         } catch (Exception ex) {
             log.error("---> Error fetching ItemSiteDTOs for companyId={}, siteIds={}, itemIds={}",
                     context.getCompanyId(), siteIds, itemIds, ex);
             return Collections.emptyMap();
         }
+    }
+
+    private String buildKey(boolean isCompany, ItemSiteDTO dto) {
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
 }
