@@ -298,8 +298,8 @@ public class ItemService {
 
 
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> getSuggestions(RequestContext context, String keyword, Pageable pageable) {
-        return itemRepo.getSuggest(context.getCompanyId(), keyword, pageable);
+    public Page<ItemSuggestResponse> getSuggestions(RequestContext context, String keyword, Set<String> itemTypes, Pageable pageable) {
+        return itemRepo.getSuggest(context.getCompanyId(), keyword, itemTypes, pageable);
     }
 
 
@@ -313,7 +313,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        return getSuggestions(context, search.getKeyword(), pageable);
+        return getSuggestions(context, search.getKeyword(), search.getItemTypes(), pageable);
     }
 
     @Transactional(readOnly = true)

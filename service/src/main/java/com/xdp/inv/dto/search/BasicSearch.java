@@ -71,11 +71,20 @@ public class BasicSearch {
     )
     Date endDate;
 
+    Set<String> itemTypes;
+
     public Set<Long> getIds() {
         if (ids == null) {
             return Set.of(-1L);
         }
         return ids;
+    }
+
+    public Set<String> getItemTypes() {
+        if (itemTypes == null) {
+            return DEFAULT_STRING_SET;
+        }
+        return itemTypes;
     }
 
     public String getKeyword() {

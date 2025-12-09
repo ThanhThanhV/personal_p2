@@ -113,7 +113,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                      i.id, i.code, i.sku, i.name, i.description, i.unit, i.goodsTypeId,
-                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost,s.lastCost,
+                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.lastCost,s.averageCost,
                      i.leadTime, i.safetyStock, i.stock, i.shelfLife, i.minOnHand, i.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                      i.companyId, i.createDate, i.createBy, i.modifiedDate,
                      i.updateBy, i.version, i.status
@@ -153,32 +153,17 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-    @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
-            FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
-            WHERE it.companyId = :companyId
-              AND (it.status = 1)
-            ORDER BY it.createDate DESC
-            """)
-    List<ItemDTO> getAllItemDTO(@Param("companyId") Long companyId);
 
     @Query("""
              SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
-            FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
+            FROM Item it left join ItemSite s on it.id = s.itemId 
+            inner JOIN Category c ON c.id = it.goodsGroupId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -192,13 +177,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     @Query("""
              SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
+                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
             FROM Item it
-            LEFT JOIN Category c ON c.id = it.goodsGroupId
+            inner JOIN Category c ON c.id = it.goodsGroupId
+            left join ItemSite s on it.id = s.itemId             
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)
@@ -210,7 +196,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query(value = """
-            SELECT 
+            SELECT
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
@@ -230,33 +216,39 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM {h-schema}item i
+            Inner join {h-schema}category c on c.id = i.goods_group_id
+            Inner join {h-schema}category ct on ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            left join {h-schema}category c on c.id = i.goods_group_id
             WHERE i.company_id = :companyId
               AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
                         LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
                   )
               AND i.status = 1
+              AND (ct.item_type in :itemTypes or '#' in :itemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item i
+                    Inner join {h-schema}category c on c.id = i.goods_group_id
+                    Inner join {h-schema}category ct on ct.id = i.goods_type_id
                     WHERE i.company_id = :companyId
                       AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
+                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
                                 LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#'
                           )
                       AND i.status = 1
+                      AND (ct.item_type in :itemTypes or '#' in :itemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
+            @Param("itemTypes") Set<String> itemTypes,
             Pageable pageable
     );
 
