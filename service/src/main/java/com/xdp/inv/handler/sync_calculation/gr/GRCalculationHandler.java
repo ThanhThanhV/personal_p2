@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -282,6 +283,13 @@ public class GRCalculationHandler
                     c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
                     connection, context
             );
+
+            // Tong tien
+            BigDecimal totalAmount = rs.getInvTransactions().stream()
+                    .map(InvTransactionDTO::getTotalAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            header.setTotalAmount(totalAmount.doubleValue());
 
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {

@@ -374,8 +374,8 @@ public class InvHeaderService {
                 TransactionType.TRANSFER.name().equals(trans);
 
         boolean isAdj =
-                TransactionType.ADJ_IN.name().equals(transType) ||
-                        TransactionType.ADJ_OUT.name().equals(transType);
+                TransactionType.ADJ_IN.getValue().equals(transType) ||
+                        TransactionType.ADJ_OUT.getValue().equals(transType);
 
         // GR, GI ---> Can co invTransaction
         if (isGRorGI) {
@@ -406,9 +406,14 @@ public class InvHeaderService {
                     .findByCompanyIdAndInvHeaderId(cid, headerId)
                     .toList();
 
-            if (ObjectUtils.isEmpty(invTransactions) || ObjectUtils.isEmpty(lotTransactions)) {
+            if (ObjectUtils.isEmpty(invTransactions)) {
                 throw new BusinessException(
                         ApplicationConstants.ValidationCode.inv_header_validate_required_transaction
+                );
+            }
+            if (ObjectUtils.isEmpty(lotTransactions)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.inv_header_validate_required_lot_transaction
                 );
             }
             if (invTransactions.size() != lotTransactions.size()) {

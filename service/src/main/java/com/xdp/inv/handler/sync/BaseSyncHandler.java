@@ -56,9 +56,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
     }
 
-    protected void copyHeader(RequestContext context, InvHeaderDTO header) {
+    protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
         header.setId(SnowflakeId.getInstance().nextId());
-        header.setCode(generateCode(context, header));
+        header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);

@@ -38,13 +38,11 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     @Override
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         String refHeaderCode = headerDTO.getCode();
-        copyHeader(context, headerDTO);
+        copyHeader(context, headerDTO, true);
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
         Set<Long> siteIds = new HashSet<>();
-        // Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
@@ -59,16 +57,11 @@ public class GiRetSyncHandler extends BaseSyncHandler {
             }
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
-
-            totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
-            // warehouseIds.add(transaction.getWarehouseId());
             itemIds.add(transaction.getItemId());
         }
-
-        headerDTO.setTotalAmount(totalAmount.doubleValue());
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
@@ -78,8 +71,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
                         : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterByRefIds(context, refIds).toList();
-        // List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
         // Lay thong tin tai khoan tu ERP
