@@ -32,7 +32,6 @@ public class GrPoSyncHandler extends BaseSyncHandler {
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
-        BigDecimal totalAmount = BigDecimal.ZERO;
 
         Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
@@ -42,15 +41,11 @@ public class GrPoSyncHandler extends BaseSyncHandler {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
-            copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
-
-            totalAmount = totalAmount.add(transaction.getTotalAmount());
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
             itemIds.add(transaction.getItemId());
         }
-
-        headerDTO.setTotalAmount(totalAmount.doubleValue());
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);

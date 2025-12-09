@@ -42,9 +42,7 @@ public class GiRetSyncHandler extends BaseSyncHandler {
 
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
-        BigDecimal totalAmount = BigDecimal.ZERO;
         Set<Long> siteIds = new HashSet<>();
-        // Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
@@ -58,17 +56,12 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 refIds.add(transaction.getRefId());
             }
 
-            copyTransaction(context, headerDTO, transaction, refHeaderCode, true);
-
-            totalAmount = totalAmount.add(transaction.getTotalAmount());
+            copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
-            // warehouseIds.add(transaction.getWarehouseId());
             itemIds.add(transaction.getItemId());
         }
-
-        headerDTO.setTotalAmount(totalAmount.doubleValue());
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
@@ -79,7 +72,6 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                         : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
-        // List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
         // Lay thong tin tai khoan tu ERP
