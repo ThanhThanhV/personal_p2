@@ -311,7 +311,6 @@ public class ItemService {
                 search.getPricingMethods(), search.getUnits(), search.getAccountIds(), search.getStatus(), pageable);
     }
 
-
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
         return getSuggestions(context, search.getKeyword(), pageable);
