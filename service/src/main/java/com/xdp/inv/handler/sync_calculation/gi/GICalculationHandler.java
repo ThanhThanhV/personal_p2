@@ -22,6 +22,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 
@@ -442,6 +443,13 @@ public class GICalculationHandler
                         c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
                         connection, context
                 );
+
+                // Tong tien
+                BigDecimal totalAmount = rs.getInvTransactions().stream()
+                        .map(InvTransactionDTO::getTotalAmount)
+                        .filter(Objects::nonNull)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+                header.setTotalAmount(totalAmount.doubleValue());
 
                 invHeaderCustomRepo.processSave(connection, context, header);
             } else {

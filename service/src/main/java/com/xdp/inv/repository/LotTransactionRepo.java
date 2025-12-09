@@ -212,7 +212,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             SELECT
                 la.lotId AS lotId,
                 lot.code AS lotCode,
-                lot.quantity AS quantity,
+                lot.available AS quantity,
                 la.unit AS unit,
                 item.pricingMethod AS pricingMethod,
                 CASE
