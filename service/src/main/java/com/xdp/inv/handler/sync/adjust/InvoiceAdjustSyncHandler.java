@@ -88,8 +88,6 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            transaction.setAdjustDiffAmount(BigDecimal.valueOf(transaction.getUnitCost()));
-
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
 
             Double baseQty = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
