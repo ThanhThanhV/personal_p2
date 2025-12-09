@@ -168,7 +168,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     List<ItemDTO> getAllItemDTO(@Param("companyId") Long companyId);
 
     @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, it.standardCost,it.lastCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,

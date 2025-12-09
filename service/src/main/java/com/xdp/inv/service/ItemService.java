@@ -208,20 +208,27 @@ public class ItemService {
         }
         Set<Long> finds = new HashSet<>(ids);
         Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
-        if (cached != null && !cached.isEmpty()) {
+
+        // Lay du lieu Quy doi
+        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOsByMap = itemExchangeRepo
+                .getItemExchangeDTOByIds(context.getCompanyId(), finds)
+                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            // Gan vao cache
+            cached.forEach((key, value) -> value.setExchanges(itemExchangeDTOsByMap.getOrDefault(value.getId(), Collections.emptyList())));
             results.putAll(cached);
             finds.removeAll(cached.keySet());
         }
         if (finds.isEmpty()) {
             return results;
         }
-        Map<Long, List<ItemExchangeDTO>> exchanges = itemExchangeRepo.getItemExchangeDTOByIds(context.getCompanyId(), new HashSet<>(finds)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
         Map<Long, ItemDTO> miss = itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(finds)).peek(
-                item -> {
-                    item.setExchanges(exchanges.getOrDefault(item.getId(), Collections.emptyList()));
-                }
+                item -> item.setExchanges(itemExchangeDTOsByMap.getOrDefault(item.getId(), Collections.emptyList()))
         ).collect(Collectors.toMap(ItemDTO::getId, item -> item));
-        if (!exchanges.isEmpty()) {
+
+        if (ObjectUtils.isNotEmpty(itemExchangeDTOsByMap)) {
             itemClient.putCache(context, miss.values().stream().toList());
         }
 
