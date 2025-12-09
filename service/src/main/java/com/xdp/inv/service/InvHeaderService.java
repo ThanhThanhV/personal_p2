@@ -6,10 +6,7 @@ import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WorkflowConfig;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
@@ -32,6 +29,7 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
+import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -309,7 +307,17 @@ public class InvHeaderService {
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
+            // kiem tra site co duoc cau hinh quan ly theo price khong neu khong thi return
+            Site site=siteService.findById(context, headerDTO.getToSiteId());
+            if(site!=null && site.getConfig()!=null) {
+                JsonObject config = new JsonObject(site.getConfig());
+                List<String> manage=config.getJsonArray("manage").getList();
+                if(!manage.contains("price")){
+                    return ;
+                }
+            }
             StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
+
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);

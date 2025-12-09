@@ -26,6 +26,7 @@ public class CategoryRequest {
     private String revenueAccount;
     //Cost of goods sold account: tài khoản giá vốn
     private String cogsAccount;
+    private String itemType;
     private Map<String, Object> locale;
     private Map<String,Object> props;
     private String description;
