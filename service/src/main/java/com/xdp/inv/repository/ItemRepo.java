@@ -118,9 +118,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                      i.companyId, i.createDate, i.createBy, i.modifiedDate,
                      i.updateBy, i.version, i.status
                  )
-            FROM Item i
-            inner JOIN Category c ON c.id = i.goodsGroupId
-            left join ItemSite s on i.id = s.itemId
+                FROM Item i
+                INNER JOIN Category c ON c.id = i.goodsGroupId
+                LEFT JOIN ItemSite s on i.id = s.itemId
                 WHERE i.companyId = :companyId
                   AND (
                         LOWER(CONCAT(
@@ -155,7 +155,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
 
     @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
