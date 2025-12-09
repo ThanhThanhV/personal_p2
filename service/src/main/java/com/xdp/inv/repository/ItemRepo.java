@@ -118,7 +118,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                      i.companyId, i.createDate, i.createBy, i.modifiedDate,
                      i.updateBy, i.version, i.status
                  )
-            FROM Item i inner join ItemSite s on i.id = s.itemId  LEFT JOIN Category c ON c.id = i.goodsGroupId
+                FROM Item i
+                INNER JOIN Category c ON c.id = i.goodsGroupId
+                LEFT JOIN ItemSite s on i.id = s.itemId
                 WHERE i.companyId = :companyId
                   AND (
                         LOWER(CONCAT(
