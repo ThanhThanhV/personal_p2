@@ -307,15 +307,7 @@ public class InvHeaderService {
             // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
             // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
             getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
-            // kiem tra site co duoc cau hinh quan ly theo price khong neu khong thi return
-            Site site=siteService.findById(context, headerDTO.getToSiteId());
-            if(site!=null && site.getConfig()!=null) {
-                JsonObject config = new JsonObject(site.getConfig());
-                List<String> manage=config.getJsonArray("manage").getList();
-                if(!manage.contains("price")){
-                    return ;
-                }
-            }
+            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
             StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
 
         }
