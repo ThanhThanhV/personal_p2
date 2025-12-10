@@ -894,7 +894,7 @@ public class LotService {
 
         double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
         if (currentAvailable <= 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
         }
 
         double deduct = Math.min(currentAvailable, remainQuantity);
