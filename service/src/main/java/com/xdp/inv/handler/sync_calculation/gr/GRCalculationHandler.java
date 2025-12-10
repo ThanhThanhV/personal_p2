@@ -189,9 +189,8 @@ public class GRCalculationHandler
             processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, header,
                     ApplicationConstants.Command.INCREASE.name(), true));
 
-            String itemSiteKey = isCompany
-                    ? StringUtils.buildMultiKey(unitBase, tranDTO.getItemId(), 0)
-                    : StringUtils.buildMultiKey(unitBase, tranDTO.getItemId(), tranDTO.getSiteId());
+            // Group by unit + itemId + siteId
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
 
             // Gom group theo key
             invTransactionDTOGroupByMap
@@ -217,15 +216,13 @@ public class GRCalculationHandler
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
-            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
-                    key, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
+                    itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
             );
-            itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
+            itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
-            String itemSiteKey = isCompany
-                    ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
-                    : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });

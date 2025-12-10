@@ -595,6 +595,53 @@ public class CalculationBusiness {
         }*/
     }
 
+    public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static String buildKeyItemWarehouse(LotMasterDTO dto) {
+        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+    }
+
+    public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
+        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+    }
+
+    public static String buildKeyItemWarehouse(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
+        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    }
+
+    public static String buildKeyLotMaster(LotMasterDTO dto) {
+        return StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+    }
+
+    public static String buildKeyLotTransaction(LotTransactionDTO dto) {
+        // Map theo lotId + itemId + siteId + warehouseId
+        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+    }
+
+    public static String buildKeyLotTransaction(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
+        // Map theo lotId + itemId + siteId + warehouseId
+        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    }
+
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
 
         String[] parts = StringUtils.splitKey(itemSiteKey, 3);
