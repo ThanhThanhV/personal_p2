@@ -558,9 +558,9 @@ public class ItemService {
                     && item.getMinOnHand() > item.getMaxOnHand()) {
                 error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand.getMsg()));
             }
-            if (ObjectUtils.isEmpty(item.getAccountId())) {
+            /*if (ObjectUtils.isEmpty(item.getAccountId())) {
                 error.put("accountId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_account_id.getMsg()));
-            }
+            }*/
             if (ObjectUtils.isEmpty(item.getShelfLife())) {
                 error.put("shelfLife", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_shelf_life.getMsg()));
             }
@@ -593,9 +593,9 @@ public class ItemService {
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_unit_required);
         }
-        if (ObjectUtils.isEmpty(request.getAccountId())) {
+        /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
-        }
+        }*/
         if (ObjectUtils.isEmpty(request.getShelfLife())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_shelf_life);
         }
