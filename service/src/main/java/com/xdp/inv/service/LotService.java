@@ -985,7 +985,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, itemSiteDTOByMap);
+            double itemPrice = getPriceCommon(context, lot, pricingMethod, itemSiteDTOByMap, true);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
@@ -1055,11 +1055,9 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceByMethodDTO(context, lot, pricingMethod, refResponse.getItemSiteDTOMap());
+            double itemPrice = getPriceCommon(context, lot, pricingMethod, refResponse.getItemSiteDTOMap(), false);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
-            // double restoreAvailable = refResponse.getLotAvailableByMap().getOrDefault(lot.getId(), 0D);
-            // double available = currentAvailable;
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
 
             if (currentAvailable <= 0) {
@@ -1185,29 +1183,48 @@ public class LotService {
         });
     }
 
-    private Double getPriceByMethodDTO(
+    private Double getPriceCommon(
             RequestContext context,
-            LotMasterDTO lotMasterDTO,
+            LotMasterDTO lot,
             String pricingMethod,
-            Map<String, ItemSiteDTO> itemSiteDTOByMap
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            boolean isReturnCase
     ) {
         boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
         String itemSiteKey = isCompany
-                ? StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), 0)
-                : StringUtils.buildMultiKey(lotMasterDTO.getUnit(), lotMasterDTO.getItemId(), lotMasterDTO.getSiteId());
+                ? StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), 0)
+                : StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
 
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
 
         String method = StringUtils.upperCase(pricingMethod, Locale.ROOT);
 
+        // phân nhánh theo loại case
+        return isReturnCase
+                ? getPriceForReturn(lot, itemSite, method)
+                : getPriceForNormal(lot, itemSite, method);
+    }
+
+    private Double getPriceForNormal(LotMasterDTO lot, ItemSiteDTO itemSite, String method) {
         return switch (method) {
             case "AVG", "AVERAGE" -> itemSite.getAverageCost();
-            case "FIFO", "LIFO", "FEFO" -> lotMasterDTO.getUnitCost();
+            case "FIFO", "LIFO", "FEFO" -> lot.getUnitCost();
             case "SC" -> itemSite.getStandardCost();
             default -> {
-                log.warn("---> LotService.getPriceByMethodDTO() ---> Unknown pricing method: {}", method);
-                yield itemSite.getLastCost(); // fallback
+                log.warn("Unknown pricing method: {}", method);
+                yield itemSite.getLastCost();
+            }
+        };
+    }
+
+    private Double getPriceForReturn(LotMasterDTO lot, ItemSiteDTO itemSite, String method) {
+        return switch (method) {
+            case "FIFO", "LIFO", "FEFO", "AVG", "AVERAGE" -> lot.getUnitCost();
+            case "SC" -> itemSite.getStandardCost();
+            default -> {
+                log.warn("Unknown pricing method: {}", method);
+                yield itemSite.getLastCost();
             }
         };
     }

@@ -175,9 +175,7 @@ public class AdjustCalculationHandler
             }
 
             // Group by unit + itemId + siteId
-            String itemSiteKey = isCompany
-                    ? StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), 0)
-                    : StringUtils.buildMultiKey(tranDTO.getUnitBase(), tranDTO.getItemId(), tranDTO.getSiteId());
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
 
             lotTransactionDTOGroupByMap
                     .computeIfAbsent(itemSiteKey, k -> new ArrayList<>())
@@ -190,19 +188,16 @@ public class AdjustCalculationHandler
             lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
             // Map theo lotId + itemId + siteId + warehouseId
-            String mapKey = StringUtils.buildMultiKey(
-                    tranDTO.getLotId(), tranDTO.getItemId(), tranDTO.getSiteId(), tranDTO.getWarehouseId()
-            );
-            lotTransactionMap.put(mapKey, tranDTO);
+            String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(tranDTO);
+            lotTransactionMap.put(lotTransactionKey, tranDTO);
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
-        Map<String, ItemSiteDTO> itemSiteDTOByMap = isCompany
-                ? getItemSiteDTOByMap(context, itemIds)
-                : getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
@@ -223,7 +218,7 @@ public class AdjustCalculationHandler
 
         // Xu ly tung Lot
         lotMasterDTOs.forEach(dto -> {
-            String key = StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String key = CalculationBusiness.buildKeyLotMaster(dto);
             LotTransactionDTO lotTransactionDTO = lotTransactionMap.get(key);
             if (ObjectUtils.isEmpty(lotTransactionDTO)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
@@ -272,14 +267,12 @@ public class AdjustCalculationHandler
 
             // Xu ly ItemWarehouse
             double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
-            String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, adjustQuantity, itemWareHouseDTOByMap, processItemWarehouseHistories, increase);
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
-            String itemSiteKey = isCompany
-                    ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
-                    : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
