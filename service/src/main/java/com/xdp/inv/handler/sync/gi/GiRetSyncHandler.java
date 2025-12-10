@@ -1,6 +1,5 @@
 package com.xdp.inv.handler.sync.gi;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
@@ -18,7 +17,6 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.util.*;
 
 @Component
@@ -28,7 +26,6 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     private final ItemSiteService itemSiteService;
     private final ItemExchangeService itemExchangeService;
     private final LotService lotService;
-    private final ScmProperties scmProperties;
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
@@ -39,8 +36,6 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
-
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
