@@ -137,10 +137,8 @@ cache:
 nspace:
   calculate:
     item-cost:
-      - cid: 137
-        use: COMPANY
-      - cid: 1997
-        use: COMPANY
+      - cid: 0
+        use: SITE # COMPANY
 
   sync-handler:
     topic-sync:

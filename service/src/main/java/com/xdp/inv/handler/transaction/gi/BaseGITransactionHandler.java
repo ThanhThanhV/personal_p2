@@ -87,10 +87,8 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));
 
         // Load ItemSite
-        Map<String, ItemSiteDTO> itemSiteMap =
-                isCompany ? itemSiteService.getItemSiteDTOByMap(context, itemIds)
-                        : itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
-        refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteMap));
+        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
         // Load Lot Available
         LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);

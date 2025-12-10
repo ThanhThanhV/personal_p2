@@ -113,6 +113,12 @@ public class SiteService {
         return hasManageType(site.getConfig(), ApplicationConstants.ManageType.QUANTITY.key());
     }
 
+    @Transactional(readOnly = true)
+    public Boolean hasManagePrice(RequestContext context, Long siteId) {
+        Site site = findById(context, siteId);
+        return hasManageType(site.getConfig(), ApplicationConstants.ManageType.PRICE.key());
+    }
+
     public static boolean hasManageType(Map<String, Object> config, String type) {
         if (ObjectUtils.isEmpty(config) || ObjectUtils.isEmpty(type)) return false;
 

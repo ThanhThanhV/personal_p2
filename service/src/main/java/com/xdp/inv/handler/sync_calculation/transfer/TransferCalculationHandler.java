@@ -77,8 +77,8 @@ public class TransferCalculationHandler
             String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
             lotTransactionDTOGroupByMap.computeIfAbsent(groupKey, k -> new ArrayList<>()).add(dto);
 
-            String mapKey = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            lotTransactionMap.put(mapKey, dto);
+            String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(dto);
+            lotTransactionMap.put(lotTransactionKey, dto);
 
             // Lay giao dich moi nhat
             /*lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) ->
@@ -142,8 +142,9 @@ public class TransferCalculationHandler
             return result;
         }
 
-        // Lay danh sach va Map ItemWarehouseDTO
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+        // Lay danh sach va Map ItemWarehouse
+        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSiteDTO
         // Map<String, ItemSiteDTO> itemSiteDTOByMap = getItemSiteDTOByMap(context, siteIds, itemIds);
@@ -166,9 +167,9 @@ public class TransferCalculationHandler
         // Xu ly dieu chinh LotMaster & LotHistory
         lotTransactions.forEach(dto -> {
             LotTransactionTransferDTO transferDTO = dto.getLotTransactionTransferDTO();
-            String targetKey = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+            String targetKey = CalculationBusiness.buildKeyLotTransaction(dto, transferDTO);
 
-            String sourceKey = StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String sourceKey = CalculationBusiness.buildKeyLotTransaction(dto);
             LotMasterDTO sourceDTO = lotMasterDTOByMap.get(sourceKey);
             if (ObjectUtils.isEmpty(sourceDTO)) {
                 ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
