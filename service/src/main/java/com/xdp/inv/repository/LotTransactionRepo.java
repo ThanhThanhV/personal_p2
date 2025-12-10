@@ -209,33 +209,36 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                                                   @Param("warehouseId") Long warehouseId);
 
     @Query("""
-            SELECT
-                la.lotId AS lotId,
-                lot.code AS lotCode,
-                lot.available AS quantity,
-                la.unit AS unit,
-                item.pricingMethod AS pricingMethod,
-                CASE
-                    WHEN item.pricingMethod = 'AVERAGE' THEN COALESCE(is.averageCost, lot.unitCost)
-                    ELSE lot.unitCost
-                END AS unitCost,
-                la.quantity AS pick,
-                la.expiredDate AS expiredDate
-            FROM LotTransaction la
-                INNER JOIN LotMaster lot ON la.lotId = lot.id
-                INNER JOIN Item item ON la.itemId = item.id
-                LEFT JOIN ItemSite is
-                    ON is.itemId = la.itemId
-                    AND is.companyId = la.companyId
-                    AND (
-                        :isCompany = TRUE OR is.siteId = la.siteId
-                    )
-            WHERE
-                la.companyId = :companyId
-                AND la.invTransactionId = :invTransactionId
-                AND la.itemId = :itemId
-                AND la.warehouseId = :warehouseId
-                AND la.status = 5
+                SELECT
+                    la.lotId AS lotId,
+                    lot.code AS lotCode,
+                    lot.available AS quantity,
+                    la.unit AS unit,
+                    item.pricingMethod AS pricingMethod,
+                    CASE
+                        WHEN item.pricingMethod = 'AVERAGE'
+                            AND ih.application = 'scm-po-service'
+                            AND ih.refCode IS NOT NULL
+                            THEN lot.unitCost
+                        WHEN item.pricingMethod = 'AVERAGE'
+                            THEN COALESCE(is.averageCost, lot.unitCost)
+                        ELSE lot.unitCost
+                    END AS unitCost,
+                    la.quantity AS pick,
+                    la.expiredDate AS expiredDate
+                FROM LotTransaction la
+                    INNER JOIN InvHeader ih ON ih.id = la.invHeaderId
+                    INNER JOIN LotMaster lot ON la.lotId = lot.id
+                    INNER JOIN Item item ON la.itemId = item.id
+                    LEFT JOIN ItemSite is
+                        ON is.itemId = la.itemId
+                        AND is.companyId = la.companyId
+                        AND ( :isCompany = TRUE OR is.siteId = la.siteId )
+                WHERE la.companyId = :companyId
+                  AND la.invTransactionId = :invTransactionId
+                  AND la.itemId = :itemId
+                  AND la.warehouseId = :warehouseId
+                  AND la.status = 5
             """)
     List<PickItem> findReservedByItemAndWarehouseV2(
             @Param("companyId") Long companyId,
