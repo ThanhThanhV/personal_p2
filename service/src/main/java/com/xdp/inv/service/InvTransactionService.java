@@ -8,6 +8,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -69,6 +70,10 @@ public class InvTransactionService {
 
     private ItemService getItemService() {
         return StaticContextAccessor.getBean(ItemService.class);
+    }
+
+    private LotService getLotService() {
+        return StaticContextAccessor.getBean(LotService.class);
     }
 
     private void valid(RequestContext context, InvTransactionDTO dto) {
@@ -636,6 +641,76 @@ public class InvTransactionService {
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
         invTransactionRepo.saveAll(transactions);
+    }
+
+    public InvTransactionDTO calculateAdjust(
+            RequestContext context,
+            Long headerId,
+            InvTransactionDTO transaction
+    ) {
+        InvHeader header = getInvHeaderService().findById(context, headerId);
+
+        if (ObjectUtils.isEmpty(transaction)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+
+        Long lotId = Optional.ofNullable(transaction.getLotId()).orElse(0L);
+        LotMaster lotMaster = getLotService().getLotById(context, lotId);
+
+        // Lay adjustType tu transaction
+        String adjustType = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
+                .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
+                        ? ApplicationConstants.Command.INCREASE.name()
+                        : ApplicationConstants.Command.DECREASE.name())
+                .orElse(StringUtils.EMPTY);
+
+        // Dieu chinh Tang/Giam
+        boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
+
+        // Thong tin nhap
+        Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+        double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+
+        // Lay thong tin goc (Do ham truoc no tru di so luong cua du lieu cua LotMaster de check, len phai cong lai coi nhu hoan lai de tinh tiep)
+        double originAvailable = lotMaster.getAvailable() + inputQuantity; // So luong ton
+        Double originUnitCost = lotMaster.getUnitCost();   // Don gia goc
+
+        boolean invalid = (increase && inputUnitCost != 0)
+                ? inputUnitCost <= originUnitCost
+                : inputUnitCost >= originUnitCost;
+
+        // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
+        if (invalid) {
+            ApplicationConstants.ValidationCode validationCode = increase
+                    ? ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_bigger_origin
+                    : ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_smaller_origin;
+
+            throw new BusinessException(validationCode);
+        }
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(inputQuantity * originUnitCost);
+
+        // Don gia dieu chinh (Neu don gia dieu chinh = 0 ---> Lay luon don gia goc)
+        Double adjustUnitCost = inputUnitCost == 0 ? originUnitCost : inputUnitCost;
+
+        // Don gia moi chenh lech
+        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(adjustUnitCost - originUnitCost));
+
+        // So luong nhap moi
+        double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
+
+        // Gia tri dieu chinh
+        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+
+        // Tong gia tri
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
+
+        // Gan vao transaction
+        transaction.setAdjustDiffAmount(adjustDiffAmount);
+        transaction.setTotalAmount(totalAmount);
+
+        return transaction;
     }
 
     @Transactional

@@ -93,6 +93,21 @@ public class InvTransactionController {
         }
     }*/
 
+    @PutMapping("/calculate-adjust/{invHeaderId}")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> calculateAdjust(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderId") @PathVariable("invHeaderId") Long invHeaderId,
+            @Parameter(description = "Payload DTO") @Valid @RequestBody InvTransactionDTO dto
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invTransactionService.calculateAdjust(RequestContext.of(cid, uid), invHeaderId, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item transaction")
     @ActionMapping(action = ApplicationPermission.UPDATE)
