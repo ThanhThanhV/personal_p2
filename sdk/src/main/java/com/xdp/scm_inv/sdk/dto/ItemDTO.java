@@ -33,6 +33,9 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
     // Base unit
     String unit;
 
+    // Item Type lay o trong Category
+    String itemType;
+
     // Loai hang hoa
     Long goodsTypeId;
 
@@ -78,6 +81,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
     Double averageCost;
 
     String revenueAccount;
+
     String cogsAccount;
 
     Map<String, Object> attributes;
@@ -86,41 +90,12 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
 
     List<ItemExchangeDTO> exchanges;
 
-
+    // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
-                   Long goodsOriginId, Long goodsGroupId, Long goodsPropertyId, String pricingMethod, Double standardCost, Double lastCost,Double averageCost,
-                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,String revenueAccount, String cogsAccount,
-                   Long companyId, Date createDate, String createBy, Date modifiedDate,
-                   String updateBy, Long version, Integer status) {
-        this.id = id;
-        this.code = code;
-        this.sku = sku;
-        this.name = name;
-        this.description = description;
-        this.unit = unit;
-        this.goodsTypeId = goodsTypeId;
-        this.goodsOriginId = goodsOriginId;
-        this.goodsGroupId = goodsGroupId;
-        this.goodsPropertyId = goodsPropertyId;
-        this.pricingMethod = pricingMethod;
-        this.standardCost = standardCost;
-        this.lastCost = lastCost;
-        this.averageCost=averageCost;
-        this.leadTime = leadTime;
-        this.safetyStock = safetyStock;
-        this.stock = stock;
-        this.shelfLife = shelfLife;
-        this.minOnHand = minOnHand;
-        this.maxOnHand = maxOnHand;
-        this.accountId = accountId;
-        this.cogsAccount=cogsAccount;
-        this.revenueAccount=revenueAccount;
-        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
-    }
-
-    public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
-                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String pricingMethod, Double standardCost, Double lastCost,Double averageCost,
-                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId,String revenueAccount, String cogsAccount,
+                   Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
+                   String pricingMethod, Double standardCost, Double lastCost, Double averageCost,
+                   Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
+                   Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -134,10 +109,11 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.goodsGroupId = goodsGroupId;
         this.goodsGroupCode = goodsGroupCode;
         this.goodsPropertyId = goodsPropertyId;
+        this.itemType = itemType;
         this.pricingMethod = pricingMethod;
         this.standardCost = standardCost;
         this.lastCost = lastCost;
-        this.averageCost=averageCost;
+        this.averageCost = averageCost;
         this.leadTime = leadTime;
         this.safetyStock = safetyStock;
         this.stock = stock;
@@ -145,8 +121,10 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.minOnHand = minOnHand;
         this.maxOnHand = maxOnHand;
         this.accountId = accountId;
-        this.cogsAccount=cogsAccount;
-        this.revenueAccount=revenueAccount;
+        this.cogsAccount = cogsAccount;
+        this.revenueAccount = revenueAccount;
+
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
