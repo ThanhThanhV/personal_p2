@@ -94,11 +94,8 @@ public class ItemService {
             itemDTO = savedItem.toItemDto(exchanges);
         }
 
-        // Gan ma nhom hang hoa vao cache
-        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
-            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
-            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
-        }
+        // Gan du lieu danh muc vao cache khi tao moi
+        setCategory(context, itemDTO);
 
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
@@ -132,11 +129,8 @@ public class ItemService {
             itemDTO = updatedItem.toItemDto();
         }
 
-        // Gan ma nhom hang hoa vao cache
-        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
-            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
-            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
-        }
+        // Gan du lieu danh muc vao cache khi cap nhap
+        setCategory(context, itemDTO);
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
@@ -194,7 +188,6 @@ public class ItemService {
     public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
         return getListByIds(context, ids);
     }
-
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getListByIds(RequestContext context, Set<Long> ids) {
@@ -669,6 +662,20 @@ public class ItemService {
                 });
     }
 
+    private void setCategory(RequestContext context, ItemDTO itemDTO) {
+        // Gan ma nhom hang hoa vao cache
+        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
+            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
+            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
+        }
+
+        // Gan ma loai hang hoa vao cache
+        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsTypeId())) {
+            Category goodsType = categoryService.findById(context, itemDTO.getGoodsTypeId());
+            itemDTO.setItemType(goodsType.getItemType());
+        }
+    }
+
     // =============== Event Publishing ===============
 
     private void sendItemEvent(RequestContext context, Item item, String action) {
@@ -754,4 +761,5 @@ public class ItemService {
     public LotTransactionService getLotTransactionService() {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
+
 }
