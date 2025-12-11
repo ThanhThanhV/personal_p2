@@ -225,6 +225,9 @@ public class LotTransactionService {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
+        // Update Total Amount
+        invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId());
+
         return DTOs;
     }
 
