@@ -674,8 +674,6 @@ public class InvTransactionService {
 
         // Dieu chinh Tang/Giam
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
-        // Dieu kien tang giam
-        int adjustFactor = increase ? 1 : -1;
 
         // Thong tin nhap
         double inputQuantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
@@ -698,7 +696,7 @@ public class InvTransactionService {
             throw new BusinessException(validationCode);
         }
 
-        // Gia tri dieu chinh so luong
+        // Gia tri dieu chinh tu so luong
         BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
 
         // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
@@ -716,6 +714,10 @@ public class InvTransactionService {
             // Don gia sau dieu chinh:
             // DC Tang: lotUnitCost + (adjustDiffAmount / (lotAvailable + inputQuantity))
             // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
+
+            // Dieu kien tang giam
+            int adjustFactor = increase ? 1 : -1;
+
             BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
                     .add(BigDecimal.valueOf(inputQuantity)
                             .multiply(BigDecimal.valueOf(adjustFactor)));
@@ -723,11 +725,10 @@ public class InvTransactionService {
             BigDecimal costPerUnit = adjustDiffAmount
                     .divide(totalAvailable, 10, RoundingMode.HALF_UP);
 
-            BigDecimal unitCostAfterAdjust = lotUnitCost
-                    .add(costPerUnit)
-                    .multiply(BigDecimal.valueOf(adjustFactor))
-                    .setScale(2, RoundingMode.HALF_UP);
-            dto.setLotUnitCost(unitCostAfterAdjust);
+            BigDecimal unitCostAfterAdjust =
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
+                            .setScale(2, RoundingMode.HALF_UP);
+            dto.setUnitCost(unitCostAfterAdjust);
         } else {
             adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
         }
