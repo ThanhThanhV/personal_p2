@@ -15,6 +15,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
@@ -643,23 +644,29 @@ public class InvTransactionService {
         invTransactionRepo.saveAll(transactions);
     }
 
-    public InvTransactionDTO calculateAdjust(
+    public AdjustTransactionDTO calculateAdjust(
             RequestContext context,
-            Long headerId,
-            InvTransactionDTO transaction
+            AdjustTransactionDTO dto
     ) {
-        InvHeader header = getInvHeaderService().findById(context, headerId);
-
-        if (ObjectUtils.isEmpty(transaction)) {
+        if (ObjectUtils.isEmpty(dto)) {
             throw new BusinessException(ValidationCode.request_required);
         }
 
-        Long lotId = Optional.ofNullable(transaction.getLotId()).orElse(0L);
-        LotMaster lotMaster = getLotService().getLotById(context, lotId);
+        String type = dto.getType();
+        if (ObjectUtils.isEmpty(type)) {
+            throw new BusinessException(ValidationCode.type_required);
+        }
+
+        Long lotId = dto.getLotId();
+        if (ObjectUtils.isNotEmpty(dto.getLotId())) {
+            LotMaster lotMaster = getLotService().getLotById(context, lotId);
+            dto.setLotAvailable(lotMaster.getAvailable());
+            dto.setLotUnitCost(BigDecimal.valueOf(lotMaster.getUnitCost()));
+        }
 
         // Lay adjustType tu transaction
-        String adjustType = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
-                .map(type -> type == ApplicationConstants.AdjustmentType.ADJ_IN
+        String adjustType = ApplicationConstants.AdjustmentType.fromCode(type)
+                .map(value -> value == ApplicationConstants.AdjustmentType.ADJ_IN
                         ? ApplicationConstants.Command.INCREASE.name()
                         : ApplicationConstants.Command.DECREASE.name())
                 .orElse(StringUtils.EMPTY);
@@ -668,16 +675,16 @@ public class InvTransactionService {
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
 
         // Thong tin nhap
-        Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-        double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+        Double inputQuantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
+        BigDecimal inputUnitCost = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
 
         // Lay thong tin goc (Do ham truoc no tru di so luong cua du lieu cua LotMaster de check, len phai cong lai coi nhu hoan lai de tinh tiep)
-        double originAvailable = lotMaster.getAvailable() + inputQuantity; // So luong ton
-        Double originUnitCost = lotMaster.getUnitCost();   // Don gia goc
+        double originAvailable = dto.getLotAvailable() + inputQuantity; // So luong ton
+        BigDecimal originUnitCost = dto.getLotUnitCost();   // Don gia goc
 
-        boolean invalid = (increase && inputUnitCost != 0)
-                ? inputUnitCost <= originUnitCost
-                : inputUnitCost >= originUnitCost;
+        boolean invalid = increase
+                ? inputUnitCost.compareTo(originUnitCost) <= 0   // Tang ---> Phai lon hon
+                : inputUnitCost.compareTo(originUnitCost) >= 0;  // Giam ---> Phai nho hon
 
         // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
         if (invalid) {
@@ -688,14 +695,18 @@ public class InvTransactionService {
             throw new BusinessException(validationCode);
         }
 
-        // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(inputQuantity * originUnitCost);
+        // Giá trị điều chỉnh từ số lượng
+        BigDecimal valueAdjustQuantity = originUnitCost
+                .multiply(BigDecimal.valueOf(inputQuantity));
 
-        // Don gia dieu chinh (Neu don gia dieu chinh = 0 ---> Lay luon don gia goc)
-        Double adjustUnitCost = inputUnitCost == 0 ? originUnitCost : inputUnitCost;
+        // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay originUnitCost
+        BigDecimal adjustUnitCost =
+                inputUnitCost.compareTo(BigDecimal.ZERO) == 0
+                        ? originUnitCost
+                        : inputUnitCost;
 
-        // Don gia moi chenh lech
-        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(adjustUnitCost - originUnitCost));
+        // Don gia chenh lech moi
+        BigDecimal newUnitCost = adjustUnitCost.subtract(originUnitCost).abs();
 
         // So luong nhap moi
         double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
@@ -707,10 +718,10 @@ public class InvTransactionService {
         BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
 
         // Gan vao transaction
-        transaction.setAdjustDiffAmount(adjustDiffAmount);
-        transaction.setTotalAmount(totalAmount);
+        dto.setAdjustDiffAmount(adjustDiffAmount);
+        dto.setTotalAmount(totalAmount);
 
-        return transaction;
+        return dto;
     }
 
     @Transactional
