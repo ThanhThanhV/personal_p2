@@ -278,17 +278,17 @@ public class InvAuditService {
         // Validate trang thai
         ValidateUtils.validateStatusCancel(processStatus);
 
-        InvAudit rootEntity = invAuditRepo
+        InvAudit entity = invAuditRepo
                 .findByIdAndCompanyId(rootId, context.getCompanyId())
                 .orElseThrow(() -> new EntityNotFoundException(InvAudit.class, rootId));
 
-        if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(processStatus);
-            invAuditRepo.save(rootEntity);
-            return rootEntity;
+        if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            entity.setStatus(processStatus);
+            invAuditRepo.save(entity);
+            return entity;
         }
 
-        InvAudit result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
+        InvAudit result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
         result.setStatus(processStatus);
         invAuditRepo.save(result);
 

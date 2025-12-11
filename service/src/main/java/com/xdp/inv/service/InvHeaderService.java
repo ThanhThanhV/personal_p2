@@ -27,6 +27,7 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import io.vertx.core.json.JsonObject;
@@ -261,24 +262,28 @@ public class InvHeaderService {
         // Validate trang thai
         ValidateUtils.validateStatusCancel(processStatus);
 
-        InvHeader rootEntity = repo
+        InvHeader entity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        List<InvTransaction> invTransactions = invTransactionRepo
+                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
+                .toList();
+
         Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
-        if (validStatus.contains(rootEntity.getStatus())) {
+        if (validStatus.contains(entity.getStatus()) && ObjectUtils.isNotEmpty(invTransactions)) {
             // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
-            InvHeaderDTO headerDTO = MapperUtils.copy(rootEntity, new InvHeaderDTO());
+            InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
             getCalculationHandlerFactory().cancel(context, headerDTO.getTransaction(), headerDTO.getStatus(), headerDTO, true);
         }
 
-        if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(processStatus);
-            repo.save(rootEntity);
-            return rootEntity;
+        if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            entity.setStatus(processStatus);
+            repo.save(entity);
+            return entity;
         }
 
-        InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
+        InvHeader result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
         result.setStatus(processStatus);
         repo.save(result);
 
