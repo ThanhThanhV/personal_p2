@@ -102,7 +102,13 @@ public class LotTransactionService {
     @Transactional
     public List<LotTransactionDTO> processSaveByAdjust(RequestContext context, Long invHeaderId, List<LotTransactionDTO> DTOs) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);
-        return processSaveByAdjust(context, invHeader, DTOs);
+
+        List<LotTransactionDTO> resultDTOs = processSaveByAdjust(context, invHeader, DTOs);
+
+        // Update Total Amount
+        invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId());
+
+        return resultDTOs;
     }
 
     public Double getPickQuantity(RequestContext context, Long invTransactionId) {
@@ -224,9 +230,6 @@ public class LotTransactionService {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
-
-        // Update Total Amount
-        invHeaderService.updateTotalAmountByLotTrans(context, invHeader.getId());
 
         return DTOs;
     }
