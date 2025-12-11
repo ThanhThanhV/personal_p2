@@ -195,13 +195,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     ? ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_bigger_origin
                     : ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_smaller_origin;
 
-            handleInfoMessages(
-                    showError,
-                    infoMessages,
-                    transaction.getCheckId(),
-                    "unitCost",
-                    validationCode
-            );
+            handleInfoMessages(showError, infoMessages, transaction.getCheckId(), "unitCost", validationCode);
             return;
         }
 
