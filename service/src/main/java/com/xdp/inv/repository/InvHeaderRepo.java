@@ -136,4 +136,25 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     void updateTotalAmount(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
+    @Modifying
+    @Query(value = """
+            WITH transaction_summary AS (
+                SELECT
+                    inv_header_id,
+                    SUM(unit_cost * ABS(quantity)) AS sum_total_amount
+                FROM {h-schema}lot_transaction
+                WHERE company_id = :cid
+                  AND inv_header_id = :headerId
+                GROUP BY inv_header_id
+            )
+            UPDATE {h-schema}inv_header h
+            SET total_amount = t.sum_total_amount
+            FROM transaction_summary t
+            WHERE h.company_id = :cid
+              AND h.id = t.inv_header_id
+              AND h.id = :headerId
+            """,
+            nativeQuery = true)
+    void updateTotalAmountByLotTrans(@Param("cid") Long cid, @Param("headerId") Long headerId);
+
 }

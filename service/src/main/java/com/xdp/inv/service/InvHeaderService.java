@@ -6,7 +6,10 @@ import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.model.*;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
@@ -27,10 +30,8 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
-import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -159,6 +160,11 @@ public class InvHeaderService {
     @Transactional
     public void updateTotalAmount(RequestContext context, InvHeader header) {
         repo.updateTotalAmount(context.getCompanyId(), header.getId());
+    }
+
+    @Transactional
+    public void updateTotalAmountByLotTrans(RequestContext context, Long headerId) {
+        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId);
     }
 
     @Transactional
