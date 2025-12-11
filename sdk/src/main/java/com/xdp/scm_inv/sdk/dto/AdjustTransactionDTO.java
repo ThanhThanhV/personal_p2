@@ -27,19 +27,15 @@ public class AdjustTransactionDTO {
     Double lotAvailable;
 
     // Don gia goc cua lo
-    @Builder.Default
-    BigDecimal lotUnitCost = BigDecimal.ZERO;
+    BigDecimal lotUnitCost;
 
     // Don gia dieu chinh
-    @Builder.Default
-    BigDecimal unitCost = BigDecimal.ZERO;
+    BigDecimal unitCost;
 
     // Gia tri chenh lech
-    @Builder.Default
-    BigDecimal totalAmount = BigDecimal.ZERO;
+    BigDecimal totalAmount;
 
     // Gia tri dieu chinh
-    @Builder.Default
-    BigDecimal adjustDiffAmount = BigDecimal.ZERO;
+    BigDecimal adjustDiffAmount;
 
 }
