@@ -1,20 +1,23 @@
 package com.xdp.inv.dto.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.io.Serializable;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class TransferItem implements Serializable {
 
     Long id;
+
     Double quantity;
+
     @Builder.Default
-    private String type = "UNIT"; // UNIT hoặc PERCENT
+    String type = "UNIT"; // UNIT hoac PERCENT
+
 }
