@@ -136,7 +136,6 @@ public class LotMaster extends PersistableEntity<Long> {
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
     }
 
-
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
         return createLotMaster(context, request, lotCode, 0L);
     }
