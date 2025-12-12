@@ -188,7 +188,6 @@ public class LotMaster extends PersistableEntity<Long> {
         return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
-
     public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster target) {
         if (this.getAvailable() <= newAvailable) {
             throw new BusinessException(ValidationCode.lot_master_validate_not_transfer_quantity_all);

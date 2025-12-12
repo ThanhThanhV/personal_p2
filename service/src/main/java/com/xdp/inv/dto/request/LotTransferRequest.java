@@ -8,7 +8,8 @@ import java.util.List;
 /**
  * Request DTO cho việc điều chỉnh lot
  */
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor

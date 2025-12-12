@@ -110,12 +110,13 @@ public class LotController {
      */
     @PostMapping("/transfer")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> mergeLots(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotTransferRequest request) {
+    public ResponseEntity<?> transferLots(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody LotTransferRequest request
+    ) {
         try {
-            lotService.transferLots(RequestContext.of(companyId, requester), request);
+            lotService.transferLots(RequestContext.of(cid, uid), request);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
