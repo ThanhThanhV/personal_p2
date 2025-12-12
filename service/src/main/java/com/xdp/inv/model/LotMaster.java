@@ -11,7 +11,6 @@ import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import jakarta.persistence.*;
@@ -21,7 +20,12 @@ import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+import static com.xdp.inv.utils.ValidateUtils.handleError;
 
 @Entity
 @Data
@@ -222,18 +226,17 @@ public class LotMaster extends PersistableEntity<Long> {
             Map<Long, Object> errors,
             LotMaster targetLot,
             LotSplitItem splitItem,
+            boolean showError,
             List<LotHistory> lotHistories
     ) {
         if (this.getAvailable() < splitItem.getQuantity()) {
-            String message = MessageContext.getMessage(ValidationCode.lot_master_validate_not_enough_quantity.getMsg());
-            appendError(errors, this.getId(), "quantity", message);
+            handleError(errors, this.getId(), "quantity", ValidationCode.lot_master_validate_not_enough_quantity, showError);
             return;
         }
 
         double newAvailable = this.getAvailable() - splitItem.getQuantity();
         if (newAvailable <= 0) {
-            String message = MessageContext.getMessage(ValidationCode.lot_master_validate_not_enough_quantity_split.getMsg());
-            appendError(errors, this.getId(), "quantity", message);
+            handleError(errors, this.getId(), "quantity", ValidationCode.lot_master_validate_not_enough_quantity_split, showError);
             return;
         }
 
@@ -377,16 +380,6 @@ public class LotMaster extends PersistableEntity<Long> {
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-    }
-
-    @SuppressWarnings("unchecked")
-    public static void appendError(Map<Long, Object> errors, Long id, String field, String message) {
-        Map<String, String> detail = (Map<String, String>) errors.computeIfAbsent(
-                id,
-                k -> new HashMap<>()
-        );
-
-        detail.compute(field, (k, v) -> v == null ? message : v + "; " + message);
     }
 
 }
