@@ -244,8 +244,9 @@ public class LotMaster extends PersistableEntity<Long> {
 
         // Tao LotActionInfo cho split operation
         LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createSplitDetail(context, lotActionInc, this, this, this.getAvailable()));
-        lotHistories.add(LotHistory.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, this.getAvailable()));
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));
         }
