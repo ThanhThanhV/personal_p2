@@ -38,6 +38,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.xdp.inv.model.LotMaster.appendError;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
@@ -165,50 +166,58 @@ public class LotService {
      * Tách lot thành nhiều lot nhỏ hơn từ nhiều nguồn
      */
     @Transactional
-    public Map<String, Object> splitLot(RequestContext context, List<LotSplitRequest> requests) {
+    public Map<String, Object> splitLots(RequestContext context, List<LotSplitRequest> requests) {
         // Validate split sources
-        if (requests == null || requests.isEmpty()) {
-            throw new BusinessException(ValidationCode.lot_split_sources_required);
+        if (ObjectUtils.isEmpty(requests)) {
+            throw new BusinessException(ValidationCode.lot_master_validate_required_data_split);
         }
-        Map<Long, Object> error = new HashMap<>();
+        Map<Long, Object> errors = new HashMap<>();
         Map<Long, LotSplitRequest> splitRequestMap = requests.stream().collect(Collectors.toMap(LotSplitRequest::getId, item -> item));
         List<LotMaster> lotMasters = new ArrayList<>();
-        List<LotHistory> histories = new ArrayList<>();
+        List<LotHistory> lotHistories = new ArrayList<>();
 
         lotMasterRepo.getAllLotBy(context.getCompanyId(), splitRequestMap.keySet()).forEach(sourceLot -> {
             LotSplitRequest splitRequest = splitRequestMap.get(sourceLot.getId());
             splitRequest.setQuantity(sourceLot.getAvailable());
             splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
-                error.put(sourceLot.getId(), Map.of("quantity", MessageContext.getMessage(ValidationCode.lot_insufficient_quantity.getMsg())));
+                String message = MessageContext.getMessage(ValidationCode.lot_master_validate_not_enough_quantity.getMsg());
+                appendError(errors, sourceLot.getId(), "quantity", message);
+                return;
             }
             // Create split lot master
-            List<LotMaster> splitLots = splitLotMaster(context, sourceLot, splitRequest, histories);
+            List<LotMaster> splitLots = splitLotMaster(context, errors, sourceLot, splitRequest, lotHistories);
             lotMasters.addAll(splitLots);
             lotMasters.add(sourceLot);
         });
 
-        if (!error.isEmpty()) {
-            return Map.of("errors", error);
+        if (!errors.isEmpty()) {
+            return Map.of("errors", errors);
         }
-        // Lưu tất cả lot masters trước
+        // Luu du lieu LotMasters va LotHistories
         lotMasterRepo.saveAll(lotMasters);
-        lotHistoryRepo.saveAll(histories);
+        lotHistoryRepo.saveAll(lotHistories);
         return Map.of();
     }
 
-    public List<LotMaster> splitLotMaster(RequestContext context, LotMaster sourceLot, LotSplitRequest request, List<LotHistory> histories) {
+    public List<LotMaster> splitLotMaster(
+            RequestContext context,
+            Map<Long, Object> errors,
+            LotMaster sourceLot,
+            LotSplitRequest request,
+            List<LotHistory> lotHistories
+    ) {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
         // Tao ra lich su truoc khi tach lo
         LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        histories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
+        lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
             LotMaster targetLot = LotMaster.splitLotMaster(context, sourceLot, item, index.incrementAndGet());
             String code = generateCode(context, targetLot);
             targetLot.setCode(code);
             lotMasters.add(targetLot);
-            histories.addAll(sourceLot.splitTo(context, targetLot, item));
+            sourceLot.splitTo(context, errors, sourceLot, item, lotHistories);
         });
         return lotMasters;
     }
@@ -233,8 +242,11 @@ public class LotService {
      */
     @Transactional
     public void transferLots(RequestContext context, LotTransferRequest request) {
+        if (ObjectUtils.isEmpty(request)) {
+            throw new BusinessException(ValidationCode.lot_master_validate_required_data_transfer);
+        }
         if (request.getSources().size() < 2) {
-            throw new BusinessException(ValidationCode.lot_merge_minimum_required);
+            throw new BusinessException(ValidationCode.lot_master_validate_required_minimum_merge);
         }
         Set<String> codes = new HashSet<>();
         List<LotHistory> lotHistories = new ArrayList<>();
@@ -265,7 +277,7 @@ public class LotService {
             // Tính toán số lượng transfer dựa trên type (UNIT hoặc PERCENT)
             Long transferQuantity = calculateTransferQuantity(source, transferItem);
             if (source.getAvailable() < transferQuantity) {
-                throw new BusinessException(ValidationCode.lot_transfer_not_enough);
+                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity_transfer);
             }
             Double newUnitCost = calculateTransferUnitCost(sources, sourceMapping, request.getPriceMethod());
             if (newUnitCost == null) {

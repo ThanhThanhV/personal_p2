@@ -1,29 +1,27 @@
 package com.xdp.inv.dto.request;
 
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 @Setter
 @Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotSplitItem {
 
-    private String code;
-    private Double quantity;
-    private String unit;
+    String code;
+
+    Double quantity;
+
+    String unit;
+
     // Percent, Unit
     @Builder.Default
-    private String type = "UNIT"; // UNIT hoặc PERCENT
-    private Double percentage;
+    String type = "UNIT"; // UNIT hoac PERCENT
 
-    /*public Double getQuantity() {
-        if (getType() != null && getType().equals(ApplicationConstants.LotSplitType.PERCENT.name())) {
-            Double calculatedQuantity = Math.floor(this.quantity * getPercentage());
-            setQuantity(calculatedQuantity);
-        }
-        return quantity;
-    }*/
+    Double percentage;
 
     public Double calculateQuantity(Double totalLotQuantity) {
         if ("PERCENT".equalsIgnoreCase(type)) {
