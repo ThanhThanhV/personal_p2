@@ -567,6 +567,12 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_required_data_lot("7001", "lot_master.validate.required.data.lot", "lot_master.validate.required.data.lot"),
         lot_master_validate_not_found("7102", "lot_master.validate.not_found", "lot_master.validate.not_found"),
         lot_master_validate_not_enough_quantity("7203", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
+        lot_master_validate_not_same_merge_item("7300", "lot_master.validate.not_same.merge.item", "lot_master.validate.not_same.merge.item"),
+        lot_master_validate_not_same_merge_site("7301", "lot_master.validate.not_same.merge.site", "lot_master.validate.not_same.merge.site"),
+        lot_master_validate_not_same_merge_warehouse("7302", "lot_master.validate.not_same.merge.warehouse", "lot_master.validate.not_same.merge.warehouse"),
+        lot_master_validate_not_same_merge_status("7303", "lot_master.validate.not_same.merge.status", "lot_master.validate.not_same.merge.status"),
+        lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
+        lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
         // Inv Header
         inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
         inv_header_validate_required_lot_transaction("8002", "inv_header.validate.required.lot_transaction", "inv_header.validate.required.lot_transaction"),

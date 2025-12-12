@@ -6,6 +6,7 @@ import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -118,6 +119,10 @@ public class LotMaster extends PersistableEntity<Long> {
         }
     }
 
+    public void setInitAvailable(Double available) {
+        this.available = available;
+    }
+
     public void setQuantity(Double quantity) {
         this.quantity = quantity;
         this.available = quantity;
@@ -184,16 +189,16 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
 
-    public List<LotHistory> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
-        if (this.getAvailable() <= quantity) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
+    public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster target) {
+        if (this.getAvailable() <= newAvailable) {
+            throw new BusinessException(ValidationCode.lot_master_validate_not_transfer_quantity_all);
         }
 
         List<LotHistory> lotHistories = new ArrayList<>();
-        setAvailable(getAvailable() - quantity);
+        setAvailable(getAvailable() - newAvailable);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
-        target.setAvailable(target.getAvailable() + quantity);
+        target.setAvailable(target.getAvailable() + newAvailable);
         if (target.isNew()) {
             target.setQuantity(target.getAvailable());
         }
@@ -201,11 +206,11 @@ public class LotMaster extends PersistableEntity<Long> {
 
         // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
         LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getQuantity(), getUnitCost()));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getOldAvailable(), getUnitCost()));
 
         // Tao Lot History cho du lieu moi (INCREASE command)
         LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, target, this, quantity, unitCost));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, this, target, newAvailable, unitCost));
 
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));
@@ -216,7 +221,7 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
         if (this.getAvailable() < splitItem.getQuantity()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
+            throw new BusinessException(ValidationCode.lot_insufficient_quantity);
         }
         this.setAvailable(this.getAvailable() - splitItem.getQuantity());
         List<LotHistory> lotDetails = new ArrayList<>();
@@ -242,7 +247,7 @@ public class LotMaster extends PersistableEntity<Long> {
     public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
         double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            throw new BusinessException(ValidationCode.request_invalid);
         }
         // Cập nhật số lượng
         this.setAvailable(newAvailable);
@@ -269,7 +274,7 @@ public class LotMaster extends PersistableEntity<Long> {
      */
     public LotHistory close(RequestContext context, String reason) {
         if (this.getAvailable() <= 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed);
+            throw new BusinessException(ValidationCode.data_has_closed);
         }
         this.setAvailable(0.0);
         this.setStatus(ApplicationConstants.ENTITY_INACTIVE);

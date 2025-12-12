@@ -1,11 +1,8 @@
 package com.xdp.inv.dto.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
-import java.util.Date;
 import java.util.List;
 
 /**
@@ -15,11 +12,13 @@ import java.util.List;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotTransferRequest {
-    
-    private Long target;
 
-    private List<TransferItem> sources;
+    Long target;
 
-    private String priceMethod;
+    List<TransferItem> sources;
+
+    String priceMethod;
+
 }

@@ -202,7 +202,7 @@ public class LotService {
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
         // Tao ra lich su truoc khi tach lo
         LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        histories.add(LotHistory.createHistoryPrev(context, lotActionDec, sourceLot));
+        histories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
             LotMaster targetLot = LotMaster.splitLotMaster(context, sourceLot, item, index.incrementAndGet());
             String code = generateCode(context, targetLot);
@@ -239,19 +239,24 @@ public class LotService {
         Set<String> codes = new HashSet<>();
         List<LotHistory> lotHistories = new ArrayList<>();
 
-        Map<Long, TransferItem> sourceMapping = request.getSources().stream().collect(Collectors.toMap(TransferItem::getId, item -> item));
-        //nếu source là target thì bỏ qua
-        if (request.getTarget() != null && sourceMapping.containsKey(request.getTarget())) {
-            sourceMapping.remove(request.getTarget());
-        }
-        //Tính toán các lot bị điều chuyển
+        // Lay thong tin ID dieu chuyen den
+        Long target = request.getTarget();
+
+        Map<Long, TransferItem> sourceMapping = request.getSources().stream()
+                .filter(item -> !Objects.equals(item.getId(), target))
+                .collect(Collectors.toMap(TransferItem::getId, Function.identity()));
+
+        // Lay danh sach cac lo can dieu chuyen
         List<LotMaster> sources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet()).toList();
 
-        //todo create LotValidationRules as config database or yaml
+        // Validate thong tin lot
         validateLotsCompatibility(sources);
+
+        // Cap nhap hoac tao moi Lot
         LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), sources);
         codes.add(lotTarget.getItemCode());
-        //tạo giao dịch điều chuyển
+
+        // Tao giao dich dieu chuyen
         sources.forEach(source -> {
             // Luu gia tri available truoc khi chuyen
             source.setOldAvailable(source.getAvailable());
@@ -278,11 +283,11 @@ public class LotService {
         if (lotTarget.isNew()) {
             // Xu ly tao Lich su lo dich duoc tao moi
             LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-            lotHistories.add(LotHistory.createHistoryPrev(context, lotActionInc, lotTarget));
+            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong ve tri am
             LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-            lotHistories.add(LotHistory.createHistoryPrev(context, lotActionDec, lotTarget));
+            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
         }
 
         lotMasterRepo.save(lotTarget);
@@ -558,7 +563,7 @@ public class LotService {
         if (validationRules.isSameItemRequired()) {
             Set<Long> itemIds = lots.stream().map(LotMaster::getItemId).collect(Collectors.toSet());
             if (itemIds.size() > 1) {
-                throw new BusinessException(ValidationCode.lot_merge_incompatible);
+                throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_item);
             }
         }
 
@@ -566,7 +571,7 @@ public class LotService {
         if (validationRules.isSameSiteRequired()) {
             Set<Long> siteIds = lots.stream().map(LotMaster::getSiteId).collect(Collectors.toSet());
             if (siteIds.size() > 1) {
-                throw new BusinessException(ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_site);
             }
         }
 
@@ -574,7 +579,7 @@ public class LotService {
         if (validationRules.isSameWarehouseRequired()) {
             Set<Long> warehouseIds = lots.stream().map(LotMaster::getWarehouseId).collect(Collectors.toSet());
             if (warehouseIds.size() > 1) {
-                throw new BusinessException(ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_warehouse);
             }
         }
 
@@ -582,7 +587,7 @@ public class LotService {
         if (validationRules.isActiveStatusRequired()) {
             boolean hasInactiveLot = lots.stream().anyMatch(lot -> lot.getStatus().equals(ApplicationConstants.ENTITY_INACTIVE));
             if (hasInactiveLot) {
-                throw new BusinessException(ValidationCode.request_invalid);
+                throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_status);
             }
         }
     }
@@ -605,7 +610,7 @@ public class LotService {
             LotMaster lotMaster = sources.getFirst();
             String code = generateCode(context, lotMaster);
             LotMaster newLot = LotMaster.createLotMaster(context, lotMaster, code);
-            newLot.setAvailable(0.0);
+            newLot.setInitAvailable(0.0);
             newLot.setQuantity(0.0);
             return newLot;
         }
