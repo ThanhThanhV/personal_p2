@@ -217,7 +217,7 @@ public class LotService {
             String code = generateCode(context, targetLot);
             targetLot.setCode(code);
             lotMasters.add(targetLot);
-            sourceLot.splitTo(context, errors, sourceLot, item, showError, lotHistories);
+            sourceLot.splitTo(context, errors, targetLot, item, showError, lotHistories);
         });
         return lotMasters;
     }
