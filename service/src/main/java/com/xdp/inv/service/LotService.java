@@ -38,7 +38,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.xdp.inv.model.LotMaster.appendError;
+import static com.xdp.inv.utils.ValidateUtils.handleError;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service
@@ -166,7 +166,7 @@ public class LotService {
      * Tách lot thành nhiều lot nhỏ hơn từ nhiều nguồn
      */
     @Transactional
-    public Map<String, Object> splitLots(RequestContext context, List<LotSplitRequest> requests) {
+    public Map<String, Object> splitLots(RequestContext context, boolean showError, List<LotSplitRequest> requests) {
         // Validate split sources
         if (ObjectUtils.isEmpty(requests)) {
             throw new BusinessException(ValidationCode.lot_master_validate_required_data_split);
@@ -181,12 +181,11 @@ public class LotService {
             splitRequest.setQuantity(sourceLot.getAvailable());
             splitRequest.calculateQuantities();
             if (splitRequest.getRemainder() < 0) {
-                String message = MessageContext.getMessage(ValidationCode.lot_master_validate_not_enough_quantity.getMsg());
-                appendError(errors, sourceLot.getId(), "quantity", message);
+                handleError(errors, sourceLot.getId(), "quantity", ValidationCode.lot_master_validate_not_enough_quantity, showError);
                 return;
             }
             // Create split lot master
-            List<LotMaster> splitLots = splitLotMaster(context, errors, sourceLot, splitRequest, lotHistories);
+            List<LotMaster> splitLots = splitLotMaster(context, errors, sourceLot, splitRequest, showError, lotHistories);
             lotMasters.addAll(splitLots);
             lotMasters.add(sourceLot);
         });
@@ -205,6 +204,7 @@ public class LotService {
             Map<Long, Object> errors,
             LotMaster sourceLot,
             LotSplitRequest request,
+            boolean showError,
             List<LotHistory> lotHistories
     ) {
         List<LotMaster> lotMasters = new ArrayList<>();
@@ -217,7 +217,7 @@ public class LotService {
             String code = generateCode(context, targetLot);
             targetLot.setCode(code);
             lotMasters.add(targetLot);
-            sourceLot.splitTo(context, errors, sourceLot, item, lotHistories);
+            sourceLot.splitTo(context, errors, sourceLot, item, showError, lotHistories);
         });
         return lotMasters;
     }

@@ -116,4 +116,26 @@ public class ValidateUtils {
         return existingResult;
     }
 
+    @SuppressWarnings("unchecked")
+    public static void handleError(
+            Map<Long, Object> errors,
+            Long id,
+            String field,
+            ApplicationConstants.ValidationCode validationCode,
+            boolean showError
+    ) {
+        if (showError) {
+            String message = MessageContext.getMessage(validationCode.getMsg());
+
+            Map<String, String> detail = (Map<String, String>) errors.computeIfAbsent(
+                    id,
+                    k -> new HashMap<>()
+            );
+
+            detail.compute(field, (k, v) -> v == null ? message : v + "; " + message);
+        } else {
+            throw new BusinessException(validationCode);
+        }
+    }
+
 }

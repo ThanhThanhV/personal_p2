@@ -92,10 +92,11 @@ public class LotController {
     public ResponseEntity<?> splitLots(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
             @Parameter(description = "Payload Request") @RequestBody List<LotSplitRequest> requests
     ) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.splitLots(RequestContext.of(cid, uid), requests));
+            return ResponseUtils.handlerSuccess(lotService.splitLots(RequestContext.of(cid, uid), showError, requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
