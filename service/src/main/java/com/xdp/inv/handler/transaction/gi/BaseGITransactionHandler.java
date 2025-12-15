@@ -39,7 +39,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);

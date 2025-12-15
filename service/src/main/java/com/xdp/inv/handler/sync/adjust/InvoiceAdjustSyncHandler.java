@@ -7,7 +7,6 @@ import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
@@ -37,7 +36,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
     @Override
     @Transactional
-    public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+    public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        boolean syncAuto = headerDTO.isSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, false);
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
@@ -87,10 +87,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         invTransactionDTOs.forEach(transaction -> {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
 
-            Double baseQty = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+            Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
             String baseUnit = transaction.getUnit();
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQty > 0) {
-                baseQty = itemExchangeService.convertQuantity(
+            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
+                baseQuantity = itemExchangeService.convertQuantity(
                         context,
                         transaction.getItemId(),
                         transaction.getUnit(),
@@ -101,7 +101,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             }
 
             lotService.processUpdateLotForInvoice(
-                    context, transaction, baseUnit, baseQty, headerDTO,
+                    context, transaction, baseUnit, baseQuantity, headerDTO,
                     lotMasterDTOByMap, lotTransactionDTOByMap
             );
 
@@ -116,18 +116,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
                 .build();
 
-        Map<String, Object> result = new HashMap<>();
-        try {
-            result = getCalculationHandlerFactory()
-                    .calculateSync(context, TransactionType.ADJ.getValue(), request, false);
-        } catch (Exception e) {
-            result.put("status", "error");
-            result.put("messages", e.getMessage());
-            throw new BusinessException(e.getMessage());
-        }
+        // Xu ly giu lieu nghiep vu
+        Map<String, Object> result = handleProcess(context, syncAuto, TransactionType.ADJ, request);
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
+        if ("error".equals(result.get("status"))) {
             return result;
         }
 

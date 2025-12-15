@@ -293,8 +293,12 @@ public class GICalculationHandler
         // Lay danh sach va Map ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
+        // Neu nguon la app scm_po_service thi check theo kieu khac
+        ApplicationConstants.Application app = ApplicationConstants.Application.fromValue(header.getApplication());
+        boolean checkApp = app == ApplicationConstants.Application.scm_po_service;
+
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
-        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = isSync
+        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
                 ? getLotMasterDTOGroupByMap(context, lotIds)
                 : getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
 

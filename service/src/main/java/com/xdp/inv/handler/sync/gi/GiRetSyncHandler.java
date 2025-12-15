@@ -8,7 +8,6 @@ import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
@@ -17,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.sql.Connection;
 import java.util.*;
 
 @Component
@@ -33,12 +33,14 @@ public class GiRetSyncHandler extends BaseSyncHandler {
     }
 
     @Override
-    public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+    public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        boolean syncAuto = headerDTO.isSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
         Set<Long> siteIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -56,13 +58,20 @@ public class GiRetSyncHandler extends BaseSyncHandler {
 
             siteIds.add(transaction.getSiteId());
             itemIds.add(transaction.getItemId());
+            warehouseIds.add(transaction.getWarehouseId());
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
         Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
 
+        // Lay du lieu ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+
+        // Lay du lieu ItemWarehouse (Chi lay khi la luong thu cong)
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = !syncAuto
+                ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds)
+                : new HashMap<>();
 
         List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
@@ -74,10 +83,10 @@ public class GiRetSyncHandler extends BaseSyncHandler {
             ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
             String pricingMethod = itemDTO.getPricingMethod();
 
-            Double baseQty = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+            Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
             String baseUnit = transaction.getUnit();
-            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQty > 0) {
-                baseQty = itemExchangeService.convertQuantity(
+            if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
+                baseQuantity = itemExchangeService.convertQuantity(
                         context,
                         transaction.getItemId(),
                         transaction.getUnit(),
@@ -87,20 +96,19 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 baseUnit = itemDTO.getUnit();
             }
 
-            double remainQuantity = lotService.processUpdateLot(
-                    context, transaction, pricingMethod, baseUnit, baseQty, headerDTO,
+            // Build du lieu Lot Transaction
+            lotService.processUpdateLot(
+                    context, transaction, pricingMethod, baseUnit, baseQuantity, headerDTO,
                     lotMasterDTOs, itemSiteDTOByMap, lotTransactionDTOByMap
             );
 
-            if (remainQuantity == -1) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
-            }
-            if (remainQuantity > 0) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
-            }
-
             // Build du lieu tai khoan
             invAccountingService.buildInvAccounting(context, headerDTO, transaction, itemDTO, transCoaDTO, invAccountingDTOs);
+
+            // Build du lieu Ton kho
+            if (!syncAuto) {
+                itemWarehouseService.updateWarehouseQuantity(context, itemWarehouseMap, transaction, baseUnit, baseQuantity);
+            }
         });
 
         HeaderRequest request = HeaderRequest.builder()
@@ -108,12 +116,13 @@ public class GiRetSyncHandler extends BaseSyncHandler {
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
+                .itemWarehouses(itemWarehouseMap.values().stream().toList())
                 .build();
 
-        Map<String, Object> result = getCalculationHandlerFactory().calculateSync(context, TransactionType.GI.getValue(), request, false);
+        // Xu ly giu lieu nghiep vu
+        Map<String, Object> result = handleProcess(context, syncAuto, TransactionType.GI, request);
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
+        if ("error".equals(result.get("status"))) {
             return result;
         }
 
@@ -121,6 +130,12 @@ public class GiRetSyncHandler extends BaseSyncHandler {
         syncErpGL(context, headerDTO, invAccountingDTOs);
 
         return result;
+    }
+
+    @Override
+    protected void saveBatchOtherAll(Connection connection, RequestContext context, HeaderRequest request) {
+        // Luu du lieu ItemWarehouse
+        itemWarehouseCustomRepo.processSaveAll(connection, context, request.getItemWarehouses());
     }
 
 }

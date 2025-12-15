@@ -4,6 +4,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -26,7 +27,6 @@ public class ApplicationConstants extends Constants {
     public static final Integer STATUS_EXPIRED = 7;
     public static final Integer STATUS_REQUEST = 8;
 
-
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
@@ -40,9 +40,26 @@ public class ApplicationConstants extends Constants {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
     }
 
-//    public enum AccountType {
-//        DEBIT, CREDIT
-//    }
+    @Getter
+    public enum Application {
+        scm_po_service("scm_po_service"),
+        scm_invoice_service("scm_invoice_service");
+
+        private final String value;
+
+        Application(String value) {
+            this.value = value;
+        }
+
+        public static Application fromValue(String value) {
+            for (Application application : Application.values()) {
+                if (application.getValue().equals(value)) {
+                    return application;
+                }
+            }
+            throw new BusinessException("Không tìm thấy Application cho giá trị: " + value);
+        }
+    }
 
     @Getter
     public enum AccountType {

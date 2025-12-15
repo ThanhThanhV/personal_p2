@@ -22,6 +22,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+import static com.xdp.inv.utils.ValidateUtils.addMessage;
+
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -45,7 +47,7 @@ public class SyncTransactionService {
         String method = "SyncTransactionService ---> processSync() ---> Type: " + type;
         LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
 
-        Object result;
+        Map<String, Object> result = new HashMap<>();
         boolean hasError = false;
         try {
             result = syncHandler.processSync(context, headerDTO, payload.getJsonArray("transactions"));
@@ -65,7 +67,8 @@ public class SyncTransactionService {
             log.setMessageError(e.getMessage());
             log.setStackTrace(ExceptionUtils.getStackTrace(e));
 
-            result = Map.of("status", "error", "messages", e.getMessage());
+            // Add thong tin loi
+            addMessage(result, e.getMessage());
         } finally {
             Date end = new Date();
             log.setEndDate(end);
