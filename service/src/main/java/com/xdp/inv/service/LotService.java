@@ -19,7 +19,6 @@ import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.RequiredArgsConstructor;
@@ -252,40 +251,39 @@ public class LotService {
         List<LotHistory> lotHistories = new ArrayList<>();
 
         // Lay thong tin ID dieu chuyen den
-        Long target = request.getTarget();
+        Long targetId = request.getTarget();
 
         Map<Long, TransferItem> sourceMapping = request.getSources().stream()
-                .filter(item -> !Objects.equals(item.getId(), target))
+                .filter(item -> !Objects.equals(item.getId(), targetId))
                 .collect(Collectors.toMap(TransferItem::getId, Function.identity()));
 
-        // Lay danh sach cac lo can dieu chuyen
-        List<LotMaster> sources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet()).toList();
+        // Lay danh sach cac lo can dieu chuyen (Map du lieu kha dung cu)
+        List<LotMaster> lotSources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet())
+                .peek(item -> item.setOldAvailable(item.getAvailable()))
+                .collect(Collectors.toList());
 
         // Validate thong tin lot
-        validateLotsCompatibility(sources);
+        validateLotsCompatibility(lotSources);
 
         // Cap nhap hoac tao moi Lot
-        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), sources);
+        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources, lotHistories);
         codes.add(lotTarget.getItemCode());
 
         // Tao giao dich dieu chuyen
-        sources.forEach(source -> {
-            // Luu gia tri available truoc khi chuyen
-            source.setOldAvailable(source.getAvailable());
-
-            TransferItem transferItem = sourceMapping.get(source.getId());
-            // Tính toán số lượng transfer dựa trên type (UNIT hoặc PERCENT)
-            Long transferQuantity = calculateTransferQuantity(source, transferItem);
-            if (source.getAvailable() < transferQuantity) {
+        lotSources.forEach(lotSource -> {
+            TransferItem transferItem = sourceMapping.get(lotSource.getId());
+            // Tinh toan So luong transfer dua tren type (UNIT hoac PERCENT)
+            double transferQuantity = calculateTransferQuantity(lotSource, transferItem).doubleValue();
+            if (lotSource.getAvailable() < transferQuantity) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity_transfer);
             }
-            Double newUnitCost = calculateTransferUnitCost(sources, sourceMapping, request.getPriceMethod());
+            Double newUnitCost = calculateTransferUnitCost(lotSources, sourceMapping, request.getPriceMethod());
             if (newUnitCost == null) {
-                newUnitCost = source.getUnitCost();
+                newUnitCost = lotSource.getUnitCost();
             }
             // Tao lich su cho lot nguon
-            lotHistories.addAll(source.transferTo(context, Double.valueOf(transferQuantity), newUnitCost, lotTarget));
-            codes.add(source.getItemCode());
+            lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget));
+            codes.add(lotSource.getItemCode());
         });
         if (codes.size() > 1) {
             throw new BusinessException(ValidationCode.lot_merge_incompatible);
@@ -294,16 +292,16 @@ public class LotService {
         // Tao lich su cho lot dich
         if (lotTarget.isNew()) {
             // Xu ly tao Lich su lo dich duoc tao moi
-            LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
+            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
             lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
         } else {
-            // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong ve tri am
-            LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
+            // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
+            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
+            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
         }
 
         lotMasterRepo.save(lotTarget);
-        lotMasterRepo.saveAll(sources);
+        lotMasterRepo.saveAll(lotSources);
         // Lưu các LotDetail đã tạo trước đó
         lotHistoryRepo.saveAll(lotHistories);
     }
@@ -329,34 +327,44 @@ public class LotService {
     /**
      * Tính toán số lượng transfer dựa trên type (UNIT hoặc PERCENT)
      */
-    private long calculateTransferQuantity(LotMaster lot, TransferItem transferItem) {
-        if (transferItem.getQuantity() == null) {
-            return lot.getAvailable().longValue();
+    private BigDecimal calculateTransferQuantity(LotMaster lot, TransferItem transferItem) {
+        BigDecimal available = BigDecimal.valueOf(lot.getOldAvailable());
+
+        // Input Value (Gia tri % hoac Gia tri So luong)
+        BigDecimal inputValue = transferItem.getQuantity() != null
+                ? BigDecimal.valueOf(transferItem.getQuantity())
+                : null;
+
+        // Khong co inputValue => lay available
+        if (inputValue == null) {
+            return available;
         }
 
         String type = transferItem.getType() != null ? transferItem.getType().toUpperCase() : "UNIT";
 
         switch (type) {
-            case "UNIT":
-                // Trường hợp UNIT: quantity là số lượng tuyệt đối
-                long unitQuantity = transferItem.getQuantity().longValue();
-                // Kiểm tra không vượt quá available
-                return Math.min(unitQuantity, lot.getOldAvailable().longValue());
+            case "UNIT": {
+                // UNIT: lay min(inputValue, available)
+                return inputValue.min(available);
+            }
 
-            case "PERCENT":
-                // Trường hợp PERCENT: quantity là phần trăm (0-100)
-                double percent = transferItem.getQuantity();
-                if (percent <= 0 || percent > 100) {
+            case "PERCENT": {
+                // PERCENT: inputValue = % (0-100)
+                if (inputValue.compareTo(BigDecimal.ZERO) <= 0 || inputValue.compareTo(BigDecimal.valueOf(100)) > 0) {
                     throw new BusinessException(ValidationCode.invalid_request, "Percent must be between 0 and 100");
                 }
-                // Tính số lượng dựa trên phần trăm của available
-                long percentQuantity = Math.round(lot.getOldAvailable() * percent / 100.0);
-                return Math.min(percentQuantity, lot.getOldAvailable().longValue());
 
-            default:
+                // available * inputValue / 100
+                BigDecimal percentQty = available
+                        .multiply(inputValue)
+                        .divide(BigDecimal.valueOf(100), 8, RoundingMode.DOWN);
+
+                return percentQty.min(available);
+            }
+            default: {
                 // Default to UNIT
-                long defaultQuantity = transferItem.getQuantity().longValue();
-                return Math.min(defaultQuantity, lot.getOldAvailable().longValue());
+                return inputValue.min(available);
+            }
         }
     }
 
@@ -438,7 +446,7 @@ public class LotService {
                 for (LotMaster lot : sourceLots) {
                     TransferItem transferItem = sourceMapping.get(lot.getId());
                     // Sử dụng số lượng transfer thực tế thay vì available
-                    double weight = calculateTransferQuantity(lot, transferItem);
+                    double weight = calculateTransferQuantity(lot, transferItem).doubleValue();
                     totalWeightedCost += lot.getUnitCost() * weight;
                     totalWeight += weight;
                 }
@@ -613,18 +621,25 @@ public class LotService {
      * @return Lot đích
      */
     @Transactional(readOnly = true)
-    protected LotMaster getOrCreateTargetLotForTransfer(RequestContext context, Long targetId,
-                                                        List<LotMaster> sources) {
-        if (targetId != null) {
-            return getLotById(context, targetId);
+    protected LotMaster getOrCreateTargetLotForTransfer(
+            RequestContext context,
+            Long targetId,
+            List<LotMaster> sources,
+            List<LotHistory> lotHistories
+    ) {
+        if (ObjectUtils.isNotEmpty(targetId)) {
+            LotMaster lotTarget = getLotById(context, targetId);
+            LotActionInfo lotActionDec = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
+            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
+            return lotTarget;
         } else {
             // Tạo lot mới
             LotMaster lotMaster = sources.getFirst();
             String code = generateCode(context, lotMaster);
-            LotMaster newLot = LotMaster.createLotMaster(context, lotMaster, code);
-            newLot.setInitAvailable(0.0);
-            newLot.setQuantity(0.0);
-            return newLot;
+            LotMaster targetLot = LotMaster.createLotMaster(context, lotMaster, code);
+            targetLot.setInitAvailable(0.0);
+            targetLot.setQuantity(0.0);
+            return targetLot;
         }
     }
 

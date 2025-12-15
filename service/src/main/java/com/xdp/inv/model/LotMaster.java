@@ -136,7 +136,6 @@ public class LotMaster extends PersistableEntity<Long> {
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
     }
 
-
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
         return createLotMaster(context, request, lotCode, 0L);
     }
@@ -191,7 +190,7 @@ public class LotMaster extends PersistableEntity<Long> {
         return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
-    public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster target) {
+    public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster targetLot) {
         if (this.getAvailable() <= newAvailable) {
             throw new BusinessException(ValidationCode.lot_master_validate_not_transfer_quantity_all);
         }
@@ -200,19 +199,20 @@ public class LotMaster extends PersistableEntity<Long> {
         setAvailable(getAvailable() - newAvailable);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
-        target.setAvailable(target.getAvailable() + newAvailable);
-        if (target.isNew()) {
-            target.setQuantity(target.getAvailable());
+        targetLot.setAvailable(targetLot.getAvailable() + newAvailable);
+        if (targetLot.isNew()) {
+            targetLot.setQuantity(targetLot.getAvailable());
+            targetLot.setUnitCost(unitCost);
         }
-        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
+        targetLot.setTotalAmount(BigDecimal.valueOf(targetLot.getAvailable()).multiply(BigDecimal.valueOf(targetLot.getUnitCost())));
 
         // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
         LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getOldAvailable(), getUnitCost()));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, targetLot, -this.getOldAvailable(), getUnitCost()));
 
         // Tao Lot History cho du lieu moi (INCREASE command)
         LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, this, target, newAvailable, unitCost));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, this, targetLot, newAvailable, targetLot.getUnitCost()));
 
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));
