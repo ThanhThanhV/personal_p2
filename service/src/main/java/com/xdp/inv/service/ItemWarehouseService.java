@@ -6,6 +6,7 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
@@ -248,63 +249,39 @@ public class ItemWarehouseService {
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
     }
 
-    /*public void updateWarehouseQuantity(
+    public void updateWarehouseQuantity(
             RequestContext context,
-            boolean showError,
-            Map<Long, List<InfoMessageDTO>> infoMessages,
-            Map<String, ItemWarehouse> itemWarehouseByMap,
-            Long id,
+            Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
+            InvTransactionDTO transactionDTO,
             String baseUnit,
-            Long itemId,
-            Long siteId,
-            Long warehouseId,
-            Double baseQuantity,
-            Double oldQuantity
-            // List<ItemWarehouseHistory> itemWarehouseHistories
+            Double baseQuantity
     ) {
-        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, itemId, siteId, warehouseId);
-        ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
+        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, transactionDTO.getItemId(), transactionDTO.getSiteId(), transactionDTO.getWarehouseId());
+        ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
 
-        if (ObjectUtils.isEmpty(itemWarehouse)) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "itemWarehouse",
-                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_found
-            );
-            return;
+        if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_found);
         }
 
         // Chenh lech so luong can cap nhat
-        double diffQuantity = baseQuantity - oldQuantity;
+        double diffQuantity = baseQuantity;
         if (diffQuantity == 0) {
             return;
         }
 
-        // Tao ra Lich su truoc khi thay doi
-        // itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, true));
-
-        double allocated = itemWarehouse.getAllocated() + diffQuantity;
-        double available = itemWarehouse.getOnHand() - allocated;
+        double allocated = itemWarehouseDTO.getAllocated() + diffQuantity;
+        double available = itemWarehouseDTO.getOnHand() - allocated;
 
         if (available < 0) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "available",
-                    ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough
-            );
-            return;
+            throw new BusinessException(ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough);
         }
 
-        log.debug("---> ItemWarehouseService.updateWarehouseQuantity() ---> Key: {}, diffQuantity: {}, oldQuantity: {}, baseQuantity: {}, allocated: {}, available: {}",
-                itemWarehouseKey, diffQuantity, oldQuantity, baseQuantity, allocated, available);
-
-        itemWarehouse.setAllocated(allocated);
-        itemWarehouse.setAvailable(available);
-        itemWarehouse.setUpdateBy(context.getRequester());
-        itemWarehouse.setModifiedDate(context.getRequestTime());
-        itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);
-
-        // Tao ra Lich su sau khi thay doi
-        // itemWarehouseHistories.add(ItemWarehouseHistory.buildHistory(context, itemWarehouse, false));
-    }*/
+        itemWarehouseDTO.setAllocated(allocated);
+        itemWarehouseDTO.setAvailable(available);
+        itemWarehouseDTO.setUpdateBy(context.getRequester());
+        itemWarehouseDTO.setModifiedDate(context.getRequestTime());
+        itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
+    }
 
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,

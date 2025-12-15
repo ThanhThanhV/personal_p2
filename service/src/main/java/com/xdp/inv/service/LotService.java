@@ -982,7 +982,7 @@ public class LotService {
         }
     }
 
-    public double processUpdateLot(
+    public void processUpdateLot(
             RequestContext context,
             InvTransactionDTO invTransaction,
             String pricingMethod,
@@ -1008,7 +1008,7 @@ public class LotService {
                 .toList();
 
         if (ObjectUtils.isEmpty(lotMasterDTOsBy)) {
-            return -1;
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found);
         }
 
         double totalAmount = 0.0;
@@ -1049,7 +1049,9 @@ public class LotService {
 
         invTransaction.setTotalAmount(BigDecimal.valueOf(totalAmount));
 
-        return remainQuantity;
+        if (remainQuantity > 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+        }
     }
 
     public double processUpdateLot(

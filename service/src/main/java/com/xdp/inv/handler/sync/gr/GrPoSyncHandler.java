@@ -1,6 +1,5 @@
 package com.xdp.inv.handler.sync.gr;
 
-import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -13,12 +12,13 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
 import java.util.*;
 
+@Slf4j
 @Component
 public class GrPoSyncHandler extends BaseSyncHandler {
 
@@ -29,7 +29,8 @@ public class GrPoSyncHandler extends BaseSyncHandler {
 
     @Override
     @Transactional
-    public Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+    public Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray jsonArray) {
+        boolean syncAuto = headerDTO.isSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
@@ -69,11 +70,10 @@ public class GrPoSyncHandler extends BaseSyncHandler {
                 .invAccountings(invAccountingDTOs)
                 .build();
 
-        // Xu ly chay vao luong phe duyet
-        Map<String, Object> result = getCalculationHandlerFactory().calculateSync(context, TransactionType.GR.getValue(), request, false);
+        // Xu ly giu lieu nghiep vu
+        Map<String, Object> result = handleProcess(context, syncAuto, TransactionType.GR, request);
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
+        if ("error".equals(result.get("status"))) {
             return result;
         }
 

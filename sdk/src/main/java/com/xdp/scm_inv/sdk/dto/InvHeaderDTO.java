@@ -88,6 +88,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     String description;
 
+    boolean syncAuto;
+
     // Danh sach du lieu giao dich lo
     List<LotTransactionDTO> lotTransactionDTOs;
 
