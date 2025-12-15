@@ -251,10 +251,10 @@ public class LotService {
         List<LotHistory> lotHistories = new ArrayList<>();
 
         // Lay thong tin ID dieu chuyen den
-        Long target = request.getTarget();
+        Long targetId = request.getTarget();
 
         Map<Long, TransferItem> sourceMapping = request.getSources().stream()
-                .filter(item -> !Objects.equals(item.getId(), target))
+                .filter(item -> !Objects.equals(item.getId(), targetId))
                 .collect(Collectors.toMap(TransferItem::getId, Function.identity()));
 
         // Lay danh sach cac lo can dieu chuyen (Map du lieu kha dung cu)
@@ -266,7 +266,7 @@ public class LotService {
         validateLotsCompatibility(lotSources);
 
         // Cap nhap hoac tao moi Lot
-        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources);
+        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources, lotHistories);
         codes.add(lotTarget.getItemCode());
 
         // Tao giao dich dieu chuyen
@@ -292,18 +292,18 @@ public class LotService {
         // Tao lich su cho lot dich
         if (lotTarget.isNew()) {
             // Xu ly tao Lich su lo dich duoc tao moi
-            LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
+            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
             lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
         } else {
-            // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong ve tri am
-            LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
+            // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
+            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
+            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
         }
 
-        // lotMasterRepo.save(lotTarget);
-        // lotMasterRepo.saveAll(lotSources);
+        lotMasterRepo.save(lotTarget);
+        lotMasterRepo.saveAll(lotSources);
         // Lưu các LotDetail đã tạo trước đó
-        // lotHistoryRepo.saveAll(lotHistories);
+        lotHistoryRepo.saveAll(lotHistories);
     }
 
     /**
@@ -621,18 +621,25 @@ public class LotService {
      * @return Lot đích
      */
     @Transactional(readOnly = true)
-    protected LotMaster getOrCreateTargetLotForTransfer(RequestContext context, Long targetId,
-                                                        List<LotMaster> sources) {
-        if (targetId != null) {
-            return getLotById(context, targetId);
+    protected LotMaster getOrCreateTargetLotForTransfer(
+            RequestContext context,
+            Long targetId,
+            List<LotMaster> sources,
+            List<LotHistory> lotHistories
+    ) {
+        if (ObjectUtils.isNotEmpty(targetId)) {
+            LotMaster lotTarget = getLotById(context, targetId);
+            LotActionInfo lotActionDec = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
+            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
+            return lotTarget;
         } else {
             // Tạo lot mới
             LotMaster lotMaster = sources.getFirst();
             String code = generateCode(context, lotMaster);
-            LotMaster newLot = LotMaster.createLotMaster(context, lotMaster, code);
-            newLot.setInitAvailable(0.0);
-            newLot.setQuantity(0.0);
-            return newLot;
+            LotMaster targetLot = LotMaster.createLotMaster(context, lotMaster, code);
+            targetLot.setInitAvailable(0.0);
+            targetLot.setQuantity(0.0);
+            return targetLot;
         }
     }
 
