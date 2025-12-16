@@ -2,15 +2,14 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
+import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
-import com.xdp.inv.model.Category;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
@@ -89,13 +88,15 @@ public class ItemService {
         Item savedItem = itemRepo.save(item);
         // Send event notification
         ItemDTO itemDTO = savedItem.toItemDto();
+
+        // Gan du lieu cho DTO
+        itemDTO.setItemType(request.getItemType());
+        itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
+
         if (request.getExchanges() != null) {
             List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
             itemDTO = savedItem.toItemDto(exchanges);
         }
-
-        // Gan du lieu danh muc vao cache khi tao moi
-        setCategory(context, itemDTO);
 
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
@@ -122,15 +123,17 @@ public class ItemService {
         if (request.getExchanges() != null) {
             itemExchanges = createExchange(context, updatedItem, request.getExchanges());
         }
-        ItemDTO itemDTO = null;
+
+        ItemDTO itemDTO;
         if (itemExchanges != null && !itemExchanges.isEmpty()) {
             itemDTO = updatedItem.toItemDto(itemExchanges);
         } else {
             itemDTO = updatedItem.toItemDto();
         }
 
-        // Gan du lieu danh muc vao cache khi cap nhap
-        setCategory(context, itemDTO);
+        // Gan du lieu cho DTO
+        itemDTO.setItemType(request.getItemType());
+        itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
@@ -566,8 +569,8 @@ public class ItemService {
     }
 
     private void validate(RequestContext context, ItemRequest request, Item entity) {
-        validateBase(request);
         validateCategories(context, request);
+        validateBase(request);
 
         if (ObjectUtils.isNotEmpty(entity)) {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
@@ -580,6 +583,8 @@ public class ItemService {
     }
 
     private void validateBase(ItemRequest request) {
+        boolean isAsset = Set.of("asset", "service").contains(request.getItemType());
+
         if (StringUtils.isEmpty(request.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
         }
@@ -589,17 +594,20 @@ public class ItemService {
         /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
         }*/
-        if (ObjectUtils.isEmpty(request.getShelfLife())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_shelf_life);
-        }
-        if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand);
-        }
-        if (ObjectUtils.isEmpty(request.getMaxOnHand()) || request.getMaxOnHand() < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand);
-        }
-        if (request.getMinOnHand() > request.getMaxOnHand()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
+
+        if (!isAsset) {
+            if (ObjectUtils.isEmpty(request.getShelfLife())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_shelf_life);
+            }
+            if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand);
+            }
+            if (ObjectUtils.isEmpty(request.getMaxOnHand()) || request.getMaxOnHand() < 0) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand);
+            }
+            if (request.getMinOnHand() > request.getMaxOnHand()) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
+            }
         }
     }
 
@@ -612,7 +620,7 @@ public class ItemService {
                 request.getGoodsPropertyId()
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
-        if (!categoryIds.isEmpty()) {
+        if (ObjectUtils.isNotEmpty(categoryIds)) {
             List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
             Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
@@ -621,9 +629,15 @@ public class ItemService {
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
                         : false;
                 request.setStock(stock);
+                request.setItemType(category.getItemType());
+            }
+            if (found.containsKey(request.getGoodsGroupId())) {
+                BaseCategory category = found.get(request.getGoodsGroupId());
+                request.setGoodsGroupCode(category.getCode());
             }
             categoryIds.removeAll(found.keySet());
-            if (!categoryIds.isEmpty()) {
+
+            if (ObjectUtils.isNotEmpty(categoryIds)) {
                 log.warn("Referenced categories not found: {}", categoryIds);
                 throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
             }
@@ -660,20 +674,6 @@ public class ItemService {
                 .ifPresent(item -> {
                     throw new BusinessException(ApplicationConstants.ValidationCode.item_code_exists);
                 });
-    }
-
-    private void setCategory(RequestContext context, ItemDTO itemDTO) {
-        // Gan ma nhom hang hoa vao cache
-        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsGroupId())) {
-            Category goodsGroup = categoryService.findById(context, itemDTO.getGoodsGroupId());
-            itemDTO.setGoodsGroupCode(goodsGroup.getCode());
-        }
-
-        // Gan ma loai hang hoa vao cache
-        if (ObjectUtils.isNotEmpty(itemDTO.getGoodsTypeId())) {
-            Category goodsType = categoryService.findById(context, itemDTO.getGoodsTypeId());
-            itemDTO.setItemType(goodsType.getItemType());
-        }
     }
 
     // =============== Event Publishing ===============
