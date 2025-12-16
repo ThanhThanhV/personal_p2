@@ -27,8 +27,7 @@ public class ItemRequest implements Serializable {
     private Long goodsGroupId;
     private String goodsGroupCode;
     private Long goodsPropertyId;
-    @Builder.Default
-    private String pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
+    private String pricingMethod;
 
     private String itemType;
 
