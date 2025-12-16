@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -173,18 +174,20 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         // Dieu chinh Tang/Giam
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
+        // Dieu kien de hoan lai so goc
+        int returnFactor = increase ? -1 : 1;
 
         // Thong tin nhap
-        Double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
-        double inputUnitCost = Optional.ofNullable(transaction.getUnitCost()).orElse(0.0);
+        double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
+        BigDecimal inputUnitCost = BigDecimal.valueOf(Optional.ofNullable(transaction.getUnitCost()).orElse(0.0));
 
         // Lay thong tin goc (Do ham truoc no tru di so luong cua du lieu cua LotMaster de check, len phai cong lai coi nhu hoan lai de tinh tiep)
-        double originAvailable = lotMasterDTO.getAvailable() + inputQuantity; // So luong ton
-        Double originUnitCost = lotMasterDTO.getUnitCost();   // Don gia goc
+        double lotAvailable = lotMasterDTO.getAvailable() + (inputQuantity * returnFactor); // So luong ton
+        BigDecimal lotUnitCost = BigDecimal.valueOf(lotMasterDTO.getUnitCost());   // Don gia goc
 
-        boolean invalid = (increase && inputUnitCost != 0)
-                ? inputUnitCost <= originUnitCost
-                : inputUnitCost >= originUnitCost;
+        boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)
+                ? inputUnitCost.compareTo(lotUnitCost) <= 0   // Tang ---> Phai lon hon
+                : inputUnitCost.compareTo(lotUnitCost) >= 0;  // Giam ---> Phai nho hon
 
         // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
         if (invalid) {
@@ -192,36 +195,52 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     ? ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_bigger_origin
                     : ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_smaller_origin;
 
-            handleInfoMessages(
-                    showError,
-                    infoMessages,
-                    transaction.getCheckId(),
-                    "unitCost",
-                    validationCode
-            );
+            handleInfoMessages(showError, infoMessages, transaction.getCheckId(), "unitCost", validationCode);
             return;
         }
 
         // Gia tri dieu chinh tu so luong
-        BigDecimal valueAdjustQuantity = BigDecimal.valueOf(inputQuantity * originUnitCost);
+        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
 
-        // Don gia dieu chinh (Neu don gia dieu chinh = 0 ---> Lay luon don gia goc)
-        Double adjustUnitCost = inputUnitCost == 0 ? originUnitCost : inputUnitCost;
+        // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
+        BigDecimal adjustUnitCost = inputUnitCost.compareTo(BigDecimal.ZERO) == 0 ? lotUnitCost : inputUnitCost;
 
         // Don gia moi chenh lech
-        BigDecimal newUnitCost = BigDecimal.valueOf(Math.abs(adjustUnitCost - originUnitCost));
+        BigDecimal newUnitCost = adjustUnitCost.subtract(lotUnitCost).abs();
 
         // So luong nhap moi
-        double newQuantity = originAvailable + (inputQuantity * (increase ? 1 : -1));
+        double newQuantity = lotAvailable + (inputQuantity * (increase ? 1 : -1));
 
         // Gia tri dieu chinh
-        BigDecimal adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+        BigDecimal adjustDiffAmount = transaction.getAdjustDiffAmount();
+        if (ObjectUtils.isNotEmpty(adjustDiffAmount)) {
+            // Don gia sau dieu chinh:
+            // DC Tang: lotUnitCost + (adjustDiffAmount / (lotAvailable + inputQuantity))
+            // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
+
+            // Dieu kien tang giam
+            int adjustFactor = increase ? 1 : -1;
+
+            BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
+                    .add(BigDecimal.valueOf(inputQuantity)
+                            .multiply(BigDecimal.valueOf(adjustFactor)));
+
+            BigDecimal costPerUnit = adjustDiffAmount
+                    .divide(totalAvailable, 10, RoundingMode.HALF_UP);
+
+            BigDecimal unitCostAfterAdjust =
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
+                            .setScale(2, RoundingMode.HALF_UP);
+            transaction.setUnitCost(unitCostAfterAdjust.doubleValue());
+        } else {
+            adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+        }
 
         // Tong gia tri
-        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount).setScale(2, RoundingMode.HALF_UP);
 
         // Gan vao transaction
-        transaction.setAdjustDiffAmount(adjustDiffAmount);
+        transaction.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
         transaction.setTotalAmount(totalAmount);
     }
 

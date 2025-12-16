@@ -4,6 +4,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
+import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -26,7 +27,6 @@ public class ApplicationConstants extends Constants {
     public static final Integer STATUS_EXPIRED = 7;
     public static final Integer STATUS_REQUEST = 8;
 
-
     public static final Set<Integer> LIST_STATUS_WORKFLOW = Set.of(
             STATUS_APPROVED,
             STATUS_PENDING,
@@ -40,9 +40,26 @@ public class ApplicationConstants extends Constants {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
     }
 
-//    public enum AccountType {
-//        DEBIT, CREDIT
-//    }
+    @Getter
+    public enum Application {
+        scm_po_service("scm_po_service"),
+        scm_invoice_service("scm_invoice_service");
+
+        private final String value;
+
+        Application(String value) {
+            this.value = value;
+        }
+
+        public static Application fromValue(String value) {
+            for (Application application : Application.values()) {
+                if (application.getValue().equals(value)) {
+                    return application;
+                }
+            }
+            throw new BusinessException("Không tìm thấy Application cho giá trị: " + value);
+        }
+    }
 
     @Getter
     public enum AccountType {
@@ -565,8 +582,19 @@ public class ApplicationConstants extends Constants {
         // Lot Master
         lot_master_validate_required_data("7000", "lot_master.validate.required.data", "lot_master.validate.required.data"),
         lot_master_validate_required_data_lot("7001", "lot_master.validate.required.data.lot", "lot_master.validate.required.data.lot"),
+        lot_master_validate_required_data_transfer("7002", "lot_master.validate.required.data.transfer", "lot_master.validate.required.data.transfer"),
+        lot_master_validate_required_data_split("7003", "lot_master.validate.required.data.split", "lot_master.validate.required.data.split"),
+        lot_master_validate_required_minimum_merge("7004", "lot_master.validate.required.minimum.merge", "lot_master.validate.required.minimum_merge"),
         lot_master_validate_not_found("7102", "lot_master.validate.not_found", "lot_master.validate.not_found"),
-        lot_master_validate_not_enough_quantity("7203", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
+        lot_master_validate_not_enough_quantity("7200", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
+        lot_master_validate_not_enough_quantity_transfer("7201", "lot_master.validate.not_enough.quantity.transfer", "lot_master.validate.not_enough.quantity.transfer"),
+        lot_master_validate_not_enough_quantity_split("7201", "lot_master.validate.not_enough.quantity.split", "lot_master.validate.not_enough.quantity.split"),
+        lot_master_validate_not_same_merge_item("7300", "lot_master.validate.not_same.merge.item", "lot_master.validate.not_same.merge.item"),
+        lot_master_validate_not_same_merge_site("7301", "lot_master.validate.not_same.merge.site", "lot_master.validate.not_same.merge.site"),
+        lot_master_validate_not_same_merge_warehouse("7302", "lot_master.validate.not_same.merge.warehouse", "lot_master.validate.not_same.merge.warehouse"),
+        lot_master_validate_not_same_merge_status("7303", "lot_master.validate.not_same.merge.status", "lot_master.validate.not_same.merge.status"),
+        lot_master_validate_not_transfer_quantity_all("7400", "lot_master.validate.not_transfer.quantity.all", "lot_master.validate.not_transfer.quantity.all"),
+        lot_master_validate_not_split_quantity_all("7500", "lot_master.validate.not_split.quantity.all", "lot_master.validate.not_split.quantity.all"),
         // Inv Header
         inv_header_validate_required_transaction("8001", "inv_header.validate.required.transaction", "inv_header.validate.required.transaction"),
         inv_header_validate_required_lot_transaction("8002", "inv_header.validate.required.lot_transaction", "inv_header.validate.required.lot_transaction"),

@@ -1,31 +1,60 @@
 package com.xdp.inv.handler.sync;
 
+import com.xdp.inv.handler.sync.gr.GrPoSyncHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
+import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.sql.Connection;
+import java.util.*;
 
+import static com.xdp.inv.utils.ValidateUtils.addMessage;
+
+@Slf4j
 @RequiredArgsConstructor
 public abstract class BaseSyncHandler implements SyncHandler {
+
+    @Autowired
+    protected InvHeaderRepo invHeaderRepo;
+
+    @Autowired
+    protected InvHeaderCustomRepo invHeaderCustomRepo;
+
+    @Autowired
+    protected InvTransactionCustomRepo invTransactionCustomRepo;
+
+    @Autowired
+    protected InvAccountingCustomRepo invAccountingCustomRepo;
+
+    @Autowired
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
     protected SupportService supportService;
@@ -35,6 +64,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
     @Autowired
     protected InvAccountingService invAccountingService;
+
+    @Autowired
+    protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
     protected LogSyncDataService logSyncDataService;
@@ -52,6 +84,17 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
 
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception e) {
+            log.error("---> BaseSyncHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+        }
+        return null;
+    }
+
     protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
         integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
     }
@@ -65,10 +108,10 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setVersion(0L);
         header.setApplication("scm-po-service");
         header.setCreateDate(context.getRequestTime());
-        header.setCreateBy(context.getRequester());
+        header.setCreateBy(header.getCreateBy());
         header.setModifiedDate(context.getRequestTime());
-        header.setUpdateBy(context.getRequester());
-        header.setStatus(ApplicationConstants.STATUS_APPROVED);
+        header.setUpdateBy(header.getCreateBy());
+        header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
     }
 
     protected void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, String refHeaderCode, boolean keepRef) {
@@ -108,6 +151,71 @@ public abstract class BaseSyncHandler implements SyncHandler {
                 ApplicationConstants.EntityType.inv_header,
                 Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
+    }
+
+    protected Map<String, Object> handleProcess(
+            RequestContext context,
+            boolean syncAuto,
+            ApplicationConstants.TransactionType transactionType,
+            HeaderRequest request
+    ) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("status", "success");
+
+        if (syncAuto) {
+            try {
+                result = getCalculationHandlerFactory()
+                        .calculateSync(context, transactionType.getValue(), request, false);
+            } catch (Exception e) {
+                addMessage(result, e.getMessage());
+                throw new BusinessException(e.getMessage(), e);
+            }
+        } else {
+            try {
+                saveBatchAll(context, request);
+            } catch (Exception e) {
+                addMessage(result, e.getMessage());
+                throw new BusinessException(e.getMessage(), e);
+            }
+        }
+
+        return result;
+    }
+
+    protected void saveBatchAll(RequestContext context, HeaderRequest request) {
+        DataSource dataSource = null;
+        Connection connection = null;
+        try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
+            connection.setAutoCommit(false);
+
+            // Luu du lieu Giao dich
+            invTransactionCustomRepo.processSaveAll(connection, context, request.getInvTransactions());
+
+            // Luu du lieu Tai khoan
+            invAccountingCustomRepo.processSaveAll(connection, context, request.getInvAccountings());
+
+            // Luu du lieu Phieu
+            invHeaderCustomRepo.processSave(connection, context, request.getHeader());
+
+            // Luu du lieu khac
+            saveBatchOtherAll(connection, context, request);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> {}.calculate() ---> Catch: {}", GrPoSyncHandler.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        // Luu InvHeader
+        invHeaderRepo.updateTotalAmount(context.getCompanyId(), request.getHeader().getId());
+    }
+
+    protected void saveBatchOtherAll(Connection connection, RequestContext context, HeaderRequest request) {
+        log.info("---> BaseSyncHandler.saveBatchOtherAll() ---> Init...");
     }
 
 }

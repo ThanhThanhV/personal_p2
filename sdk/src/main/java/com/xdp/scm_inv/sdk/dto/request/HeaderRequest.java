@@ -30,6 +30,9 @@ public class HeaderRequest {
     List<LotTransactionDTO> lotTransactions = Collections.emptyList();
 
     @Builder.Default
+    List<ItemWarehouseDTO> itemWarehouses = Collections.emptyList();
+
+    @Builder.Default
     Set<Long> refIds = Collections.emptySet();
 
 }

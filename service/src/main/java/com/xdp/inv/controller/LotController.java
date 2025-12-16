@@ -89,14 +89,14 @@ public class LotController {
      */
     @PostMapping("/split")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> splitLot(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody List<LotSplitRequest> requests) {
-        log.info("Nhận yêu cầu tách lot từ {} nguồn", requests != null ? requests.size() : 0);
+    public ResponseEntity<?> splitLots(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
+            @Parameter(description = "Payload Request") @RequestBody List<LotSplitRequest> requests
+    ) {
         try {
-            Map<String, Object> response = lotService.splitLot(RequestContext.of(companyId, requester), requests);
-            return ResponseUtils.handlerSuccess(response);
+            return ResponseUtils.handlerSuccess(lotService.splitLots(RequestContext.of(cid, uid), showError, requests));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -110,18 +110,18 @@ public class LotController {
      */
     @PostMapping("/transfer")
     @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> mergeLots(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotTransferRequest request) {
+    public ResponseEntity<?> transferLots(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody LotTransferRequest request
+    ) {
         try {
-            lotService.transferLots(RequestContext.of(companyId, requester), request);
+            lotService.transferLots(RequestContext.of(cid, uid), request);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
-
 
     /**
      * Điều chỉnh số lượng của lot

@@ -22,13 +22,13 @@ public class LotValidationRules {
      * Yêu cầu các lot phải cùng site
      */
     @Builder.Default
-    private boolean sameSiteRequired = false;
+    private boolean sameSiteRequired = true;
     
     /**
      * Yêu cầu các lot phải cùng warehouse
      */
     @Builder.Default
-    private boolean sameWarehouseRequired = false;
+    private boolean sameWarehouseRequired = true;
     
     /**
      * Yêu cầu các lot phải có trạng thái active

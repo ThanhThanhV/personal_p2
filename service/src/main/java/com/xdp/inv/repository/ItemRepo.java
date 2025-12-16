@@ -20,8 +20,8 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemRepo extends BaseRepo<Item, Long> {
-    Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
+    Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
     @Query("SELECT i " +
             "  FROM Item i where i.companyId= :companyId and i.id = :id")
@@ -47,7 +47,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Date getMaxLastModifiedDate(@Param("cid") Long cid);
 
     @Query("""
-            SELECT 
+            SELECT
                 i.id as id,
                 i.code as code,
                 i.name as name,
@@ -69,7 +69,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
 
     @Query("""
-            SELECT 
+            SELECT
                 i.id as id,
                 i.pricingMethod as pricingMethod,
                 i.code as code,
@@ -92,14 +92,14 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                                                   @Param("keyword") String keyword, Pageable pageable);
 
     @Query("""
-            SELECT 
+            SELECT
                 i.id as id,
                 i.pricingMethod as pricingMethod,
                 i.code as code,
                 i.name as name,
                 i.unit as unit
             FROM Item i
-                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
+                INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
               AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
@@ -112,32 +112,35 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                     i.id, i.code, i.sku, i.name, i.description, i.unit, i.goodsTypeId,
-                     i.goodsOriginId, i.goodsGroupId, c.code, i.goodsPropertyId, i.pricingMethod, i.standardCost, s.lastCost,s.averageCost,
-                     i.leadTime, i.safetyStock, i.stock, i.shelfLife, i.minOnHand, i.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
-                     i.companyId, i.createDate, i.createBy, i.modifiedDate,
-                     i.updateBy, i.version, i.status
-                 )
-                FROM Item i
-                INNER JOIN Category c ON c.id = i.goodsGroupId
-                LEFT JOIN ItemSite s on i.id = s.itemId
-                WHERE i.companyId = :companyId
+                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                    it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                    it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
+                    gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                    it.updateBy, it.version, it.status
+                )
+                FROM Item it
+                LEFT JOIN ItemSite s on it.id = s.itemId
+                INNER JOIN Category gg ON gg.id = it.goodsGroupId
+                INNER JOIN Category gt ON gt.id = it.goodsTypeId
+                WHERE it.companyId = :companyId
                   AND (
                         LOWER(CONCAT(
-                            COALESCE(i.code, ''),
-                            COALESCE(i.name, '')
+                            COALESCE(it.code, ''),
+                            COALESCE(it.name, '')
                         )) LIKE CONCAT('%', LOWER(:keyword), '%')
                         OR :keyword = '#'
                       )
-                  AND (-1 IN :goodsTypeIds OR i.goodsTypeId IN :goodsTypeIds)
-                  AND (-1 IN :goodsGroupIds OR i.goodsGroupId IN :goodsGroupIds)
-                  AND (-1 IN :goodsOriginIds OR i.goodsOriginId IN :goodsOriginIds)
-                  AND (-1 IN :goodsPropertyIds OR i.goodsPropertyId IN :goodsPropertyIds)
-                  AND ('#' IN :pricingMethods OR i.pricingMethod IN :pricingMethods)
-                  AND ('#' IN :units OR i.unit IN :units)
-                  AND ('#' IN :accountIds OR i.accountId IN :accountIds)
-                  AND (-1 = :status OR i.status = :status)
-                ORDER BY i.code DESC
+                  AND (-1 IN :goodsTypeIds OR it.goodsTypeId IN :goodsTypeIds)
+                  AND (-1 IN :goodsGroupIds OR it.goodsGroupId IN :goodsGroupIds)
+                  AND (-1 IN :goodsOriginIds OR it.goodsOriginId IN :goodsOriginIds)
+                  AND (-1 IN :goodsPropertyIds OR it.goodsPropertyId IN :goodsPropertyIds)
+                  AND ('#' IN :pricingMethods OR it.pricingMethod IN :pricingMethods)
+                  AND ('#' IN :units OR it.unit IN :units)
+                  AND ('#' IN :accountIds OR it.accountId IN :accountIds)
+                  AND (-1 = :status OR it.status = :status)
+                ORDER BY it.code DESC
             """)
     Page<ItemDTO> findSearch(
             @Param("companyId") Long companyId,
@@ -153,17 +156,20 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             Pageable pageable
     );
 
-
     @Query("""
-             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
-            FROM Item it left join ItemSite s on it.id = s.itemId 
-            inner JOIN Category c ON c.id = it.goodsGroupId
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
+                gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
+            FROM Item it
+            LEFT JOIN ItemSite s on it.id = s.itemId
+            INNER JOIN Category gg ON gg.id = it.goodsGroupId
+            INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.id IN :ids)
               AND (it.status = 1)
@@ -175,16 +181,19 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     );
 
     @Query("""
-             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
-                    it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
-                    it.goodsOriginId, it.goodsGroupId, c.code, it.goodsPropertyId, it.pricingMethod, s.standardCost,s.lastCost,s.averageCost,
-                    it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand, c.accountId,c.revenueAccount,c.cogsAccount,
-                    it.companyId, it.createDate, it.createBy, it.modifiedDate,
-                    it.updateBy, it.version, it.status
-                )
+            SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
+                it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
+                it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
+                it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
+                gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.companyId, it.createDate, it.createBy, it.modifiedDate,
+                it.updateBy, it.version, it.status
+            )
             FROM Item it
-            inner JOIN Category c ON c.id = it.goodsGroupId
-            left join ItemSite s on it.id = s.itemId             
+            LEFT JOIN ItemSite s on it.id = s.itemId
+            INNER JOIN Category gg ON gg.id = it.goodsGroupId
+            INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
               AND (it.code IN :codes)
               AND (it.status = 1)

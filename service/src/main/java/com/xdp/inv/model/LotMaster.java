@@ -6,6 +6,7 @@ import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
 import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -22,6 +23,9 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+
+import static com.xdp.inv.utils.ValidateUtils.handleError;
 
 @Entity
 @Data
@@ -118,6 +122,10 @@ public class LotMaster extends PersistableEntity<Long> {
         }
     }
 
+    public void setInitAvailable(Double available) {
+        this.available = available;
+    }
+
     public void setQuantity(Double quantity) {
         this.quantity = quantity;
         this.available = quantity;
@@ -127,7 +135,6 @@ public class LotMaster extends PersistableEntity<Long> {
         this.unitCost = unitCost;
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
     }
-
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode) {
         return createLotMaster(context, request, lotCode, 0L);
@@ -183,29 +190,29 @@ public class LotMaster extends PersistableEntity<Long> {
         return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
-
-    public List<LotHistory> transferTo(RequestContext context, Double quantity, Double unitCost, LotMaster target) {
-        if (this.getAvailable() <= quantity) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_transfer_not_enough);
+    public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster targetLot) {
+        if (this.getAvailable() <= newAvailable) {
+            throw new BusinessException(ValidationCode.lot_master_validate_not_transfer_quantity_all);
         }
 
         List<LotHistory> lotHistories = new ArrayList<>();
-        setAvailable(getAvailable() - quantity);
+        setAvailable(getAvailable() - newAvailable);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
 
-        target.setAvailable(target.getAvailable() + quantity);
-        if (target.isNew()) {
-            target.setQuantity(target.getAvailable());
+        targetLot.setAvailable(targetLot.getAvailable() + newAvailable);
+        if (targetLot.isNew()) {
+            targetLot.setQuantity(targetLot.getAvailable());
+            targetLot.setUnitCost(unitCost);
         }
-        target.setTotalAmount(BigDecimal.valueOf(target.getAvailable()).multiply(BigDecimal.valueOf(unitCost)));
+        targetLot.setTotalAmount(BigDecimal.valueOf(targetLot.getAvailable()).multiply(BigDecimal.valueOf(targetLot.getUnitCost())));
 
         // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
         LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, target, -this.getQuantity(), getUnitCost()));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, targetLot, -this.getOldAvailable(), getUnitCost()));
 
         // Tao Lot History cho du lieu moi (INCREASE command)
         LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, target, this, quantity, unitCost));
+        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, this, targetLot, newAvailable, targetLot.getUnitCost()));
 
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));
@@ -214,23 +221,36 @@ public class LotMaster extends PersistableEntity<Long> {
         return lotHistories;
     }
 
-    public List<LotHistory> splitTo(RequestContext context, LotMaster targetLot, LotSplitItem splitItem) {
+    public void splitTo(
+            RequestContext context,
+            Map<Long, Object> errors,
+            LotMaster targetLot,
+            LotSplitItem splitItem,
+            boolean showError,
+            List<LotHistory> lotHistories
+    ) {
         if (this.getAvailable() < splitItem.getQuantity()) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.lot_insufficient_quantity);
+            handleError(errors, this.getId(), "quantity", ValidationCode.lot_master_validate_not_enough_quantity, showError);
+            return;
         }
-        this.setAvailable(this.getAvailable() - splitItem.getQuantity());
-        List<LotHistory> lotDetails = new ArrayList<>();
-        // Tạo LotActionInfo cho split operation
-        LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-        // LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, this, this.getAvailable()));
-        lotDetails.add(LotHistory.createSplitDetail(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
-        if (getAvailable().equals(0.0)) {
-            lotDetails.add(close(context, "Available is zero"));
-        }
-        return lotDetails;
-    }
 
+        double newAvailable = this.getAvailable() - splitItem.getQuantity();
+        if (newAvailable <= 0) {
+            handleError(errors, this.getId(), "quantity", ValidationCode.lot_master_validate_not_enough_quantity_split, showError);
+            return;
+        }
+
+        this.setAvailable(newAvailable);
+
+        // Tao LotActionInfo cho split operation
+        LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, this.getAvailable()));
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+
+        if (getAvailable().equals(0.0)) {
+            lotHistories.add(close(context, "Available is zero"));
+        }
+    }
 
     /**
      * Điều chỉnh số lượng của lot này và tự động tạo lịch sử
@@ -242,7 +262,7 @@ public class LotMaster extends PersistableEntity<Long> {
     public LotHistory adjustQuantity(RequestContext context, Double quantity, String reason) {
         double newAvailable = this.getAvailable() + quantity;
         if (newAvailable < 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid);
+            throw new BusinessException(ValidationCode.request_invalid);
         }
         // Cập nhật số lượng
         this.setAvailable(newAvailable);
@@ -269,7 +289,7 @@ public class LotMaster extends PersistableEntity<Long> {
      */
     public LotHistory close(RequestContext context, String reason) {
         if (this.getAvailable() <= 0) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_has_closed);
+            throw new BusinessException(ValidationCode.data_has_closed);
         }
         this.setAvailable(0.0);
         this.setStatus(ApplicationConstants.ENTITY_INACTIVE);

@@ -7,16 +7,17 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import io.vertx.core.json.JsonArray;
 
 import java.util.List;
+import java.util.Map;
 
 public interface SyncHandler {
 
     List<ApplicationConstants.TransactionType> getTypes();
 
-    default Object processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray transactions) {
+    default Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, JsonArray transactions) {
         return null;
     }
 
-    default Object processSync(RequestContext context, InvHeaderDTO headerDTO, List<InvTransactionDTO> invTransactionDTOs) {
+    default Map<String, Object> processSync(RequestContext context, InvHeaderDTO headerDTO, List<InvTransactionDTO> invTransactionDTOs) {
         return null;
     }
 

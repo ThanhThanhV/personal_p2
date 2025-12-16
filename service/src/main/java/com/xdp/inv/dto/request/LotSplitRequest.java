@@ -2,27 +2,32 @@ package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.util.List;
 
 /**
  * Request DTO cho việc tách lot
  */
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotSplitRequest {
-    private Long id;
-    private List<LotSplitItem> items;
-    private Double quantity;
+
+    Long id;
+
+    List<LotSplitItem> items;
+
+    Double quantity;
+
     @JsonIgnore
     private Double remainder;
+
     @Builder.Default
     private Double totalSplit = 0.0;
 
@@ -41,6 +46,5 @@ public class LotSplitRequest {
         this.totalSplit = sum;
         this.remainder = quantity - sum;
     }
-
 
 }

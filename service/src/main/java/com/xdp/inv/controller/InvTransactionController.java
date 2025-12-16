@@ -7,6 +7,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -92,6 +93,20 @@ public class InvTransactionController {
             return ResponseUtils.handlerException(e);
         }
     }*/
+
+    @PostMapping("/calculate-adjust")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> calculateAdjust(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload DTO") @Valid @RequestBody AdjustTransactionDTO dto
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invTransactionService.calculateAdjust(RequestContext.of(cid, uid), dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PutMapping("/{id}/enable")
     @Operation(summary = "Enable item transaction")

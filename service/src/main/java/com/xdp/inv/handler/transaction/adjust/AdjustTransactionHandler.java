@@ -58,7 +58,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         Set<Long> siteIds = Set.of(invHeader.getSiteId());
         Set<Long> itemIds = idCollector.getItemIds();

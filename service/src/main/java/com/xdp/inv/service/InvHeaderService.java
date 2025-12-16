@@ -1,15 +1,16 @@
 package com.xdp.inv.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.model.*;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotTransaction;
+import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -27,9 +28,9 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.workflow.sdk.service.WorkflowService;
-import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -39,6 +40,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -78,12 +81,6 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
-
-    @Autowired
-    private LogSyncDataRepo logSyncDataRepo;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     private CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
@@ -130,7 +127,9 @@ public class InvHeaderService {
 
         // Xu ly tao cac danh sach lot transaction neu co
         if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
-            getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
+            List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(context, entity, dto.getLotTransactionDTOs());
+            BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
+            entity.setTotalAmount(totalAmount.doubleValue());
         }
         entity = repo.save(entity);
 
@@ -158,6 +157,11 @@ public class InvHeaderService {
     @Transactional
     public void updateTotalAmount(RequestContext context, InvHeader header) {
         repo.updateTotalAmount(context.getCompanyId(), header.getId());
+    }
+
+    @Transactional
+    public void updateTotalAmountByLotTrans(RequestContext context, Long headerId) {
+        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId);
     }
 
     @Transactional
@@ -261,24 +265,28 @@ public class InvHeaderService {
         // Validate trang thai
         ValidateUtils.validateStatusCancel(processStatus);
 
-        InvHeader rootEntity = repo
+        InvHeader entity = repo
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        List<InvTransaction> invTransactions = invTransactionRepo
+                .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
+                .toList();
+
         Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
-        if (validStatus.contains(rootEntity.getStatus())) {
+        if (validStatus.contains(entity.getStatus()) && ObjectUtils.isNotEmpty(invTransactions)) {
             // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
-            InvHeaderDTO headerDTO = MapperUtils.copy(rootEntity, new InvHeaderDTO());
+            InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
             getCalculationHandlerFactory().cancel(context, headerDTO.getTransaction(), headerDTO.getStatus(), headerDTO, true);
         }
 
-        if (Objects.equals(rootEntity.getStatus(), ApplicationConstants.STATUS_NEW)) {
-            rootEntity.setStatus(processStatus);
-            repo.save(rootEntity);
-            return rootEntity;
+        if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            entity.setStatus(processStatus);
+            repo.save(entity);
+            return entity;
         }
 
-        InvHeader result = workflowService.cancelRequest(rootEntity, context.getCompanyId(), context.getRequester());
+        InvHeader result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
         result.setStatus(processStatus);
         repo.save(result);
 
@@ -561,6 +569,29 @@ public class InvHeaderService {
         }
 
         dto.setTransType(type);
+    }
+
+    public BigDecimal calculateTotalAmount(List<LotTransactionDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) return BigDecimal.ZERO;
+
+        return DTOs.stream()
+                .filter(Objects::nonNull)
+                .map(dto -> {
+                    Double inputQuantity = dto.getQuantity();
+                    Double inputUnitCost = dto.getUnitCost();
+
+                    BigDecimal qty = inputQuantity == null
+                            ? BigDecimal.ZERO
+                            : BigDecimal.valueOf(Math.abs(inputQuantity));
+
+                    BigDecimal unitCost = inputUnitCost == null
+                            ? BigDecimal.ZERO
+                            : BigDecimal.valueOf(inputUnitCost);
+
+                    return qty.multiply(unitCost);
+                })
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private String generateCode(RequestContext context, InvHeaderDTO dto) {

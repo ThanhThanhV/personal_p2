@@ -8,12 +8,14 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -69,6 +72,10 @@ public class InvTransactionService {
 
     private ItemService getItemService() {
         return StaticContextAccessor.getBean(ItemService.class);
+    }
+
+    private LotService getLotService() {
+        return StaticContextAccessor.getBean(LotService.class);
     }
 
     private void valid(RequestContext context, InvTransactionDTO dto) {
@@ -636,6 +643,106 @@ public class InvTransactionService {
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
         invTransactionRepo.saveAll(transactions);
+    }
+
+    public AdjustTransactionDTO calculateAdjust(
+            RequestContext context,
+            AdjustTransactionDTO dto
+    ) {
+        if (ObjectUtils.isEmpty(dto)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+
+        String type = dto.getType();
+        if (ObjectUtils.isEmpty(type)) {
+            throw new BusinessException(ValidationCode.type_required);
+        }
+
+        Long lotId = dto.getLotId();
+        if (ObjectUtils.isNotEmpty(dto.getLotId())) {
+            LotMaster lotMaster = getLotService().getLotById(context, lotId);
+            dto.setLotAvailable(lotMaster.getAvailable());
+            dto.setLotUnitCost(BigDecimal.valueOf(lotMaster.getUnitCost()));
+        }
+
+        // Lay adjustType tu transaction
+        String adjustType = ApplicationConstants.AdjustmentType.fromCode(type)
+                .map(value -> value == ApplicationConstants.AdjustmentType.ADJ_IN
+                        ? ApplicationConstants.Command.INCREASE.name()
+                        : ApplicationConstants.Command.DECREASE.name())
+                .orElse(StringUtils.EMPTY);
+
+        // Dieu chinh Tang/Giam
+        boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
+
+        // Thong tin nhap
+        double inputQuantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
+        BigDecimal inputUnitCost = Optional.ofNullable(dto.getUnitCost()).orElse(BigDecimal.ZERO);
+
+        // Thong tin lo
+        double lotAvailable = Optional.ofNullable(dto.getLotAvailable()).orElse(0.0); // So luong ton
+        BigDecimal lotUnitCost = dto.getLotUnitCost(); // Don gia goc
+
+        boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)
+                ? inputUnitCost.compareTo(lotUnitCost) <= 0   // Tang ---> Phai lon hon
+                : inputUnitCost.compareTo(lotUnitCost) >= 0;  // Giam ---> Phai nho hon
+
+        // Don gia tang phai lon hon don gia goc, don gia giam phai nho hon don gia goc
+        if (invalid) {
+            ApplicationConstants.ValidationCode validationCode = increase
+                    ? ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_bigger_origin
+                    : ApplicationConstants.ValidationCode.transaction_validate_check_adjust_unit_cost_smaller_origin;
+
+            throw new BusinessException(validationCode);
+        }
+
+        // Gia tri dieu chinh tu so luong
+        BigDecimal valueAdjustQuantity = lotUnitCost.multiply(BigDecimal.valueOf(inputQuantity));
+
+        // Don gia dieu chinh ---> Neu inputUnitCost = 0 thì thi lay lotUnitCost
+        BigDecimal adjustUnitCost = inputUnitCost.compareTo(BigDecimal.ZERO) == 0 ? lotUnitCost : inputUnitCost;
+
+        // Don gia chenh lech moi
+        BigDecimal newUnitCost = adjustUnitCost.subtract(lotUnitCost).abs();
+
+        // So luong nhap moi
+        double newQuantity = lotAvailable + (inputQuantity * (increase ? 1 : -1));
+
+        // Gia tri dieu chinh
+        BigDecimal adjustDiffAmount = dto.getAdjustDiffAmount();
+        if (ObjectUtils.isNotEmpty(adjustDiffAmount)) {
+            // Don gia sau dieu chinh:
+            // DC Tang: lotUnitCost + (adjustDiffAmount / (lotAvailable + inputQuantity))
+            // DC Giam: lotUnitCost - (adjustDiffAmount / (lotAvailable - inputQuantity))
+
+            // Dieu kien tang giam
+            int adjustFactor = increase ? 1 : -1;
+
+            BigDecimal totalAvailable = BigDecimal.valueOf(lotAvailable)
+                    .add(BigDecimal.valueOf(inputQuantity)
+                            .multiply(BigDecimal.valueOf(adjustFactor)));
+
+            BigDecimal costPerUnit = adjustDiffAmount
+                    .divide(totalAvailable, 10, RoundingMode.HALF_UP);
+
+            BigDecimal unitCostAfterAdjust =
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
+                            .setScale(2, RoundingMode.HALF_UP);
+            dto.setUnitCost(unitCostAfterAdjust);
+        } else {
+            adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
+        }
+
+        // Tong gia tri
+        BigDecimal totalAmount = valueAdjustQuantity
+                .add(adjustDiffAmount)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        // Gan vao dto
+        dto.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
+        dto.setTotalAmount(totalAmount);
+
+        return dto;
     }
 
     @Transactional
