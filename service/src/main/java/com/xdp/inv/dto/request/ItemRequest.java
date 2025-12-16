@@ -2,10 +2,7 @@ package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.utils.ApplicationConstants;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.io.Serializable;
 import java.util.List;
@@ -27,6 +24,7 @@ public class ItemRequest implements Serializable {
     private Long goodsGroupId;
     private String goodsGroupCode;
     private Long goodsPropertyId;
+    @Getter
     private String pricingMethod;
 
     private String itemType;
@@ -63,10 +61,4 @@ public class ItemRequest implements Serializable {
         return null;
     }
 
-    public String getPricingMethod() {
-        if (this.pricingMethod == null) {
-            this.pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
-        }
-        return this.pricingMethod;
-    }
 }
