@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 @Repository
 public interface CategoryRepo extends BaseRepo<Category, Long> {
+
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")
@@ -25,10 +26,9 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     @Query("select c from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")
     Stream<Category> getCategoryByCodes(@Param("companyId") Long companyId,@Param("type") String type, @Param("codes") Set<String> codes);
 
-
     Optional<Category> findByCompanyIdAndId(Long cid, Long id);
 
-    @Query("select NEW com.xdp.inv.dto.response.BaseCategory(c.id, c.code, c.name,c.type,c.parentId,c.props, c.status) " +
+    @Query("select NEW com.xdp.inv.dto.response.BaseCategory(c.id, c.code, c.name, c.type, c.parentId, c.itemType, c.props, c.status) " +
             " from Category c where  c.companyId = :cid and c.id in :ids ")
     Stream<BaseCategory> findByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 

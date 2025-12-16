@@ -108,9 +108,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setVersion(0L);
         header.setApplication("scm-po-service");
         header.setCreateDate(context.getRequestTime());
-        header.setCreateBy(context.getRequester());
+        header.setCreateBy(header.getCreateBy());
         header.setModifiedDate(context.getRequestTime());
-        header.setUpdateBy(context.getRequester());
+        header.setUpdateBy(header.getCreateBy());
         header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
     }
 
