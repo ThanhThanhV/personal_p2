@@ -24,7 +24,6 @@ public class ItemRequest implements Serializable {
     private Long goodsGroupId;
     private String goodsGroupCode;
     private Long goodsPropertyId;
-    @Getter
     private String pricingMethod;
 
     private String itemType;
