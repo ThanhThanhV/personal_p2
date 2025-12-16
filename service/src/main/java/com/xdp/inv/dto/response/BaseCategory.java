@@ -15,11 +15,13 @@ import java.util.Map;
 @AllArgsConstructor
 @Builder
 public class BaseCategory implements CacheId<Long> {
+
     private Long id;
     private String code;
     private String name;
     private String type;
     private Long parentId;
+    private String itemType;
     private Map<String, Object> props;
     private Integer status;
 
@@ -29,8 +31,10 @@ public class BaseCategory implements CacheId<Long> {
                 .code(category.getCode())
                 .name(category.getName())
                 .type(category.getType())
+                .itemType(category.getItemType())
                 .status(category.getStatus())
                 .build();
 
     }
+
 }

@@ -25,9 +25,12 @@ public class ItemRequest implements Serializable {
     private Long goodsTypeId;
     private Long goodsOriginId;
     private Long goodsGroupId;
+    private String goodsGroupCode;
     private Long goodsPropertyId;
     @Builder.Default
     private String pricingMethod = ApplicationConstants.PricingMethod.FIFO.name();
+
+    private String itemType;
 
     // Hang hoa luu kho (Mac dinh la False)
     @Builder.Default
@@ -47,7 +50,6 @@ public class ItemRequest implements Serializable {
 
     private String accountId;
     private Double standardCost;
-
 
     private Map<String, Object> attributes;
     @Builder.Default
