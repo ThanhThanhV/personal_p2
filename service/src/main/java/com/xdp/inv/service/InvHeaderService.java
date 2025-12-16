@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -12,7 +11,6 @@ import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.model.WorkflowConfig;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ApplicationConstants;
@@ -83,12 +81,6 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
-
-    @Autowired
-    private LogSyncDataRepo logSyncDataRepo;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     private CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
