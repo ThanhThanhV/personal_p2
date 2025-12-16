@@ -608,6 +608,7 @@ public class ItemService {
             if (request.getMinOnHand() > request.getMaxOnHand()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
             }
+            request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));
         }
     }
 
