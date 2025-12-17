@@ -27,4 +27,6 @@ public class InfoExchangeDTO {
 
     Double rate;
 
+    boolean isBase;
+
 }

@@ -140,6 +140,7 @@ public class ItemWarehouseService {
                 info.setUnit(exchange.getKey());
                 info.setAvailable(exchange.getValue());
                 info.setRate(unitWithRateByMap.get(exchange.getKey()));
+                info.setBase(Objects.equals(exchange.getKey(), itemDTO.getUnit()));
                 infoExchangeDTOs.add(info);
             }
         }
