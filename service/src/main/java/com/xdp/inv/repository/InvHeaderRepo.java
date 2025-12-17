@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Temporal;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -117,6 +118,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
     Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
 
+    @Transactional
     @Modifying
     @Query(value = """
             WITH transaction_summary AS (
@@ -136,6 +138,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     void updateTotalAmount(@Param("companyId") Long companyId, @Param("headerId") Long headerId);
 
+    @Transactional
     @Modifying
     @Query(value = """
             WITH transaction_summary AS (

@@ -140,6 +140,7 @@ public class ItemWarehouseService {
                 info.setUnit(exchange.getKey());
                 info.setAvailable(exchange.getValue());
                 info.setRate(unitWithRateByMap.get(exchange.getKey()));
+                info.setBase(Objects.equals(exchange.getKey(), itemDTO.getUnit()));
                 infoExchangeDTOs.add(info);
             }
         }
@@ -283,6 +284,7 @@ public class ItemWarehouseService {
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
     }
 
+    @Transactional(readOnly = true)
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
             Set<Long> siteIds,
@@ -290,21 +292,25 @@ public class ItemWarehouseService {
             Set<Long> itemIds
     ) {
         Set<Long> defaultValues = Set.of(-1L);
-        if (ObjectUtils.isEmpty(siteIds)) {
-            siteIds = defaultValues;
+
+        siteIds = ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
+        warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? defaultValues : warehouseIds;
+        itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
+
+        try (Stream<ItemWarehouseDTO> stream =
+                     itemWarehouseRepo.getItemWareHouseDTOsBy(
+                             context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+
+            return stream.collect(Collectors.toMap(
+                    iw -> StringUtils.buildMultiKey(
+                            iw.getUnit(),
+                            iw.getItemId(),
+                            iw.getSiteId(),
+                            iw.getWarehouseId()
+                    ),
+                    iw -> iw
+            ));
         }
-        if (ObjectUtils.isEmpty(warehouseIds)) {
-            warehouseIds = defaultValues;
-        }
-        if (ObjectUtils.isEmpty(itemIds)) {
-            itemIds = defaultValues;
-        }
-        return itemWarehouseRepo
-                .getItemWareHouseDTOsBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
-                .collect(Collectors.toMap(
-                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
-                        iw -> iw
-                ));
     }
 
     public Map<String, ItemWarehouse> getItemWarehouseByMap(
