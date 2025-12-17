@@ -4,7 +4,7 @@ DB_HOST: 172.16.101.43
 DB_PORT: 5432
 DB_USERNAME: xdp
 DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
-DB_NAME: nspace
+DB_NAME: masterise # pvcollege
 DB_URL: jdbc:postgresql://${DB_HOST:172.16.101.43}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified&characterEncoding=UTF-8
 DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssZ"
 TZ: "Asia/Ho_Chi_Minh"

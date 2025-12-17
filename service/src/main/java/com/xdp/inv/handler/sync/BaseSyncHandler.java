@@ -106,7 +106,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
         header.setVersion(0L);
-        header.setApplication("scm-po-service");
+        header.setApplication(ApplicationConstants.Application.scm_po_service.getValue());
         header.setCreateDate(context.getRequestTime());
         header.setCreateBy(header.getCreateBy());
         header.setModifiedDate(context.getRequestTime());

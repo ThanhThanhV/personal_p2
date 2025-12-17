@@ -4,7 +4,6 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import lombok.Getter;
-import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -42,8 +41,8 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum Application {
-        scm_po_service("scm_po_service"),
-        scm_invoice_service("scm_invoice_service");
+        scm_po_service("scm-po-service"),
+        scm_invoice_service("scm-invoice-service");
 
         private final String value;
 
