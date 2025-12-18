@@ -1,6 +1,6 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;

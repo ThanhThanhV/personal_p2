@@ -7,7 +7,7 @@ import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;

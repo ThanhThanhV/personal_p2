@@ -3,7 +3,7 @@ package com.xdp.inv.handler.transaction.gr;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -14,7 +14,6 @@ import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;

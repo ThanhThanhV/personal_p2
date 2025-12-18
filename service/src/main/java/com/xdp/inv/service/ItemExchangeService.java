@@ -6,7 +6,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;

@@ -1,15 +1,16 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -168,6 +169,20 @@ public class InvHeaderController {
         try {
             invHeaderService.finishRequest(RequestContext.of(cid, uid), status, request);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/import-data")
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> importData(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody ImportRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.importData(RequestContext.of(cid, uid), request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -24,6 +24,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     Long id;
 
+    Long checkId;
+
     String application;
 
     String refType;
@@ -89,6 +91,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String description;
 
     boolean syncAuto;
+
+    // Danh sach du lieu giao dich
+    List<InvTransactionDTO> transactions;
 
     // Danh sach du lieu giao dich lo
     List<LotTransactionDTO> lotTransactionDTOs;

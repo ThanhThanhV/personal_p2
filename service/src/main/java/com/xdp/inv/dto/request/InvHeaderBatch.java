@@ -4,7 +4,7 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import jakarta.persistence.Temporal;

@@ -2,14 +2,13 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -92,6 +91,40 @@ public class InvHeaderCustomRepo {
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
             log.error("---> InvHeaderCustomRepo.processSave() ---> Error: {}", messageDetail);
+            throw new BusinessException("1997", messageDetail, e.getMessage());
+        }
+    }
+
+    public void processSaveAll(Connection connection, RequestContext context, List<InvHeaderDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) {
+            return;
+        }
+        try (PreparedStatement psInsert = connection.prepareStatement(sqlInsertData().toString());
+             PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString())) {
+
+            for (InvHeaderDTO dto : DTOs) {
+                boolean isInsert = dto.isNew() || dto.getId() == null;
+
+                if (isInsert) {
+                    insertPrePared(psInsert, context, dto);
+
+                    psInsert.addBatch();
+                    psInsert.executeBatch();
+
+                } else {
+                    updatePrePared(psUpdate, context, dto);
+
+                    psUpdate.addBatch();
+                    psUpdate.executeUpdate();
+                }
+            }
+
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            log.error("---> InvHeaderCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
         }
     }

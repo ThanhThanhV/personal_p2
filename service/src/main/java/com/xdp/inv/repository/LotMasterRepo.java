@@ -5,7 +5,7 @@ import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import org.springframework.data.domain.Page;

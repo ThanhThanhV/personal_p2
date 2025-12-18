@@ -1,6 +1,6 @@
 package com.xdp.inv.notification;
 
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.stereotype.Component;
 
 @Component
