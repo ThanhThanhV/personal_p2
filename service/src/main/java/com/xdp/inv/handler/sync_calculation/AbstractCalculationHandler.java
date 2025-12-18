@@ -10,7 +10,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;

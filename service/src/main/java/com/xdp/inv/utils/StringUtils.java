@@ -1,5 +1,6 @@
 package com.xdp.inv.utils;
 
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Arrays;
@@ -8,7 +9,7 @@ import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.xdp.inv.utils.ApplicationConstants.Symbol;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol;
 
 public class StringUtils extends org.apache.commons.lang3.StringUtils {
 

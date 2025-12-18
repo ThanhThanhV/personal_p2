@@ -2,7 +2,7 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.CommonUtils;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.inv.utils.StringUtils;

@@ -1,7 +1,7 @@
 package com.xdp.inv.event.handler;
 
 import com.xdp.inv.service.SyncTransactionService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.handler.AbstractHandler;
 import com.xdp.lib.tenant.TenantManager;

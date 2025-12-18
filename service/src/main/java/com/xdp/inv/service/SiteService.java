@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;

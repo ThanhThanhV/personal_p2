@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_NEW;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 
 @Slf4j
 @Service

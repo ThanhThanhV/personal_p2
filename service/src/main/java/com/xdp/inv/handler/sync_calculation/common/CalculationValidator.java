@@ -1,7 +1,7 @@
 package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import org.apache.commons.lang3.ObjectUtils;
