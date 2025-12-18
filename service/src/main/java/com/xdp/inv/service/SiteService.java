@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
@@ -22,6 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -105,6 +109,13 @@ public class SiteService {
     @Transactional(readOnly = true)
     public Page<Site> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), ids)) {
+            return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
+        }
     }
 
     @Transactional(readOnly = true)

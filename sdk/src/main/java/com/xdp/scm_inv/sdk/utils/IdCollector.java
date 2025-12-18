@@ -14,6 +14,8 @@ public class IdCollector {
 
     final Set<Long> recordIds = ConcurrentHashMap.newKeySet();
 
+    final Set<Long> locationIds = ConcurrentHashMap.newKeySet();
+
     final Set<Long> itemIds = ConcurrentHashMap.newKeySet();
 
     final Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
@@ -22,12 +24,18 @@ public class IdCollector {
 
     final Set<String> refCodes = ConcurrentHashMap.newKeySet();
 
+    final Set<String> transCodes = ConcurrentHashMap.newKeySet();
+
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
     }
 
     public void addRecordIds(Set<Long> ids) {
         if (ObjectUtils.isNotEmpty(ids)) recordIds.addAll(ids);
+    }
+
+    public void addLocationId(Long id) {
+        if (ObjectUtils.isNotEmpty(id)) locationIds.add(id);
     }
 
     public void addItemId(Long id) {
@@ -44,6 +52,10 @@ public class IdCollector {
 
     public void addRefCode(String refCode) {
         if (ObjectUtils.isNotEmpty(refCode)) refCodes.add(refCode);
+    }
+
+    public void addTransCode(String transCode) {
+        if (ObjectUtils.isNotEmpty(transCode)) transCodes.add(transCode);
     }
 
 }

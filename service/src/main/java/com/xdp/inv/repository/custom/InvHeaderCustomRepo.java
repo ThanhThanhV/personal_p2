@@ -95,6 +95,40 @@ public class InvHeaderCustomRepo {
         }
     }
 
+    public void processSaveAll(Connection connection, RequestContext context, List<InvHeaderDTO> DTOs) {
+        if (ObjectUtils.isEmpty(DTOs)) {
+            return;
+        }
+        try (PreparedStatement psInsert = connection.prepareStatement(sqlInsertData().toString());
+             PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString())) {
+
+            for (InvHeaderDTO dto : DTOs) {
+                boolean isInsert = dto.isNew() || dto.getId() == null;
+
+                if (isInsert) {
+                    insertPrePared(psInsert, context, dto);
+
+                    psInsert.addBatch();
+                    psInsert.executeBatch();
+
+                } else {
+                    updatePrePared(psUpdate, context, dto);
+
+                    psUpdate.addBatch();
+                    psUpdate.executeUpdate();
+                }
+            }
+
+        } catch (SQLException e) {
+            String message = Optional.ofNullable(e.getNextException())
+                    .map(SQLException::getMessage)
+                    .orElse(e.getMessage());
+            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            log.error("---> InvHeaderCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
+            throw new BusinessException("1997", messageDetail, e.getMessage());
+        }
+    }
+
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, InvHeaderDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);

@@ -2,9 +2,6 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
@@ -106,24 +103,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
             transDate = new Date();
         }
         return transDate;
-    }
-
-    public void initData(RequestContext context, InvHeaderDTO dto) {
-        String transType = dto.getTransType().toUpperCase();
-        String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
-                        ? transType
-                        : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
-
-        this.setId(SnowflakeId.getInstance().nextId());
-        this.setTransaction(transaction);
-        this.setCompanyId(context.getCompanyId());
-        this.setCreateBy(context.getRequester());
-        this.setUpdateBy(context.getRequester());
-        this.setCreateDate(context.getRequestTime());
-        this.setModifiedDate(context.getRequestTime());
-        this.setStatus(ApplicationConstants.STATUS_NEW);
     }
 
     public InvHeaderDTO(Long id, String code, String type, Long siteId, Long toSiteId,

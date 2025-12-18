@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -22,6 +24,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 // Thong tin du lieu chung
 public class RefTransactionResponse {
 
+    UnitInfo unitInfo;
+
     @Builder.Default
     Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
 
@@ -32,10 +36,16 @@ public class RefTransactionResponse {
     Map<Long, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
 
     @Builder.Default
+    Map<Long, SiteDTO> siteDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
     Map<String, ItemSiteDTO> itemSiteDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<Long, InvHeaderDTO> invHeaderDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
@@ -48,6 +58,9 @@ public class RefTransactionResponse {
 
     @Builder.Default
     Map<Long, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, TransactionTypeDTO> transactionTypeDTOMap = new ConcurrentHashMap<>();
 
     // Du lieu map cua Base
     @Builder.Default

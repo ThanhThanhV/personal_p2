@@ -6,6 +6,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.Date;
 import java.util.Map;
 
 @Setter
@@ -31,5 +32,20 @@ public class SiteDTO extends XDPBaseDTO {
 
     @Builder.Default
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    public SiteDTO(Long id, String code, String name, String address, Map<String, Object> config, String description,
+                   Long companyId, Date createDate, String createBy, Date modifiedDate,
+                   String updateBy, Long version, Integer status
+    ) {
+        this.id = id;
+        this.code = code;
+        this.name = name;
+        this.address = address;
+        this.config = config;
+        this.description = description;
+
+        // Info Audit
+        setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
 
 }

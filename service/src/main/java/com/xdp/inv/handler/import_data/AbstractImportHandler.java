@@ -1,0 +1,513 @@
+package com.xdp.inv.handler.import_data;
+
+import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
+import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
+import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.InvHeaderService;
+import com.xdp.inv.service.SiteService;
+import com.xdp.inv.service.WarehouseService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.dto.request.TransactionTypeRequest;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.jdbc.datasource.DataSourceUtils;
+
+import javax.sql.DataSource;
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Slf4j
+public abstract class AbstractImportHandler implements ImportHandler {
+
+    @Autowired
+    protected InvHeaderRepo invHeaderRepo;
+
+    @Autowired
+    protected InvHeaderCustomRepo invHeaderCustomRepo;
+
+    @Autowired
+    protected InvTransactionCustomRepo invTransactionCustomRepo;
+
+    @Autowired
+    protected InvAccountingCustomRepo invAccountingCustomRepo;
+
+    @Autowired
+    protected InvHeaderService invHeaderService;
+
+    @Autowired
+    protected WarehouseService warehouseService;
+
+    @Autowired
+    protected SiteService siteService;
+
+    @Autowired
+    protected InvAccountingService invAccountingService;
+
+    @Autowired
+    protected UnitSharedService unitSharedService;
+
+    @Autowired
+    protected TransactionTypeSharedService transactionTypeSharedService;
+
+    @Autowired
+    protected ItemClient itemClient;
+
+    @Autowired
+    @Qualifier("ioPool")
+    protected ExecutorService IO_POOL;
+
+    @Autowired
+    @Qualifier("cpuPool")
+    protected ExecutorService CPU_POOL;
+
+    @PreDestroy
+    public void shutdownPools() {
+        log.info("---> Shutting down common thread pools ---> AbstractImportHandler()");
+        IO_POOL.shutdown();
+        CPU_POOL.shutdown();
+    }
+
+    public DataSource getDataSource(RequestContext context) {
+        try {
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
+            tenantManager.setCurrentTenant(context.getCompanyId().toString());
+            return tenantManager.getCurrentDataSource();
+        } catch (Exception e) {
+            log.error("---> AbstractImportHandler.getDataSource() ---> Error: {}", e.getMessage(), e);
+        }
+        return null;
+    }
+
+    public RefTransactionResponse initData(RequestContext context, List<InvHeaderDTO> headers) {
+        // 1. Lay du lieu
+        IdCollector idCollector = collectAllIds(headers);
+
+        // 2. Query song song
+        RefTransactionResponse response = loadReferences(context, idCollector);
+
+        // 3. Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
+        enrichReferences(context, headers, idCollector, response);
+
+        return response;
+    }
+
+    @Override
+    public ImportResult importData(RequestContext context, List<InvHeaderDTO> headers) {
+        ImportErrors errors = new ImportErrors();
+        int successCount = 0;
+
+        // Khoi tao va lay du lieu
+        RefTransactionResponse response = initData(context, headers);
+
+        for (InvHeaderDTO header : headers) {
+            // Validate header
+            validateHeader(header, response, errors);
+
+            if (errors.getHeader().containsKey(header.getCheckId())) {
+                continue;
+            }
+
+            // Build du lieu Header
+            initHeader(context, header);
+
+            // Xu ly transactions
+            for (InvTransactionDTO transaction : header.getTransactions()) {
+                // Build du lieu Transaction
+                initTransaction(context, header, transaction);
+
+                // Validate transaction
+                validateTransaction(header, transaction, response, errors);
+                if (errors.getTransactions().containsKey(transaction.getCheckId())) {
+                    continue;
+                }
+
+                // Xu ly nghiep vu Giao dich
+                processBusinessTransaction(context, header, transaction, response);
+            }
+
+            successCount++;
+
+            // Gan du lieu Header
+            response.getInvHeaderDTOMap().put(header.getId(), header);
+        }
+
+        if (errors.hasError()) {
+            return ImportResult.partial(successCount, errors);
+        }
+
+        // Luu du lieu
+        saveBatchAll(context, response);
+
+        return ImportResult.success(successCount);
+    }
+
+    public void initHeader(RequestContext context, InvHeaderDTO header) {
+        String transType = header.getTransType().toUpperCase();
+        String transaction =
+                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                        ? transType
+                        : transType.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+
+        header.setId(SnowflakeId.getInstance().nextId());
+        header.setCode(invHeaderService.generateCode(context, header));
+        header.setTransaction(transaction);
+        header.setCompanyId(context.getCompanyId());
+        header.setCreateBy(context.getRequester());
+        header.setUpdateBy(context.getRequester());
+        header.setCreateDate(context.getRequestTime());
+        header.setModifiedDate(context.getRequestTime());
+        header.setStatus(ApplicationConstants.STATUS_NEW);
+        header.setNew(true);
+    }
+
+    public void initTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction) {
+        BigDecimal quantity = Optional.ofNullable(transaction.getQuantity())
+                .map(BigDecimal::valueOf)
+                .orElse(BigDecimal.ZERO);
+
+        BigDecimal unitCost = Optional.ofNullable(transaction.getUnitCost())
+                .map(BigDecimal::valueOf)
+                .orElse(BigDecimal.ZERO);
+
+        transaction.setTotalAmount(quantity.multiply(unitCost));
+        transaction.setCheckId(transaction.getId());
+        transaction.setId(SnowflakeId.getInstance().nextId());
+        transaction.setSiteId(header.getSiteId());
+        transaction.setInvHeaderId(header.getId());
+        transaction.setCompanyId(context.getCompanyId());
+        transaction.setCreateBy(context.getRequester());
+        transaction.setUpdateBy(context.getRequester());
+        transaction.setCreateDate(context.getRequestTime());
+        transaction.setModifiedDate(context.getRequestTime());
+        transaction.setStatus(ApplicationConstants.STATUS_ACTIVE);
+        transaction.setNew(true);
+    }
+
+    protected abstract void processBusinessTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transactionDTO, RefTransactionResponse response);
+
+    private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
+        IdCollector idCollector = new IdCollector();
+
+        List<CompletableFuture<Void>> tasks = headers.stream()
+                .map(header -> CompletableFuture.runAsync(() -> {
+                    header.setCheckId(header.getId());
+                    idCollector.addSiteId(header.getSiteId());
+                    idCollector.addTransCode(header.getTransCode());
+
+                    for (InvTransactionDTO transaction : header.getTransactions()) {
+                        idCollector.addLocationId(transaction.getLocationId());
+                        idCollector.addItemId(transaction.getItemId());
+                        idCollector.addWarehouseId(transaction.getWarehouseId());
+                        idCollector.addSiteId(transaction.getSiteId());
+                        idCollector.addRefCode(transaction.getRefCode());
+                    }
+                }, CPU_POOL))
+                .toList();
+
+        CompletableFuture.allOf(
+                tasks.toArray(new CompletableFuture[0])
+        ).join();
+
+        return idCollector;
+    }
+
+    // Lay du lieu dung chung trong DB song song
+    protected RefTransactionResponse loadReferences(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        RefTransactionResponse response = new RefTransactionResponse();
+
+        try {
+            // Lay danh sach du lieu Unit Info
+            CompletableFuture<UnitInfo> unitInfoF =
+                    CompletableFuture.supplyAsync(
+                            () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Unit Info", e);
+                        return new UnitInfo();
+                    });
+
+            // Lay danh sach du lieu Loai giao dich
+            CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
+                    CompletableFuture.supplyAsync(
+                            () -> loadTransactionTypeMap(context, idCollector.getTransCodes()),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Transaction Type: ", e);
+                        return Map.of();
+                    });
+
+            // Lay danh sach du lieu Item
+            Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
+            CompletableFuture<Map<Long, ItemDTO>> itemF =
+                    CompletableFuture.supplyAsync(
+                            () -> itemClient.getMapByIds(context, filterItemIds),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Item: ", e);
+                        return Map.of();
+                    });
+
+            // Lay danh sach du lieu Site
+            CompletableFuture<Map<Long, SiteDTO>> siteF =
+                    CompletableFuture.supplyAsync(
+                            () -> siteService.getMapByIds(context, idCollector.getSiteIds()),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Site: ", e);
+                        return Map.of();
+                    });
+
+            // Lay du lieu Item Warehouse
+            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
+                    ObjectUtils.isNotEmpty(idCollector.getWarehouseIds())
+                            ? CompletableFuture.supplyAsync(
+                            () -> warehouseService.getMapDTOByIds(
+                                    context,
+                                    idCollector.getWarehouseIds()
+                            ),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Warehouse: ", e);
+                        return Map.of();
+                    })
+                            : CompletableFuture.completedFuture(Map.of());
+
+            // Cho tat ca
+            CompletableFuture.allOf(unitInfoF, transactionTypeF, itemF, siteF, warehouseF).join();
+
+            // Result
+            response.setUnitInfo(unitInfoF.join());
+            response.setTransactionTypeDTOMap(transactionTypeF.join());
+            response.setItemDTOMap(itemF.join());
+            response.setSiteDTOMap(siteF.join());
+            response.setWarehouseDTOMap(warehouseF.join());
+
+            return response;
+        } catch (CompletionException e) {
+            throw new BusinessException("---> Failed to load reference data", e.getCause());
+        }
+    }
+
+    protected void enrichReferences(
+            RequestContext context,
+            List<InvHeaderDTO> headers,
+            IdCollector idCollector,
+            RefTransactionResponse response
+    ) {
+        // Mac dinh trong, child override khi can
+    }
+
+    protected Map<String, TransactionTypeDTO> loadTransactionTypeMap(
+            RequestContext context,
+            Set<String> transCodes
+    ) {
+        if (ObjectUtils.isEmpty(transCodes)) {
+            return Map.of();
+        }
+
+        TransactionTypeRequest request = TransactionTypeRequest.builder()
+                .transactionTypeCodes(transCodes)
+                .build();
+
+        List<TransactionTypeDTO> list = transactionTypeSharedService.getByCodes(
+                context.getCompanyId(),
+                context.getRequester(),
+                request
+        );
+
+        if (ObjectUtils.isEmpty(list)) {
+            return Map.of();
+        }
+
+        return list.stream()
+                .filter(dto -> ObjectUtils.isNotEmpty(dto.getCode()))
+                .collect(Collectors.toMap(
+                        TransactionTypeDTO::getCode,
+                        Function.identity(),
+                        (a, b) -> a // trùng code → lấy bản ghi đầu
+                ));
+    }
+
+    private void validateHeader(
+            InvHeaderDTO header,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        // Gan TransType
+        TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
+        header.setTransType(transactionTypeDTO.getType());
+        // Gan tien te
+        header.setCurrency(ObjectUtils.isNotEmpty(response.getUnitInfo()) ? response.getUnitInfo().getCode() : "VND");
+        header.setExchangeRate(1.0);
+
+        Long checkId = header.getId();
+        Long siteId = header.getSiteId();
+        String transCode = header.getTransCode();
+        Date transDate = header.getTransDate();
+        Date documentDate = header.getDocumentDate();
+        String currency = header.getCurrency();
+        String period = header.getPeriod();
+        String invoiceNo = header.getInvoiceNo();
+
+        if (ObjectUtils.isEmpty(transCode)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_code);
+            return;
+        }
+
+        if (ObjectUtils.isEmpty(transCode)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_code);
+            return;
+        }
+
+        String transactionType = transCode.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+
+        if (TransactionType.GI.name().equals(transactionType)
+                || TransactionType.GR.name().equals(transactionType)) {
+
+            if (ObjectUtils.isEmpty(siteId)) {
+                errors.addHeader(checkId, ValidationCode.inv_header_validate_required_site_id);
+            } else {
+                // Kiem tra site
+                if (ObjectUtils.isNotEmpty(response) && !response.getSiteDTOMap().containsKey(siteId)) {
+                    errors.addHeader(checkId, ValidationCode.inv_header_validate_not_found_site);
+                }
+            }
+        }
+
+        if (ObjectUtils.isEmpty(transDate)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_date);
+        }
+        if (ObjectUtils.isEmpty(documentDate)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_document_date);
+        }
+        if (ObjectUtils.isEmpty(currency)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_currency);
+        }
+        if (ObjectUtils.isEmpty(period)) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_period);
+        }
+        if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.toString().length() > 255) {
+            errors.addHeader(checkId, ValidationCode.inv_header_validate_max_length_invoice_no);
+        }
+    }
+
+    private void validateTransaction(
+            InvHeaderDTO header,
+            InvTransactionDTO transaction,
+            RefTransactionResponse response,
+            ImportErrors errors
+    ) {
+        Long checkId = transaction.getCheckId();
+        Long itemId = transaction.getItemId();
+        Long locationId = transaction.getLocationId();
+
+        if (ObjectUtils.isEmpty(transaction.getItemId())) {
+            errors.addTransaction(checkId, ValidationCode.inv_header_validate_required_item_id);
+        }
+        if (ObjectUtils.isEmpty(transaction.getSiteId())) {
+            errors.addTransaction(checkId, ValidationCode.inv_header_validate_required_site_id);
+        }
+
+        //  Kiem tra co phai Loai dieu chinh khong?
+        boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
+
+        if (!isAdjust && (ObjectUtils.isEmpty(transaction.getQuantity()) || transaction.getQuantity() <= 0)) {
+            errors.addTransaction(checkId, ValidationCode.transaction_validate_not_blank_quantity);
+        }
+
+        ItemDTO itemDTO = response.getItemDTOMap().get(itemId);
+        if (ObjectUtils.isEmpty(itemDTO.getId())) {
+            errors.addTransaction(checkId, ValidationCode.item_validate_not_found);
+            return;
+        }
+        if (Boolean.FALSE.equals(itemDTO.getStock())) {
+            errors.addTransaction(checkId, ValidationCode.item_validate_check_with_stock);
+            return;
+        }
+        transaction.setItemCode(itemDTO.getCode());
+
+        if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationCode())) {
+            WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
+            if (ObjectUtils.isNotEmpty(location)) {
+                String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                String locationCode = pathCode.isEmpty()
+                        ? location.getCode()
+                        : pathCode + "||" + location.getCode();
+                transaction.setLocationCode(locationCode);
+            }
+        }
+    }
+
+    protected void saveBatchAll(RequestContext context, RefTransactionResponse response) {
+        List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        List<InvHeaderDTO> invHeaderDTOs = new ArrayList<>(response.getInvHeaderDTOMap().values());
+
+        //
+        DataSource dataSource = null;
+        Connection connection = null;
+        try {
+            dataSource = getDataSource(context);
+            connection = DataSourceUtils.getConnection(dataSource);
+            connection.setAutoCommit(false);
+
+            // Luu du lieu Giao dich
+            invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+
+            // Luu du lieu Tai khoan
+            invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
+
+            // Luu du lieu Phieu
+            invHeaderCustomRepo.processSaveAll(connection, context, invHeaderDTOs);
+
+            // Luu du lieu khac
+            saveBatchOtherAll(connection, context, response);
+
+            connection.commit();
+        } catch (Exception e) {
+            log.error("---> {}.calculate() ---> Catch: {}", AbstractImportHandler.class.getSimpleName(), e.getMessage(), e);
+            throw new BusinessException("1997", e.getMessage());
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
+        }
+
+        // Luu InvHeader
+        invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getInvHeaderDTOMap().keySet());
+    }
+
+    protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
+        log.info("---> AbstractImportHandler.saveBatchOtherAll() ---> Init...");
+    }
+
+}
