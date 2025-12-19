@@ -241,15 +241,15 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/all")
+    @PostMapping("/all")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getAll(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param Status") @RequestParam(value = "status", defaultValue = "-1") Integer status
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAll(RequestContext.of(cid, uid), status));
+            return ResponseUtils.handlerSuccess(warehouseService.getAll(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

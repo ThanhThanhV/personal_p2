@@ -168,11 +168,13 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 )
                 FROM Warehouse wh
                 WHERE wh.companyId = :cid
+                  AND ('#' IN :types OR wh.type IN :types)
                   AND (-1 = :status OR wh.status = :status)
                 ORDER BY wh.createDate ASC
             """)
     Stream<WarehouseDTO> getAll(
             @Param("cid") Long cid,
+            @Param("types") Set<String> types,
             @Param("status") Integer status
     );
 

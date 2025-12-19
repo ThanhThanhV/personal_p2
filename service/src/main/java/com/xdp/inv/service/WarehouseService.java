@@ -213,8 +213,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<WarehouseDTO> getAll(RequestContext context, Integer status) {
-        return repo.getAll(context.getCompanyId(), status).toList();
+    public List<WarehouseDTO> getAll(RequestContext context, WarehouseSearch search) {
+        return repo.getAll(context.getCompanyId(), search.getTypes(), search.getStatus()).toList();
     }
 
     @Transactional(readOnly = true)

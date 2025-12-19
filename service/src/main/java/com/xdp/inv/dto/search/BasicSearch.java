@@ -73,6 +73,9 @@ public class BasicSearch {
 
     Set<String> itemTypes;
 
+    @Builder.Default
+    Set<String> types = DEFAULT_STRING_SET;
+
     public Set<Long> getIds() {
         if (ids == null) {
             return Set.of(-1L);
@@ -108,6 +111,14 @@ public class BasicSearch {
 
     public void setId(Long id) {
         this.id = ObjectUtils.isEmpty(id) ? DEFAULT_INT : id;
+    }
+
+    public void setStatus(Integer status) {
+        this.status = ObjectUtils.isEmpty(status) ? DEFAULT_INT : status;
+    }
+
+    public void setTypes(Set<String> types) {
+        this.types = ObjectUtils.isEmpty(types) ? DEFAULT_STRING_SET : types;
     }
 
 }
