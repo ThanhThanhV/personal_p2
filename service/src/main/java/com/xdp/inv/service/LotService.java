@@ -13,14 +13,14 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.inv.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -1064,6 +1064,33 @@ public class LotService {
             InvHeader invHeader,
             RefTransactionResponse refResponse
     ) {
+        return baseProcessUpdateLot(context, showError, infoMessages, invTransactionDTO, pricingMethod, baseQuantity, invHeader.getId(), invHeader.getTransCode(), refResponse);
+    }
+
+    public double processUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO invTransactionDTO,
+            String pricingMethod,
+            double baseQuantity,
+            InvHeaderDTO invHeader,
+            RefTransactionResponse refResponse
+    ) {
+        return baseProcessUpdateLot(context, showError, infoMessages, invTransactionDTO, pricingMethod, baseQuantity, invHeader.getId(), invHeader.getTransCode(), refResponse);
+    }
+
+    public double baseProcessUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            InvTransactionDTO invTransactionDTO,
+            String pricingMethod,
+            double baseQuantity,
+            Long headerId,
+            String transCode,
+            RefTransactionResponse refResponse
+    ) {
         double remainQuantity = baseQuantity;
 
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
@@ -1110,7 +1137,7 @@ public class LotService {
 
             remainQuantity -= deduct;
 
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransactionDTO, lot, deduct);
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, headerId, transCode, invTransactionDTO, lot, deduct);
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransactionDTO.setLotId(lot.getId());
@@ -1130,6 +1157,44 @@ public class LotService {
             double baseQuantity,
             String baseUnit,
             InvHeader invHeader,
+            InvTransactionDTO invTransactionDTO,
+            List<LotMasterDTO> inputLotMasterDTOs,
+            RefTransactionResponse refResponse
+    ) {
+        baseProcessUpdateLot(
+                context, showError, infoMessages, baseQuantity, baseUnit,
+                invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
+                invTransactionDTO, inputLotMasterDTOs, refResponse
+        );
+    }
+
+    public void processUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            double baseQuantity,
+            String baseUnit,
+            InvHeaderDTO invHeader,
+            InvTransactionDTO invTransactionDTO,
+            List<LotMasterDTO> inputLotMasterDTOs,
+            RefTransactionResponse refResponse
+    ) {
+        baseProcessUpdateLot(
+                context, showError, infoMessages, baseQuantity, baseUnit,
+                invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
+                invTransactionDTO, inputLotMasterDTOs, refResponse
+        );
+    }
+
+    public void baseProcessUpdateLot(
+            RequestContext context,
+            boolean showError,
+            Map<Long, List<InfoMessageDTO>> infoMessages,
+            double baseQuantity,
+            String baseUnit,
+            Long headerId,
+            String transCode,
+            String transaction,
             InvTransactionDTO invTransactionDTO,
             List<LotMasterDTO> inputLotMasterDTOs,
             RefTransactionResponse refResponse
@@ -1175,7 +1240,7 @@ public class LotService {
 
             // Kiem tra loai dieu chinh
             Optional<ApplicationConstants.AdjustmentType> optAdjustType =
-                    ApplicationConstants.AdjustmentType.fromCode(invHeader.getTransaction());
+                    ApplicationConstants.AdjustmentType.fromCode(transaction);
 
             // Neu co AdjustType va la ADJ_IN → increase = true
             boolean increase = optAdjustType
@@ -1197,7 +1262,7 @@ public class LotService {
             }
 
             LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
-                    context, invHeader.getId(), invHeader.getTransCode(),
+                    context, headerId, transCode,
                     invTransactionDTO, currentDTO, lotMasterDTO.getQuantity()
             );
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);

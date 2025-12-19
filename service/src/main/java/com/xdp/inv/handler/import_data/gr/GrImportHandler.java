@@ -2,6 +2,7 @@ package com.xdp.inv.handler.import_data.gr;
 
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
+import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -31,7 +32,12 @@ public class GrImportHandler extends AbstractImportHandler {
     }
 
     @Override
-    protected void processBusinessTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transaction, RefTransactionResponse response) {
+    protected void processBusinessTransaction(RequestContext context,
+                                              InvHeaderDTO header,
+                                              InvTransactionDTO transaction,
+                                              RefTransactionResponse response,
+                                              ImportErrors errors
+    ) {
         // Xu ly tai khoan
         invAccountingService.processInvAccounting(context, header, transaction, response);
 
@@ -47,9 +53,9 @@ public class GrImportHandler extends AbstractImportHandler {
             RefTransactionResponse response
     ) {
         Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(idCollector.getLocationIds())
-                ? warehouseService
-                .findWarehouseByIds(context, idCollector.getLocationIds())
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                ? new ConcurrentHashMap<>(
+                warehouseService.findWarehouseByIds(context, idCollector.getLocationIds())
+                        .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity())))
                 : new HashMap<>();
 
         Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
@@ -74,7 +80,7 @@ public class GrImportHandler extends AbstractImportHandler {
         // Lay du lieu Warehouse
         if (ObjectUtils.isNotEmpty(warehouseIds)) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-            response.setWarehouseDTOMap(warehouseDTOMap);
+            response.setWarehouseDTOMap(new ConcurrentHashMap<>(warehouseDTOMap));
         } else {
             response.setWarehouseDTOMap(Map.of());
         }
