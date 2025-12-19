@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
@@ -48,7 +49,17 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                   AND (CAST(:toDate AS timestamp) IS NULL OR stat.toDate <= :toDate)
                   AND (-1 = :siteId OR stat.siteId = :siteId)
                   AND (-1 = :warehouseId OR stat.warehouseId = :warehouseId)
+                  AND ('#' IN :creators OR stat.createBy IN :creators)
                   AND (-1 = :status OR stat.status = :status)
+                  AND (-1 IN :taskStatuses OR
+                    EXISTS (
+                        SELECT 1 FROM WorkflowActivity wa
+                        INNER JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            AND wt.status IN (:taskStatuses)
+                        WHERE wa.companyId = :cid
+                            AND wa.workflowProcessInstanceId = stat.processInstanceId
+                    )
+                )
                 ORDER BY stat.createDate DESC
             """)
     Page<InvAuditResponse> search(
@@ -59,7 +70,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("period") String period,
             @Param("fromDate") Date fromDate,
             @Param("toDate") Date toDate,
+            @Param("creators") Set<String> creators,
             @Param("status") Integer status,
+            @Param("taskStatuses") Set<Integer> taskStatuses,
             Pageable pageable
     );
 
