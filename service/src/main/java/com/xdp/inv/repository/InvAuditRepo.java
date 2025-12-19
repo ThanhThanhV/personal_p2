@@ -42,7 +42,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     stat.modifiedDate AS modifiedDate
                 FROM InvAudit stat
                 LEFT JOIN Involve i ON i.entityId = stat.id AND i.role = 'admin'
-                WHERE stat.companyId = :companyId
+                WHERE stat.companyId = :cid
                   AND ('#' = :code OR stat.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))
                   AND (CAST(:fromDate AS timestamp) IS NULL OR stat.fromDate >= :fromDate)
@@ -63,7 +63,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                 ORDER BY stat.createDate DESC
             """)
     Page<InvAuditResponse> search(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
