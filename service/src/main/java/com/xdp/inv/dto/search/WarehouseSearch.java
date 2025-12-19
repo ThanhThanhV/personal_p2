@@ -1,28 +1,27 @@
 package com.xdp.inv.dto.search;
 
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Set;
 import java.util.stream.Collectors;
 
 @EqualsAndHashCode(callSuper = true)
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseSearch extends BasicSearch {
 
-    @Builder.Default
-    private Set<String> types = Set.of("#");
-
-    private Long siteId;
+    Long siteId;
 
     public String buildKey(Long cid) {
-        String typeString = (ObjectUtils.isEmpty(types))
+        String typeString = (ObjectUtils.isEmpty(getTypes()))
                 ? "ALL"
-                : types.stream().map(String::valueOf).collect(Collectors.joining(","));
+                : getTypes().stream().map(String::valueOf).collect(Collectors.joining(","));
 
         return String.format("cid=%s|siteId=%s|id=%s|types=%s|status=%s|keyword=%s",
                 cid,
