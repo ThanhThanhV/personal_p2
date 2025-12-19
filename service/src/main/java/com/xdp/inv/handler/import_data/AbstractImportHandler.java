@@ -3,13 +3,11 @@ package com.xdp.inv.handler.import_data;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.InvHeaderService;
-import com.xdp.inv.service.SiteService;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -51,6 +49,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected InvHeaderRepo invHeaderRepo;
 
     @Autowired
+    protected LotMasterRepo lotMasterRepo;
+
+    @Autowired
     protected InvHeaderCustomRepo invHeaderCustomRepo;
 
     @Autowired
@@ -66,10 +67,22 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected WarehouseService warehouseService;
 
     @Autowired
+    protected ItemWarehouseService itemWarehouseService;
+
+    @Autowired
     protected SiteService siteService;
 
     @Autowired
+    protected ItemSiteService itemSiteService;
+
+    @Autowired
+    protected LotService lotService;
+
+    @Autowired
     protected InvAccountingService invAccountingService;
+
+    @Autowired
+    protected ItemExchangeService itemExchangeService;
 
     @Autowired
     protected UnitSharedService unitSharedService;
@@ -131,7 +144,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Validate header
             validateHeader(header, response, errors);
 
-            if (errors.getHeader().containsKey(header.getCheckId())) {
+            if (errors.getHeaders().containsKey(header.getCheckId())) {
                 continue;
             }
 
@@ -150,7 +163,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 }
 
                 // Xu ly nghiep vu Giao dich
-                processBusinessTransaction(context, header, transaction, response);
+                processBusinessTransaction(context, header, transaction, response, errors);
             }
 
             successCount++;
@@ -160,7 +173,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
 
         if (errors.hasError()) {
-            return ImportResult.partial(successCount, errors);
+            return ImportResult.errors(successCount, errors);
         }
 
         // Luu du lieu
@@ -212,7 +225,13 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setNew(true);
     }
 
-    protected abstract void processBusinessTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO transactionDTO, RefTransactionResponse response);
+    protected abstract void processBusinessTransaction(
+            RequestContext context,
+            InvHeaderDTO header,
+            InvTransactionDTO transaction,
+            RefTransactionResponse response,
+            ImportErrors errors
+    );
 
     private IdCollector collectAllIds(List<InvHeaderDTO> headers) {
         IdCollector idCollector = new IdCollector();
@@ -382,12 +401,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
         String invoiceNo = header.getInvoiceNo();
 
         if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_code);
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
             return;
         }
 
         if (ObjectUtils.isEmpty(transCode)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_code);
+            errors.addHeader(checkId, "transCode", ValidationCode.inv_header_validate_required_trans_code);
             return;
         }
 
@@ -397,29 +416,29 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 || TransactionType.GR.name().equals(transactionType)) {
 
             if (ObjectUtils.isEmpty(siteId)) {
-                errors.addHeader(checkId, ValidationCode.inv_header_validate_required_site_id);
+                errors.addHeader(checkId, "site", ValidationCode.inv_header_validate_required_site_id);
             } else {
                 // Kiem tra site
                 if (ObjectUtils.isNotEmpty(response) && !response.getSiteDTOMap().containsKey(siteId)) {
-                    errors.addHeader(checkId, ValidationCode.inv_header_validate_not_found_site);
+                    errors.addHeader(checkId, "site", ValidationCode.inv_header_validate_not_found_site);
                 }
             }
         }
 
         if (ObjectUtils.isEmpty(transDate)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_trans_date);
+            errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
         }
         if (ObjectUtils.isEmpty(documentDate)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_document_date);
+            errors.addHeader(checkId, "documentDate", ValidationCode.inv_header_validate_required_document_date);
         }
         if (ObjectUtils.isEmpty(currency)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_currency);
+            errors.addHeader(checkId, "currency", ValidationCode.inv_header_validate_required_currency);
         }
         if (ObjectUtils.isEmpty(period)) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_required_period);
+            errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_required_period);
         }
-        if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.toString().length() > 255) {
-            errors.addHeader(checkId, ValidationCode.inv_header_validate_max_length_invoice_no);
+        if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.length() > 255) {
+            errors.addHeader(checkId, "invoiceNo", ValidationCode.inv_header_validate_max_length_invoice_no);
         }
     }
 
@@ -434,29 +453,31 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Long locationId = transaction.getLocationId();
 
         if (ObjectUtils.isEmpty(transaction.getItemId())) {
-            errors.addTransaction(checkId, ValidationCode.inv_header_validate_required_item_id);
+            errors.addTransaction(checkId, "item", ValidationCode.inv_header_validate_required_item_id);
         }
         if (ObjectUtils.isEmpty(transaction.getSiteId())) {
-            errors.addTransaction(checkId, ValidationCode.inv_header_validate_required_site_id);
+            errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_id);
         }
 
         //  Kiem tra co phai Loai dieu chinh khong?
         boolean isAdjust = header.getTransaction().contains(ApplicationConstants.TransactionType.ADJ.getValue());
 
         if (!isAdjust && (ObjectUtils.isEmpty(transaction.getQuantity()) || transaction.getQuantity() <= 0)) {
-            errors.addTransaction(checkId, ValidationCode.transaction_validate_not_blank_quantity);
+            errors.addTransaction(checkId, "quantity", ValidationCode.transaction_validate_not_blank_quantity);
         }
 
         ItemDTO itemDTO = response.getItemDTOMap().get(itemId);
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
-            errors.addTransaction(checkId, ValidationCode.item_validate_not_found);
+            errors.addTransaction(checkId, "item", ValidationCode.item_validate_not_found);
             return;
         }
         if (Boolean.FALSE.equals(itemDTO.getStock())) {
-            errors.addTransaction(checkId, ValidationCode.item_validate_check_with_stock);
+            errors.addTransaction(checkId, "item", ValidationCode.item_validate_check_with_stock);
             return;
         }
         transaction.setItemCode(itemDTO.getCode());
+        transaction.setPricingMethod(itemDTO.getPricingMethod());
+        transaction.setUnitBase(itemDTO.getUnit());
 
         if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationCode())) {
             WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);

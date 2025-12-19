@@ -23,7 +23,7 @@ public class ImportResult {
         return new ImportResult(true, count, null);
     }
 
-    public static ImportResult partial(int count, ImportErrors errors) {
+    public static ImportResult errors(int count, ImportErrors errors) {
         return new ImportResult(false, count, errors);
     }
 
