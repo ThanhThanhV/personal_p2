@@ -40,9 +40,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' IN :transactions OR ih.transaction IN :transactions)
                 AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
-                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
-                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
+                AND ('#' IN :creators OR ih.createBy IN :creators)
+                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND (-1 IN :taskStatuses OR
+                    EXISTS (
+                        SELECT 1 FROM WorkflowActivity wa
+                        INNER JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            AND wt.status IN (:taskStatuses)
+                        WHERE wa.companyId = :cid
+                            AND wa.workflowProcessInstanceId = ih.processInstanceId
+                    )
+                )
             ORDER BY ih.createDate DESC
             """)
     Page<InvHeader> search(
@@ -50,11 +60,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("keyword") String keyword,
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
+            @Param("creators") Set<String> creators,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
+            @Param("taskStatuses") Set<Integer> taskStatuses,
             Pageable pageable
     );
 
@@ -70,9 +82,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
                 AND ('#' IN :transactions OR ih.transaction IN :transactions)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
+                AND ('#' IN :creators OR ih.createBy IN :creators)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND (-1 IN :taskStatuses OR
+                    EXISTS (
+                        SELECT 1 FROM WorkflowActivity wa
+                        INNER JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            AND wt.status IN (:taskStatuses)
+                        WHERE wa.companyId = :cid
+                            AND wa.workflowProcessInstanceId = ih.processInstanceId
+                    )
+                )
             ORDER BY ih.documentDate DESC
             """)
     List<InvHeader> search(
@@ -80,11 +102,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("keyword") String keyword,
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
+            @Param("creators") Set<String> creators,
             @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
             @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
-            @Param("statuses") Set<Integer> statuses
+            @Param("statuses") Set<Integer> statuses,
+            @Param("taskStatuses") Set<Integer> taskStatuses
     );
 
     @Query("""

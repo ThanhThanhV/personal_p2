@@ -211,10 +211,10 @@ public class InvHeaderService {
         InvHeaderSearch.setDefaultData(search);
         return repo.search(
                 context.getCompanyId(), search.getKeyword(),
-                search.getTransactions(), search.getTranTypes(),
+                search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                pageable
+                search.getTaskStatuses(), pageable
         );
     }
 
@@ -491,9 +491,10 @@ public class InvHeaderService {
         } else {
             invHeaders = repo.search(
                     context.getCompanyId(), search.getKeyword(),
-                    search.getTransactions(), search.getTranTypes(),
+                    search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
+                    search.getTaskStatuses()
             );
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
