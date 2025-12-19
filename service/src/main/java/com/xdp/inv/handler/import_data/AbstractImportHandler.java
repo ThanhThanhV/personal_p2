@@ -2,6 +2,7 @@ package com.xdp.inv.handler.import_data;
 
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
+import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
@@ -25,6 +26,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -119,6 +121,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return null;
     }
 
+    public static JsonObject getPeriod(RequestContext context, Date date) throws Exception {
+        return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(context, date);
+    }
+
     public RefTransactionResponse initData(RequestContext context, List<InvHeaderDTO> headers) {
         // 1. Lay du lieu
         IdCollector idCollector = collectAllIds(headers);
@@ -142,7 +148,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         for (InvHeaderDTO header : headers) {
             // Validate header
-            validateHeader(header, response, errors);
+            try {
+                validateHeader(context, header, response, errors);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
 
             if (errors.getHeaders().containsKey(header.getCheckId())) {
                 continue;
@@ -380,13 +390,15 @@ public abstract class AbstractImportHandler implements ImportHandler {
     }
 
     private void validateHeader(
+            RequestContext context,
             InvHeaderDTO header,
             RefTransactionResponse response,
             ImportErrors errors
-    ) {
+    ) throws Exception {
         // Gan TransType
         TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
         header.setTransType(transactionTypeDTO.getType());
+
         // Gan tien te
         header.setCurrency(ObjectUtils.isNotEmpty(response.getUnitInfo()) ? response.getUnitInfo().getCode() : "VND");
         header.setExchangeRate(1.0);
@@ -397,7 +409,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Date transDate = header.getTransDate();
         Date documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
-        String period = header.getPeriod();
         String invoiceNo = header.getInvoiceNo();
 
         if (ObjectUtils.isEmpty(transCode)) {
@@ -427,6 +438,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         if (ObjectUtils.isEmpty(transDate)) {
             errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
+        } else {
+            // Gan ky hach toan
+            JsonObject period = getPeriod(context, header.getTransDate());
+            String periodCode = period.getString("code");
+            header.setPeriod(periodCode);
         }
         if (ObjectUtils.isEmpty(documentDate)) {
             errors.addHeader(checkId, "documentDate", ValidationCode.inv_header_validate_required_document_date);
@@ -434,7 +450,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         if (ObjectUtils.isEmpty(currency)) {
             errors.addHeader(checkId, "currency", ValidationCode.inv_header_validate_required_currency);
         }
-        if (ObjectUtils.isEmpty(period)) {
+        if (ObjectUtils.isEmpty(header.getPeriod())) {
             errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_required_period);
         }
         if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.length() > 255) {
