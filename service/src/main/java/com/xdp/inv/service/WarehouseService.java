@@ -213,6 +213,11 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
+    public List<WarehouseDTO> getAll(RequestContext context, Integer status) {
+        return repo.getAll(context.getCompanyId(), status).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<Warehouse> getAllBySiteId(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
         return repo.findByCompanyIdAndSiteId(context.getCompanyId(), siteId, search.getKeyword(), search.getStatus(), pageable);
     }
