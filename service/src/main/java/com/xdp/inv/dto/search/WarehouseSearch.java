@@ -19,13 +19,6 @@ public class WarehouseSearch extends BasicSearch {
 
     private Long siteId;
 
-    public Set<String> setTypes(Set<String> types) {
-        if (ObjectUtils.isEmpty(types)) {
-            this.types = Set.of("#");
-        }
-        return this.types;
-    }
-
     public String buildKey(Long cid) {
         String typeString = (ObjectUtils.isEmpty(types))
                 ? "ALL"
