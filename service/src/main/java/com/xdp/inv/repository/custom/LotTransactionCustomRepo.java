@@ -7,6 +7,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -311,7 +312,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(24, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(24, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, \n");

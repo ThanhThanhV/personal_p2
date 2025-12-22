@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.ItemSiteRepo;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import lombok.RequiredArgsConstructor;

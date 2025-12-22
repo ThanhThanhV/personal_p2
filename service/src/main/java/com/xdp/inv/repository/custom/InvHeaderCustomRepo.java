@@ -4,7 +4,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;

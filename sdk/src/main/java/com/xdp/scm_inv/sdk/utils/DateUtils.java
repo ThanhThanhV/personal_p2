@@ -1,4 +1,4 @@
-package com.xdp.inv.utils;
+package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.utils.DateUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -71,7 +71,7 @@ public class DateUtils extends DateUtil {
 
     public static String getWeek(LocalDate date, WeekFields weekFields) {
         int weekOfYear = date.get(weekFields.weekOfWeekBasedYear());
-        // Lấy năm của tuần (quan trọng cho các tuần đầu/cuối năm)
+        // Lay nam cua tuan (quan trong cho cac tuan dau/cuoi nam)
         int yearOfWeek = date.get(weekFields.weekBasedYear());
         return String.format("%d-W%02d", yearOfWeek, weekOfYear);
     }

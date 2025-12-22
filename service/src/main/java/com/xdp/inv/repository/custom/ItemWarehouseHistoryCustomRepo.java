@@ -3,6 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -30,7 +31,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(15, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(15, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, warehouse_id, site_id, item_id, unit, available, on_hand, allocated) \n");

@@ -1,6 +1,5 @@
-package com.xdp.inv.utils;
+package com.xdp.scm_inv.sdk.utils;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Arrays;
