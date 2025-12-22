@@ -2,6 +2,7 @@ package com.xdp.inv.utils;
 
 import com.xdp.lib.utils.DateUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.time.*;
 import java.time.format.DateTimeFormatter;
@@ -9,6 +10,8 @@ import java.time.temporal.TemporalAdjuster;
 import java.time.temporal.WeekFields;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 public class DateUtils extends DateUtil {
@@ -16,6 +19,8 @@ public class DateUtils extends DateUtil {
     public static final WeekFields DEFAULT_WEEK_FIELDS = WeekFields.ISO;
     public static final String PATTERN_DATE_FORMAT = "dd/MM/yyyy HH:mm:ss";
     public final static String PATTERN_DATE_FORMAT_DMY = "dd-MM-yyyy";
+    private static final DateTimeFormatter DATE_FORMATTER =
+            DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     public static LocalDateTime convertToLocalDateTime(String dateTimeString) {
         if (dateTimeString == null || dateTimeString.isEmpty()) {
@@ -81,5 +86,18 @@ public class DateUtils extends DateUtil {
         return calendar.getTime();
     }
 
+    public static List<String> formatDates(List<Date> dates) {
+        if (ObjectUtils.isEmpty(dates)) {
+            return List.of();
+        }
+
+        return dates.stream()
+                .filter(Objects::nonNull)
+                .map(date -> date.toInstant()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                        .format(DATE_FORMATTER))
+                .toList();
+    }
 
 }
