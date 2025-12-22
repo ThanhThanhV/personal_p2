@@ -7,7 +7,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
+import com.xdp.inv.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;

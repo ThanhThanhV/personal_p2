@@ -7,7 +7,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 

@@ -1,5 +1,6 @@
-package com.xdp.scm_inv.sdk.dto.response;
+package com.xdp.inv.dto.response;
 
+import com.xdp.inv.dto.erp.PeriodDTO;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -8,6 +9,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.time.Period;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -63,15 +65,19 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<String, BaseTransactionDTO> baseTransactionDTOMap = new ConcurrentHashMap<>();
 
+    // Du lieu map cua Ky ngan sach
+    @Builder.Default
+    Map<String, PeriodDTO> periodDTOMap = new ConcurrentHashMap<>();
+
     // Map code → itemId (Phuc vu quy doi ve cho GR)
-    @Builder.Default
-    Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
 
-    @Builder.Default
-    Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
 
-    @Builder.Default
-    Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<Long, Double> lotAvailableByMap = Collections.emptyMap();

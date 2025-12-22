@@ -2,17 +2,11 @@ package com.xdp.inv.handler.transaction.gr;
 
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.repository.InvAccountingRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.service.WarehouseService;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.tenant.TenantManager;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
@@ -21,7 +15,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
