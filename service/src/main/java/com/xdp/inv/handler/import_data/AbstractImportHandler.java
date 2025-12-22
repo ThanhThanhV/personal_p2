@@ -182,6 +182,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
                 // Xu ly nghiep vu Giao dich
                 processBusinessTransaction(context, header, transaction, response, errors);
+
+                // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
+                response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
             }
 
             successCount++;

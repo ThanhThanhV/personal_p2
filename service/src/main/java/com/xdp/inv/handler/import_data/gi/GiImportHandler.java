@@ -81,9 +81,6 @@ public class GiImportHandler extends AbstractImportHandler {
 
         // Build du lieu tai khoan
         invAccountingService.buildInvAccounting(context, header, transaction, itemDTO, transCoaDTO, response.getInvAccountingDTOs());
-
-        // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
-        response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
     }
 
     @Override
