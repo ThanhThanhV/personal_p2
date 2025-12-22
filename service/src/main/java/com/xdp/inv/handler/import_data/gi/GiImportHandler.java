@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.import_data.gi;
 
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;

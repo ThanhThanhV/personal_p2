@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.sync.gr;
 
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;

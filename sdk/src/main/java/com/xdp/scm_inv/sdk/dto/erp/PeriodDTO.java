@@ -1,9 +1,12 @@
-package com.xdp.inv.dto.erp;
+package com.xdp.scm_inv.sdk.dto.erp;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.md.sdk.dto.BaseDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.util.Date;
 
 @Getter
 @Setter
@@ -13,10 +16,26 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class CheckPeriodDTO {
+public class PeriodDTO extends BaseDTO {
 
-    String date;
+    Long id;
+
+    String code;
+
+    Long companyId;
+
+    Date date;
+
+    Date startDate;
+
+    Date endDate;
 
     boolean open;
+
+    Long fiscalYearId;
+
+    Integer periodType;
+
+    Integer periodNumber;
 
 }

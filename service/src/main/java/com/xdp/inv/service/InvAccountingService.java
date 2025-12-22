@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.erp.AccountRefDTO;
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;

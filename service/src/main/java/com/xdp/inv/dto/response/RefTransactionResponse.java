@@ -1,7 +1,7 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.inv.dto.erp.CheckPeriodDTO;
-import com.xdp.inv.dto.erp.PeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;

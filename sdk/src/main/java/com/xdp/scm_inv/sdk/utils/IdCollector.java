@@ -29,7 +29,7 @@ public class IdCollector {
 
     final Set<String> transCodes = ConcurrentHashMap.newKeySet();
 
-    final List<Date> transDates = new CopyOnWriteArrayList<>();
+    final List<Date> dates = new CopyOnWriteArrayList<>();
 
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
@@ -63,8 +63,8 @@ public class IdCollector {
         if (ObjectUtils.isNotEmpty(transCode)) transCodes.add(transCode);
     }
 
-    public void addTransDate(Date transDate) {
-        if (ObjectUtils.isNotEmpty(transDate)) transDates.add(transDate);
+    public void addDate(Date date) {
+        if (ObjectUtils.isNotEmpty(date)) dates.add(date);
     }
 
 }

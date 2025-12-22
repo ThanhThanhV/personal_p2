@@ -1,7 +1,7 @@
 package com.xdp.inv.handler.import_data;
 
-import com.xdp.inv.dto.erp.CheckPeriodDTO;
-import com.xdp.inv.dto.erp.PeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
@@ -263,7 +263,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     header.setCheckId(header.getId());
                     idCollector.addSiteId(header.getSiteId());
                     idCollector.addTransCode(header.getTransCode());
-                    idCollector.addTransDate(header.getTransDate());
+                    idCollector.addDate(header.getTransDate());
 
                     for (InvTransactionDTO transaction : header.getTransactions()) {
                         idCollector.addLocationId(transaction.getLocationId());
@@ -303,7 +303,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Lay danh sach du lieu Ky ngan sach
             CompletableFuture<Map<String, PeriodDTO>> periodF =
                     CompletableFuture.supplyAsync(
-                            () -> executeErpMdService.getPeriodByMap(context, idCollector.getTransDates()),
+                            () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
                             IO_POOL
                     ).exceptionally(e -> {
                         log.error("---> Error fetching Period: ", e);
@@ -313,7 +313,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Lay danh sach du lieu check Dong mo Ky ngan sach
             CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
                     CompletableFuture.supplyAsync(
-                            () -> executeErpMdService.getCheckPeriodByMap(context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getTransDates()),
+                            () -> executeErpMdService.getCheckPeriodByMap(
+                                    context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
+                            ),
                             IO_POOL
                     ).exceptionally(e -> {
                         log.error("---> Error fetching Check Period: ", e);

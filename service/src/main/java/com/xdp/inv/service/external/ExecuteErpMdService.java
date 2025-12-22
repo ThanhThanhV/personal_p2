@@ -1,8 +1,8 @@
 package com.xdp.inv.service.external;
 
-import com.xdp.inv.dto.erp.CheckPeriodDTO;
-import com.xdp.inv.dto.erp.PeriodDTO;
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
