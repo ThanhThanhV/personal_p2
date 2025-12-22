@@ -9,6 +9,8 @@ import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.service.*;
+import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -85,6 +87,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected ItemExchangeService itemExchangeService;
+
+    @Autowired
+    protected SupportService supportService;
+
+    @Autowired
+    protected ExecuteErpMdService executeErpMdService;
 
     @Autowired
     protected UnitSharedService unitSharedService;
@@ -177,9 +185,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             }
 
             successCount++;
-
-            // Gan du lieu Header
-            response.getInvHeaderDTOMap().put(header.getId(), header);
+            response.getHeaderIds().add(header.getId());
         }
 
         if (errors.hasError()) {
@@ -187,7 +193,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
 
         // Luu du lieu
-        saveBatchAll(context, response);
+        saveBatchAll(context, headers, response);
 
         return ImportResult.success(successCount);
     }
@@ -507,9 +513,8 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
     }
 
-    protected void saveBatchAll(RequestContext context, RefTransactionResponse response) {
+    protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
-        List<InvHeaderDTO> invHeaderDTOs = new ArrayList<>(response.getInvHeaderDTOMap().values());
 
         //
         DataSource dataSource = null;
@@ -526,7 +531,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
 
             // Luu du lieu Phieu
-            invHeaderCustomRepo.processSaveAll(connection, context, invHeaderDTOs);
+            invHeaderCustomRepo.processSaveAll(connection, context, headers);
 
             // Luu du lieu khac
             saveBatchOtherAll(connection, context, response);
@@ -540,7 +545,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
 
         // Luu InvHeader
-        invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getInvHeaderDTOMap().keySet());
+        invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
     }
 
     protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {

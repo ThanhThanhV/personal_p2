@@ -45,9 +45,6 @@ public class RefTransactionResponse {
     Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
-    Map<Long, InvHeaderDTO> invHeaderDTOMap = new ConcurrentHashMap<>();
-
-    @Builder.Default
     Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
@@ -87,6 +84,9 @@ public class RefTransactionResponse {
 
     @Builder.Default
     List<InvAccountingDTO> invAccountingDTOs = new CopyOnWriteArrayList<>();
+
+    @Builder.Default
+    Set<Long> headerIds = ConcurrentHashMap.newKeySet();
 
     @Builder.Default
     Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();

@@ -1,8 +1,8 @@
 package com.xdp.inv.handler.import_data.gi;
 
+import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
-import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
@@ -17,8 +17,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Slf4j
 @Component
@@ -76,8 +74,13 @@ public class GiImportHandler extends AbstractImportHandler {
             return;
         }
 
-        // Xu ly tai khoan
-        invAccountingService.processInvAccounting(context, header, transaction, response);
+        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemId());
+
+        // Lay du lieu tai khoan
+        TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
+
+        // Build du lieu tai khoan
+        invAccountingService.buildInvAccounting(context, header, transaction, itemDTO, transCoaDTO, response.getInvAccountingDTOs());
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         response.getInvTransactionDTOMap().put(transaction.getId(), transaction);
