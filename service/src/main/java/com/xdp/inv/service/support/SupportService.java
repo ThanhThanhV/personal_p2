@@ -10,12 +10,13 @@ import com.xdp.md.sdk.MdServiceShare;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Slf4j
 @Service
@@ -66,6 +67,74 @@ public class SupportService {
                     e.getMessage()
             );
         }
+    }
+
+    public Map<Integer, String> generateCodeByMap(
+            RequestContext context,
+            ApplicationConstants.EntityType entityType,
+            Integer count
+    ) {
+        return generateCodeByMap(context, entityType, Collections.emptyMap(), count);
+    }
+
+    public Map<Integer, String> generateCodeByMap(
+            RequestContext context,
+            ApplicationConstants.EntityType entityType,
+            Map<String, Object> dataReplace,
+            Integer count
+    ) {
+        List<String> codes = generateCodes(context, entityType, dataReplace, count);
+
+        if (codes.size() != count) {
+            log.warn("---> Generated codes size [{}] not equal requested count [{}]", codes.size(), count);
+        }
+
+        return mapIndexByCode(codes);
+    }
+
+    public List<String> generateCodes(
+            RequestContext context,
+            ApplicationConstants.EntityType entityType,
+            Map<String, Object> dataReplace,
+            Integer count
+    ) {
+        validateCount(count);
+
+        try {
+            List<String> codes = mdServiceShare.genCodesByRef(
+                    context.getCompanyId(), context.getRequester(),
+                    this.application, "autoCode", entityType.getValue(), count,
+                    new HashMap<>(), dataReplace, true
+            );
+            if (ObjectUtils.isEmpty(codes)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.not_found_config_generate_code);
+            }
+            return codes;
+        } catch (Exception e) {
+            log.error("---> SupportService.generateCodes() ---> Error generating code for entityType [{}]: {}", entityType, e.getMessage(), e);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.data_error_when_call_service,
+                    "[MD-Service]",
+                    e.getMessage()
+            );
+        }
+    }
+
+    private void validateCount(Integer count) {
+        if (count == null || count <= 0) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+    }
+
+    public Map<Integer, String> mapIndexByCode(List<String> codes) {
+        return IntStream.range(0, codes.size())
+                .boxed()
+                .collect(Collectors.toMap(
+                        i -> i + 1,
+                        codes::get,
+                        (a, b) -> a,
+                        LinkedHashMap::new
+                ));
     }
 
 }
