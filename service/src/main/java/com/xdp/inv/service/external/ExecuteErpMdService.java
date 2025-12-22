@@ -1,9 +1,11 @@
 package com.xdp.inv.service.external;
 
+import com.xdp.inv.dto.erp.CheckPeriodDTO;
 import com.xdp.inv.dto.erp.PeriodDTO;
 import com.xdp.inv.dto.erp.TransCoaDTO;
 import com.xdp.inv.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Service
@@ -53,7 +56,8 @@ public class ExecuteErpMdService extends AbstractExternalService {
     @Getter
     public enum MdContextPath {
         TRANSACTION_COA("TRANSACTION_COA", "/erp/trans-coa/list-trans-by-code/"),
-        PERIOD_BY_DATES("PERIOD_BY_DATES", "/erp/period/get-period-by-dates");
+        PERIOD_BY_DATES("PERIOD_BY_DATES", "/erp/period/get-period-by-dates"),
+        CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch");
 
         private final String key;
         private final String path;
@@ -145,6 +149,97 @@ public class ExecuteErpMdService extends AbstractExternalService {
         }
 
         return result;
+    }
+
+    public Map<String, CheckPeriodDTO> getCheckPeriodByMap(
+            RequestContext context,
+            String module,
+            List<Date> dates
+    ) {
+        if (ObjectUtils.isEmpty(dates)) {
+            return Map.of();
+        }
+
+        MdContextPath api = MdContextPath.CHECK_PERIOD_IS_OPEN_BATCH;
+        List<String> formatDates = DateUtils.formatDates(dates);
+
+        String url = UriComponentsBuilder
+                .fromHttpUrl(serviceBaseUrl())
+                .path(api.getPath())
+                .build()
+                .toUriString();
+
+        // 1. Prepare async calls
+        CompletableFuture<List<CheckPeriodDTO>> allFuture =
+                CompletableFuture.supplyAsync(() ->
+                        fetchPeriod(context, url,
+                                Math.toIntExact(ApplicationConstants.MODULE_ID.ALL.getValue()),
+                                formatDates)
+                );
+
+        final ApplicationConstants.MODULE_ID resolvedModule = resolveModule(module);
+
+        CompletableFuture<List<CheckPeriodDTO>> moduleFuture =
+                Objects.equals(resolvedModule, ApplicationConstants.MODULE_ID.ALL)
+                        ? CompletableFuture.completedFuture(List.of())
+                        : CompletableFuture.supplyAsync(() ->
+                        fetchPeriod(
+                                context,
+                                url,
+                                Math.toIntExact(resolvedModule.getValue()),
+                                formatDates
+                        )
+                );
+
+        // 2. Wait & merge
+        CompletableFuture.allOf(allFuture, moduleFuture).join();
+
+        Map<String, CheckPeriodDTO> result = new HashMap<>();
+
+        // merge ALL first
+        mergePeriodResult(result, allFuture.join());
+
+        // module override
+        mergePeriodResult(result, moduleFuture.join());
+
+        return result;
+    }
+
+    private ApplicationConstants.MODULE_ID resolveModule(String module) {
+        try {
+            return ApplicationConstants.MODULE_ID.valueOf(module);
+        } catch (Exception e) {
+            return ApplicationConstants.MODULE_ID.ALL;
+        }
+    }
+
+    private List<CheckPeriodDTO> fetchPeriod(
+            RequestContext context,
+            String url,
+            Integer moduleId,
+            List<String> dates
+    ) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("moduleId", moduleId);
+        payload.put("dates", dates);
+
+        return fetch(context, url, HttpMethod.POST, payload,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+    }
+
+    private void mergePeriodResult(
+            Map<String, CheckPeriodDTO> target,
+            List<CheckPeriodDTO> source
+    ) {
+        if (ObjectUtils.isEmpty(source)) {
+            return;
+        }
+
+        for (CheckPeriodDTO dto : source) {
+            target.put(dto.getDate(), dto);
+        }
     }
 
 }

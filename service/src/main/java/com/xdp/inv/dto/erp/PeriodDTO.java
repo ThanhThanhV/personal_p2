@@ -24,9 +24,13 @@ public class PeriodDTO extends BaseDTO {
 
     Long companyId;
 
+    Date date;
+
     Date startDate;
 
     Date endDate;
+
+    boolean open;
 
     Long fiscalYearId;
 
