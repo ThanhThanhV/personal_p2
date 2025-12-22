@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.inv.dto.erp.CheckPeriodDTO;
 import com.xdp.inv.dto.erp.PeriodDTO;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -9,7 +10,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.time.Period;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +68,9 @@ public class RefTransactionResponse {
     // Du lieu map cua Ky ngan sach
     @Builder.Default
     Map<String, PeriodDTO> periodDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, CheckPeriodDTO> checkPeriodDTOMap = new ConcurrentHashMap<>();
 
     // Map code → itemId (Phuc vu quy doi ve cho GR)
     // @Builder.Default
