@@ -1,4 +1,4 @@
-package com.xdp.scm_inv.sdk.dto.response;
+package com.xdp.inv.dto.response;
 
 import lombok.*;
 import lombok.experimental.FieldDefaults;

@@ -5,8 +5,11 @@ import lombok.Getter;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 @Getter
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -25,6 +28,8 @@ public class IdCollector {
     final Set<String> refCodes = ConcurrentHashMap.newKeySet();
 
     final Set<String> transCodes = ConcurrentHashMap.newKeySet();
+
+    final List<Date> dates = new CopyOnWriteArrayList<>();
 
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
@@ -56,6 +61,10 @@ public class IdCollector {
 
     public void addTransCode(String transCode) {
         if (ObjectUtils.isNotEmpty(transCode)) transCodes.add(transCode);
+    }
+
+    public void addDate(Date date) {
+        if (ObjectUtils.isNotEmpty(date)) dates.add(date);
     }
 
 }

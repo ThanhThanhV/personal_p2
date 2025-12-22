@@ -1,11 +1,11 @@
 package com.xdp.inv.handler.import_data.gi;
 
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;

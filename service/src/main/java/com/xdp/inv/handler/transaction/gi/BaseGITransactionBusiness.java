@@ -7,14 +7,14 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 

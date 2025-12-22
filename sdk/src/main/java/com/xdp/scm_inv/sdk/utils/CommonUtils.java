@@ -1,4 +1,4 @@
-package com.xdp.inv.utils;
+package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.dto.RequestContext;
 import lombok.extern.slf4j.Slf4j;

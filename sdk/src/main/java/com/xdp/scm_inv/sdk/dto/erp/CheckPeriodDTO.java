@@ -1,7 +1,6 @@
-package com.xdp.inv.dto.erp;
+package com.xdp.scm_inv.sdk.dto.erp;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.md.sdk.dto.BaseDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -14,22 +13,10 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class AccountRefDTO extends BaseDTO {
+public class CheckPeriodDTO {
 
-    Long id;
+    String date;
 
-    Long companyId;
-
-    Long transCoaId;
-
-    String refAccountIdText;
-
-    Long refAccountId;
-
-    Integer accountRefType;
-
-    String accountCode;
-
-    String accountName;
+    boolean open;
 
 }

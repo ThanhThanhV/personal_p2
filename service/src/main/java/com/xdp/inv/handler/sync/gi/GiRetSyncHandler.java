@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.sync.gi;
 
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;

@@ -1,61 +1,244 @@
 package com.xdp.inv.service.external;
 
-import com.xdp.inv.dto.erp.TransCoaDTO;
-import com.xdp.lib.dto.BaseResponse;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
-import java.util.List;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @Slf4j
 @Service
-public class ExecuteErpMdService {
+public class ExecuteErpMdService extends AbstractExternalService {
 
     @Value("${nspace.service.md.URL:nothing}")
-    public String MdServiceURL;
-
-    @Value("${nspace.service.md.headers:nothing}")
-    public String MdServiceHeaders;
+    private String baseUrl;
 
     @Value("${nspace.service.md.key:nothing}")
-    public String MdServiceKey;
+    private String serviceKey;
 
-    protected HttpHeaders createHeader(RequestContext context) {
-        final HttpHeaders headers = new HttpHeaders();
+    public ExecuteErpMdService(RedissonClient redissonClient) {
+        super(redissonClient);
+    }
+
+    @Override
+    protected String serviceName() {
+        return "MD-SERVICE";
+    }
+
+    @Override
+    protected String serviceBaseUrl() {
+        return baseUrl;
+    }
+
+    @Override
+    protected HttpHeaders buildHeaders(RequestContext context) {
+        HttpHeaders headers = new HttpHeaders();
         headers.set("cid", String.valueOf(context.getCompanyId()));
         headers.set("uid", context.getRequester());
-        headers.set("key", MdServiceKey);
+        headers.set("key", serviceKey);
         return headers;
     }
 
-    public TransCoaDTO getTransByCode(RequestContext context, String transCode) {
-        String URI = this.MdServiceURL + "/erp/trans-coa/list-trans-by-code/" + transCode;
-        try {
-            HttpHeaders headers = createHeader(context);
-            HttpEntity<?> request = new HttpEntity<>(headers);
+    @Getter
+    public enum MdContextPath {
+        TRANSACTION_COA("TRANSACTION_COA", "/erp/trans-coa/list-trans-by-code/"),
+        PERIOD_BY_DATES("PERIOD_BY_DATES", "/erp/period/get-period-by-dates"),
+        CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch");
 
-            RestTemplate restTemplate = new RestTemplate();
-            ParameterizedTypeReference<BaseResponse<List<TransCoaDTO>>> responseType = new ParameterizedTypeReference<>() {
-            };
-            var response = restTemplate.exchange(URI, HttpMethod.GET, request, responseType);
+        private final String key;
+        private final String path;
 
-            if (ObjectUtils.isEmpty(response.getBody()) || ObjectUtils.isEmpty(response.getBody().getData())) {
-                return null;
+        MdContextPath(String key, String path) {
+            this.key = key;
+            this.path = path;
+        }
+
+    }
+
+    public TransCoaDTO getTransByCode(
+            RequestContext context,
+            String transCode
+    ) {
+        if (ObjectUtils.isEmpty(transCode)) {
+            return null;
+        }
+
+        MdContextPath api = MdContextPath.TRANSACTION_COA;
+
+        // 1. cache
+        TransCoaDTO cached = getFromCache(context, api.getKey(), transCode);
+        if (cached != null) {
+            return cached;
+        }
+
+        // 2. build URL
+        String url = UriComponentsBuilder
+                .fromHttpUrl(serviceBaseUrl())
+                .path(api.getPath())
+                .pathSegment(transCode)
+                .build()
+                .toUriString();
+
+        // 3. fetch
+        List<TransCoaDTO> list = fetch(context, url, HttpMethod.GET, null,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+
+        if (ObjectUtils.isEmpty(list)) {
+            return null;
+        }
+
+        TransCoaDTO dto = list.getFirst();
+        putToCache(context, api.getKey(), transCode, dto);
+        return dto;
+    }
+
+    public Map<String, PeriodDTO> getPeriodByMap(RequestContext context, List<Date> dates) {
+        MdContextPath api = MdContextPath.PERIOD_BY_DATES;
+
+        List<String> formatDates = DateUtils.formatDates(dates);
+        Map<String, PeriodDTO> result = new HashMap<>();
+        List<String> missingDates = new ArrayList<>();
+
+        for (String date : formatDates) {
+            PeriodDTO cached = getFromCache(context, api.getKey(), date);
+
+            if (cached != null) {
+                result.put(date, cached);
+            } else {
+                missingDates.add(date);
             }
+        }
 
-            return response.getBody().getData().getFirst();
+        if (ObjectUtils.isNotEmpty(missingDates)) {
+            String url = UriComponentsBuilder
+                    .fromHttpUrl(serviceBaseUrl())
+                    .path(api.getPath())
+                    .build()
+                    .toUriString();
+
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("dates", missingDates);
+
+            Map<String, PeriodDTO> fetched = fetch(context, url, HttpMethod.POST, payload,
+                    new ParameterizedTypeReference<>() {
+                    }
+            );
+
+            if (ObjectUtils.isNotEmpty(fetched)) {
+                for (var e : fetched.entrySet()) {
+                    putToCache(context, api.getKey(), e.getKey(), e.getValue());
+                    result.put(e.getKey(), e.getValue());
+                }
+            }
+        }
+
+        return result;
+    }
+
+    public Map<String, CheckPeriodDTO> getCheckPeriodByMap(
+            RequestContext context,
+            String module,
+            List<Date> dates
+    ) {
+        if (ObjectUtils.isEmpty(dates)) {
+            return Map.of();
+        }
+
+        MdContextPath api = MdContextPath.CHECK_PERIOD_IS_OPEN_BATCH;
+        List<String> formatDates = DateUtils.formatDates(dates);
+
+        String url = UriComponentsBuilder
+                .fromHttpUrl(serviceBaseUrl())
+                .path(api.getPath())
+                .build()
+                .toUriString();
+
+        // 1. Prepare async calls
+        CompletableFuture<List<CheckPeriodDTO>> allFuture =
+                CompletableFuture.supplyAsync(() ->
+                        fetchPeriod(context, url,
+                                Math.toIntExact(ApplicationConstants.MODULE_ID.ALL.getValue()),
+                                formatDates)
+                );
+
+        final ApplicationConstants.MODULE_ID resolvedModule = resolveModule(module);
+
+        CompletableFuture<List<CheckPeriodDTO>> moduleFuture =
+                Objects.equals(resolvedModule, ApplicationConstants.MODULE_ID.ALL)
+                        ? CompletableFuture.completedFuture(List.of())
+                        : CompletableFuture.supplyAsync(() ->
+                        fetchPeriod(
+                                context,
+                                url,
+                                Math.toIntExact(resolvedModule.getValue()),
+                                formatDates
+                        )
+                );
+
+        // 2. Wait & merge
+        CompletableFuture.allOf(allFuture, moduleFuture).join();
+
+        Map<String, CheckPeriodDTO> result = new HashMap<>();
+
+        // merge ALL first
+        mergePeriodResult(result, allFuture.join());
+
+        // module override
+        mergePeriodResult(result, moduleFuture.join());
+
+        return result;
+    }
+
+    private ApplicationConstants.MODULE_ID resolveModule(String module) {
+        try {
+            return ApplicationConstants.MODULE_ID.valueOf(module);
         } catch (Exception e) {
-            log.error("---> MD-Service ---> Call API: [{}], Message Error: [{}]", URI, e.getMessage());
-            throw new BusinessException(e.getMessage(), e);
+            return ApplicationConstants.MODULE_ID.ALL;
+        }
+    }
+
+    private List<CheckPeriodDTO> fetchPeriod(
+            RequestContext context,
+            String url,
+            Integer moduleId,
+            List<String> dates
+    ) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("moduleId", moduleId);
+        payload.put("dates", dates);
+
+        return fetch(context, url, HttpMethod.POST, payload,
+                new ParameterizedTypeReference<>() {
+                }
+        );
+    }
+
+    private void mergePeriodResult(
+            Map<String, CheckPeriodDTO> target,
+            List<CheckPeriodDTO> source
+    ) {
+        if (ObjectUtils.isEmpty(source)) {
+            return;
+        }
+
+        for (CheckPeriodDTO dto : source) {
+            target.put(dto.getDate(), dto);
         }
     }
 

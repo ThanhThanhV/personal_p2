@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.erp.AccountRefDTO;
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
@@ -17,7 +17,7 @@ import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AccountType;
 import lombok.RequiredArgsConstructor;

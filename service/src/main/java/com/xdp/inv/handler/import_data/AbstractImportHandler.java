@@ -1,5 +1,8 @@
 package com.xdp.inv.handler.import_data;
 
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.integration.MasterDataService;
@@ -11,6 +14,7 @@ import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -23,7 +27,6 @@ import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -157,7 +160,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         for (InvHeaderDTO header : headers) {
             // Validate header
             try {
-                validateHeader(context, header, response, errors);
+                validateHeader(header, response, errors);
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -260,6 +263,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                     header.setCheckId(header.getId());
                     idCollector.addSiteId(header.getSiteId());
                     idCollector.addTransCode(header.getTransCode());
+                    idCollector.addDate(header.getTransDate());
 
                     for (InvTransactionDTO transaction : header.getTransactions()) {
                         idCollector.addLocationId(transaction.getLocationId());
@@ -292,8 +296,30 @@ public abstract class AbstractImportHandler implements ImportHandler {
                             () -> unitSharedService.getUnitBaseInfo(context.getCompanyId()),
                             IO_POOL
                     ).exceptionally(e -> {
-                        log.error("---> Error fetching Unit Info", e);
+                        log.error("---> Error fetching Unit Info: ", e);
                         return new UnitInfo();
+                    });
+
+            // Lay danh sach du lieu Ky ngan sach
+            CompletableFuture<Map<String, PeriodDTO>> periodF =
+                    CompletableFuture.supplyAsync(
+                            () -> executeErpMdService.getPeriodByMap(context, idCollector.getDates()),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Period: ", e);
+                        return Map.of();
+                    });
+
+            // Lay danh sach du lieu check Dong mo Ky ngan sach
+            CompletableFuture<Map<String, CheckPeriodDTO>> checkPeriodF =
+                    CompletableFuture.supplyAsync(
+                            () -> executeErpMdService.getCheckPeriodByMap(
+                                    context, ApplicationConstants.MODULE_ID.INV.name(), idCollector.getDates()
+                            ),
+                            IO_POOL
+                    ).exceptionally(e -> {
+                        log.error("---> Error fetching Check Period: ", e);
+                        return Map.of();
                     });
 
             // Lay danh sach du lieu Loai giao dich
@@ -343,10 +369,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                             : CompletableFuture.completedFuture(Map.of());
 
             // Cho tat ca
-            CompletableFuture.allOf(unitInfoF, transactionTypeF, itemF, siteF, warehouseF).join();
+            CompletableFuture.allOf(unitInfoF, periodF, checkPeriodF, transactionTypeF, itemF, siteF, warehouseF).join();
 
             // Result
             response.setUnitInfo(unitInfoF.join());
+            response.setPeriodDTOMap(periodF.join());
+            response.setCheckPeriodDTOMap(checkPeriodF.join());
             response.setTransactionTypeDTOMap(transactionTypeF.join());
             response.setItemDTOMap(itemF.join());
             response.setSiteDTOMap(siteF.join());
@@ -399,11 +427,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
     }
 
     private void validateHeader(
-            RequestContext context,
             InvHeaderDTO header,
             RefTransactionResponse response,
             ImportErrors errors
-    ) throws Exception {
+    ) {
         // Gan TransType
         TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
         header.setTransType(transactionTypeDTO.getType());
@@ -415,7 +442,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Long checkId = header.getId();
         Long siteId = header.getSiteId();
         String transCode = header.getTransCode();
-        Date transDate = header.getTransDate();
         Date documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
         String invoiceNo = header.getInvoiceNo();
@@ -445,14 +471,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             }
         }
 
-        if (ObjectUtils.isEmpty(transDate)) {
-            errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
-        } else {
-            // Gan ky hach toan
-            JsonObject period = getPeriod(context, header.getTransDate());
-            String periodCode = period.getString("code");
-            header.setPeriod(periodCode);
-        }
+        // Validate transDate
+        validateHeaderTransDate(header, checkId, response, errors);
+
         if (ObjectUtils.isEmpty(documentDate)) {
             errors.addHeader(checkId, "documentDate", ValidationCode.inv_header_validate_required_document_date);
         }
@@ -464,6 +485,37 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
         if (ObjectUtils.isNotEmpty(invoiceNo) && invoiceNo.length() > 255) {
             errors.addHeader(checkId, "invoiceNo", ValidationCode.inv_header_validate_max_length_invoice_no);
+        }
+    }
+
+    private void validateHeaderTransDate(InvHeaderDTO header,
+                                         Long checkId,
+                                         RefTransactionResponse response,
+                                         ImportErrors errors
+    ) {
+        Date transDate = header.getTransDate();
+
+        if (ObjectUtils.isEmpty(transDate)) {
+            errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);
+            return;
+        }
+
+        String formatDate = DateUtils.formatDate(transDate, DateUtils.PATTERN_DATE_FORMAT_DMY);
+
+        // 1. Gan ky hach toan
+        PeriodDTO periodDTO = response.getPeriodDTOMap().get(formatDate);
+        if (ObjectUtils.isEmpty(periodDTO) || ObjectUtils.isEmpty(periodDTO.getCode())) {
+            errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_period);
+        } else {
+            header.setPeriod(periodDTO.getCode());
+        }
+
+        // 2. Check dong / mo ky
+        CheckPeriodDTO checkPeriodDTO = response.getCheckPeriodDTOMap().get(formatDate);
+        if (ObjectUtils.isEmpty(checkPeriodDTO)) {
+            errors.addHeader(checkId, "period", ValidationCode.inv_header_validate_not_found_check_period);
+        } else if (!checkPeriodDTO.isOpen()) {
+            errors.addHeader(checkId, "period", ValidationCode.data_has_closed_period);
         }
     }
 
@@ -489,6 +541,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         if (!isAdjust && (ObjectUtils.isEmpty(transaction.getQuantity()) || transaction.getQuantity() <= 0)) {
             errors.addTransaction(checkId, "quantity", ValidationCode.transaction_validate_not_blank_quantity);
+        }
+
+        //  Kiem tra co phai nhap kho khong?
+        boolean isGr = header.getTransaction().contains(TransactionType.GR.getValue());
+        if (isGr && ObjectUtils.isEmpty(transaction.getUnitCost())) {
+            errors.addTransaction(checkId, "unitCost", ValidationCode.transaction_validate_not_blank_unit_cost);
         }
 
         ItemDTO itemDTO = response.getItemDTOMap().get(itemId);

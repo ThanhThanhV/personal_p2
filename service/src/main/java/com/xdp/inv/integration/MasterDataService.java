@@ -5,7 +5,7 @@ import com.xdp.inv.dto.md.CurrencyDto;
 import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.inv.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;

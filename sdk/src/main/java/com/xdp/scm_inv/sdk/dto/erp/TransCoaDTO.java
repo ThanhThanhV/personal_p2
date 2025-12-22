@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.erp;
+package com.xdp.scm_inv.sdk.dto.erp;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.md.sdk.dto.BaseDTO;
@@ -20,6 +20,8 @@ import java.util.List;
 public class TransCoaDTO extends BaseDTO {
 
     Long id;
+
+    String code;
 
     Long companyId;
 
