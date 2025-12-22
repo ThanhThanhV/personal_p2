@@ -21,6 +21,8 @@ public class TransCoaDTO extends BaseDTO {
 
     Long id;
 
+    String code;
+
     Long companyId;
 
     Long transactionTypeId;
