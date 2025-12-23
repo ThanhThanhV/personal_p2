@@ -89,7 +89,11 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
-                    trans.unit AS unit
+                    trans.unit AS unit,
+                    trans.coaId AS coaId,
+                    trans.sobId AS sobId,
+                    trans.debit AS debit,
+                    trans.credit AS credit
                 FROM InvTransaction trans
                 INNER JOIN Item i ON i.id = trans.itemId
                 WHERE i.companyId = :companyId
