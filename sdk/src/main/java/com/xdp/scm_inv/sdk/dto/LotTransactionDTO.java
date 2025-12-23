@@ -9,6 +9,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -57,6 +58,9 @@ public class LotTransactionDTO extends XDPBaseDTO {
     Double quantity;
 
     Double unitCost;
+
+    // Don gia tai thoi diem
+    Double unitCostAtTime;
 
     // So tien chenh lech (Kiem ke)
     BigDecimal differentAmount;
@@ -189,6 +193,12 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
                 .build();
+    }
+
+    public void updateTotalAmount() {
+        Double quantity = Optional.ofNullable(this.getQuantity()).orElse(0.0);
+        Double unitCost = Optional.ofNullable(this.getUnitCost()).orElse(0.0);
+        this.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
     }
 
 }

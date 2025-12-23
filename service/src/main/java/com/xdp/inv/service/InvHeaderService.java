@@ -169,7 +169,7 @@ public class InvHeaderService {
 
     @Transactional
     public void updateTotalAmountByLotTrans(RequestContext context, Long headerId) {
-        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId);
+        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId, "#", Set.of(-1L));
     }
 
     @Transactional

@@ -246,6 +246,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM {h-schema}lot_transaction
                 WHERE company_id = :cid
                   AND inv_header_id = :headerId
+                  AND ('#' = :refType OR ref_type = :refType)
+                  AND (-1 IN :ignoreIds OR id NOT IN (:ignoreIds))
                 GROUP BY inv_header_id
             )
             UPDATE {h-schema}inv_header h
@@ -256,6 +258,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
               AND h.id = :headerId
             """,
             nativeQuery = true)
-    void updateTotalAmountByLotTrans(@Param("cid") Long cid, @Param("headerId") Long headerId);
+    void updateTotalAmountByLotTrans(
+            @Param("cid") Long cid,
+            @Param("headerId") Long headerId,
+            @Param("refType") String refType,
+            @Param("ignoreIds") Set<Long> ignoreIds
+    );
 
 }

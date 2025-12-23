@@ -75,6 +75,9 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     Double unitCost;
 
+    // Don gia tai thoi diem
+    Double unitCostAtTime;
+
     String transCode;
 
     Date expiredDate;
