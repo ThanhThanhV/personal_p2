@@ -6,13 +6,13 @@ import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -294,8 +294,11 @@ public class GICalculationHandler
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Neu nguon la app scm_po_service thi check theo kieu khac
-        ApplicationConstants.Application app = ApplicationConstants.Application.fromValue(header.getApplication());
-        boolean checkApp = app == ApplicationConstants.Application.scm_po_service;
+        boolean checkApp = false;
+        if (ObjectUtils.isNotEmpty(header.getApplication())) {
+            ApplicationConstants.Application app = ApplicationConstants.Application.fromValue(header.getApplication());
+            checkApp = app == ApplicationConstants.Application.scm_po_service;
+        }
 
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
