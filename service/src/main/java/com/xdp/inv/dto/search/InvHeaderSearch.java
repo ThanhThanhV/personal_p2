@@ -4,7 +4,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.*;
+import java.util.Date;
+import java.util.Set;
 
 @Setter
 @Getter
@@ -60,9 +61,6 @@ public class InvHeaderSearch {
     Set<Integer> statuses = DEFAULT_INT_SET;
 
     @Builder.Default
-    Set<Integer> taskStatuses = DEFAULT_INT_SET;
-
-    @Builder.Default
     Set<String> creators = DEFAULT_STRING_SET;
 
     Set<Long> ids;
@@ -93,20 +91,6 @@ public class InvHeaderSearch {
 
     public void setStatusWork(Integer statusWork) {
         this.statusWork = ObjectUtils.isEmpty(statusWork) ? DEFAULT_INT : statusWork;
-        this.taskStatuses = Optional.ofNullable(statusWork)
-                .map(this::mapTaskStatus)
-                .orElseGet(() ->
-                        ObjectUtils.isNotEmpty(taskStatuses) ? taskStatuses : DEFAULT_INT_SET
-                );
-    }
-
-    private Set<Integer> mapTaskStatus(Integer statusWork) {
-        return switch (statusWork) {
-            case 1 -> Set.of(0);
-            case 2 -> Set.of(1, 3);
-            case -1 -> Collections.emptySet();
-            default -> Collections.emptySet();
-        };
     }
 
     public void setStatuses(Set<Integer> statuses) {
@@ -120,47 +104,6 @@ public class InvHeaderSearch {
     public static void setDefaultData(InvHeaderSearch search) {
         if (ObjectUtils.isEmpty(search)) {
             search = InvHeaderSearch.builder().build();
-        }
-
-        // keyword
-        if (ObjectUtils.isEmpty(search.getKeyword())) {
-            search.setKeyword(DEFAULT_STRING);
-        } else {
-            search.setKeyword(search.getKeyword().toLowerCase());
-        }
-
-        // transaction
-        if (ObjectUtils.isEmpty(search.getTransactions())) {
-            search.setTransactions(DEFAULT_STRING_SET);
-        } else {
-            search.setTransactions(search.getTransactions());
-        }
-
-        // transCode
-        if (ObjectUtils.isEmpty(search.getTransCode())) {
-            search.setTransCode(DEFAULT_STRING);
-        } else {
-            search.setTransCode(search.getTransCode().toUpperCase());
-        }
-
-        // tranTypes
-        if (ObjectUtils.isEmpty(search.getTranTypes())) {
-            search.setTranTypes(DEFAULT_STRING_SET);
-        }
-
-        // Creators
-        if (ObjectUtils.isEmpty(search.getCreators())) {
-            search.setCreators(DEFAULT_STRING_SET);
-        }
-
-        // statuses
-        if (ObjectUtils.isEmpty(search.getStatuses())) {
-            search.setStatuses(DEFAULT_INT_SET);
-        }
-
-        // status
-        if (ObjectUtils.isEmpty(search.getStatus())) {
-            search.setStatus(DEFAULT_INT);
         }
 
         // fromDocumentDate

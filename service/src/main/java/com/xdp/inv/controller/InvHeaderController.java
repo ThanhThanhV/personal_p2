@@ -128,6 +128,20 @@ public class InvHeaderController {
         }
     }
 
+    @GetMapping("/count-task")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> countTask(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Param Status") @RequestParam(value = "transaction") String transaction
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.countTask(RequestContext.of(cid, uid), transaction));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/start-request/{id}")
     @ActionMapping(action = Permission.UPDATE)
     public ResponseEntity<?> startRequest(
