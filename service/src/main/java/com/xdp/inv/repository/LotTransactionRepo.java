@@ -219,15 +219,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lot.available AS quantity,
                     la.unit AS unit,
                     item.pricingMethod AS pricingMethod,
-                    CASE
-                        WHEN item.pricingMethod = 'AVERAGE'
-                            AND ih.application = 'scm-po-service'
-                            AND ih.refCode IS NOT NULL
-                            THEN la.unitCostAtTime
-                        WHEN item.pricingMethod = 'AVERAGE'
-                            THEN COALESCE(is.averageCost, la.unitCostAtTime)
-                        ELSE la.unitCostAtTime
-                    END AS unitCost,
+                    la.unitCostAtTime AS unitCost,
                     la.quantity AS pick,
                     la.expiredDate AS expiredDate
                 FROM LotTransaction la
@@ -237,7 +229,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     LEFT JOIN ItemSite is
                         ON is.itemId = la.itemId
                         AND is.companyId = la.companyId
-                        AND ( :isCompany = TRUE OR is.siteId = la.siteId )
+                        AND (:isCompany = TRUE OR is.siteId = la.siteId)
                 WHERE la.companyId = :companyId
                   AND la.invTransactionId = :invTransactionId
                   AND la.itemId = :itemId
