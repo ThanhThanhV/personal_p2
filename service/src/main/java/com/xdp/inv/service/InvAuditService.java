@@ -15,12 +15,12 @@ import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -164,15 +164,8 @@ public class InvAuditService {
         );
     }
 
-    public Map<String, Long> countTask(RequestContext context) {
-        TaskCountResponse response = invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester());
-
-        return Map.of(
-                "countAll", response.getCountAll(),
-                "countPending", response.getCountPending(),
-                "countApproved", response.getCountApproved(),
-                "countRequest", response.getCountRequest()
-        );
+    public TaskCountResponse countTask(RequestContext context) {
+        return invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester());
     }
 
     /**

@@ -219,15 +219,8 @@ public class InvHeaderService {
         );
     }
 
-    public Map<String, Long> countTask(RequestContext context, String transaction) {
-        TaskCountResponse response = repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transaction);
-
-        return Map.of(
-                "countAll", response.getCountAll(),
-                "countPending", response.getCountPending(),
-                "countApproved", response.getCountApproved(),
-                "countRequest", response.getCountRequest()
-        );
+    public TaskCountResponse countTask(RequestContext context, String transaction) {
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transaction);
     }
 
     @Transactional
