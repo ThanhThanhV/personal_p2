@@ -157,7 +157,7 @@ public class InvAuditService {
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         return invAuditRepo.search(
-                context.getCompanyId(), search.getCode(),
+                context.getCompanyId(), context.getRequester(), search.getCode(),
                 search.getSiteId(), search.getWarehouseId(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable

@@ -69,6 +69,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             """)
     Page<InvAuditResponse> search(
             @Param("cid") Long cid,
+            @Param("uid") String uid,
             @Param("code") String code,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
