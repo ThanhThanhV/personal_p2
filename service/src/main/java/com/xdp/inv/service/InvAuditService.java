@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.ItemAuditDetail;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.model.*;
@@ -159,7 +160,18 @@ public class InvAuditService {
                 context.getCompanyId(), search.getCode(),
                 search.getSiteId(), search.getWarehouseId(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
-                search.getCreators(), search.getStatus(), search.getTaskStatuses(), pageable
+                search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
+        );
+    }
+
+    public Map<String, Long> countTask(RequestContext context) {
+        TaskCountResponse response = invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester());
+
+        return Map.of(
+                "countAll", response.getCountAll(),
+                "countPending", response.getCountPending(),
+                "countApproved", response.getCountApproved(),
+                "countRequest", response.getCountRequest()
         );
     }
 

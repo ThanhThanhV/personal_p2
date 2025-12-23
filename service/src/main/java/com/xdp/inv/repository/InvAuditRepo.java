@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.InvAuditResponse;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.InvAudit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,46 +22,50 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
      */
     @Query("""
                 SELECT DISTINCT
-                    stat.id AS id,
-                    stat.code AS code,
-                    stat.name AS name,
-                    stat.period AS period,
-                    stat.fromDate AS fromDate,
-                    stat.toDate AS toDate,
-                    stat.warehouseId AS warehouseId,
-                    stat.siteId AS siteId,
-                    stat.purpose AS purpose,
-                    stat.description AS description,
+                    ia.id AS id,
+                    ia.code AS code,
+                    ia.name AS name,
+                    ia.period AS period,
+                    ia.fromDate AS fromDate,
+                    ia.toDate AS toDate,
+                    ia.warehouseId AS warehouseId,
+                    ia.siteId AS siteId,
+                    ia.purpose AS purpose,
+                    ia.description AS description,
                     i.involveId AS involveId,
-                    stat.responsibleId AS responsibleId,
-                    stat.processInstanceId AS processInstanceId,
-                    stat.state AS state,
-                    stat.status AS status,
-                    stat.createBy AS createBy,
-                    stat.createDate AS createDate,
-                    stat.updateBy AS updateBy,
-                    stat.modifiedDate AS modifiedDate
-                FROM InvAudit stat
-                LEFT JOIN Involve i ON i.entityId = stat.id AND i.role = 'admin'
-                WHERE stat.companyId = :cid
-                  AND ('#' = :code OR stat.code LIKE CONCAT('%', :code, '%'))
-                  AND ('#' = :period OR stat.period LIKE CONCAT('%', :period, '%'))
-                  AND (CAST(:fromDate AS timestamp) IS NULL OR stat.fromDate >= :fromDate)
-                  AND (CAST(:toDate AS timestamp) IS NULL OR stat.toDate <= :toDate)
-                  AND (-1 = :siteId OR stat.siteId = :siteId)
-                  AND (-1 = :warehouseId OR stat.warehouseId = :warehouseId)
-                  AND ('#' IN :creators OR stat.createBy IN :creators)
-                  AND (-1 = :status OR stat.status = :status)
-                  AND (-1 IN :taskStatuses OR
-                    EXISTS (
-                        SELECT 1 FROM WorkflowActivity wa
-                        INNER JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            AND wt.status IN (:taskStatuses)
-                        WHERE wa.companyId = :cid
-                            AND wa.workflowProcessInstanceId = stat.processInstanceId
-                    )
-                )
-                ORDER BY stat.createDate DESC
+                    ia.responsibleId AS responsibleId,
+                    ia.processInstanceId AS processInstanceId,
+                    ia.state AS state,
+                    ia.status AS status,
+                    ia.createBy AS createBy,
+                    ia.createDate AS createDate,
+                    ia.updateBy AS updateBy,
+                    ia.modifiedDate AS modifiedDate
+                FROM InvAudit ia
+                LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
+                LEFT JOIN WorkflowActivity wa ON wa.companyId = :cid
+                   AND wa.workflowProcessInstanceId = ia.processInstanceId
+                LEFT JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                   AND wt.responsibleId = :uid
+                   AND (
+                        (:statusWork = 1 AND wt.status = 0)
+                     OR (:statusWork = 2 AND wt.status IN (1,3))
+                   )
+                WHERE ia.companyId = :cid
+                  AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
+                  AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
+                  AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
+                  AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
+                  AND (-1 = :siteId OR ia.siteId = :siteId)
+                  AND (-1 = :warehouseId OR ia.warehouseId = :warehouseId)
+                  AND ('#' IN :creators OR ia.createBy IN :creators)
+                  AND (-1 = :status OR ia.status = :status)
+                  AND (
+                    :statusWork = -1
+                    OR (:statusWork = 0 AND ia.createBy = :uid)
+                    OR (:statusWork IN (1,2) AND wt.id IS NOT NULL)
+                  )
+                ORDER BY ia.createDate DESC
             """)
     Page<InvAuditResponse> search(
             @Param("cid") Long cid,
@@ -72,8 +77,45 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("toDate") Date toDate,
             @Param("creators") Set<String> creators,
             @Param("status") Integer status,
-            @Param("taskStatuses") Set<Integer> taskStatuses,
+            @Param("statusWork") Integer statusWork,
             Pageable pageable
+    );
+
+    @Query("""
+                SELECT
+                    COUNT(ia.id) AS countAll,
+                    SUM(
+                        CASE WHEN EXISTS (
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ia.processInstanceId
+                                AND wt.responsibleId = :uid
+                                AND wt.status = 0
+                        ) THEN 1 ELSE 0 END
+                    ) AS countPending,
+                    SUM(
+                        CASE WHEN EXISTS (
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ia.processInstanceId
+                                AND wt.responsibleId = :uid
+                                AND wt.status IN (1, 3)
+                        ) THEN 1 ELSE 0 END
+                    ) AS countApproved,
+                    SUM(
+                        CASE WHEN ia.createBy = :uid THEN 1 ELSE 0 END
+                    ) AS countRequest
+
+                FROM InvAudit ia
+                WHERE ia.companyId = :cid
+            """)
+    TaskCountResponse countTaskSummary(
+            @Param("cid") Long cid,
+            @Param("uid") String uid
     );
 
     /**

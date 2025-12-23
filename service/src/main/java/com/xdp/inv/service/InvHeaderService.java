@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
@@ -210,11 +211,22 @@ public class InvHeaderService {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
         return repo.search(
-                context.getCompanyId(), search.getKeyword(),
+                context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                search.getTaskStatuses(), pageable
+                search.getStatusWork(), pageable
+        );
+    }
+
+    public Map<String, Long> countTask(RequestContext context, String transaction) {
+        TaskCountResponse response = repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transaction);
+
+        return Map.of(
+                "countAll", response.getCountAll(),
+                "countPending", response.getCountPending(),
+                "countApproved", response.getCountApproved(),
+                "countRequest", response.getCountRequest()
         );
     }
 
@@ -490,11 +502,11 @@ public class InvHeaderService {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
         } else {
             invHeaders = repo.search(
-                    context.getCompanyId(), search.getKeyword(),
+                    context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                    search.getTaskStatuses()
+                    search.getStatusWork()
             );
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());

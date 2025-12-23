@@ -77,6 +77,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.id AS id,
                     trans.refId AS refId,
                     trans.refCode AS refCode,
+                    trans.refHeaderCode AS refHeaderCode,
                     trans.itemId AS itemId,
                     trans.invHeaderId AS invHeaderId,
                     i.name AS itemName,
