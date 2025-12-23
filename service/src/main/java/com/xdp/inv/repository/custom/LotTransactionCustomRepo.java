@@ -135,7 +135,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                            main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
@@ -166,7 +166,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
                                 main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                                main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
@@ -481,6 +481,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnit(rs.getString("unit"));
         dto.setQuantity(rs.getDouble("quantity"));
         dto.setUnitCost(rs.getDouble("unit_cost"));
+        dto.setUnitCostAtTime(rs.getDouble("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
         dto.setExpiredDate(rs.getTimestamp("expired_date"));
         dto.setReason(rs.getString("reason"));

@@ -87,7 +87,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, String transCode,
+                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -110,6 +110,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.quantity = quantity;
         this.standardCost = standardCost;
         this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
         this.transCode = transCode;
         this.expiredDate = expiredDate;
         this.reason = reason;
@@ -121,7 +122,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, String transCode,
+                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -144,6 +145,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.quantity = quantity;
         this.standardCost = standardCost;
         this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
         this.transCode = transCode;
         this.expiredDate = expiredDate;
         this.reason = reason;
@@ -189,6 +191,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(invTransaction.getUnitCost())
+                .unitCostAtTime(invTransaction.getUnitCost())
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
