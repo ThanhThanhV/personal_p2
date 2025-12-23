@@ -336,7 +336,6 @@ public class LotTransactionService {
 
         // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
         Connection connection = null;
-        ;
         DataSource dataSource = null;
         try {
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
@@ -362,6 +361,9 @@ public class LotTransactionService {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+
+        // Cap nhap tong tien
+        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeaderId);
 
         return DTOs;
     }
