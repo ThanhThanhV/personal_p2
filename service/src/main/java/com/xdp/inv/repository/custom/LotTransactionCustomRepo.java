@@ -312,11 +312,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(24, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(25, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, \n");
-        sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
+        sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
+        sql.append("trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -328,7 +329,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
                 lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
-                quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
+                quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -419,10 +420,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(18, dto.getUnit());
         preparedStatement.setObject(19, dto.getQuantity());
         preparedStatement.setObject(20, dto.getUnitCost());
-        preparedStatement.setObject(21, dto.getTransCode());
-        preparedStatement.setObject(22, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(23, dto.getReason());
-        preparedStatement.setObject(24, dto.getAction());
+        preparedStatement.setObject(21, dto.getUnitCostAtTime());
+        preparedStatement.setObject(22, dto.getTransCode());
+        preparedStatement.setObject(23, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(24, dto.getReason());
+        preparedStatement.setObject(25, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -442,12 +444,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getUnit());
         preparedStatement.setObject(15, dto.getQuantity());
         preparedStatement.setObject(16, dto.getUnitCost());
-        preparedStatement.setObject(17, dto.getTransCode());
-        preparedStatement.setObject(18, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(19, dto.getReason());
-        preparedStatement.setObject(20, dto.getAction());
-        preparedStatement.setObject(21, context.getCompanyId());
-        preparedStatement.setObject(22, dto.getId());
+        preparedStatement.setObject(17, dto.getUnitCostAtTime());
+        preparedStatement.setObject(18, dto.getTransCode());
+        preparedStatement.setObject(19, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, dto.getReason());
+        preparedStatement.setObject(21, dto.getAction());
+        preparedStatement.setObject(22, context.getCompanyId());
+        preparedStatement.setObject(23, dto.getId());
     }
 
 
