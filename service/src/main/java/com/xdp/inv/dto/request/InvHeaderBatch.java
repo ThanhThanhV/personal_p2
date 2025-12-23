@@ -113,6 +113,9 @@ public class InvHeaderBatch implements Serializable {
     public static InvTransactionDTO of(ItemTransactionResponse response) {
         return InvTransactionDTO.builder()
                 .id(response.getId())
+                .refId(response.getRefId())
+                .refCode(response.getRefCode())
+                .refHeaderCode(response.getRefHeaderCode())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
                 .siteId(response.getSiteId())
