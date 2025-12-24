@@ -220,8 +220,11 @@ public class InvHeaderService {
     }
 
     public TaskCountResponse countTask(RequestContext context, String transaction) {
+        if (ObjectUtils.isEmpty(transaction)) {
+            return null;
+        }
         Set<String> transactions =
-                Objects.equals(TransactionType.ADJ.getValue(), transaction)
+                Objects.equals(TransactionType.ADJ.getValue(), transaction.toUpperCase())
                         ? Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
                         : Set.of(transaction);
 
