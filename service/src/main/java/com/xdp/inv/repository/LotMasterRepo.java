@@ -168,9 +168,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                             ELSE
                                 w.name
                         END AS locationName
-                    FROM scm_inv_service.lot_master lot
-                    LEFT JOIN scm_inv_service.item ON item.id = lot.item_id
-                    LEFT JOIN scm_inv_service.warehouse w ON w.id = lot.location_id
+                    FROM {h-schema}lot_master lot
+                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
+                    LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
@@ -185,9 +185,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     """,
             countQuery = """
                     SELECT COUNT(*)
-                    FROM scm_inv_service.lot_master lot
-                    LEFT JOIN scm_inv_service.item ON item.id = lot.item_id
-                    LEFT JOIN scm_inv_service.warehouse w ON w.id = lot.location_id
+                    FROM {h-schema}lot_master lot
+                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
+                    LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
                     WHERE lot.company_id = :cid
                       AND (-1 = :siteId OR lot.site_id = :siteId)
                       AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)

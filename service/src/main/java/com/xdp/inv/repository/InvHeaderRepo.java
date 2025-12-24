@@ -153,12 +153,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
                 FROM InvHeader ih
                 WHERE ih.companyId = :cid
-                    AND LOWER(ih.transaction) = LOWER(:transaction)
+                    AND ih.transaction IN (:transactions)
             """)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,
             @Param("uid") String uid,
-            @Param("transaction") String transaction
+            @Param("transactions") Set<String> transactions
     );
 
     @Query("""

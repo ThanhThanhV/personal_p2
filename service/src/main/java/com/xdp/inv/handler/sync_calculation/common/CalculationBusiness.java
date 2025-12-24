@@ -57,7 +57,7 @@ public class CalculationBusiness {
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMaster.class.getSimpleName());
         historyDTO.setTransCode(invHeaderDTO.getTransCode());
-        historyDTO.setTransDate(new Date());
+        historyDTO.setTransDate(invHeaderDTO.getTransDate());
         historyDTO.setNew(true);
 
         // Giao dich Xuat thi khong can update don gia

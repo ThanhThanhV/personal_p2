@@ -220,7 +220,15 @@ public class InvHeaderService {
     }
 
     public TaskCountResponse countTask(RequestContext context, String transaction) {
-        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transaction);
+        if (ObjectUtils.isEmpty(transaction)) {
+            return null;
+        }
+        Set<String> transactions =
+                Objects.equals(TransactionType.ADJ.getValue(), transaction.toUpperCase())
+                        ? Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
+                        : Set.of(transaction);
+
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
     }
 
     @Transactional
