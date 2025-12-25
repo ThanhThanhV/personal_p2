@@ -209,11 +209,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
-                c.cogs_account                as cogsAccount,
-                c.revenue_account             as revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                c.revenue_account            AS revenueAccount,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
@@ -225,8 +226,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM {h-schema}item i
-            Inner join {h-schema}category c on c.id = i.goods_group_id
-            Inner join {h-schema}category ct on ct.id = i.goods_type_id
+            INNER JOIN {h-schema}category c on c.id = i.goods_group_id
+            INNER JOIN {h-schema}category ct on ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE i.company_id = :companyId
               AND (
@@ -270,36 +271,41 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
-               i.max_on_hand                                           as maxOnHand,
-               i.min_on_hand                                           as minOnHand,
+               ct.item_type                                            AS itemType,
+               i.max_on_hand                                           AS maxOnHand,
+               i.min_on_hand                                           AS minOnHand,
                ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
                warehouse.site as site, 
                COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses
             FROM {h-schema}item_warehouse wh
-                
-                Inner JOIN {h-schema}item  i ON 
-                    wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1 and wh.available > 0
-                left join {h-schema}category c on c.id = i.goods_group_id
+                INNER JOIN {h-schema}item  i ON wh.company_id = i.company_id 
+                    AND wh.item_id = i.id
+                    AND i.status = 1
+                    AND wh.available > 0
+                LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
+                LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
                 LEFT JOIN LATERAL(
-                    SELECT sum(iw.available) as site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                    FROM {h-schema}item_warehouse iw where iw.item_id=i.id and iw.available>0 ) AS warehouse ON TRUE
+                    SELECT SUM(iw.available) AS site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
+                    FROM {h-schema}item_warehouse iw WHERE iw.item_id = i.id AND iw.available > 0) AS warehouse ON TRUE
                 LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            WHERE wh.company_id = :companyId   and i.status = 1 and site_id= :siteId  
-              AND (:keyword = '#' or  LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
-              AND (-1 in :itemIds or  i.id  in :itemIds )
-            GROUP BY i.id,i.max_on_hand,i.min_on_hand, i.pricing_method, c.account_id,c.revenue_account, c.cogs_account , i.code, i.name, i.unit, warehouse.warehouse_availability,warehouse.site
-            order by i.code desc
+            WHERE wh.company_id = :companyId
+              AND i.status = 1
+              AND site_id= :siteId
+              AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+              AND (-1 IN :itemIds OR i.id IN :itemIds)
+            GROUP BY i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, c.revenue_account, c.cogs_account, i.code, i.name, i.unit, warehouse.warehouse_availability, warehouse.site
+            ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item_warehouse wh 
-                        inner join {h-schema}item  i ON wh.company_id = i.company_id AND wh.item_id = i.id and i.status=1
-                    WHERE wh.company_id = :companyId   and i.status = 1 and wh.available>0 and wh.site_id= :siteId 
+                        INNER JOIN {h-schema}item i ON wh.company_id = i.company_id AND wh.item_id = i.id AND i.status = 1
+                    WHERE wh.company_id = :companyId AND i.status = 1 AND wh.available > 0 AND wh.site_id = :siteId 
                       AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
                                 LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#' 
-                          ) and (-1 in :itemIds or  i.id  in :itemIds )
+                          ) AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
             @Param("companyId") Long companyId,
@@ -313,12 +319,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT 
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
-                 c.account_id                                            AS accountId,
-               c.revenue_account                                       AS revenueAccount,
-               c.cogs_account                                          AS cogsAccount,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
+                ct.item_type                 AS itemType,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
@@ -330,10 +337,10 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM {h-schema}item i
-            LEFT JOIN {h-schema}item_exchange e 
-                ON e.company_id = i.company_id 
-               AND e.item_id    = i.id
-            left join {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :companyId
               AND (
                     LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
@@ -341,7 +348,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account, i.code, i.name, i.unit
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit
             ORDER BY i.code DESC
             """,
             countQuery = """
