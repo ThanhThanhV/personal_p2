@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -15,10 +16,7 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Entity
 @Data
@@ -36,6 +34,8 @@ import java.util.Optional;
         @Index(name = "lot_history_idx_type", columnList = "companyId, type"),
         @Index(name = "lot_history_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_history_idx_parent", columnList = "companyId, parentType, parentId"),
+        @Index(name = "lot_history_idx_header", columnList = "companyId, invHeaderId"),
+        @Index(name = "lot_history_idx_transaction", columnList = "companyId, invTransactionId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -43,6 +43,10 @@ public class LotHistory extends PersistableEntity<Long> {
 
     @Id
     Long id;
+
+    Long invHeaderId;
+
+    Long invTransactionId;
 
     Long lotMasterId;
 
@@ -54,6 +58,8 @@ public class LotHistory extends PersistableEntity<Long> {
     Date transDate;
 
     String transCode;
+
+    String transType;
 
     String action;
 
@@ -82,6 +88,10 @@ public class LotHistory extends PersistableEntity<Long> {
     String parentType;
 
     Long parentId;
+
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> oldData;
 
     /**
      * Tạo LotDetail từ LotActionInfo và LotMaster

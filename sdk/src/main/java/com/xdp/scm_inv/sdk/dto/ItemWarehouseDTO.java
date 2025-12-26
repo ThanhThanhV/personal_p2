@@ -1,11 +1,14 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
-import java.util.Objects;
+import java.util.*;
 
 @Setter
 @Getter
@@ -83,6 +86,65 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.maxOnHand = maxOnHand;
         this.allocated = allocated;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    public static ItemWarehouseDTO buildHistory(
+            String key,
+            String type,
+            LotMasterDTO lotMasterDTO,
+            Map<Long, Long> lotWithTransactionByMap,
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
+            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
+            boolean isDiff // true = Diff (tru), false = Add (cong)
+    ) {
+        double currentAvailable = Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D);
+
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
+            if (ObjectUtils.isEmpty(existing)) {
+                // Tao moi ItemWarehouse
+                ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
+                itemWarehouseDTO.setId(null);
+                itemWarehouseDTO.setVersion(0L);
+                itemWarehouseDTO.setAllocated(0D);
+                itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+
+                // Set ton kho ban dau
+                itemWarehouseDTO.setAvailable(isDiff ? -currentAvailable : currentAvailable);
+                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getAvailable());
+
+                // Sinh history tu ban ghi moi
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO
+                        .buildHistory(type, itemWarehouseDTO, lotMasterDTO, lotWithTransactionByMap));
+                return itemWarehouseDTO;
+            } else {
+                // Sinh history truoc khi thay doi du lieu cu
+                Map<String, Object> oldData = new HashMap<>();
+                oldData.put("available", existing.getAvailable());
+                oldData.put("onHand", existing.getOnHand());
+                oldData.put("allocated", existing.getAllocated());
+
+                // So ton kho thuc te
+                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                // So hang dat truoc do
+                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+                // So ton kho hien tai
+                double updatedOnHand = isDiff ? oldOnHand - currentAvailable : oldOnHand + currentAvailable;
+                double updatedAvailable = updatedOnHand - oldAllocated;
+                existing.setAvailable(updatedAvailable);
+                existing.setOnHand(updatedOnHand);
+
+                // Sinh history sau khi update
+                ItemWarehouseHistoryDTO itemWarehouseHistoryDTO = ItemWarehouseHistoryDTO
+                        .buildHistory(type, existing, lotMasterDTO, lotWithTransactionByMap);
+                itemWarehouseHistoryDTO.setOldData(oldData);
+                itemWarehouseHistoryDTOs.add(itemWarehouseHistoryDTO);
+                return existing;
+            }
+        });
+    }
+
+    public static String buildKey(LotMasterDTO dto) {
+        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
     }
 
     @Override

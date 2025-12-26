@@ -2,15 +2,15 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -27,6 +27,8 @@ public class CalculationBusiness {
         Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getShelfLife());
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(dto.getInvHeaderId())
+                .invTransactionId(dto.getId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .index(0L)
                 .code(lotCode)
@@ -218,6 +220,7 @@ public class CalculationBusiness {
 
     public static ItemSiteDTO buildOrUpdateItemSiteBase(
             RequestContext context,
+            InvHeaderDTO invHeaderDTO,
             String itemSiteKey,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             Map<String, Double> totalAvailableByMap,
@@ -246,6 +249,9 @@ public class CalculationBusiness {
                 })
                 .sum();
 
+        List<Long> transactionIds = transactions.stream().map(InvTransactionDTO::getId).toList();
+        Map<String, Object> oldData = new HashMap<>();
+
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
@@ -257,12 +263,10 @@ public class CalculationBusiness {
             itemSiteDTO.setAvailable(totalQtyAvailable);
         } else {
             // Them vao History cu
-            ItemSiteHistoryDTO itemSiteHistoryOldDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
-            itemSiteHistoryOldDTO.setId(null);
-            itemSiteHistoryOldDTO.setVersion(0L);
-            itemSiteHistoryOldDTO.setNew(true);
-            itemSiteHistoryOldDTO.setAvailable(-itemSiteHistoryOldDTO.getAvailable());
-            itemSiteHistoryDTOs.add(itemSiteHistoryOldDTO);
+            oldData.put("available", itemSiteDTO.getAvailable());
+            oldData.put("lastCost", itemSiteDTO.getLastCost());
+            oldData.put("averageCost", itemSiteDTO.getAverageCost());
+            oldData.put("standardCost", itemSiteDTO.getStandardCost());
 
             double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
             double oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
@@ -278,15 +282,6 @@ public class CalculationBusiness {
             double amount = CommonUtils.round(totalAmount / totalQty);
             itemSiteDTO.setStandardCost(amount);
             itemSiteDTO.setAverageCost(amount);
-            /*if (Objects.equals(ApplicationConstants.PricingMethod.AVERAGE.name(), pricingMethodByMap.get(itemKey.toKey()))) {
-                double amount = CommonUtils.round((totalAmount) / totalAverageQty);
-                itemSiteDTO.setStandardCost(amount);
-                itemSiteDTO.setAverageCost(amount);
-            } else {
-                double amount = CommonUtils.round(totalAmount / totalQty);
-                itemSiteDTO.setStandardCost(amount);
-                itemSiteDTO.setAverageCost(amount);
-            }*/
         }
 
         // Lay lastCost
@@ -308,10 +303,10 @@ public class CalculationBusiness {
         }
 
         // Them vao History
-        ItemSiteHistoryDTO itemSiteHistoryDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
-        itemSiteHistoryDTO.setId(null);
-        itemSiteHistoryDTO.setVersion(0L);
-        itemSiteHistoryDTO.setNew(true);
+        ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(itemSiteDTO, oldData);
+        itemSiteHistoryDTO.setInvHeaderId(invHeaderDTO.getId());
+        itemSiteHistoryDTO.setType(invHeaderDTO.getTransaction());
+        itemSiteHistoryDTO.setTransactionIds(transactionIds);
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
         return itemSiteDTO;

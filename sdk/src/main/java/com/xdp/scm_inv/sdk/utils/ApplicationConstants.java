@@ -449,6 +449,7 @@ public class ApplicationConstants extends Constants {
         data_error_when_query("0003", "common.data.error.when_query", "common.data.error.when_query"),
         data_error_when_call_service("0004", "common.data.error.call_service", "common.data.error.call_service"),
         data_save_error("0005", "common.data.save.error", "common.data.save.error"),
+        data_save_error_when_save("0006", "common.data.error.when_save", "common.data.error.when_save"),
         data_save_error_when_delete("0006", "common.data.error.when_delete", "common.data.error.when_delete"),
         data_refresh_table_view("0007", "common.data.error.refresh.table_view", "common.data.error.refresh.table_view"),
         data_approved("0008", "common.data.approved", "common.data.approved"),

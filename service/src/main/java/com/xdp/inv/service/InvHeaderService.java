@@ -9,10 +9,7 @@ import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
-import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.LotTransaction;
-import com.xdp.inv.model.WorkflowConfig;
+import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -38,6 +35,7 @@ import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -64,6 +62,9 @@ public class InvHeaderService {
 
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
+
+    @Autowired
+    private LogSyncDataService logSyncDataService;
 
     @Autowired
     private TransactionTypeMappingService transactionTypeMappingService;
@@ -313,7 +314,6 @@ public class InvHeaderService {
         return result;
     }
 
-    @Transactional
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
@@ -332,12 +332,36 @@ public class InvHeaderService {
         headerDTO.setModifiedDate(new Date());
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
-            // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-            getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
-            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
+            // Xu ly luu log
+            Date start = new Date();
+            String method = "InvHeaderService.finishRequest() ---> Type: " + headerDTO.getTransaction();
+            LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, headerDTO.getTransaction(), ApplicationConstants.LogSyncDataStatus.INIT.name());
+            boolean hasError = false;
+            try {
+                // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
+                // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
+                getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
+                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
+            } catch (Exception e) {
+                hasError = true;
+                log.setStatus(ApplicationConstants.STATUS_INACTIVE);
+                log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+                log.setMessageError(e.getMessage());
+                log.setStackTrace(ExceptionUtils.getStackTrace(e));
+            } finally {
+                Date end = new Date();
+                log.setEndDate(end);
+                log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+                log.setModifiedDate(end);
+                log.setUpdateBy(context.getRequester());
 
+                if (!hasError) {
+                    log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+                }
+
+                logSyncDataService.saveLog(log);
+            }
         }
         // Luu du lieu
         // invHeader.setStatus(prevStatus);

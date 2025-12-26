@@ -143,6 +143,7 @@ public class GRCalculationHandler
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
         Map<String, InvTransactionDTO> lastInvTransactionDTOByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
+        Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
@@ -185,8 +186,11 @@ public class GRCalculationHandler
 
             lotMasterDTO.setInvHeaderId(header.getId());
             processLotMasters.add(lotMasterDTO);
-            processLotHistories.add(CalculationBusiness.buildLotHistory(lotMasterDTO, header,
-                    ApplicationConstants.Command.INCREASE.name(), true));
+            processLotHistories.add(
+                    LotHistoryDTO.buildHistory(
+                            lotMasterDTO, header, tranDTO,
+                            ApplicationConstants.Command.INCREASE.name()
+                    ));
 
             // Group by unit + itemId + siteId
             String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, tranDTO);
@@ -204,6 +208,9 @@ public class GRCalculationHandler
 
             // Gan LotId cho Transaction
             tranDTO.setLotId(lotMasterDTO.getId());
+
+            // Map ID lot voi Transaction
+            lotWithTransactionByMap.put(lotMasterDTO.getId(), tranDTO.getId());
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -215,13 +222,15 @@ public class GRCalculationHandler
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
-            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
-                    itemWarehouseKey, dto, itemWareHouseDTOByMap, processItemWarehouseHistories, false
+            String itemWarehouseKey = ItemWarehouseDTO.buildKey(dto);
+            ItemWarehouseDTO itemWarehouseDTO = ItemWarehouseDTO.buildHistory(
+                    itemWarehouseKey, ApplicationConstants.TransactionType.GR.getValue(),
+                    dto, lotWithTransactionByMap, itemWareHouseDTOByMap,
+                    processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
-            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
+            String itemSiteKey = ItemSiteDTO.buildKey(isCompany, dto);
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });
@@ -233,6 +242,7 @@ public class GRCalculationHandler
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
             ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
                     context,
+                    header,
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
@@ -269,15 +279,11 @@ public class GRCalculationHandler
             boolean isSync
     ) {
         if (isSync) {
-            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                    c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
-                    connection, context
-            );
+            // Luu du lieu Giao dich
+            invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
-            CommonUtils.saveBatch("InvAccounting", rs.getInvTransactions().size(),
-                    c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
-                    connection, context
-            );
+            // Luu di lieu Tai khoan
+            invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             // Tong tien
             BigDecimal totalAmount = rs.getInvTransactions().stream()
@@ -286,13 +292,13 @@ public class GRCalculationHandler
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
             header.setTotalAmount(totalAmount.doubleValue());
 
+            // Luu du lieu Phieu
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
-            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                    c -> invTransactionCustomRepo.processUpdateByLot(c, context, rs.getInvTransactions()),
-                    connection, context
-            );
+            // Cap nhap lai Lot cho Giao dich
+            invTransactionCustomRepo.processUpdateByLot(connection, context, rs.getInvTransactions());
 
+            // Cap nhap trang thai Phieu
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
     }

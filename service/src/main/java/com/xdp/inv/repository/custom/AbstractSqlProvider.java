@@ -1,5 +1,7 @@
 package com.xdp.inv.repository.custom;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.SnowflakeId;
@@ -7,6 +9,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
@@ -24,6 +27,8 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
     private String dbSchema;
 
     final SnowflakeId snowflakeId = SnowflakeId.getInstance();
+
+    static final ObjectMapper MAPPER = new ObjectMapper();
 
     public String getDBSchema() {
         return dbSchema;
@@ -86,6 +91,15 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
     protected void deletePrepared(PreparedStatement ps, RequestContext context, Long id) throws SQLException {
         ps.setLong(1, context.getCompanyId());
         ps.setLong(2, id);
+    }
+
+    protected String toJson(Object value) throws SQLException {
+        if (ObjectUtils.isEmpty(value)) return null;
+        try {
+            return MAPPER.writeValueAsString(value);
+        } catch (JsonProcessingException e) {
+            throw new SQLException("---> Cannot serialize object to JSON", e);
+        }
     }
 
 }

@@ -31,10 +31,11 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(16, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(19, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost) \n");
+        sql.append("id, type, site_id, item_id, inv_header_id, transaction_ids, \n");
+        sql.append("unit, available, last_cost, average_cost, standard_cost, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -45,8 +46,8 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_site_history SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                type = ?, site_id = ?, item_id = ?, unit = ?, available = ?, \s
-                last_cost = ?, average_cost = ?, standard_cost = ?
+                type = ?, site_id = ?, item_id = ?, inv_header_id = ?, transaction_ids = ?, , \s
+                unit = ?, available = ?, last_cost = ?, average_cost = ?, standard_cost = ?, old_data = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -90,11 +91,14 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(9, dto.getType());
         preparedStatement.setObject(10, dto.getSiteId());
         preparedStatement.setObject(11, dto.getItemId());
-        preparedStatement.setObject(12, dto.getUnit());
-        preparedStatement.setObject(13, dto.getAvailable());
-        preparedStatement.setObject(14, dto.getLastCost());
-        preparedStatement.setObject(15, dto.getAverageCost());
-        preparedStatement.setObject(16, dto.getStandardCost());
+        preparedStatement.setObject(12, dto.getInvHeaderId());
+        preparedStatement.setObject(13, toJson(dto.getTransactionIds()));
+        preparedStatement.setObject(14, dto.getUnit());
+        preparedStatement.setObject(15, dto.getAvailable());
+        preparedStatement.setObject(16, dto.getLastCost());
+        preparedStatement.setObject(17, dto.getAverageCost());
+        preparedStatement.setObject(18, dto.getStandardCost());
+        preparedStatement.setObject(19, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteHistoryDTO dto) throws SQLException {
@@ -105,13 +109,16 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(5, dto.getType());
         preparedStatement.setObject(6, dto.getSiteId());
         preparedStatement.setObject(7, dto.getItemId());
-        preparedStatement.setObject(8, dto.getUnit());
-        preparedStatement.setObject(9, dto.getAvailable());
-        preparedStatement.setObject(10, dto.getLastCost());
-        preparedStatement.setObject(11, dto.getAverageCost());
-        preparedStatement.setObject(12, dto.getStandardCost());
-        preparedStatement.setObject(13, context.getCompanyId());
-        preparedStatement.setObject(14, dto.getId());
+        preparedStatement.setObject(8, dto.getInvHeaderId());
+        preparedStatement.setObject(9, toJson(dto.getTransactionIds()));
+        preparedStatement.setObject(10, dto.getUnit());
+        preparedStatement.setObject(11, dto.getAvailable());
+        preparedStatement.setObject(12, dto.getLastCost());
+        preparedStatement.setObject(13, dto.getAverageCost());
+        preparedStatement.setObject(14, dto.getStandardCost());
+        preparedStatement.setObject(15, toJson(dto.getOldData()));
+        preparedStatement.setObject(16, context.getCompanyId());
+        preparedStatement.setObject(17, dto.getId());
     }
 
 }
