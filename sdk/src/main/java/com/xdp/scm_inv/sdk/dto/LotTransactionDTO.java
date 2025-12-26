@@ -9,6 +9,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -58,6 +59,9 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     Double unitCost;
 
+    // Don gia tai thoi diem
+    Double unitCostAtTime;
+
     // So tien chenh lech (Kiem ke)
     BigDecimal differentAmount;
 
@@ -83,7 +87,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, String transCode,
+                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -106,6 +110,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.quantity = quantity;
         this.standardCost = standardCost;
         this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
         this.transCode = transCode;
         this.expiredDate = expiredDate;
         this.reason = reason;
@@ -117,7 +122,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
-                             Double quantity, Double standardCost, Double unitCost, String transCode,
+                             Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -140,6 +145,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.quantity = quantity;
         this.standardCost = standardCost;
         this.unitCost = unitCost;
+        this.unitCostAtTime = unitCostAtTime;
         this.transCode = transCode;
         this.expiredDate = expiredDate;
         this.reason = reason;
@@ -184,11 +190,18 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .warehouseId(invTransaction.getWarehouseId())
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
-                .unitCost(invTransaction.getUnitCost())
+                .unitCost(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))
+                .unitCostAtTime(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)
                 .build();
+    }
+
+    public void updateTotalAmount() {
+        Double quantity = Optional.ofNullable(this.getQuantity()).orElse(0.0);
+        Double unitCost = Optional.ofNullable(this.getUnitCost()).orElse(0.0);
+        this.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
     }
 
 }

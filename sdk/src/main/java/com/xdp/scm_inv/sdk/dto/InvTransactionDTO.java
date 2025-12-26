@@ -97,6 +97,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     String state;
 
+    String description;
+
     Integer headerStatus;
 
     List<InvAccountingDTO> invAccountingDTOs;
@@ -108,7 +110,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
                              String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
                              String credit, String debit, Long coaId, Long sobId, Long locationId, String locationCode, Double quantity, String unit,
-                             Double standardCost, Double unitCost, BigDecimal totalAmount, String state, Integer headerStatus,
+                             Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
@@ -142,6 +144,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.unitCost = unitCost;
         this.totalAmount = totalAmount;
         this.state = state;
+        this.description = description;
         this.headerStatus = headerStatus;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
@@ -184,6 +187,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .totalAmount(BigDecimal.valueOf(quantity * unitCost))
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
+                .description(dto.getDescription())
                 .isNew(true)
                 .build();
     }
@@ -205,6 +209,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.totalAmount = dto.getTotalAmount();
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
+        this.description = dto.getDescription();
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());

@@ -2,13 +2,15 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import lombok.AccessLevel;
+import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,18 +21,21 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-import static com.xdp.inv.utils.ApplicationConstants.STATUS_NEW;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 
 @Slf4j
 @Service
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvTransactionV2Service {
 
     @Autowired
-    private TransactionProcessor transactionProcessor;
+    TransactionProcessor transactionProcessor;
+
     @Autowired
-    private InvHeaderService invHeaderService;
+    InvHeaderService invHeaderService;
+
     @Autowired
-    private SiteService siteService;
+    SiteService siteService;
 
     public InfoResponse processSave(RequestContext context, Long invHeaderId,
                                     TransactionRequest<InvTransactionDTO> request

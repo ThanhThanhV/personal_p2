@@ -98,6 +98,9 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     String state;
 
+    @Column(columnDefinition = "TEXT")
+    String description;
+
     public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -124,6 +127,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .unitCost(dto.getUnitCost())
                 .totalAmount(dto.getTotalAmount())
                 .state(dto.getState())
+                .description(dto.getDescription())
                 .build();
     }
 
@@ -157,6 +161,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .unitCost(dto.getUnitCost())
                 .totalAmount(BigDecimal.valueOf(quantity * unitCost))
                 .state(dto.getState())
+                .description(dto.getDescription())
                 .build();
     }
 
@@ -246,6 +251,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.unitCost = dto.getUnitCost();
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
+        this.description = dto.getDescription();
 
         // Audit
         this.setUpdateBy(context.getRequester());

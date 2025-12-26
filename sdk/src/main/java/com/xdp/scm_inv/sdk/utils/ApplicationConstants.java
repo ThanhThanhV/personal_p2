@@ -1,4 +1,4 @@
-package com.xdp.inv.utils;
+package com.xdp.scm_inv.sdk.utils;
 
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
@@ -611,6 +611,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_found_transaction("8100", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
         inv_header_validate_not_found_transaction_type("8101", "inv_header.validate.not_found.transaction_type", "inv_header.validate.not_found.transaction_type"),
         inv_header_validate_not_found_trans_code("8102", "inv_header.validate.not_found.trans_code", "inv_header.validate.not_found.trans_code"),
+        inv_header_validate_not_found_site("8103", "inv_header.validate.not_found.site", "inv_header.validate.not_found.site"),
+        inv_header_validate_not_found_period("8104", "inv_header.validate.not_found.period", "inv_header.validate.not_found.period"),
+        inv_header_validate_not_found_check_period("8105", "inv_header.validate.not_found.check_period", "inv_header.validate.not_found.check_period"),
         inv_header_validate_not_change_code("8201", "inv_header.validate.not_change.code", "inv_header.validate.not_change.code"),
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),

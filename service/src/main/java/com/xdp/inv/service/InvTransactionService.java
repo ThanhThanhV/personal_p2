@@ -8,8 +8,8 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -33,7 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.xdp.inv.utils.ApplicationConstants.*;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
 @Service

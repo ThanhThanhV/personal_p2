@@ -13,7 +13,7 @@ import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LogSyncDataService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;

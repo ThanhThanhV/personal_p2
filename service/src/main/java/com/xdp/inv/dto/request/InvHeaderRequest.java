@@ -2,7 +2,7 @@ package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;

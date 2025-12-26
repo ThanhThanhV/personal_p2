@@ -1,5 +1,9 @@
-package com.xdp.scm_inv.sdk.dto.response;
+package com.xdp.inv.dto.response;
 
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -22,6 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 // Thong tin du lieu chung
 public class RefTransactionResponse {
 
+    UnitInfo unitInfo;
+
     @Builder.Default
     Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
 
@@ -30,6 +36,9 @@ public class RefTransactionResponse {
 
     @Builder.Default
     Map<Long, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
+
+    @Builder.Default
+    Map<Long, SiteDTO> siteDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<String, ItemSiteDTO> itemSiteDTOMap = new ConcurrentHashMap<>();
@@ -49,19 +58,29 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<Long, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
 
+    @Builder.Default
+    Map<String, TransactionTypeDTO> transactionTypeDTOMap = new ConcurrentHashMap<>();
+
     // Du lieu map cua Base
     @Builder.Default
     Map<String, BaseTransactionDTO> baseTransactionDTOMap = new ConcurrentHashMap<>();
 
+    // Du lieu map cua Ky ngan sach
+    @Builder.Default
+    Map<String, PeriodDTO> periodDTOMap = new ConcurrentHashMap<>();
+
+    @Builder.Default
+    Map<String, CheckPeriodDTO> checkPeriodDTOMap = new ConcurrentHashMap<>();
+
     // Map code → itemId (Phuc vu quy doi ve cho GR)
-    @Builder.Default
-    Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
 
-    @Builder.Default
-    Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
 
-    @Builder.Default
-    Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+    // @Builder.Default
+    // Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<Long, Double> lotAvailableByMap = Collections.emptyMap();
@@ -74,6 +93,9 @@ public class RefTransactionResponse {
 
     @Builder.Default
     List<InvAccountingDTO> invAccountingDTOs = new CopyOnWriteArrayList<>();
+
+    @Builder.Default
+    Set<Long> headerIds = ConcurrentHashMap.newKeySet();
 
     @Builder.Default
     Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();

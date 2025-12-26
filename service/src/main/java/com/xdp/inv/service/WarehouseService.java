@@ -8,8 +8,6 @@ import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
-import com.xdp.inv.repository.custom.WarehouseCustomRepo;
-import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -18,6 +16,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -211,6 +210,11 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Page<Warehouse> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return repo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getAll(RequestContext context, WarehouseSearch search) {
+        return repo.getAll(context.getCompanyId(), search.getTypes(), search.getStatus()).toList();
     }
 
     @Transactional(readOnly = true)

@@ -6,6 +6,7 @@ import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.inv.dto.response.InvAuditInvolveResponse;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.response.ItemAuditDetail;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.model.*;
@@ -14,12 +15,12 @@ import com.xdp.inv.repository.InvAuditRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAuditDetailCustomRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -156,13 +157,15 @@ public class InvAuditService {
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
         return invAuditRepo.search(
-                context.getCompanyId(),
-                search.getCode(),
+                context.getCompanyId(), context.getRequester(), search.getCode(),
                 search.getSiteId(), search.getWarehouseId(),
-                search.getPeriod(),
-                search.getFromDate(), search.getToDate(),
-                search.getStatus(), pageable
+                search.getPeriod(), search.getFromDate(), search.getToDate(),
+                search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );
+    }
+
+    public TaskCountResponse countTask(RequestContext context) {
+        return invAuditRepo.countTaskSummary(context.getCompanyId(), context.getRequester());
     }
 
     /**

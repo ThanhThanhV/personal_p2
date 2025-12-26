@@ -1,6 +1,5 @@
 package com.xdp.inv.dto.search;
 
-import com.xdp.inv.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
@@ -16,19 +15,28 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvHeaderSearch {
 
+    // ===== Default constants =====
+    static final String DEFAULT_STRING = "#";
+    static final Long DEFAULT_LONG = -1L;
+    static final Integer DEFAULT_INT = -1;
+    static final Set<String> DEFAULT_STRING_SET = Set.of(DEFAULT_STRING);
+    static final Set<Long> DEFAULT_LONG_SET = Set.of(DEFAULT_LONG);
+    static final Set<Integer> DEFAULT_INT_SET = Set.of(DEFAULT_INT);
+
     // Tim kiem So chung tu, So hoa don
     @Builder.Default
-    String keyword = "#";
+    String keyword = DEFAULT_STRING;
 
-    Set<String> transactions;
+    @Builder.Default
+    Set<String> transactions = DEFAULT_STRING_SET;
 
     // Ma loai giao dich
     @Builder.Default
-    String transCode = "#";
+    String transCode = DEFAULT_STRING;
 
     // Loai giao dich tim theo TransCode
     @Builder.Default
-    Set<String> tranTypes = Set.of("#");
+    Set<String> tranTypes = DEFAULT_STRING_SET;
 
     // Ngay giao dich
     Date tranDate;
@@ -43,10 +51,17 @@ public class InvHeaderSearch {
     Date toDocumentDate;
 
     @Builder.Default
-    Integer status = -1;
+    Integer status = DEFAULT_INT;
+
+    // 0: Viec toi yeu cau, 1: Viec toi phai lam, 2: Viec toi da hoan thanh
+    @Builder.Default
+    Integer statusWork = DEFAULT_INT;
 
     @Builder.Default
-    Set<Integer> statuses = Set.of(-1);
+    Set<Integer> statuses = DEFAULT_INT_SET;
+
+    @Builder.Default
+    Set<String> creators = DEFAULT_STRING_SET;
 
     Set<Long> ids;
 
@@ -54,45 +69,41 @@ public class InvHeaderSearch {
 
     boolean checkToDate;
 
+    public void setKeyword(String keyword) {
+        this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword.toLowerCase();
+    }
+
+    public void setTransactions(Set<String> transactions) {
+        this.transactions = ObjectUtils.isEmpty(transactions) ? DEFAULT_STRING_SET : transactions;
+    }
+
+    public void setTransCode(String transCode) {
+        this.transCode = ObjectUtils.isEmpty(transCode) ? DEFAULT_STRING : transCode.toUpperCase();
+    }
+
+    public void setTransTypes(Set<String> tranTypes) {
+        this.tranTypes = ObjectUtils.isEmpty(tranTypes) ? DEFAULT_STRING_SET : tranTypes;
+    }
+
+    public void setStatus(Integer status) {
+        this.status = ObjectUtils.isEmpty(status) ? DEFAULT_INT : status;
+    }
+
+    public void setStatusWork(Integer statusWork) {
+        this.statusWork = ObjectUtils.isEmpty(statusWork) ? DEFAULT_INT : statusWork;
+    }
+
+    public void setStatuses(Set<Integer> statuses) {
+        this.statuses = ObjectUtils.isEmpty(statuses) ? DEFAULT_INT_SET : statuses;
+    }
+
+    public void setCreators(Set<String> creators) {
+        this.creators = ObjectUtils.isEmpty(creators) ? DEFAULT_STRING_SET : creators;
+    }
+
     public static void setDefaultData(InvHeaderSearch search) {
-        if (search == null) {
+        if (ObjectUtils.isEmpty(search)) {
             search = InvHeaderSearch.builder().build();
-        }
-
-        // keyword
-        if (search.getKeyword() == null || search.getKeyword().isEmpty()) {
-            search.setKeyword(ApplicationConstants.Symbol.HASHTAG.getValue());
-        } else {
-            search.setKeyword(search.getKeyword().toLowerCase());
-        }
-
-        // transaction
-        if (search.getTransactions() == null || search.getTransactions().isEmpty()) {
-            search.setTransactions(Set.of(ApplicationConstants.Symbol.HASHTAG.getValue()));
-        } else {
-            search.setTransactions(search.getTransactions());
-        }
-
-        // transCode
-        if (search.getTransCode() == null || search.getTransCode().isEmpty()) {
-            search.setTransCode(ApplicationConstants.Symbol.HASHTAG.getValue());
-        } else {
-            search.setTransCode(search.getTransCode().toUpperCase());
-        }
-
-        // tranTypes
-        if (search.getTranTypes() == null || search.getTranTypes().isEmpty()) {
-            search.setTranTypes(Set.of(ApplicationConstants.Symbol.HASHTAG.getValue()));
-        }
-
-        // statuses
-        if (search.getStatuses() == null || search.getStatuses().isEmpty()) {
-            search.setStatuses(Set.of(-1));
-        }
-
-        // status
-        if (search.getStatus() == null) {
-            search.setStatus(-1);
         }
 
         // fromDocumentDate

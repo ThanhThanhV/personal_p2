@@ -1,9 +1,10 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.request.ItemCostRequest;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -31,7 +32,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(17, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(17, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, type, site_id, item_id, unit, available, last_cost, average_cost, standard_cost, description) \n");

@@ -2,6 +2,7 @@ package com.xdp.inv.repository;
 
 import com.xdp.inv.model.Site;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
 
 @Repository
 public interface SiteRepo extends BaseRepo<Site, Long> {
@@ -38,5 +41,19 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.companyId, s.createDate, s.createBy, s.modifiedDate,
+                s.updateBy, s.version, s.status
+            )
+            FROM Site s
+            WHERE s.companyId = :cid
+              AND s.id IN (:ids)
+            ORDER BY s.status DESC, s.createDate DESC
+            """
+    )
+    Stream<SiteDTO> getByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
 }

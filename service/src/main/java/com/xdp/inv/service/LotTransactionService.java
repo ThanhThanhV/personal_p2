@@ -2,15 +2,13 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.LotTransactionRequest;
 import com.xdp.inv.dto.request.LotTransactionTransferRequest;
+import com.xdp.inv.dto.response.LotAvailableResponse;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.ApplicationConstants.ValidationCode;
-import com.xdp.inv.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -21,7 +19,11 @@ import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
-import com.xdp.scm_inv.sdk.dto.response.LotAvailableResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransferType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -310,7 +312,7 @@ public class LotTransactionService {
             ValidateUtils.checkExists(lotByMap, sourceDTO.getLotId(), ValidationCode.lot_not_found);
 
             sourceDTO.setRefCode(transferCode);
-            sourceDTO.setRefType(ApplicationConstants.TransferType.SOURCE.getValue());
+            sourceDTO.setRefType(TransferType.SOURCE.getValue());
             sourceDTO.setInvHeaderId(invHeader.getId());
             sourceDTO.setTransCode(invHeader.getTransCode());
             sourceDTO.setSiteId(siteId);
@@ -322,9 +324,10 @@ public class LotTransactionService {
             LotMaster lotMaster = lotByMap.getOrDefault(sourceDTO.getLotId(), new LotMaster());
             sourceDTO.setUnit(Optional.ofNullable(sourceDTO.getUnit()).orElse(lotMaster.getUnit()));
             sourceDTO.setUnitCost(Optional.ofNullable(sourceDTO.getUnitCost()).orElse(lotMaster.getUnitCost()));
+            sourceDTO.updateTotalAmount();
 
             LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
-            targetDTO.setRefType(ApplicationConstants.TransferType.TARGET.getValue());
+            targetDTO.setRefType(TransferType.TARGET.getValue());
             targetDTO.setSiteId(toSiteId);
             targetDTO.setWarehouseId(toWarehouseId);
             targetDTO.setLocationId(locationId);
@@ -336,7 +339,6 @@ public class LotTransactionService {
 
         // Tao ra 1 ket noi de chay cac Batch du lieu, khi co loi xay ra Rollback toan bo
         Connection connection = null;
-        ;
         DataSource dataSource = null;
         try {
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
@@ -362,6 +364,9 @@ public class LotTransactionService {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+
+        // Cap nhap tong tien
+        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeaderId, TransferType.SOURCE.getValue(), Set.of(-1L));
 
         return DTOs;
     }
@@ -510,7 +515,7 @@ public class LotTransactionService {
         String refType =
                 (Objects.equals(ApplicationConstants.TransactionType.TRN.getValue(), invHeader.getTransaction()))
                         ? ApplicationConstants.LotAction.TRANSFER.name()
-                        : ApplicationConstants.Symbol.HASHTAG.getValue();
+                        : Symbol.HASHTAG.getValue();
 
         // Chi cho phep thao tac voi kiem ke Tao moi
         if (!Objects.equals(ApplicationConstants.STATUS_NEW, invHeader.getStatus())) {
@@ -532,6 +537,12 @@ public class LotTransactionService {
                 .collect(Collectors.toSet());
 
         customRepo.deleteByIds(context, deleteIds);
+
+        // Cap nhap tong tien
+        String transferType = Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())
+                ? TransferType.SOURCE.getValue()
+                : Symbol.HASHTAG.getValue();
+        invHeaderRepo.updateTotalAmountByLotTrans(context.getCompanyId(), invHeader.getId(), transferType, deleteIds);
     }
 
     public void processTotalAmount(List<LotTransaction> transactions, InvHeader header) {

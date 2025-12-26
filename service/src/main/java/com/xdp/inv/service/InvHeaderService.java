@@ -2,7 +2,11 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.handler.import_data.ImportHandlerFactory;
+import com.xdp.inv.handler.import_data.dto.ImportRequest;
+import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.InvHeader;
@@ -13,8 +17,6 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.ApplicationConstants.TransactionType;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -30,6 +32,8 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -81,6 +85,10 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
+
+    private ImportHandlerFactory getImportHandlerFactory() {
+        return StaticContextAccessor.getBean(ImportHandlerFactory.class);
+    }
 
     private CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
@@ -161,7 +169,7 @@ public class InvHeaderService {
 
     @Transactional
     public void updateTotalAmountByLotTrans(RequestContext context, Long headerId) {
-        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId);
+        repo.updateTotalAmountByLotTrans(context.getCompanyId(), headerId, "#", Set.of(-1L));
     }
 
     @Transactional
@@ -203,12 +211,24 @@ public class InvHeaderService {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
         return repo.search(
-                context.getCompanyId(), search.getKeyword(),
-                search.getTransactions(), search.getTranTypes(),
+                context.getCompanyId(), context.getRequester(), search.getKeyword(),
+                search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                pageable
+                search.getStatusWork(), pageable
         );
+    }
+
+    public TaskCountResponse countTask(RequestContext context, String transaction) {
+        if (ObjectUtils.isEmpty(transaction)) {
+            return null;
+        }
+        Set<String> transactions =
+                Objects.equals(TransactionType.ADJ.getValue(), transaction.toUpperCase())
+                        ? Set.of(TransactionType.ADJ_IN.getValue(), TransactionType.ADJ_OUT.getValue())
+                        : Set.of(transaction);
+
+        return repo.countTaskSummary(context.getCompanyId(), context.getRequester(), transactions);
     }
 
     @Transactional
@@ -326,6 +346,11 @@ public class InvHeaderService {
 
     protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
         return repo.getByCodes(context.getCompanyId(), codes);
+    }
+
+    @Transactional
+    public ImportResult importData(RequestContext context, ImportRequest request) {
+        return getImportHandlerFactory().importData(context, request);
     }
 
     @Transactional
@@ -478,10 +503,11 @@ public class InvHeaderService {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
         } else {
             invHeaders = repo.search(
-                    context.getCompanyId(), search.getKeyword(),
-                    search.getTransactions(), search.getTranTypes(),
+                    context.getCompanyId(), context.getRequester(), search.getKeyword(),
+                    search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
+                    search.getStatusWork()
             );
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
@@ -594,7 +620,7 @@ public class InvHeaderService {
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
-    private String generateCode(RequestContext context, InvHeaderDTO dto) {
+    public String generateCode(RequestContext context, InvHeaderDTO dto) {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,

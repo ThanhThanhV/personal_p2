@@ -66,6 +66,16 @@ public class WarehouseDTO extends XDPBaseDTO {
 
     String description;
 
+    public WarehouseDTO(Long id, String code, String name, String type, Long siteId, Long parentId, Integer status) {
+        this.id = id;
+        this.code = code;
+        this.name = name;
+        this.type = type;
+        this.siteId = siteId;
+        this.parentId = parentId;
+        this.status = status;
+    }
+
     public WarehouseDTO(Long id, String code, String name, String type, Long siteId, Long parentId,
                         String pathCode, String pathName, Integer level, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,

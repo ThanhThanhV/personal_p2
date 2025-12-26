@@ -20,6 +20,8 @@ public interface ItemSuggestResponse {
 
     String getUnit();
 
+    String getItemType();
+
     List<String> getExchanges();
 
 

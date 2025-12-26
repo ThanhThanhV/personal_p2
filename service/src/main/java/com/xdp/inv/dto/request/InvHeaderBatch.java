@@ -4,7 +4,7 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import jakarta.persistence.Temporal;
@@ -113,6 +113,9 @@ public class InvHeaderBatch implements Serializable {
     public static InvTransactionDTO of(ItemTransactionResponse response) {
         return InvTransactionDTO.builder()
                 .id(response.getId())
+                .refId(response.getRefId())
+                .refCode(response.getRefCode())
+                .refHeaderCode(response.getRefHeaderCode())
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
                 .siteId(response.getSiteId())
@@ -120,6 +123,10 @@ public class InvHeaderBatch implements Serializable {
                 .quantity(response.getQuantity())
                 .locationId(response.getLocationId())
                 .locationCode(response.getLocationCode())
+                .sobId(response.getSobId())
+                .coaId(response.getCoaId())
+                .debit(response.getDebit())
+                .credit(response.getCredit())
                 .unit(response.getUnit())
                 .unitCost(response.getUnitCost())
                 .totalAmount(response.getTotalAmount())

@@ -3,8 +3,8 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.TransactionTypeMapping;
 import com.xdp.inv.repository.TransactionTypeMappingRepo;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
-import static com.xdp.inv.utils.ApplicationConstants.Symbol.*;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol.*;
 
 @Service
 @Slf4j

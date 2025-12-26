@@ -162,6 +162,22 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("codes") Set<String> codes
     );
 
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId, wh.status
+                )
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+                  AND ('#' IN :types OR wh.type IN :types)
+                  AND (-1 = :status OR wh.status = :status)
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getAll(
+            @Param("cid") Long cid,
+            @Param("types") Set<String> types,
+            @Param("status") Integer status
+    );
+
     @Query(value = """
              WITH RECURSIVE warehouse_tree AS (
                 -- Bắt đầu từ các node con được truyền vào

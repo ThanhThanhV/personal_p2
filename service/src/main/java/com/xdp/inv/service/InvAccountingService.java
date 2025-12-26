@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.erp.AccountRefDTO;
-import com.xdp.inv.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
@@ -9,8 +9,6 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.ApplicationConstants.AccountType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -19,7 +17,9 @@ import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AccountType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -121,16 +121,30 @@ public class InvAccountingService {
         return invAccountingRepo.save(invAccounting);
     }
 
-
-    @Transactional
     public void processInvAccounting(
             RequestContext context,
             InvHeader invHeader,
             InvTransactionDTO invTransactionDTO,
             RefTransactionResponse refResponse
     ) {
-        String transaction = invHeader.getTransaction();
+        processInvAccounting(context, invHeader.getTransaction(), invTransactionDTO, refResponse);
+    }
 
+    public void processInvAccounting(
+            RequestContext context,
+            InvHeaderDTO invHeaderDTO,
+            InvTransactionDTO invTransactionDTO,
+            RefTransactionResponse refResponse
+    ) {
+        processInvAccounting(context, invHeaderDTO.getTransaction(), invTransactionDTO, refResponse);
+    }
+
+    public void processInvAccounting(
+            RequestContext context,
+            String transaction,
+            InvTransactionDTO invTransactionDTO,
+            RefTransactionResponse refResponse
+    ) {
         // Xac dinh loai tai khoan (credit/debit)
         boolean isCreditAccount = false;
 

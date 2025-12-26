@@ -26,7 +26,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
@@ -78,7 +79,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
+                    lt.transCode, lt.expiredDate, lt.reason, lt.action,
                     invt.adjustDiffAmount, invt.totalAmount,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
@@ -101,7 +103,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
@@ -124,7 +127,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
                     lt.updateBy, lt.version, lt.status
                 )
@@ -215,15 +219,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lot.available AS quantity,
                     la.unit AS unit,
                     item.pricingMethod AS pricingMethod,
-                    CASE
-                        WHEN item.pricingMethod = 'AVERAGE'
-                            AND ih.application = 'scm-po-service'
-                            AND ih.refCode IS NOT NULL
-                            THEN lot.unitCost
-                        WHEN item.pricingMethod = 'AVERAGE'
-                            THEN COALESCE(is.averageCost, lot.unitCost)
-                        ELSE lot.unitCost
-                    END AS unitCost,
+                    la.unitCostAtTime AS unitCost,
                     la.quantity AS pick,
                     la.expiredDate AS expiredDate
                 FROM LotTransaction la
@@ -233,7 +229,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     LEFT JOIN ItemSite is
                         ON is.itemId = la.itemId
                         AND is.companyId = la.companyId
-                        AND ( :isCompany = TRUE OR is.siteId = la.siteId )
+                        AND (:isCompany = TRUE OR is.siteId = la.siteId)
                 WHERE la.companyId = :companyId
                   AND la.invTransactionId = :invTransactionId
                   AND la.itemId = :itemId

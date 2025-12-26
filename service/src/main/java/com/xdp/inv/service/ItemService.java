@@ -18,7 +18,7 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -543,12 +543,12 @@ public class ItemService {
             if (ObjectUtils.isEmpty(item.getName())) {
                 error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_name.getMsg()));
             }
-            if (ObjectUtils.isEmpty(item.getMinOnHand()) || item.getMinOnHand() < 0) {
+            /*if (ObjectUtils.isEmpty(item.getMinOnHand()) || item.getMinOnHand() < 0) {
                 error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand.getMsg()));
-            }
-            if (ObjectUtils.isEmpty(item.getMaxOnHand()) || item.getMaxOnHand() < 0) {
+            }*/
+            /*if (ObjectUtils.isEmpty(item.getMaxOnHand()) || item.getMaxOnHand() < 0) {
                 error.put("maxOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand.getMsg()));
-            }
+            }*/
             if (ObjectUtils.isNotEmpty(item.getMinOnHand())
                     && ObjectUtils.isNotEmpty(item.getMaxOnHand())
                     && item.getMinOnHand() > item.getMaxOnHand()) {
@@ -557,10 +557,9 @@ public class ItemService {
             /*if (ObjectUtils.isEmpty(item.getAccountId())) {
                 error.put("accountId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_account_id.getMsg()));
             }*/
-            if (ObjectUtils.isEmpty(item.getShelfLife())) {
+            /*if (ObjectUtils.isEmpty(item.getShelfLife())) {
                 error.put("shelfLife", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_shelf_life.getMsg()));
-            }
-
+            }*/
             return error;
         } catch (Exception ex) {
             log.error("Failed to validate items batch", ex);
@@ -596,16 +595,18 @@ public class ItemService {
         }*/
 
         if (!isAsset) {
-            if (ObjectUtils.isEmpty(request.getShelfLife())) {
+            /*if (ObjectUtils.isEmpty(request.getShelfLife())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_shelf_life);
-            }
-            if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
+            }*/
+            /*if (ObjectUtils.isEmpty(request.getMinOnHand()) || request.getMinOnHand() < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand);
-            }
-            if (ObjectUtils.isEmpty(request.getMaxOnHand()) || request.getMaxOnHand() < 0) {
+            }*/
+            /*if (ObjectUtils.isEmpty(request.getMaxOnHand()) || request.getMaxOnHand() < 0) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand);
-            }
-            if (request.getMinOnHand() > request.getMaxOnHand()) {
+            }*/
+            if (ObjectUtils.isNotEmpty(request.getMinOnHand())
+                    && ObjectUtils.isNotEmpty(request.getMaxOnHand())
+                    && (request.getMinOnHand() > request.getMaxOnHand())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
             }
             request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));

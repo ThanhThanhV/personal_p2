@@ -2,10 +2,10 @@ package com.xdp.inv.handler.sync_calculation.common;
 
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.inv.utils.ApplicationConstants;
-import com.xdp.inv.utils.CommonUtils;
-import com.xdp.inv.utils.DateUtils;
-import com.xdp.inv.utils.StringUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
@@ -57,7 +57,7 @@ public class CalculationBusiness {
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMaster.class.getSimpleName());
         historyDTO.setTransCode(invHeaderDTO.getTransCode());
-        historyDTO.setTransDate(new Date());
+        historyDTO.setTransDate(invHeaderDTO.getTransDate());
         historyDTO.setNew(true);
 
         // Giao dich Xuat thi khong can update don gia

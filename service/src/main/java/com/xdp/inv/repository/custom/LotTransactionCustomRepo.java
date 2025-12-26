@@ -1,12 +1,13 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.search.LotTransactionSearch;
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionTransferDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -49,7 +50,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                            main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
@@ -67,7 +68,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
                                 main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                                main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
@@ -134,7 +135,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
                             main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                            main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                            main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
                         FROM {db_schema}.lot_transaction main
@@ -165,7 +166,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
                                 main.site_id, main.warehouse_id, main.location_id, main.ref_code, main.ref_type, main.unit, main.quantity,
-                                main.unit_cost, main.trans_code, main.expired_date, main.reason, main.action,
+                                main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
@@ -311,11 +312,12 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + com.xdp.inv.utils.StringUtils.generateSymbolByQuantity(24, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(25, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, \n");
-        sql.append("ref_code, ref_type, unit, quantity, unit_cost, trans_code, expired_date, reason, action) \n");
+        sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
+        sql.append("trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -327,7 +329,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
                 lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, ref_code = ?, ref_type = ?, unit = ?, \s
-                quantity = ?, unit_cost = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
+                quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -418,10 +420,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(18, dto.getUnit());
         preparedStatement.setObject(19, dto.getQuantity());
         preparedStatement.setObject(20, dto.getUnitCost());
-        preparedStatement.setObject(21, dto.getTransCode());
-        preparedStatement.setObject(22, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(23, dto.getReason());
-        preparedStatement.setObject(24, dto.getAction());
+        preparedStatement.setObject(21, dto.getUnitCostAtTime());
+        preparedStatement.setObject(22, dto.getTransCode());
+        preparedStatement.setObject(23, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(24, dto.getReason());
+        preparedStatement.setObject(25, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -441,12 +444,13 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getUnit());
         preparedStatement.setObject(15, dto.getQuantity());
         preparedStatement.setObject(16, dto.getUnitCost());
-        preparedStatement.setObject(17, dto.getTransCode());
-        preparedStatement.setObject(18, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(19, dto.getReason());
-        preparedStatement.setObject(20, dto.getAction());
-        preparedStatement.setObject(21, context.getCompanyId());
-        preparedStatement.setObject(22, dto.getId());
+        preparedStatement.setObject(17, dto.getUnitCostAtTime());
+        preparedStatement.setObject(18, dto.getTransCode());
+        preparedStatement.setObject(19, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, dto.getReason());
+        preparedStatement.setObject(21, dto.getAction());
+        preparedStatement.setObject(22, context.getCompanyId());
+        preparedStatement.setObject(23, dto.getId());
     }
 
 
@@ -477,6 +481,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnit(rs.getString("unit"));
         dto.setQuantity(rs.getDouble("quantity"));
         dto.setUnitCost(rs.getDouble("unit_cost"));
+        dto.setUnitCostAtTime(rs.getDouble("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
         dto.setExpiredDate(rs.getTimestamp("expired_date"));
         dto.setReason(rs.getString("reason"));

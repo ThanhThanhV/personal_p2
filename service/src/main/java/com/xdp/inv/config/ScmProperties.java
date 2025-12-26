@@ -1,6 +1,6 @@
 package com.xdp.inv.config;
 
-import com.xdp.inv.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;

@@ -60,7 +60,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
-                    trans.unit AS unit
+                    trans.unit AS unit,
+                    trans.description AS description
                 FROM InvTransaction trans
                     INNER JOIN Item i ON i.id = trans.itemId
                 WHERE i.companyId = :companyId
@@ -77,6 +78,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.id AS id,
                     trans.refId AS refId,
                     trans.refCode AS refCode,
+                    trans.refHeaderCode AS refHeaderCode,
                     trans.itemId AS itemId,
                     trans.invHeaderId AS invHeaderId,
                     i.name AS itemName,
@@ -89,7 +91,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
-                    trans.unit AS unit
+                    trans.unit AS unit,
+                    trans.coaId AS coaId,
+                    trans.sobId AS sobId,
+                    trans.debit AS debit,
+                    trans.credit AS credit,
+                    trans.description AS description
                 FROM InvTransaction trans
                 INNER JOIN Item i ON i.id = trans.itemId
                 WHERE i.companyId = :companyId
@@ -128,6 +135,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount AS adjustDiffAmount,
                 trans.unit_cost AS unitCost,
                 trans.unit AS unit,
+                trans.description AS description,
                 trans.create_by AS createBy,
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
@@ -141,15 +149,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
                     'unitCost', lm.unit_cost,
                 )::text AS lotInfo
-            FROM scm_inv_service.inv_transaction trans
-            INNER JOIN scm_inv_service.item i
+            FROM {h-schema}inv_transaction trans
+            INNER JOIN {h-schema}item i
                 ON i.id = trans.item_id
-            LEFT JOIN scm_inv_service.item_warehouse iwh
+            LEFT JOIN {h-schema}item_warehouse iwh
                 ON iwh.item_id = trans.item_id
                AND iwh.warehouse_id = trans.warehouse_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
-            LEFT JOIN scm_inv_service.lot_master lm
+            LEFT JOIN {h-schema}lot_master lm
                 ON lm.id = trans.lot_id
             LEFT JOIN LATERAL (
                 SELECT
@@ -188,12 +196,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                  )
                                  || ARRAY[i.unit]
                              ) AS t(ex_unit)
-                        LEFT JOIN scm_inv_service.item_exchange e3
+                        LEFT JOIN {h-schema}item_exchange e3
                             ON e3.company_id = i.company_id
                            AND e3.item_id = i.id
                            AND e3.from_unit = ex_unit
                     ) AS infoExchanges
-                FROM scm_inv_service.item_exchange e2
+                FROM {h-schema}item_exchange e2
                 WHERE e2.company_id = i.company_id
                   AND e2.item_id = i.id
             ) ex_data ON TRUE
@@ -235,6 +243,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount,
                 trans.unit_cost,
                 trans.unit,
+                trans.description,
                 trans.create_by,
                 trans.create_date,
                 trans.modified_date,
@@ -246,9 +255,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                      """,
             countQuery = """
                       SELECT COUNT(*)
-                      FROM scm_inv_service.inv_transaction trans
-                      INNER JOIN scm_inv_service.item i ON i.id = trans.item_id
-                      LEFT JOIN scm_inv_service.item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+                      FROM {h-schema}inv_transaction trans
+                      INNER JOIN {h-schema}item i ON i.id = trans.item_id
+                      LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
                       WHERE (trans.company_id = :cid)
                         AND (trans.inv_header_id = :invHeaderId)
                         AND (
@@ -293,6 +302,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount AS adjustDiffAmount,
                 trans.unit_cost AS unitCost,
                 trans.unit AS unit,
+                trans.description AS description,
                 trans.create_by AS createBy,
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
@@ -306,15 +316,15 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     'available', ROUND(COALESCE(lm.available, 0)::numeric, 2),
                     'unitCost', lm.unit_cost
                 )::text AS lotInfo
-            FROM scm_inv_service.inv_transaction trans
-            INNER JOIN scm_inv_service.item i
+            FROM {h-schema}inv_transaction trans
+            INNER JOIN {h-schema}item i
                 ON i.id = trans.item_id
-            LEFT JOIN scm_inv_service.item_warehouse iwh
+            LEFT JOIN {h-schema}item_warehouse iwh
                 ON iwh.item_id = trans.item_id
                AND iwh.warehouse_id = trans.warehouse_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
-            LEFT JOIN scm_inv_service.lot_master lm
+            LEFT JOIN {h-schema}lot_master lm
                 ON lm.id = trans.lot_id
             LEFT JOIN LATERAL (
                 SELECT
@@ -353,12 +363,12 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                                  )
                                  || ARRAY[i.unit]
                              ) AS t(ex_unit)
-                        LEFT JOIN scm_inv_service.item_exchange e3
+                        LEFT JOIN {h-schema}item_exchange e3
                             ON e3.company_id = i.company_id
                            AND e3.item_id = i.id
                            AND e3.from_unit = ex_unit
                     ) AS infoExchanges
-                FROM scm_inv_service.item_exchange e2
+                FROM {h-schema}item_exchange e2
                 WHERE e2.company_id = i.company_id
                   AND e2.item_id = i.id
             ) ex_data ON TRUE
@@ -400,6 +410,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount,
                 trans.unit_cost,
                 trans.unit,
+                trans.description,
                 trans.create_by,
                 trans.create_date,
                 trans.modified_date,
@@ -439,7 +450,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -473,7 +484,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                     trans.locationId, trans.locationCode, trans.quantity,
                     trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                    trans.state, header.status,
+                    trans.state, trans.description, header.status,
                     trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                     trans.updateBy, trans.version, trans.status
                 )
@@ -499,7 +510,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -525,7 +536,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -551,7 +562,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -576,7 +587,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -603,7 +614,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
