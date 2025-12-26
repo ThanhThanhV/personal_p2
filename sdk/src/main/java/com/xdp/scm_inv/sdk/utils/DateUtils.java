@@ -8,10 +8,7 @@ import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.TemporalAdjuster;
 import java.time.temporal.WeekFields;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
+import java.util.*;
 
 @Slf4j
 public class DateUtils extends DateUtil {
@@ -21,6 +18,32 @@ public class DateUtils extends DateUtil {
     public final static String PATTERN_DATE_FORMAT_DMY = "dd-MM-yyyy";
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd-MM-yyyy");
+
+    public static Optional<Date> getStartOfDate(Date date) {
+        if (date == null) {
+            return Optional.empty();
+        }
+
+        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return Optional.of(Date.from(localDate
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+        ));
+    }
+
+    public static Optional<Date> getEndOfDate(Date date) {
+        if (date == null) {
+            return Optional.empty();
+        }
+
+        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return Optional.of(Date.from(localDate
+                .plusDays(1)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .minusNanos(1)
+        ));
+    }
 
     public static LocalDateTime convertToLocalDateTime(String dateTimeString) {
         if (dateTimeString == null || dateTimeString.isEmpty()) {
