@@ -117,6 +117,8 @@ public interface ItemTransactionResponse {
      */
     String getState();
 
+    String getDescription();
+
     String getCreateBy();
 
     String getUpdateBy();

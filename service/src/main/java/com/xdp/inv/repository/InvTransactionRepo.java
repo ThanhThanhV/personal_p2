@@ -60,7 +60,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
-                    trans.unit AS unit
+                    trans.unit AS unit,
+                    trans.description AS description
                 FROM InvTransaction trans
                     INNER JOIN Item i ON i.id = trans.itemId
                 WHERE i.companyId = :companyId
@@ -94,7 +95,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.coaId AS coaId,
                     trans.sobId AS sobId,
                     trans.debit AS debit,
-                    trans.credit AS credit
+                    trans.credit AS credit,
+                    trans.description AS description
                 FROM InvTransaction trans
                 INNER JOIN Item i ON i.id = trans.itemId
                 WHERE i.companyId = :companyId
@@ -133,6 +135,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount AS adjustDiffAmount,
                 trans.unit_cost AS unitCost,
                 trans.unit AS unit,
+                trans.description AS description,
                 trans.create_by AS createBy,
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
@@ -240,6 +243,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount,
                 trans.unit_cost,
                 trans.unit,
+                trans.description,
                 trans.create_by,
                 trans.create_date,
                 trans.modified_date,
@@ -298,6 +302,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount AS adjustDiffAmount,
                 trans.unit_cost AS unitCost,
                 trans.unit AS unit,
+                trans.description AS description,
                 trans.create_by AS createBy,
                 trans.create_date AS createDate,
                 trans.modified_date AS modifiedDate,
@@ -405,6 +410,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.adjust_diff_amount,
                 trans.unit_cost,
                 trans.unit,
+                trans.description,
                 trans.create_by,
                 trans.create_date,
                 trans.modified_date,
@@ -444,7 +450,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -478,7 +484,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                     trans.locationId, trans.locationCode, trans.quantity,
                     trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                    trans.state, header.status,
+                    trans.state, trans.description, header.status,
                     trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                     trans.updateBy, trans.version, trans.status
                 )
@@ -504,7 +510,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -530,7 +536,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -556,7 +562,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -581,7 +587,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
@@ -608,7 +614,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationCode, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, header.status,
+                trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
                 trans.updateBy, trans.version, trans.status
             )
