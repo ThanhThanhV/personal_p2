@@ -37,7 +37,11 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
     Date transDate;
 
     String transCode;
@@ -72,6 +76,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String parentType;
 
     Long parentId;
+
+    String week;
 
     Map<String, Object> oldData;
 
@@ -110,7 +116,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
         );
 
         historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-        historyDTO.setAction(invHeaderDTO.getTransaction());
+        historyDTO.setType(invHeaderDTO.getTransaction());
+        historyDTO.setAction(command);
         historyDTO.setCommand(command);
 
         return historyDTO;

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -56,6 +57,8 @@ public class LotMaster extends PersistableEntity<Long> {
     String code;
 
     String transCode;
+
+    String transType;
 
     String type;
 
@@ -240,12 +243,17 @@ public class LotMaster extends PersistableEntity<Long> {
             return;
         }
 
+        // Du lieu nguon cu truoc khi thay doi
+        LotMaster oldSourceLot = MapperUtils.copy(this, new LotMaster());
+
         this.setAvailable(newAvailable);
 
         // Tao LotActionInfo cho split operation
+        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionDec, oldSourceLot, splitItem.getQuantity(), this.getAvailable()));
+
         LotActionInfo lotActionInc = LotActionInfo.createSplit(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, this.getAvailable()));
-        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, this, targetLot, splitItem.getQuantity()));
+        lotHistories.add(LotHistory.createSplitHistory(context, lotActionInc, oldSourceLot, targetLot, splitItem.getQuantity()));
 
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));

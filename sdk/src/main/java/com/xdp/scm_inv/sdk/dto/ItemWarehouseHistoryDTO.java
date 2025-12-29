@@ -6,8 +6,12 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.*;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 
 @Setter
 @Getter
@@ -47,13 +51,18 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     // Hang giu cho
     Double allocated;
 
+    String week;
+
     String action;
+
+    String command;
 
     Map<String, Object> oldData;
 
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, Long siteId, Long itemId,
                                    Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Double quantity, Double available, Double onHand, Double allocated, String action, Map<String, Object> oldData,
+                                   Double quantity, Double available, Double onHand, Double allocated,
+                                   String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -69,85 +78,102 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.available = available;
         this.onHand = onHand;
         this.allocated = allocated;
+        this.week = week;
         this.action = action;
+        this.command = command;
         this.oldData = oldData;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static ItemWarehouseHistoryDTO buildHistoryAdjust(ItemWarehouseDTO dto,
-                                                             InvHeaderDTO headerDTO,
-                                                             LotTransactionDTO lotTransactionDTO) {
-        ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
+    private static ItemWarehouseHistoryDTO initHistory(
+            ItemWarehouseDTO source,
+            InvHeaderDTO headerDTO
+    ) {
+        ItemWarehouseHistoryDTO history = MapperUtils.copy(source, new ItemWarehouseHistoryDTO());
+
         history.setId(SnowflakeId.getInstance().nextId());
-        history.setItemWarehouseId(dto.getId());
+        history.setItemWarehouseId(source.getId());
         history.setVersion(0L);
         history.setNew(true);
-        history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
-        history.setLotTransactionId(lotTransactionDTO.getId());
-        history.setQuantity(lotTransactionDTO.getQuantity());
+
         history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
+
         return history;
     }
 
-    public static ItemWarehouseHistoryDTO buildHistoryAdjust(ItemWarehouseDTO oldDTO,
-                                                             ItemWarehouseDTO newDTO,
-                                                             InvHeaderDTO headerDTO,
-                                                             LotTransactionDTO lotTransactionDTO) {
-        Map<String, Object> oldData = buildOldData(oldDTO);
-
-        ItemWarehouseHistoryDTO history = MapperUtils.copy(newDTO, new ItemWarehouseHistoryDTO());
-        history.setId(SnowflakeId.getInstance().nextId());
-        history.setItemWarehouseId(newDTO.getId());
-        history.setVersion(0L);
-        history.setNew(true);
-        history.setOldData(oldData);
+    private static void fillTransaction(
+            ItemWarehouseHistoryDTO history,
+            LotTransactionDTO lotTransactionDTO
+    ) {
         history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
         history.setLotTransactionId(lotTransactionDTO.getId());
         history.setQuantity(lotTransactionDTO.getQuantity());
-        history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+    }
+
+    private static void fillOldData(
+            ItemWarehouseHistoryDTO history,
+            ItemWarehouseDTO oldDTO
+    ) {
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            history.setOldData(buildOldData(oldDTO));
+        }
+    }
+
+    public static ItemWarehouseHistoryDTO buildHistoryAdjust(
+            ItemWarehouseDTO dto,
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO lotTransactionDTO
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(dto, headerDTO);
+        fillTransaction(history, lotTransactionDTO);
         return history;
     }
 
-    public static ItemWarehouseHistoryDTO buildHistoryGR(InvHeaderDTO headerDTO,
-                                                         ItemWarehouseDTO dto,
-                                                         LotMasterDTO lotMasterDTO,
-                                                         Map<Long, Long> lotWithTransactionByMap) {
-        ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
-        history.setId(SnowflakeId.getInstance().nextId());
-        history.setItemWarehouseId(dto.getId());
-        history.setType(headerDTO.getTransaction());
-        history.setVersion(0L);
-        history.setNew(true);
-        history.setAction(getAction(headerDTO.getTransaction()));
+    public static ItemWarehouseHistoryDTO buildHistoryAdjust(
+            ItemWarehouseDTO oldDTO,
+            ItemWarehouseDTO newDTO,
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO lotTransactionDTO
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO);
+        fillOldData(history, oldDTO);
+        fillTransaction(history, lotTransactionDTO);
+        return history;
+    }
 
-        Long transactionId = lotWithTransactionByMap.get(lotMasterDTO.getId());
-        history.setInvHeaderId(headerDTO.getId());
-        history.setInvTransactionId(Optional.ofNullable(transactionId).orElse(lotMasterDTO.getInvTransactionId()));
+    public static ItemWarehouseHistoryDTO buildHistoryGR(
+            InvHeaderDTO headerDTO,
+            ItemWarehouseDTO dto,
+            LotMasterDTO lotMasterDTO,
+            Map<Long, Long> lotWithTransactionByMap
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(dto, headerDTO);
+
+        Long transactionId =
+                lotWithTransactionByMap.getOrDefault(
+                        lotMasterDTO.getId(),
+                        lotMasterDTO.getInvTransactionId()
+                );
+
+        history.setInvTransactionId(transactionId);
         history.setQuantity(lotMasterDTO.getQuantity());
+
         return history;
     }
 
-    public static ItemWarehouseHistoryDTO buildHistory(InvHeaderDTO headerDTO, LotTransactionDTO lotTransactionDTO,
-                                                       ItemWarehouseDTO newDTO, ItemWarehouseDTO oldDTO) {
-        Map<String, Object> oldData = buildOldData(oldDTO);
-
-        ItemWarehouseHistoryDTO history = MapperUtils.copy(newDTO, new ItemWarehouseHistoryDTO());
-        history.setId(SnowflakeId.getInstance().nextId());
-        history.setItemWarehouseId(newDTO.getId());
-        history.setVersion(0L);
-        history.setNew(true);
-        history.setOldData(oldData);
-        history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
-        history.setLotTransactionId(lotTransactionDTO.getId());
-        history.setQuantity(lotTransactionDTO.getQuantity());
-        history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+    public static ItemWarehouseHistoryDTO buildHistory(
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO lotTransactionDTO,
+            ItemWarehouseDTO newDTO,
+            ItemWarehouseDTO oldDTO
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO);
+        fillOldData(history, oldDTO);
+        fillTransaction(history, lotTransactionDTO);
         return history;
     }
 
@@ -162,7 +188,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         return oldData;
     }
 
-    private static String getAction(String type) {
+    private static String getCommand(String type) {
         return (Objects.equals(type, ApplicationConstants.TransactionType.GI.getValue())
                 || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
                 ? ApplicationConstants.Command.DECREASE.name()
