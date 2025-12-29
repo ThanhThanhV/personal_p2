@@ -95,13 +95,13 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(13, dto.getInvHeaderId());
         preparedStatement.setObject(14, toJson(dto.getTransactionIds()));
         preparedStatement.setObject(15, dto.getUnit());
-        preparedStatement.setObject(17, dto.getQuantity());
-        preparedStatement.setObject(18, dto.getAvailable());
-        preparedStatement.setObject(19, dto.getLastCost());
-        preparedStatement.setObject(20, dto.getAverageCost());
-        preparedStatement.setObject(21, dto.getStandardCost());
-        preparedStatement.setObject(22, dto.getAction());
-        preparedStatement.setObject(23, toJson(dto.getOldData()));
+        preparedStatement.setObject(16, dto.getQuantity());
+        preparedStatement.setObject(17, dto.getAvailable());
+        preparedStatement.setObject(18, dto.getLastCost());
+        preparedStatement.setObject(19, dto.getAverageCost());
+        preparedStatement.setObject(20, dto.getStandardCost());
+        preparedStatement.setObject(21, dto.getAction());
+        preparedStatement.setObject(22, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteHistoryDTO dto) throws SQLException {
