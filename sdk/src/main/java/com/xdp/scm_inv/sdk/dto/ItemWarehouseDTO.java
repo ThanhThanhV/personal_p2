@@ -110,12 +110,12 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
 
                 // Set ton kho ban dau
-                itemWarehouseDTO.setAvailable(isDiff ? -currentAvailable : currentAvailable);
+                itemWarehouseDTO.setAvailable(currentAvailable);
                 itemWarehouseDTO.setOnHand(itemWarehouseDTO.getAvailable());
 
                 // Sinh history tu ban ghi moi
                 itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO
-                        .buildHistory(headerDTO, itemWarehouseDTO, lotMasterDTO, lotWithTransactionByMap));
+                        .buildHistoryGR(headerDTO, itemWarehouseDTO, lotMasterDTO, lotWithTransactionByMap));
                 return itemWarehouseDTO;
             } else {
                 // Sinh history truoc khi thay doi du lieu cu
@@ -137,7 +137,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
                 // Sinh history sau khi update
                 ItemWarehouseHistoryDTO itemWarehouseHistoryDTO = ItemWarehouseHistoryDTO
-                        .buildHistory(headerDTO, existing, lotMasterDTO, lotWithTransactionByMap);
+                        .buildHistoryGR(headerDTO, existing, lotMasterDTO, lotWithTransactionByMap);
                 itemWarehouseHistoryDTO.setOldData(oldData);
                 itemWarehouseHistoryDTOs.add(itemWarehouseHistoryDTO);
                 return existing;

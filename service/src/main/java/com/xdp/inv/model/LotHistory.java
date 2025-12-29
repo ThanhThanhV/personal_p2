@@ -70,8 +70,11 @@ public class LotHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
-    // Số lượng
+    // So luong
     Double quantity;
+
+    // Kha dung
+    Double available;
 
     String transactionRef;
 
