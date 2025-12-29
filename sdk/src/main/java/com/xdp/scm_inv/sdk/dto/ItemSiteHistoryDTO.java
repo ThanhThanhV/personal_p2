@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,6 +19,8 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Lich su Hang hoa tai Nha may
 public class ItemSiteHistoryDTO extends XDPBaseDTO {
+
+    Long itemSiteId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
@@ -37,16 +40,19 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     Double standardCost;
 
+    String action;
+
     List<Long> transactionIds;
 
     Map<String, Object> oldData;
 
-    public ItemSiteHistoryDTO(Long id, Long siteId, Long itemId, Long invHeaderId,
+    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
                               String type, String unit, Double available, Double lastCost, Double averageCost,
-                              Double standardCost, List<Long> transactionIds, Map<String, Object> oldData,
+                              Double standardCost, String action, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Date createDate, String createBy, Date modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;
+        this.itemSiteId = itemSiteId;
         this.siteId = siteId;
         this.itemId = itemId;
         this.invHeaderId = invHeaderId;
@@ -56,21 +62,26 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         this.lastCost = lastCost;
         this.averageCost = averageCost;
         this.standardCost = standardCost;
+        this.action = action;
         this.transactionIds = transactionIds;
         this.oldData = oldData;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static ItemSiteHistoryDTO buildHistory(ItemSiteDTO itemSiteDTO, Map<String, Object> oldData) {
+    public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO, ItemSiteDTO itemSiteDTO, Map<String, Object> oldData) {
         ItemSiteHistoryDTO itemSiteHistoryDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
-        itemSiteHistoryDTO.setId(null);
+        itemSiteHistoryDTO.setId(SnowflakeId.getInstance().nextId());
+        itemSiteHistoryDTO.setItemSiteId(itemSiteDTO.getId());
         itemSiteHistoryDTO.setVersion(0L);
         itemSiteHistoryDTO.setNew(true);
 
         if (ObjectUtils.isNotEmpty(oldData)) {
             itemSiteHistoryDTO.setOldData(oldData);
         }
+
+        itemSiteHistoryDTO.setInvHeaderId(headerDTO.getId());
+        itemSiteHistoryDTO.setType(headerDTO.getTransaction());
 
         return itemSiteHistoryDTO;
     }

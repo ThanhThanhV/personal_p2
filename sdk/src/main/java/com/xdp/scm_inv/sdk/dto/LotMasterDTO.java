@@ -1,5 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -215,6 +218,35 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .modifiedDate(source.getModifiedDate())
                 .updateBy(source.getUpdateBy())
                 .status(source.getStatus())
+                .build();
+    }
+
+    public static LotMasterDTO build(InvTransactionDTO dto, String lotCode) {
+        Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getShelfLife());
+        return LotMasterDTO.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(dto.getInvHeaderId())
+                .invTransactionId(dto.getId())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .index(0L)
+                .code(lotCode)
+                .transCode(dto.getTransCode())
+                .type(dto.getType())
+                .invTransactionId(dto.getId())
+                .itemCode(dto.getItemCode())
+                .itemId(dto.getItemId())
+                .receiverDate(dto.getTransDate())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .expiredDate(expiredDate)
+                .locationId(dto.getLocationId())
+                .locationCode(dto.getLocationCode())
+                .quantity(dto.getQuantity())
+                .available(dto.getQuantity()) // Ban dau available = quantity
+                .unit(dto.getUnit())
+                .unitCost(dto.getUnitCost())
+                .totalAmount(dto.getTotalAmount())
+                .isNew(true)
                 .build();
     }
 

@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
@@ -90,7 +91,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
     public static ItemWarehouseDTO buildHistory(
             String key,
-            String type,
+            InvHeaderDTO headerDTO,
             LotMasterDTO lotMasterDTO,
             Map<Long, Long> lotWithTransactionByMap,
             Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
@@ -103,7 +104,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
             if (ObjectUtils.isEmpty(existing)) {
                 // Tao moi ItemWarehouse
                 ItemWarehouseDTO itemWarehouseDTO = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
-                itemWarehouseDTO.setId(null);
+                itemWarehouseDTO.setId(SnowflakeId.getInstance().nextId());
                 itemWarehouseDTO.setVersion(0L);
                 itemWarehouseDTO.setAllocated(0D);
                 itemWarehouseDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
@@ -114,11 +115,12 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
                 // Sinh history tu ban ghi moi
                 itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO
-                        .buildHistory(type, itemWarehouseDTO, lotMasterDTO, lotWithTransactionByMap));
+                        .buildHistory(headerDTO, itemWarehouseDTO, lotMasterDTO, lotWithTransactionByMap));
                 return itemWarehouseDTO;
             } else {
                 // Sinh history truoc khi thay doi du lieu cu
                 Map<String, Object> oldData = new HashMap<>();
+                oldData.put("id", existing.getId());
                 oldData.put("available", existing.getAvailable());
                 oldData.put("onHand", existing.getOnHand());
                 oldData.put("allocated", existing.getAllocated());
@@ -135,7 +137,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
 
                 // Sinh history sau khi update
                 ItemWarehouseHistoryDTO itemWarehouseHistoryDTO = ItemWarehouseHistoryDTO
-                        .buildHistory(type, existing, lotMasterDTO, lotWithTransactionByMap);
+                        .buildHistory(headerDTO, existing, lotMasterDTO, lotWithTransactionByMap);
                 itemWarehouseHistoryDTO.setOldData(oldData);
                 itemWarehouseHistoryDTOs.add(itemWarehouseHistoryDTO);
                 return existing;

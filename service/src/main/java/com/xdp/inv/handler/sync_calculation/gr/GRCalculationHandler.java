@@ -155,7 +155,7 @@ public class GRCalculationHandler
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
-            LotMasterDTO lotMasterDTO = CalculationBusiness.buildLotMasterDTO(tranDTO, lotCode);
+            LotMasterDTO lotMasterDTO = LotMasterDTO.build(tranDTO, lotCode);
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
@@ -222,15 +222,15 @@ public class GRCalculationHandler
 
         // Xu ly du lieu Tu LotMaster
         processLotMasters.forEach(dto -> {
-            String itemWarehouseKey = ItemWarehouseDTO.buildKey(dto);
+            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
             ItemWarehouseDTO itemWarehouseDTO = ItemWarehouseDTO.buildHistory(
-                    itemWarehouseKey, ApplicationConstants.TransactionType.GR.getValue(),
+                    itemWarehouseKey, header,
                     dto, lotWithTransactionByMap, itemWareHouseDTOByMap,
                     processItemWarehouseHistories, false
             );
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
-            String itemSiteKey = ItemSiteDTO.buildKey(isCompany, dto);
+            String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
             double newAvailable = Optional.ofNullable(dto.getAvailable()).orElse(0D);
             totalAvailableByMap.merge(itemSiteKey, newAvailable, Double::sum);
         });

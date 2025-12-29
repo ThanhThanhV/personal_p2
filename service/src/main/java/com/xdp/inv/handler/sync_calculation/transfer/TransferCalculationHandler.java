@@ -4,15 +4,15 @@ import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -184,13 +184,11 @@ public class TransferCalculationHandler
             LotMasterDTO oldSourceDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
-            processLotHistories.addAll(List.of(
-                    CalculationBusiness.buildLotHistory(oldSourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), false),
-                    CalculationBusiness.buildLotHistory(sourceDTO, invHeaderDTO, ApplicationConstants.Command.DECREASE.name(), true)
-            ));
+            processLotHistories.add(LotHistoryDTO.buildHistory(sourceDTO, oldSourceDTO, invHeaderDTO, dto, ApplicationConstants.Command.DECREASE.name()));
 
             // Target: Cong so luong, luu ban cu + Lich su
             LotMasterDTO targetDTO = lotMasterDTOByMap.get(targetKey);
+            LotMasterDTO oldTargetDTO = new LotMasterDTO();
             if (ObjectUtils.isEmpty(targetDTO)) {
                 // Tao lo dich
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
@@ -205,13 +203,12 @@ public class TransferCalculationHandler
                 targetDTO.setNew(true);
             } else {
                 // Tao ra Lich su cho du lieu cu
-                LotMasterDTO oldTargetDTO = MapperUtils.copy(targetDTO, new LotMasterDTO());
-                processLotHistories.add(CalculationBusiness.buildLotHistory(oldTargetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
+                oldTargetDTO = MapperUtils.copy(targetDTO, new LotMasterDTO());
             }
 
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
-            processLotHistories.add(CalculationBusiness.buildLotHistory(targetDTO, invHeaderDTO, ApplicationConstants.Command.INCREASE.name(), true));
+            processLotHistories.add(LotHistoryDTO.buildHistory(targetDTO, oldTargetDTO, invHeaderDTO, dto, ApplicationConstants.Command.INCREASE.name()));
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
             String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
@@ -229,7 +226,10 @@ public class TransferCalculationHandler
                 boolean isDiff = key.equals(sourceItemWarehouseKey);
 
                 // Xu ly ItemWarehouse
-                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(key, lotMasterDTO, itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff);
+                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
+                        key, invHeaderDTO, lotMasterDTO, dto, null,
+                        itemWareHouseDTOByMap, processItemWarehouseHistories, isDiff
+                );
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
 
                 // Update totalAvailableByMap

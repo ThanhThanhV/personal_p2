@@ -15,9 +15,9 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                    iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId,
+                    iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.siteId, iwh.itemId,
                     iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId,
-                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.oldData,
+                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.action, iwh.oldData,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )

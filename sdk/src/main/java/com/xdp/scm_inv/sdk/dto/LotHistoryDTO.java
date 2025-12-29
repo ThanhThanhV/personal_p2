@@ -14,6 +14,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -71,49 +72,101 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     Map<String, Object> oldData;
 
+    private static LotHistoryDTO build(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            Long invTransactionId,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
+
+        historyDTO.setId(SnowflakeId.getInstance().nextId());
+        historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setParentId(lotMasterDTO.getId());
+        historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
+
+        historyDTO.setInvHeaderId(invHeaderDTO.getId());
+        historyDTO.setTransCode(invHeaderDTO.getTransCode());
+        historyDTO.setTransType(invHeaderDTO.getTransType());
+        historyDTO.setTransDate(invHeaderDTO.getTransDate());
+        historyDTO.setInvTransactionId(invTransactionId);
+        historyDTO.setNew(true);
+
+        boolean ignoreUnitCost =
+                ApplicationConstants.TransactionType.GI.name()
+                        .equalsIgnoreCase(invHeaderDTO.getTransaction());
+
+        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
+        historyDTO.setUnitCost(unitCost);
+
+        historyDTO.setQuantity(lotMasterDTO.getAvailable());
+        historyDTO.setTotalAmount(
+                BigDecimal.valueOf(historyDTO.getQuantity() * unitCost)
+        );
+
+        historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+        historyDTO.setAction(invHeaderDTO.getTransaction());
+        historyDTO.setCommand(command);
+
+        return historyDTO;
+    }
+
+    private static double resolveUnitCost(
+            LotMasterDTO lotMasterDTO,
+            boolean ignoreUnitCost
+    ) {
+        if (ObjectUtils.isNotEmpty(lotMasterDTO.getUnitCost())) {
+            return lotMasterDTO.getUnitCost();
+        }
+
+        double unitCost = CommonUtils.round(
+                Optional.ofNullable(lotMasterDTO.getTotalAmount())
+                        .map(BigDecimal::doubleValue)
+                        .orElse(0D)
+                        / Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
+        );
+
+        if (!ignoreUnitCost) {
+            lotMasterDTO.setUnitCost(unitCost);
+        }
+
+        return unitCost;
+    }
+
     public static LotHistoryDTO buildHistory(
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
             InvTransactionDTO invTransactionDTO,
             String command
     ) {
-        LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
-        historyDTO.setId(SnowflakeId.getInstance().nextId());
-        historyDTO.setLotMasterId(lotMasterDTO.getId());
-        historyDTO.setParentId(lotMasterDTO.getId());
-        historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
-        historyDTO.setInvHeaderId(invHeaderDTO.getId());
-        historyDTO.setTransCode(invHeaderDTO.getTransCode());
-        historyDTO.setTransType(invHeaderDTO.getTransType());
-        historyDTO.setTransDate(invHeaderDTO.getTransDate());
-        historyDTO.setInvTransactionId(invTransactionDTO.getId());
-        historyDTO.setNew(true);
+        return build(lotMasterDTO, invHeaderDTO, invTransactionDTO.getId(), command);
+    }
 
-        // Giao dich Xuat thi khong can update don gia
-        boolean ignoreUnitCost = invHeaderDTO.getTransaction().equalsIgnoreCase(ApplicationConstants.TransactionType.GI.name());
-
-        if (ObjectUtils.isEmpty(historyDTO.getUnitCost())) {
-            double unitCost = CommonUtils.round(
-                    Optional.ofNullable(lotMasterDTO.getTotalAmount())
-                            .map(BigDecimal::doubleValue)
-                            .orElse(0D)
-                            / Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(1D)
-            );
-            lotMasterDTO.setUnitCost(!ignoreUnitCost ? unitCost : lotMasterDTO.getUnitCost());
-            historyDTO.setUnitCost(unitCost);
-        }
-
-        // Quantity: Neu giam thi doi dau
-        double available = lotMasterDTO.getAvailable();
-        historyDTO.setQuantity(available);
-
-        // Total amount = available * unitCost
-        historyDTO.setTotalAmount(BigDecimal.valueOf(historyDTO.getQuantity() * lotMasterDTO.getUnitCost()));
-
-        historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-        historyDTO.setAction(invHeaderDTO.getTransaction());
-        historyDTO.setCommand(command);
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            LotTransactionDTO lotTransactionDTO,
+            String command
+    ) {
+        Map<String, Object> oldData = buildOldData(oldDTO);
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), command);
+        historyDTO.setOldData(oldData);
         return historyDTO;
+    }
+
+    public static Map<String, Object> buildOldData(LotMasterDTO dto) {
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", dto.getId());
+        oldData.put("available", dto.getAvailable());
+        oldData.put("unitCost", dto.getUnitCost());
+        oldData.put("totalAmount", dto.getTotalAmount());
+        oldData.put("invHeaderId", dto.getInvHeaderId());
+        oldData.put("invTransactionId", dto.getInvTransactionId());
+
+        return oldData;
     }
 
 }

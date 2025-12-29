@@ -23,8 +23,9 @@ import java.util.Map;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "item_warehouse_history_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
-        @Index(name = "item_warehouse_history_idx_item_site_id", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemWarehouseId"),
+        @Index(name = "item_warehouse_history_idx_item_warehouse", columnList = "companyId, itemId, warehouseId"),
+        @Index(name = "item_warehouse_history_idx_item_site", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_warehouse_history_idx_header", columnList = "companyId, invHeaderId"),
         @Index(name = "item_warehouse_history_idx_transaction", columnList = "companyId, invTransactionId"),
         @Index(name = "item_warehouse_history_idx_status", columnList = "companyId, status"),
@@ -35,6 +36,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     @Id
     Long id;
+
+    Long itemWarehouseId;
 
     String type; // Type tu lot (available, po, so, etc.)
 
@@ -60,6 +63,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     // Hang giu cho
     Double allocated;
+
+    String action;
 
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
