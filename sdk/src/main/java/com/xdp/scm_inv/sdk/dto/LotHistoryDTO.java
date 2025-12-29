@@ -5,6 +5,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
@@ -34,6 +35,10 @@ public class LotHistoryDTO extends XDPBaseDTO {
     Long lotMasterId;
 
     Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
@@ -92,6 +97,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
         historyDTO.setId(SnowflakeId.getInstance().nextId());
         historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setItemId(lotMasterDTO.getItemId());
+        historyDTO.setSiteId(lotMasterDTO.getSiteId());
+        historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
 
@@ -119,6 +127,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
         historyDTO.setType(invHeaderDTO.getTransaction());
         historyDTO.setAction(command);
         historyDTO.setCommand(command);
+        historyDTO.setWeek(DateUtils.getWeekCurrent());
 
         return historyDTO;
     }

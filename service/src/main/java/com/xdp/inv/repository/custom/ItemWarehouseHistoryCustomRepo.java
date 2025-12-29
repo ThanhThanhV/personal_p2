@@ -104,7 +104,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getOnHand());
         preparedStatement.setObject(20, dto.getAllocated());
         preparedStatement.setObject(21, dto.getType());
-        preparedStatement.setObject(22, DateUtils.getWeekCurrent());
+        preparedStatement.setObject(22, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
         preparedStatement.setObject(23, dto.getAction());
         preparedStatement.setObject(24, dto.getCommand());
         preparedStatement.setObject(25, toJson(dto.getOldData()));
