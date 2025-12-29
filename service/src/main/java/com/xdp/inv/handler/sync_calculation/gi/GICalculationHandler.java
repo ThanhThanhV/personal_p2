@@ -361,6 +361,7 @@ public class GICalculationHandler
                             processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                     );
 
+                    // Item Warehouse se bi giu khi tao
                     ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
                     if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
                         ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
