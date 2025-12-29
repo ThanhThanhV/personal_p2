@@ -342,40 +342,29 @@ public class GICalculationHandler
             }
 
             // Dong bo tu ben khac khong can xu ly Warehouse
-            if (isSync) {
-                for (LotTransactionDTO dto : listDTO) {
-                    CalculationBusiness.processTransactionDTO(
-                            dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
-                            processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
-                    );
+            for (LotTransactionDTO dto : listDTO) {
+                double totalQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
+                CalculationBusiness.processTransactionDTO(
+                        dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
+                        processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
+                );
+
+                // Item Warehouse se bi giu khi tao
+                ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
+                if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+                    ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
+                    return;
                 }
-            } else {
-                // Tao ra lich su truoc khi thay doi
-                // processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
+                ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
 
-                double totalQty = 0D;
-                for (LotTransactionDTO dto : listDTO) {
-                    totalQty += Optional.ofNullable(dto.getQuantity()).orElse(0D);
-                    CalculationBusiness.processTransactionDTO(
-                            dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
-                            processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
-                    );
+                itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
+                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
+                itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
 
-                    // Item Warehouse se bi giu khi tao
-                    ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
-                    if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-                        ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
-                        return;
-                    }
-                    ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
+                // Tao ra lich su sau khi thay doi
+                processItemWarehouseHistories.add(ItemWarehouseHistoryDTO.buildHistory(header, dto, itemWarehouseDTO, oldItemWarehouseDTO));
 
-                    itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
-                    itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
-                    itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
-
-                    // Tao ra lich su sau khi thay doi
-                    processItemWarehouseHistories.add(ItemWarehouseHistoryDTO.buildHistory(header, dto, itemWarehouseDTO, oldItemWarehouseDTO));
-
+                if (!isSync) {
                     // Gan lai du lieu duoc cap nhap
                     itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
                 }
@@ -437,6 +426,11 @@ public class GICalculationHandler
                     connection, context
             );
 
+            CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
+                    c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
+                    connection, context
+            );
+
             if (isSync) {
                 CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
                         c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
@@ -462,11 +456,6 @@ public class GICalculationHandler
             } else {
                 CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
                         c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
-                        connection, context
-                );
-
-                CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
-                        c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
                         connection, context
                 );
 
