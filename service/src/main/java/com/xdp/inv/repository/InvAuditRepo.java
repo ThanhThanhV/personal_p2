@@ -43,14 +43,6 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.modifiedDate AS modifiedDate
                 FROM InvAudit ia
                 LEFT JOIN Involve i ON i.entityId = ia.id AND i.role = 'admin'
-                LEFT JOIN WorkflowActivity wa ON wa.companyId = :cid
-                   AND wa.workflowProcessInstanceId = ia.processInstanceId
-                LEFT JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                   AND wt.responsibleId = :uid
-                   AND (
-                        (:statusWork = 1 AND wt.status = 0)
-                     OR (:statusWork = 2 AND wt.status IN (1,3))
-                   )
                 WHERE ia.companyId = :cid
                   AND ('#' = :code OR ia.code LIKE CONCAT('%', :code, '%'))
                   AND ('#' = :period OR ia.period LIKE CONCAT('%', :period, '%'))
@@ -63,7 +55,21 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                   AND (
                     :statusWork = -1
                     OR (:statusWork = 0 AND ia.createBy = :uid)
-                    OR (:statusWork IN (1,2) AND wt.id IS NOT NULL)
+                    OR (
+                        :statusWork IN (1, 2)
+                        AND EXISTS (
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ia.processInstanceId
+                                AND wt.responsibleId = :uid
+                                AND (
+                                    (:statusWork = 1 AND wt.status = 0)
+                                    OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                )
+                        )
+                    )
                   )
                 ORDER BY ia.createDate DESC
             """)

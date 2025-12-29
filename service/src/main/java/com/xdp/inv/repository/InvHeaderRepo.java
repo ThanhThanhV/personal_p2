@@ -31,14 +31,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("""
             SELECT ih FROM InvHeader ih
-            LEFT JOIN WorkflowActivity wa ON wa.companyId = :cid
-               AND wa.workflowProcessInstanceId = ih.processInstanceId
-            LEFT JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-               AND wt.responsibleId = :uid
-               AND (
-                    (:statusWork = 1 AND wt.status = 0)
-                 OR (:statusWork = 2 AND wt.status IN (1,3))
-               )
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -56,7 +48,21 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (
                     :statusWork = -1
                     OR (:statusWork = 0 AND ih.createBy = :uid)
-                    OR (:statusWork IN (1,2) AND wt.id IS NOT NULL)
+                    OR (
+                        :statusWork IN (1, 2)
+                        AND EXISTS (
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid
+                                AND (
+                                    (:statusWork = 1 AND wt.status = 0)
+                                    OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                )
+                        )
+                    )
                 )
             ORDER BY ih.createDate DESC
             """)
@@ -78,14 +84,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("""
             SELECT ih FROM InvHeader ih
-            LEFT JOIN WorkflowActivity wa ON wa.companyId = :cid
-               AND wa.workflowProcessInstanceId = ih.processInstanceId
-            LEFT JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-               AND wt.responsibleId = :uid
-               AND (
-                    (:statusWork = 1 AND wt.status = 0)
-                 OR (:statusWork = 2 AND wt.status IN (1,3))
-               )
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -103,7 +101,21 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (
                     :statusWork = -1
                     OR (:statusWork = 0 AND ih.createBy = :uid)
-                    OR (:statusWork IN (1,2) AND wt.id IS NOT NULL)
+                    OR (
+                        :statusWork IN (1, 2)
+                        AND EXISTS (
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid
+                                AND (
+                                    (:statusWork = 1 AND wt.status = 0)
+                                    OR (:statusWork = 2 AND wt.status IN (1, 3))
+                                )
+                        )
+                    )
                 )
             ORDER BY ih.documentDate DESC
             """)
