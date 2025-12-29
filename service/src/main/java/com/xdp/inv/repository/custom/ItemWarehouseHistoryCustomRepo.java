@@ -102,7 +102,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getAllocated());
         preparedStatement.setObject(20, dto.getType());
         preparedStatement.setObject(21, dto.getAction());
-        preparedStatement.setObject(22, dto.getOldData());
+        preparedStatement.setObject(22, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
@@ -123,7 +123,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(15, dto.getAllocated());
         preparedStatement.setObject(16, dto.getType());
         preparedStatement.setObject(17, dto.getAction());
-        preparedStatement.setObject(18, dto.getOldData());
+        preparedStatement.setObject(18, toJson(dto.getOldData()));
         preparedStatement.setObject(19, context.getCompanyId());
         preparedStatement.setObject(20, dto.getId());
     }
