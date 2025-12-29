@@ -1,14 +1,22 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -18,6 +26,10 @@ import java.util.Date;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Lich su Lo hang hoa
 public class LotHistoryDTO extends XDPBaseDTO {
+
+    Long invHeaderId;
+
+    Long invTransactionId;
 
     Long lotMasterId;
 
@@ -29,6 +41,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
     Date transDate;
 
     String transCode;
+
+    String transType;
 
     String action;
 
@@ -55,5 +69,104 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String parentType;
 
     Long parentId;
+
+    Map<String, Object> oldData;
+
+    private static LotHistoryDTO build(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            Long invTransactionId,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
+
+        historyDTO.setId(SnowflakeId.getInstance().nextId());
+        historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setParentId(lotMasterDTO.getId());
+        historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
+
+        historyDTO.setInvHeaderId(invHeaderDTO.getId());
+        historyDTO.setTransCode(invHeaderDTO.getTransCode());
+        historyDTO.setTransType(invHeaderDTO.getTransType());
+        historyDTO.setTransDate(invHeaderDTO.getTransDate());
+        historyDTO.setInvTransactionId(invTransactionId);
+        historyDTO.setNew(true);
+
+        boolean ignoreUnitCost =
+                ApplicationConstants.TransactionType.GI.name()
+                        .equalsIgnoreCase(invHeaderDTO.getTransaction());
+
+        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
+        historyDTO.setUnitCost(unitCost);
+
+        historyDTO.setQuantity(lotMasterDTO.getAvailable());
+        historyDTO.setTotalAmount(
+                BigDecimal.valueOf(historyDTO.getQuantity() * unitCost)
+        );
+
+        historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+        historyDTO.setAction(invHeaderDTO.getTransaction());
+        historyDTO.setCommand(command);
+
+        return historyDTO;
+    }
+
+    private static double resolveUnitCost(
+            LotMasterDTO lotMasterDTO,
+            boolean ignoreUnitCost
+    ) {
+        if (ObjectUtils.isNotEmpty(lotMasterDTO.getUnitCost())) {
+            return lotMasterDTO.getUnitCost();
+        }
+
+        double unitCost = CommonUtils.round(
+                Optional.ofNullable(lotMasterDTO.getTotalAmount())
+                        .map(BigDecimal::doubleValue)
+                        .orElse(0D)
+                        / Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
+        );
+
+        if (!ignoreUnitCost) {
+            lotMasterDTO.setUnitCost(unitCost);
+        }
+
+        return unitCost;
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            InvTransactionDTO invTransactionDTO,
+            String command
+    ) {
+        return build(lotMasterDTO, invHeaderDTO, invTransactionDTO.getId(), command);
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            LotTransactionDTO lotTransactionDTO,
+            String command
+    ) {
+        Map<String, Object> oldData = buildOldData(oldDTO);
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), command);
+        historyDTO.setOldData(oldData);
+        return historyDTO;
+    }
+
+    public static Map<String, Object> buildOldData(LotMasterDTO dto) {
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", dto.getId());
+        oldData.put("available", dto.getAvailable());
+        oldData.put("unitCost", dto.getUnitCost());
+        oldData.put("totalAmount", dto.getTotalAmount());
+        oldData.put("invHeaderId", dto.getInvHeaderId());
+        oldData.put("invTransactionId", dto.getInvTransactionId());
+
+        return oldData;
+    }
 
 }

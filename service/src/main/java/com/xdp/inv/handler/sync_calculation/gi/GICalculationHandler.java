@@ -9,6 +9,7 @@ import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -316,6 +317,7 @@ public class GICalculationHandler
             ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteForGI(
                     context,
                     itemSiteKey,
+                    header,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
                     pricingMethodByMap,
@@ -324,7 +326,8 @@ public class GICalculationHandler
                     processItemSiteHistories,
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
-                    LotTransactionDTO::getStandardCost
+                    LotTransactionDTO::getStandardCost,
+                    LotTransactionDTO::getInvTransactionId
             );
             processItemSites.add(itemSiteDTO);
         });
@@ -347,14 +350,8 @@ public class GICalculationHandler
                     );
                 }
             } else {
-                ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
-                if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-                    ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
-                    return;
-                }
-
                 // Tao ra lich su truoc khi thay doi
-                processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
+                // processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, true));
 
                 double totalQty = 0D;
                 for (LotTransactionDTO dto : listDTO) {
@@ -363,17 +360,25 @@ public class GICalculationHandler
                             dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
                             processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
                     );
+
+                    // Item Warehouse se bi giu khi tao
+                    ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
+                    if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+                        ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
+                        return;
+                    }
+                    ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
+
+                    itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
+                    itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
+                    itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+
+                    // Tao ra lich su sau khi thay doi
+                    processItemWarehouseHistories.add(ItemWarehouseHistoryDTO.buildHistory(header, dto, itemWarehouseDTO, oldItemWarehouseDTO));
+
+                    // Gan lai du lieu duoc cap nhap
+                    itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
                 }
-
-                itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
-                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
-                itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
-
-                // Tao ra lich su sau khi thay doi
-                processItemWarehouseHistories.add(CalculationBusiness.buildItemWarehouseHistory(itemWarehouseDTO, false));
-
-                // Gan lai du lieu duoc cap nhap
-                itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
 

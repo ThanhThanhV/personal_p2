@@ -215,36 +215,25 @@ public abstract class AbstractCalculationHandler {
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
-            CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
-                    c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
-                    connection, context
-            );
+            // Luu du lieu Ton kho
+            itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-            CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
-                    c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
-                    connection, context
-            );
+            // Luu lich su Ton kho
+            itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
-            CommonUtils.saveBatch("ItemSite", rs.getItemSites().size(),
-                    c -> itemSiteCustomRepo.processSaveAll(c, context, rs.getItemSites()),
-                    connection, context
-            );
+            // Luu Hang hoa theo Nha may
+            itemSiteCustomRepo.processSaveAll(connection, context, rs.getItemSites());
 
-            CommonUtils.saveBatch("ItemSiteHistory", rs.getItemSiteHistories().size(),
-                    c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, rs.getItemSiteHistories()),
-                    connection, context
-            );
+            // Luu lich su Hang hoa theo Nha may
+            itemSiteHistoryCustomRepo.processSaveAll(connection, context, rs.getItemSiteHistories());
 
-            CommonUtils.saveBatch("LotMaster", rs.getLots().size(),
-                    c -> lotMasterCustomRepo.processSaveAll(c, context, rs.getLots()),
-                    connection, context
-            );
+            // Luu Lo
+            lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
 
-            CommonUtils.saveBatch("LotHistory", rs.getLotHistories().size(),
-                    c -> lotHistoryCustomRepo.processSaveAll(c, context, rs.getLotHistories()),
-                    connection, context
-            );
+            // Luu lich su Lo
+            lotHistoryCustomRepo.processSaveAll(connection, context, rs.getLotHistories());
 
+            // Luu tuy chinh (Neu can)
             saveBatchOptionAll(connection, context, invHeaderDTO, rs, isSync);
 
             connection.commit();

@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -68,6 +69,7 @@ public class ItemSite extends PersistableEntity<Long> {
     public static ItemSite of(RequestContext context, Long siteId, Long itemId, String unit) {
         return ItemSite.builder()
                 .companyId(context.getCompanyId())
+                .id(SnowflakeId.getInstance().nextId())
                 .siteId(siteId)
                 .itemId(itemId)
                 .unit(unit)

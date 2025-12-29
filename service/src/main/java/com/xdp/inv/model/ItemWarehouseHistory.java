@@ -2,17 +2,17 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+
+import java.util.Map;
 
 @Entity
 @Setter
@@ -23,8 +23,11 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "item_warehouse_history_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
-        @Index(name = "item_warehouse_history_idx_item_site_id", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemWarehouseId"),
+        @Index(name = "item_warehouse_history_idx_item_warehouse", columnList = "companyId, itemId, warehouseId"),
+        @Index(name = "item_warehouse_history_idx_item_site", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_history_idx_header", columnList = "companyId, invHeaderId"),
+        @Index(name = "item_warehouse_history_idx_transaction", columnList = "companyId, invTransactionId"),
         @Index(name = "item_warehouse_history_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -34,24 +37,40 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    Long itemWarehouseId;
+
+    String type; // Type tu lot (available, po, so, etc.)
+
     Long warehouseId;
 
     Long siteId;
 
     Long itemId;
 
+    Long invHeaderId;
+
+    Long invTransactionId;
+
+    Long lotTransactionId;
+
     String unit;
 
     // Ton kho thuc te = onHand - allocated
     Double available;
 
-    // So luong hang thuc té
+    // So luong hang thuc te
     Double onHand;
 
     // Hang giu cho
     Double allocated;
 
-    public static ItemWarehouseHistory of(RequestContext context, LotWarehouseStatistic statistic) {
+    String action;
+
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> oldData;
+
+    /*public static ItemWarehouseHistory of(RequestContext context, LotWarehouseStatistic statistic) {
         return ItemWarehouseHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -66,9 +85,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
                 .available(statistic.getAvailable()) // So luong tu 1 lot rieng le
                 .unit(statistic.getUnit()) // Unit tu lot
                 .build();
-    }
+    }*/
 
-    public static ItemWarehouseHistory of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
+    /*public static ItemWarehouseHistory of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
         return ItemWarehouseHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -83,9 +102,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
                 .warehouseId(warehouseId)
                 .available(available)
                 .build();
-    }
+    }*/
 
-    public static ItemWarehouseHistory of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
+    /*public static ItemWarehouseHistory of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
         return ItemWarehouseHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -100,9 +119,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
                 .unit(unit)
                 .available(available) // So luong da tong hop tu tat ca Lot cung type
                 .build();
-    }
+    }*/
 
-    public static ItemWarehouseHistory buildHistory(RequestContext context, ItemWarehouse itemWarehouse, boolean beforeChange) {
+    /*public static ItemWarehouseHistory buildHistory(RequestContext context, ItemWarehouse itemWarehouse, boolean beforeChange) {
         ItemWarehouseHistory history = ItemWarehouseHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -127,6 +146,6 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
         }
 
         return history;
-    }
+    }*/
 
 }

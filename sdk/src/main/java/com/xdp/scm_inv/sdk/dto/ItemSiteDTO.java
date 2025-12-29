@@ -1,10 +1,13 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
 @Setter
@@ -49,6 +52,26 @@ public class ItemSiteDTO extends XDPBaseDTO {
         this.standardCost = standardCost;
         this.description = description;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    public static String buildKey(boolean isCompany, LotMasterDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static Map<String, Object> buildOldData(ItemSiteDTO dto) {
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", dto.getId());
+        oldData.put("available", dto.getAvailable());
+        oldData.put("lastCost", dto.getLastCost());
+        oldData.put("averageCost", dto.getAverageCost());
+        oldData.put("standardCost", dto.getStandardCost());
+
+        return oldData;
     }
 
     @Override
