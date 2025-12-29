@@ -31,11 +31,11 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(22, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(23, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_site_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, item_site_id, type, site_id, item_id, inv_header_id, transaction_ids, \n");
-        sql.append("unit, quantity, available, last_cost, average_cost, standard_cost, action, old_data) \n");
+        sql.append("unit, quantity, available, last_cost, average_cost, standard_cost, action, command, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -47,7 +47,7 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
                 UPDATE {db_schema}.item_site_history SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
                 item_site_id = ?, type = ?, site_id = ?, item_id = ?, inv_header_id = ?, transaction_ids = ?, , \s
-                unit = ?, quantity = ?, available = ?, last_cost = ?, average_cost = ?, standard_cost = ?, action = ?, old_data = ?
+                unit = ?, quantity = ?, available = ?, last_cost = ?, average_cost = ?, standard_cost = ?, action = ?, command = ?, old_data = ?
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -101,7 +101,8 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getAverageCost());
         preparedStatement.setObject(20, dto.getStandardCost());
         preparedStatement.setObject(21, dto.getAction());
-        preparedStatement.setObject(22, toJson(dto.getOldData()));
+        preparedStatement.setObject(22, dto.getCommand());
+        preparedStatement.setObject(23, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteHistoryDTO dto) throws SQLException {
@@ -122,9 +123,10 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(15, dto.getAverageCost());
         preparedStatement.setObject(16, dto.getStandardCost());
         preparedStatement.setObject(17, dto.getAction());
-        preparedStatement.setObject(18, toJson(dto.getOldData()));
-        preparedStatement.setObject(19, context.getCompanyId());
-        preparedStatement.setObject(20, dto.getId());
+        preparedStatement.setObject(18, dto.getCommand());
+        preparedStatement.setObject(19, toJson(dto.getOldData()));
+        preparedStatement.setObject(20, context.getCompanyId());
+        preparedStatement.setObject(21, dto.getId());
     }
 
 }

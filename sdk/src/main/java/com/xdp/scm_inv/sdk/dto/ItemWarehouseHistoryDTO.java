@@ -49,11 +49,14 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     String action;
 
+    String command;
+
     Map<String, Object> oldData;
 
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, Long siteId, Long itemId,
                                    Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Double quantity, Double available, Double onHand, Double allocated, String action, Map<String, Object> oldData,
+                                   Double quantity, Double available, Double onHand, Double allocated,
+                                   String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -70,6 +73,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.onHand = onHand;
         this.allocated = allocated;
         this.action = action;
+        this.command = command;
         this.oldData = oldData;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
@@ -87,8 +91,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setLotTransactionId(lotTransactionDTO.getId());
         history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
         return history;
     }
 
@@ -108,8 +113,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setLotTransactionId(lotTransactionDTO.getId());
         history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
         return history;
     }
 
@@ -120,10 +126,11 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemWarehouseId(dto.getId());
-        history.setType(headerDTO.getTransaction());
         history.setVersion(0L);
         history.setNew(true);
-        history.setAction(getAction(headerDTO.getTransaction()));
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
 
         Long transactionId = lotWithTransactionByMap.get(lotMasterDTO.getId());
         history.setInvHeaderId(headerDTO.getId());
@@ -146,8 +153,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setLotTransactionId(lotTransactionDTO.getId());
         history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
-        history.setAction(getAction(headerDTO.getTransaction()));
-        history.setType(headerDTO.getTransaction());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
         return history;
     }
 
@@ -162,7 +170,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         return oldData;
     }
 
-    private static String getAction(String type) {
+    private static String getCommand(String type) {
         return (Objects.equals(type, ApplicationConstants.TransactionType.GI.getValue())
                 || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
                 ? ApplicationConstants.Command.DECREASE.name()

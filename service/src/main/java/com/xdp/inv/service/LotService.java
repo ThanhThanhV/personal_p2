@@ -209,8 +209,8 @@ public class LotService {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
         // Tao ra lich su truoc khi tach lo
-        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
+        // LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        // lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
             LotMaster targetLot = LotMaster.splitLotMaster(context, sourceLot, item, index.incrementAndGet());
             String code = generateCode(context, targetLot);

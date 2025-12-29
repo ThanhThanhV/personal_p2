@@ -68,6 +68,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     String action;
 
+    String command;
+
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> oldData;

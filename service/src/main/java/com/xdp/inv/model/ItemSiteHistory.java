@@ -62,6 +62,8 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String action;
 
+    String command;
+
     @Column(name = "transaction_ids", columnDefinition = "TEXT")
     @Convert(converter = LongListConverter.class)
     List<Long> transactionIds;

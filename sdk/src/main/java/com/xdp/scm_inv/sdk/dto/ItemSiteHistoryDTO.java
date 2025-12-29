@@ -2,6 +2,7 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -10,6 +11,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Setter
 @Getter
@@ -44,13 +46,15 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     String action;
 
+    String command;
+
     List<Long> transactionIds;
 
     Map<String, Object> oldData;
 
     public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
                               String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
-                              Double standardCost, String action, List<Long> transactionIds, Map<String, Object> oldData,
+                              Double standardCost, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Date createDate, String createBy, Date modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;
@@ -66,6 +70,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         this.averageCost = averageCost;
         this.standardCost = standardCost;
         this.action = action;
+        this.command = command;
         this.transactionIds = transactionIds;
         this.oldData = oldData;
         // Info Audit
@@ -73,20 +78,29 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     }
 
     public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO, ItemSiteDTO itemSiteDTO, Map<String, Object> oldData) {
-        ItemSiteHistoryDTO itemSiteHistoryDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
-        itemSiteHistoryDTO.setId(SnowflakeId.getInstance().nextId());
-        itemSiteHistoryDTO.setItemSiteId(itemSiteDTO.getId());
-        itemSiteHistoryDTO.setVersion(0L);
-        itemSiteHistoryDTO.setNew(true);
+        ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        history.setId(SnowflakeId.getInstance().nextId());
+        history.setItemSiteId(itemSiteDTO.getId());
+        history.setVersion(0L);
+        history.setNew(true);
 
         if (ObjectUtils.isNotEmpty(oldData)) {
-            itemSiteHistoryDTO.setOldData(oldData);
+            history.setOldData(oldData);
         }
 
-        itemSiteHistoryDTO.setInvHeaderId(headerDTO.getId());
-        itemSiteHistoryDTO.setType(headerDTO.getTransaction());
+        history.setInvHeaderId(headerDTO.getId());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(headerDTO.getTransaction()));
 
-        return itemSiteHistoryDTO;
+        return history;
+    }
+
+    private static String getCommand(String type) {
+        return (Objects.equals(type, ApplicationConstants.TransactionType.GI.getValue())
+                || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                ? ApplicationConstants.Command.DECREASE.name()
+                : ApplicationConstants.Command.INCREASE.name();
     }
 
 }

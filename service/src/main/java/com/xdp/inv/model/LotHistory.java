@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -156,28 +157,27 @@ public class LotHistory extends PersistableEntity<Long> {
             LotMaster lot,
             LotMaster parent,
             Double quantity,
+            Double available,
             String description
     ) {
-        boolean increase = ApplicationConstants.Command.INCREASE.name().equals(info.getCommand());
-        BigDecimal newQty = BigDecimal.valueOf(quantity * (increase ? 1 : -1));
+        // boolean increase = ApplicationConstants.Command.INCREASE.name().equals(info.getCommand());
+        BigDecimal newQty = BigDecimal.valueOf(quantity);
         BigDecimal unitCost = BigDecimal.valueOf(lot.getUnitCost());
         BigDecimal totalAmount = newQty.multiply(unitCost);
 
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(lot.getInvHeaderId())
+                .invTransactionId(lot.getInvTransactionId())
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
                 .transCode(lot.getTransCode())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
+                .transType(lot.getTransType())
                 .lotMasterId(lot.getId())
                 .transDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(newQty.doubleValue())
+                .available(available)
                 .itemId(lot.getItemId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(totalAmount)
@@ -186,6 +186,12 @@ public class LotHistory extends PersistableEntity<Long> {
                 .parentId(parent.getId())
                 .transactionRef(parent.getCode())
                 .description(description)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
     }
 
@@ -193,10 +199,15 @@ public class LotHistory extends PersistableEntity<Long> {
             RequestContext context,
             LotActionInfo info,
             LotMaster sourceLot,
-            Double quantity
+            Double quantity,
+            Double available
     ) {
         String description = "HISTORY_CREATE_BY: SOURCE: " + sourceLot.getCode();
-        return createHistory(context, info, sourceLot, sourceLot, quantity, description);
+        Map<String, Object> oldData = buildOldData(sourceLot);
+
+        LotHistory history = createHistory(context, info, sourceLot, sourceLot, quantity, available, description);
+        history.setOldData(oldData);
+        return history;
     }
 
     public static LotHistory createSplitHistory(
@@ -211,7 +222,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 sourceLot.getCode(),
                 targetLot.getCode()
         );
-        return createHistory(context, info, targetLot, sourceLot, quantity, description);
+        return createHistory(context, info, targetLot, sourceLot, quantity, quantity, description);
     }
 
     public static LotHistory createHistory(
@@ -496,6 +507,20 @@ public class LotHistory extends PersistableEntity<Long> {
         history.setAction(invHeader.getTransaction());
         history.setCommand(command);
         return history;
+    }
+
+    public static Map<String, Object> buildOldData(LotMaster entity) {
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", entity.getId());
+        oldData.put("available", entity.getAvailable());
+        oldData.put("unitCost", entity.getUnitCost());
+        oldData.put("totalAmount", entity.getTotalAmount());
+        oldData.put("invHeaderId", entity.getInvHeaderId());
+        oldData.put("invTransactionId", entity.getInvTransactionId());
+
+        return oldData;
     }
 
 }
