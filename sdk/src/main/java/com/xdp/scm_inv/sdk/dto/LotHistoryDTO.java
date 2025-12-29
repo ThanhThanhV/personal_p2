@@ -55,6 +55,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
     @Builder.Default
     Double quantity = 0D;
 
+    @Builder.Default
+    Double available = 0D;
+
     String transactionRef;
 
     String unit;
@@ -76,6 +79,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
             Long invTransactionId,
+            Double quantity,
             String command
     ) {
         LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
@@ -99,7 +103,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
         double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
         historyDTO.setUnitCost(unitCost);
 
-        historyDTO.setQuantity(lotMasterDTO.getAvailable());
+        historyDTO.setQuantity(quantity);
+        historyDTO.setAvailable(lotMasterDTO.getAvailable());
         historyDTO.setTotalAmount(
                 BigDecimal.valueOf(historyDTO.getQuantity() * unitCost)
         );
@@ -139,7 +144,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
             InvTransactionDTO invTransactionDTO,
             String command
     ) {
-        return build(lotMasterDTO, invHeaderDTO, invTransactionDTO.getId(), command);
+        return build(lotMasterDTO, invHeaderDTO, invTransactionDTO.getId(), invTransactionDTO.getQuantity(), command);
     }
 
     public static LotHistoryDTO buildHistory(
@@ -150,7 +155,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
             String command
     ) {
         Map<String, Object> oldData = buildOldData(oldDTO);
-        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), command);
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
         historyDTO.setOldData(oldData);
         return historyDTO;
     }

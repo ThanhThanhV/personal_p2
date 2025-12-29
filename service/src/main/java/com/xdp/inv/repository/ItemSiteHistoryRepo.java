@@ -16,7 +16,7 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
                     ish.id, ish.itemSiteId, ish.siteId, ish.itemId, ish.invHeaderId,
-                    ish.type, ish.unit, ish.available, ish.lastCost,
+                    ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
                     ish.averageCost, ish.standardCost, ish.action, ish.transactionIds, ish.oldData,
                     ish.companyId, ish.createDate, ish.createBy, ish.modifiedDate,
                     ish.updateBy, ish.version, ish.status

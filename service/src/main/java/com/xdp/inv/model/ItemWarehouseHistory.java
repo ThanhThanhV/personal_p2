@@ -55,6 +55,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     String unit;
 
+    Double quantity;
+
     // Ton kho thuc te = onHand - allocated
     Double available;
 

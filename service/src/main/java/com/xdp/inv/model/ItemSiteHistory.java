@@ -56,6 +56,8 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String unit;
 
+    Double quantity;
+
     Double available;
 
     String action;

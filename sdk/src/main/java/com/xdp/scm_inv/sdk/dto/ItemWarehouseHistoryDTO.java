@@ -36,6 +36,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     String unit;
 
+    Double quantity;
+
     // Ton kho thuc te = onHand - allocated
     Double available;
 
@@ -51,7 +53,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, Long siteId, Long itemId,
                                    Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Double available, Double onHand, Double allocated, String action, Map<String, Object> oldData,
+                                   Double quantity, Double available, Double onHand, Double allocated, String action, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -63,6 +65,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.invTransactionId = invTransactionId;
         this.lotTransactionId = lotTransactionId;
         this.unit = unit;
+        this.quantity = quantity;
         this.available = available;
         this.onHand = onHand;
         this.allocated = allocated;
@@ -82,6 +85,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setNew(true);
         history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
         history.setLotTransactionId(lotTransactionDTO.getId());
+        history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
         history.setAction(getAction(headerDTO.getTransaction()));
         history.setType(headerDTO.getTransaction());
@@ -102,15 +106,17 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setOldData(oldData);
         history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
         history.setLotTransactionId(lotTransactionDTO.getId());
+        history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
         history.setAction(getAction(headerDTO.getTransaction()));
         history.setType(headerDTO.getTransaction());
         return history;
     }
 
-    public static ItemWarehouseHistoryDTO buildHistory(InvHeaderDTO headerDTO,
-                                                       ItemWarehouseDTO dto, LotMasterDTO lotMasterDTO,
-                                                       Map<Long, Long> lotWithTransactionByMap) {
+    public static ItemWarehouseHistoryDTO buildHistoryGR(InvHeaderDTO headerDTO,
+                                                         ItemWarehouseDTO dto,
+                                                         LotMasterDTO lotMasterDTO,
+                                                         Map<Long, Long> lotWithTransactionByMap) {
         ItemWarehouseHistoryDTO history = MapperUtils.copy(dto, new ItemWarehouseHistoryDTO());
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemWarehouseId(dto.getId());
@@ -122,6 +128,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         Long transactionId = lotWithTransactionByMap.get(lotMasterDTO.getId());
         history.setInvHeaderId(headerDTO.getId());
         history.setInvTransactionId(Optional.ofNullable(transactionId).orElse(lotMasterDTO.getInvTransactionId()));
+        history.setQuantity(lotMasterDTO.getQuantity());
         return history;
     }
 
@@ -137,6 +144,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setOldData(oldData);
         history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
         history.setLotTransactionId(lotTransactionDTO.getId());
+        history.setQuantity(lotTransactionDTO.getQuantity());
         history.setInvHeaderId(headerDTO.getId());
         history.setAction(getAction(headerDTO.getTransaction()));
         history.setType(headerDTO.getTransaction());
