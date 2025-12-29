@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -95,6 +96,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         history.setType(headerDTO.getTransType());
         history.setAction(headerDTO.getTransaction());
         history.setCommand(getCommand(headerDTO.getTransaction()));
+        history.setWeek(DateUtils.getWeekCurrent());
 
         return history;
     }

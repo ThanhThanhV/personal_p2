@@ -101,7 +101,7 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(18, dto.getLastCost());
         preparedStatement.setObject(19, dto.getAverageCost());
         preparedStatement.setObject(20, dto.getStandardCost());
-        preparedStatement.setObject(21, DateUtils.getWeekCurrent());
+        preparedStatement.setObject(21, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
         preparedStatement.setObject(22, dto.getAction());
         preparedStatement.setObject(23, dto.getCommand());
         preparedStatement.setObject(24, toJson(dto.getOldData()));
