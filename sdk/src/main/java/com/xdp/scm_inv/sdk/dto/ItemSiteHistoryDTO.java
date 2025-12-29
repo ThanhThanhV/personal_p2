@@ -44,6 +44,8 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     Double standardCost;
 
+    String week;
+
     String action;
 
     String command;
@@ -54,7 +56,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
                               String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
-                              Double standardCost, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
+                              Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Date createDate, String createBy, Date modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;
@@ -69,6 +71,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         this.lastCost = lastCost;
         this.averageCost = averageCost;
         this.standardCost = standardCost;
+        this.week = week;
         this.action = action;
         this.command = command;
         this.transactionIds = transactionIds;

@@ -77,6 +77,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     Long parentId;
 
+    String week;
+
     Map<String, Object> oldData;
 
     private static LotHistoryDTO build(

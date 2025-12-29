@@ -26,6 +26,8 @@ import java.util.Map;
         @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemWarehouseId"),
         @Index(name = "item_warehouse_history_idx_item_warehouse", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_history_idx_item_site", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_warehouse_history_idx_week", columnList = "companyId, week"),
+        @Index(name = "item_warehouse_history_idx_create_date", columnList = "companyId, siteId, warehouseId, itemId, createDate"),
         @Index(name = "item_warehouse_history_idx_header", columnList = "companyId, invHeaderId"),
         @Index(name = "item_warehouse_history_idx_transaction", columnList = "companyId, invTransactionId"),
         @Index(name = "item_warehouse_history_idx_status", columnList = "companyId, status"),
@@ -65,6 +67,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     // Hang giu cho
     Double allocated;
+
+    String week;
 
     String action;
 

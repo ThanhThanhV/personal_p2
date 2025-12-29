@@ -51,6 +51,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     // Hang giu cho
     Double allocated;
 
+    String week;
+
     String action;
 
     String command;
@@ -60,7 +62,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, Long siteId, Long itemId,
                                    Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
                                    Double quantity, Double available, Double onHand, Double allocated,
-                                   String action, String command, Map<String, Object> oldData,
+                                   String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -76,6 +78,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.available = available;
         this.onHand = onHand;
         this.allocated = allocated;
+        this.week = week;
         this.action = action;
         this.command = command;
         this.oldData = oldData;

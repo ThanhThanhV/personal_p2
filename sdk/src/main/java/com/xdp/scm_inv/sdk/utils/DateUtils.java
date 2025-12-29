@@ -88,6 +88,16 @@ public class DateUtils extends DateUtil {
         return date.toInstant().atZone(zoneId).toLocalDateTime();
     }
 
+    public static String getWeek(Date date) {
+        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return getWeek(localDate, DEFAULT_WEEK_FIELDS);
+    }
+
+    public static String getWeekCurrent() {
+        LocalDate localDate = new Date().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        return getWeek(localDate, DEFAULT_WEEK_FIELDS);
+    }
+
     public static String getWeek(LocalDate date) {
         return getWeek(date, DEFAULT_WEEK_FIELDS);
     }

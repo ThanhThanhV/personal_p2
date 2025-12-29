@@ -25,6 +25,8 @@ import java.util.Map;
         @Index(name = "item_site_history_idx_site", columnList = "companyId, siteId"),
         @Index(name = "item_site_history_idx_item_site", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_site_history_idx_item_site_id", columnList = "companyId, itemSiteId"),
+        @Index(name = "item_site_history_idx_week", columnList = "companyId, week"),
+        @Index(name = "item_site_history_idx_create_date", columnList = "companyId, siteId, itemId, createDate"),
         @Index(name = "item_site_history_idx_header", columnList = "companyId, invHeaderId"),
         @Index(name = "item_site_history_idx_type", columnList = "companyId, type"),
         @Index(name = "item_site_history_idx_status", columnList = "companyId, status"),
@@ -59,6 +61,8 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
     Double quantity;
 
     Double available;
+
+    String week;
 
     String action;
 

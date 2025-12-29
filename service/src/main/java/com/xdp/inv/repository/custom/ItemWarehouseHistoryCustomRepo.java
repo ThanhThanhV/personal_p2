@@ -3,6 +3,7 @@ package com.xdp.inv.repository.custom;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -10,10 +11,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
+import java.sql.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -31,11 +29,11 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(24, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(25, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, item_warehouse_id, warehouse_id, site_id, item_id, inv_header_id, inv_transaction_id, lot_transaction_id, \n");
-        sql.append("unit, quantity, available, on_hand, allocated, type, action, command, old_data) \n");
+        sql.append("unit, quantity, available, on_hand, allocated, type, week, action, command, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -82,10 +80,13 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
+        Timestamp createdAt = new Timestamp(System.currentTimeMillis());
+        Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
+
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
-        preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(4, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
+        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
         preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);
@@ -103,9 +104,10 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getOnHand());
         preparedStatement.setObject(20, dto.getAllocated());
         preparedStatement.setObject(21, dto.getType());
-        preparedStatement.setObject(22, dto.getAction());
-        preparedStatement.setObject(23, dto.getCommand());
-        preparedStatement.setObject(24, toJson(dto.getOldData()));
+        preparedStatement.setObject(22, DateUtils.getWeekCurrent());
+        preparedStatement.setObject(23, dto.getAction());
+        preparedStatement.setObject(24, dto.getCommand());
+        preparedStatement.setObject(25, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {

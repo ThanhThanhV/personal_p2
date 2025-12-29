@@ -10,6 +10,7 @@ import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -32,6 +33,8 @@ import java.util.*;
         @Index(name = "lot_history_idx_trans_code", columnList = "companyId, transCode"),
         @Index(name = "lot_history_idx_action", columnList = "companyId, action"),
         @Index(name = "lot_history_idx_command", columnList = "companyId, command"),
+        @Index(name = "lot_history_idx_week", columnList = "companyId, week"),
+        @Index(name = "lot_history_idx_create_date", columnList = "companyId, itemId, createDate"),
         @Index(name = "lot_history_idx_type", columnList = "companyId, type"),
         @Index(name = "lot_history_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_history_idx_parent", columnList = "companyId, parentType, parentId"),
@@ -92,6 +95,8 @@ public class LotHistory extends PersistableEntity<Long> {
     String parentType;
 
     Long parentId;
+
+    String week;
 
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
@@ -186,6 +191,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .parentId(parent.getId())
                 .transactionRef(parent.getCode())
                 .description(description)
+                .week(DateUtils.getWeekCurrent())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())

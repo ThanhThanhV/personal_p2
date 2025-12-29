@@ -25,6 +25,8 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     String transCode;
 
+    String transType;
+
     String type;
 
     Long invHeaderId;
