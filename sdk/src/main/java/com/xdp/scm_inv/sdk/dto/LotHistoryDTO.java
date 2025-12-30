@@ -124,8 +124,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
         );
 
         historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
-        historyDTO.setType(invHeaderDTO.getTransaction());
-        historyDTO.setAction(command);
+        historyDTO.setType(invHeaderDTO.getTransType());
+        historyDTO.setAction(invHeaderDTO.getTransaction());
         historyDTO.setCommand(command);
         historyDTO.setWeek(DateUtils.getWeekCurrent());
 

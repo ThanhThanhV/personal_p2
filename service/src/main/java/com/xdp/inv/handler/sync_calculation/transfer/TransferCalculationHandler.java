@@ -184,7 +184,10 @@ public class TransferCalculationHandler
             LotMasterDTO oldSourceDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
-            processLotHistories.add(LotHistoryDTO.buildHistory(sourceDTO, oldSourceDTO, invHeaderDTO, dto, ApplicationConstants.Command.DECREASE.name()));
+            processLotHistories.add(LotHistoryDTO.buildHistory(
+                    sourceDTO, oldSourceDTO, invHeaderDTO, dto,
+                    ApplicationConstants.Command.DECREASE.name())
+            );
 
             // Target: Cong so luong, luu ban cu + Lich su
             LotMasterDTO targetDTO = lotMasterDTOByMap.get(targetKey);
@@ -208,7 +211,10 @@ public class TransferCalculationHandler
 
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
-            processLotHistories.add(LotHistoryDTO.buildHistory(targetDTO, oldTargetDTO, invHeaderDTO, dto, ApplicationConstants.Command.INCREASE.name()));
+            processLotHistories.add(LotHistoryDTO.buildHistory(
+                    targetDTO, oldTargetDTO, invHeaderDTO, dto,
+                    ApplicationConstants.Command.INCREASE.name())
+            );
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
             String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
