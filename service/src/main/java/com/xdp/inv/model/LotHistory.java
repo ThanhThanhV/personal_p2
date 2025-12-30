@@ -187,6 +187,8 @@ public class LotHistory extends PersistableEntity<Long> {
                 .quantity(newQty.doubleValue())
                 .available(available)
                 .itemId(lot.getItemId())
+                .siteId(lot.getSiteId())
+                .warehouseId(lot.getWarehouseId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(totalAmount)
                 .unit(lot.getUnit())
