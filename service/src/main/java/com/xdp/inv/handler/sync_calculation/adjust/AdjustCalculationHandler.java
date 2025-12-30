@@ -252,7 +252,6 @@ public class AdjustCalculationHandler
             // dto.setQuantity(quantity);
             dto.setAvailable(available);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
-            dto.setInvHeaderId(header.getId());
             processLotMasters.add(dto);
 
             // Tao lich su
