@@ -156,6 +156,7 @@ public class CalculationBusiness {
 
         // Them vao History
         ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
+        itemSiteHistoryDTO.setQuantity(totalQty);
         itemSiteHistoryDTO.setTransactionIds(transactionIds);
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
@@ -273,6 +274,7 @@ public class CalculationBusiness {
 
         // Them vao History
         ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
+        itemSiteHistoryDTO.setQuantity(totalAdjustQty);
         itemSiteHistoryDTO.setTransactionIds(invTransactionIds);
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
@@ -352,6 +354,7 @@ public class CalculationBusiness {
 
         // Them vao History
         ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
+        itemSiteHistoryDTO.setQuantity(totalQty);
         itemSiteHistoryDTO.setTransactionIds(invTransactionIds);
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
@@ -406,7 +409,10 @@ public class CalculationBusiness {
             remainQty -= deduct;
 
             // Tang sau
-            processLotHistories.add(LotHistoryDTO.buildHistory(lotMasterDTO, oldLotMasterDTO, invHeaderDTO, dto, ApplicationConstants.Command.INCREASE.name()));
+            processLotHistories.add(LotHistoryDTO.buildHistory(
+                    lotMasterDTO, oldLotMasterDTO, invHeaderDTO, dto,
+                    ApplicationConstants.Command.DECREASE.name()
+            ));
 
             // Cap nhap lai map de luu
             lotMasterDTO.setStatus(
