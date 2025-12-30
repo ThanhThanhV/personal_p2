@@ -50,7 +50,7 @@ public class CalculationBusiness {
                 dto.setAvailable(operand);
                 dto.setOnHand(operand);
 
-                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryAdjust(dto, invHeaderDTO, lotTransactionDTO));
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(dto, invHeaderDTO, lotTransactionDTO));
                 return dto;
             } else {
                 // History truoc update
@@ -66,7 +66,7 @@ public class CalculationBusiness {
                 existing.setOnHand(newOnHand);
                 existing.setAvailable(newAvailable);
 
-                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryAdjust(oldHistory, existing, invHeaderDTO, lotTransactionDTO));
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(oldHistory, existing, invHeaderDTO, lotTransactionDTO, increase));
 
                 return existing;
             }
@@ -281,6 +281,79 @@ public class CalculationBusiness {
         return itemSiteDTO;
     }
 
+    public static void buildOrUpdateItemSiteForTransfer(
+            RequestContext context,
+            String sourceItemSiteKey,
+            String targetItemSiteKey,
+            InvHeaderDTO invHeaderDTO,
+            Map<String, Double> totalSourceAvailableByMap,
+            Map<String, Double> totalTargetAvailableByMap,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            List<ItemSiteHistoryDTO> histories
+    ) {
+        // SOURCE: giam
+        processItemSite(
+                context,
+                convertItemKey(sourceItemSiteKey),
+                invHeaderDTO,
+                totalSourceAvailableByMap,
+                "---> CREATE FROM TRANSACTION ---> TRANSFER SOURCE",
+                false,
+                itemSiteDTOByMap,
+                histories
+        );
+
+        // TARGET: tang
+        processItemSite(
+                context,
+                convertItemKey(targetItemSiteKey),
+                invHeaderDTO,
+                totalTargetAvailableByMap,
+                "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
+                true,
+                itemSiteDTOByMap,
+                histories
+        );
+    }
+
+    private static void processItemSite(
+            RequestContext context,
+            ItemSiteKey itemKey,
+            InvHeaderDTO invHeaderDTO,
+            Map<String, Double> totalAvailableByMap,
+            String description,
+            boolean increase,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            List<ItemSiteHistoryDTO> histories
+    ) {
+        String key = itemKey.toKey();
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(key);
+
+        Map<String, Object> oldData = new HashMap<>();
+
+        double quantity = totalAvailableByMap.getOrDefault(key, 0.0);
+        double operand = quantity * (increase ? 1 : -1);
+
+        if (ObjectUtils.isEmpty(itemSiteDTO)) {
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            itemSiteDTO.setDescription(description);
+            itemSiteDTO.setAvailable(operand);
+        } else {
+            oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
+            double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+            itemSiteDTO.setAvailable(oldQty + operand);
+        }
+
+        ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData, increase);
+        historyDTO.setQuantity(quantity);
+        historyDTO.setAvailable(quantity);
+
+        histories.add(historyDTO);
+        itemSiteDTOByMap.put(key, itemSiteDTO);
+    }
+
+
     public static <T> ItemSiteDTO buildOrUpdateItemSiteForGI(
             RequestContext context,
             String itemSiteKey,
@@ -445,6 +518,22 @@ public class CalculationBusiness {
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto, boolean transfer) {
+        String unit = dto.getUnit();
+        Long itemId = dto.getItemId();
+        Long siteId = dto.getSiteId();
+
+        if (transfer) {
+            unit = dto.getLotTransactionTransferDTO().getUnit();
+            siteId = dto.getLotTransactionTransferDTO().getSiteId();
+        }
+
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(unit, itemId, 0)
+                : StringUtils.buildMultiKey(unit, itemId, siteId);
     }
 
     public static String buildKeyItemSite(boolean isCompany, InvTransactionDTO dto) {

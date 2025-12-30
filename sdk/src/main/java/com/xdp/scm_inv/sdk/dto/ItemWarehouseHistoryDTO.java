@@ -122,7 +122,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         }
     }
 
-    public static ItemWarehouseHistoryDTO buildHistoryAdjust(
+    public static ItemWarehouseHistoryDTO buildHistoryChange(
             ItemWarehouseDTO dto,
             InvHeaderDTO headerDTO,
             LotTransactionDTO lotTransactionDTO
@@ -132,13 +132,15 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         return history;
     }
 
-    public static ItemWarehouseHistoryDTO buildHistoryAdjust(
+    public static ItemWarehouseHistoryDTO buildHistoryChange(
             ItemWarehouseDTO oldDTO,
             ItemWarehouseDTO newDTO,
             InvHeaderDTO headerDTO,
-            LotTransactionDTO lotTransactionDTO
+            LotTransactionDTO lotTransactionDTO,
+            boolean increase
     ) {
         ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO);
+        history.setCommand(getCommand(increase));
         fillOldData(history, oldDTO);
         fillTransaction(history, lotTransactionDTO);
         return history;
@@ -192,6 +194,10 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
                 || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
                 ? ApplicationConstants.Command.DECREASE.name()
                 : ApplicationConstants.Command.INCREASE.name();
+    }
+
+    private static String getCommand(boolean increase) {
+        return (increase) ? ApplicationConstants.Command.INCREASE.name() : ApplicationConstants.Command.DECREASE.name();
     }
 
 }
