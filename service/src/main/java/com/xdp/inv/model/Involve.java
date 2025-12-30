@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.BaseEntity;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import jakarta.persistence.*;
 import lombok.Builder;
 import lombok.Data;
@@ -45,6 +46,8 @@ public class Involve extends BaseEntity<Long> {
     private String role;
     private Long entityId;
 
+    private String entity;
+
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     private Map<String, Object> info;
@@ -54,28 +57,47 @@ public class Involve extends BaseEntity<Long> {
      * request structure: {role_code: [userId 1, userId 2]}
      * example: {"follower":["user01","user02"],"manager":["user3"]}
      */
-    public static List<Involve> of(RequestContext context, Long entityId, Map<String, Map<String, Map<String, Object>>> request) {
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, SiteDTO site) {
+        List<Involve> involves = new ArrayList<>();
+        if (site != null && site.getInvolves() != null && !site.getInvolves().isEmpty()) {
+            Map<String, List<String>> request = site.getInvolves();
+            request.forEach((role, roleInvolves) -> {
+                roleInvolves.forEach(involve -> {
+                    involves.add(Involve.builder().createDate(new Date()).companyId(context.getCompanyId()).entity(entity).
+                            entityId(entityId).role(role).entity(entity).involveId(involve).build());
+                });
+            });
+
+        }
+        return involves;
+    }
+
+    /**
+     * request structure: {role_code: [userId 1, userId 2]}
+     * example: {"follower":["user01","user02"],"manager":["user3"]}
+     */
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, Map<String, Map<String, Map<String, Object>>> request) {
         List<Involve> involves = new ArrayList<>();
         request.forEach((role, users) -> {
-            involves.addAll(of(context, entityId, role, users));
+            involves.addAll(of(context, entity, entityId, role, users));
         });
         return involves;
     }
 
-    public static List<Involve> of(RequestContext context, Long entityId, String role, Map<String, Map<String, Object>> users) {
+    public static List<Involve> of(RequestContext context, String entity, Long entityId, String role, Map<String, Map<String, Object>> users) {
         List<Involve> involves = new ArrayList<>();
         users.forEach((user, info) -> {
-            involves.add(Involve.builder().createDate(context.getRequestTime()).
+            involves.add(Involve.builder().createDate(context.getRequestTime()).entity(entity).
                     companyId(context.getCompanyId()).entityId(entityId).role(role).info(info).involveId(user).build());
         });
         return involves;
     }
 
-    public static Map<String, Map<String,Object>> toMap(Set<Involve> involves) {
-        Map<String, Map<String,Object>> result = new HashMap<>();
+    public static Map<String, Map<String, Object>> toMap(Set<Involve> involves) {
+        Map<String, Map<String, Object>> result = new HashMap<>();
         involves.forEach(involve -> {
-            Map<String,Object> involveRole = result.getOrDefault(involve.getRole(), new HashMap<>());
-            involveRole.put(involve.getInvolveId(),involve.getInfo());
+            Map<String, Object> involveRole = result.getOrDefault(involve.getRole(), new HashMap<>());
+            involveRole.put(involve.getInvolveId(), involve.getInfo());
             result.put(involve.getRole(), involveRole);
         });
         return result;

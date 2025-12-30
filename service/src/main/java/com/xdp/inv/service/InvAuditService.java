@@ -69,7 +69,7 @@ public class InvAuditService {
         invAudit = invAuditRepo.save(invAudit);
         // Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
 //        createAuditDetailsFromLotMasters(context, invAudit);
-        involveService.createInvolve(context, invAudit.getId(), request.getInvolves());
+        involveService.createInvolve(context,InvAudit.class.getSimpleName(), invAudit.getId(), request.getInvolves());
         return invAudit;
     }
 
@@ -119,7 +119,6 @@ public class InvAuditService {
         log.info("Đã tạo thành công {} InvAuditDetail", auditDetails.size());
     }
 
-
     /**
      * Cập nhật invAudit
      */
@@ -134,7 +133,7 @@ public class InvAuditService {
         validateRequest(request);
         existing.updateFromRequest(context, request);
         existing = invAuditRepo.save(existing);
-        involveService.updateInvolve(context, existing.getId(), request.getInvolves());
+        involveService.updateInvolve(context,InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
         return existing;
     }
 
@@ -146,7 +145,7 @@ public class InvAuditService {
         log.info("Tìm invAudit với id: {}", id);
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
-        Set<Involve> involves = involveService.findById(context, invAudit.getId());
+        Set<Involve> involves = involveService.findById(context,InvAudit.class.getSimpleName(), invAudit.getId());
         return InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
     }
 

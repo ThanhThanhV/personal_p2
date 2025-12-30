@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 
 public interface InvolveRepo extends JpaRepository<Involve, Long> {
 
-    Set<Involve> findByEntityId(Long entityId);
+    Set<Involve> findByEntityAndEntityId(String entity, Long entityId);
 
     Stream<Involve> findByEntityIdIn(List<Long> ids);
 

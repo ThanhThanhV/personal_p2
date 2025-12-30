@@ -1,10 +1,9 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -13,6 +12,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -33,6 +33,8 @@ public class SiteService {
 
     @Autowired
     private SiteRepo repo;
+    @Autowired
+    private InvolveService involveService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, SiteDTO dto) {
@@ -67,6 +69,7 @@ public class SiteService {
         Site site = Site.of(context, dto);
         Site saveSite = repo.save(site);
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
+        involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
         return saveSite;
     }
 
@@ -78,6 +81,7 @@ public class SiteService {
         Site updatedSite = repo.save(site);
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
+        involveService.updateInvolves(context, Site.class.getSimpleName(), request);
         return updatedSite;
     }
 
