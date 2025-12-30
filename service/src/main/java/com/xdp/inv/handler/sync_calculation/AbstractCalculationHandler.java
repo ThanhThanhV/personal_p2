@@ -10,9 +10,6 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -21,9 +18,14 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_po.sdk.api.SharedRefUsageOtherAPI;
+import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
@@ -31,7 +33,10 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -110,6 +115,9 @@ public abstract class AbstractCalculationHandler {
 
     @Autowired
     protected SupportService supportService;
+
+    @Autowired
+    protected SharedRefUsageOtherAPI sharedRefUsageOtherAPI;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -200,6 +208,39 @@ public abstract class AbstractCalculationHandler {
                         context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
                 )
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
+    }
+
+    protected <T> void processRefUsage(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<T> DTOs,
+            String expectApplication,
+            Predicate<T> filter,
+            Function<T, RefUsageOtherDTO> mapper,
+            boolean isReturn
+    ) {
+        if (!Objects.equals(headerDTO.getApplication(), expectApplication)) {
+            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Skip processRefUsage, with Application: {}", headerDTO.getApplication());
+            return;
+        }
+
+        List<RefUsageOtherDTO> refUsages = DTOs.stream()
+                .filter(filter)
+                .map(mapper)
+                .toList();
+
+        if (ObjectUtils.isEmpty(refUsages)) {
+            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Not found refUsages");
+            return;
+        }
+
+        if (isReturn) {
+            // Hoan du lieu
+            sharedRefUsageOtherAPI.processCancelOther(context, refUsages, true);
+        } else {
+            // Luu du lieu
+            sharedRefUsageOtherAPI.processSaveOther(context, refUsages, true);
+        }
     }
 
     protected void saveBatchAll(
