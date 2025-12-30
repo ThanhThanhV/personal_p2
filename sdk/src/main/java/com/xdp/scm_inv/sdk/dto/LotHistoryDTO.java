@@ -108,6 +108,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
         historyDTO.setTransType(invHeaderDTO.getTransType());
         historyDTO.setTransDate(invHeaderDTO.getTransDate());
         historyDTO.setInvTransactionId(invTransactionId);
+        historyDTO.setVersion(0L);
         historyDTO.setNew(true);
 
         boolean ignoreUnitCost =
