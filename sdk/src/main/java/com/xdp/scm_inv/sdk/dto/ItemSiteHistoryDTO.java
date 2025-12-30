@@ -81,7 +81,33 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO, ItemSiteDTO itemSiteDTO, Map<String, Object> oldData) {
+    public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO,
+                                                  ItemSiteDTO itemSiteDTO,
+                                                  Map<String, Object> oldData,
+                                                  boolean increase) {
+        ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        history.setId(SnowflakeId.getInstance().nextId());
+        history.setItemSiteId(itemSiteDTO.getId());
+        history.setVersion(0L);
+        history.setNew(true);
+
+        if (ObjectUtils.isNotEmpty(oldData)) {
+            history.setOldData(oldData);
+        }
+
+        history.setInvHeaderId(headerDTO.getId());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(getCommand(increase));
+        history.setWeek(DateUtils.getWeekCurrent());
+
+        return history;
+    }
+
+    public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO,
+                                                  ItemSiteDTO itemSiteDTO,
+                                                  Map<String, Object> oldData
+    ) {
         ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemSiteId(itemSiteDTO.getId());
@@ -106,6 +132,12 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
                 || Objects.equals(type, ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
                 ? ApplicationConstants.Command.DECREASE.name()
                 : ApplicationConstants.Command.INCREASE.name();
+    }
+
+    private static String getCommand(boolean increase) {
+        return (increase)
+                ? ApplicationConstants.Command.INCREASE.name()
+                : ApplicationConstants.Command.DECREASE.name();
     }
 
 }

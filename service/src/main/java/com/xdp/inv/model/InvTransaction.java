@@ -6,8 +6,6 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
-import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -162,6 +160,35 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .totalAmount(BigDecimal.valueOf(quantity * unitCost))
                 .state(dto.getState())
                 .description(dto.getDescription())
+                .build();
+    }
+
+    public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
+        double quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(0.0);
+        double unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(0.0);
+
+        Long id = SnowflakeId.getInstance().nextId();
+        return InvTransaction.builder()
+                .id(id)
+                .invHeaderId(header.getId())
+                .lotId(lotMaster.getId())
+                .itemId(lotMaster.getItemId())
+                .itemCode(lotMaster.getItemCode())
+                .siteId(lotMaster.getSiteId())
+                .warehouseId(lotMaster.getWarehouseId())
+                .locationId(lotMaster.getLocationId())
+                .locationCode(lotMaster.getLocationCode())
+                .quantity(quantity)
+                .unit(lotMaster.getUnit())
+                .unitCost(unitCost)
+                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
+                // Info Audit
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
                 .build();
     }
 

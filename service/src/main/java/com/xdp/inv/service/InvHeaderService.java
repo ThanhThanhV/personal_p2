@@ -164,6 +164,20 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public InvHeader cloneForMergeLot(RequestContext context, LotMaster lotMaster) {
+        InvHeader header = InvHeader.cloneForLot(context, lotMaster);
+        InvTransaction transaction = InvTransaction.cloneForLot(context, header, lotMaster);
+
+        repo.save(header);
+        invTransactionRepo.save(transaction);
+
+        // Gan lai cho Lot
+        lotMaster.setInvTransactionId(transaction.getId());
+
+        return header;
+    }
+
+    @Transactional
     public void updateTotalAmount(RequestContext context, InvHeader header) {
         repo.updateTotalAmount(context.getCompanyId(), header.getId());
     }
@@ -205,6 +219,11 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public Stream<InvHeaderDTO> getByIds(RequestContext context, Set<Long> ids) {
         return repo.getByIds(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<InvHeader> findByIds(RequestContext context, Set<Long> ids) {
+        return repo.findByIds(context.getCompanyId(), ids);
     }
 
     @Transactional(readOnly = true)

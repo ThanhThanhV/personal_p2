@@ -5,6 +5,7 @@ import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.*;
@@ -13,14 +14,13 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -52,6 +52,7 @@ public class LotService {
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
+    private final InvTransactionService invTransactionService;
     private final SupportService supportService;
     private final ScmProperties scmProperties;
 
@@ -262,11 +263,17 @@ public class LotService {
                 .peek(item -> item.setOldAvailable(item.getAvailable()))
                 .collect(Collectors.toList());
 
+        // Lay du lieu Header
+        Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).collect(Collectors.toSet());
+        Map<Long, InvHeader> headerByMap = invHeaderService
+                .findByIds(context, headerIds)
+                .collect(Collectors.toMap(InvHeader::getId, Function.identity()));
+
         // Validate thong tin lot
         validateLotsCompatibility(lotSources);
 
         // Cap nhap hoac tao moi Lot
-        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources, lotHistories);
+        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources);
         codes.add(lotTarget.getItemCode());
 
         // Tao giao dich dieu chuyen
@@ -282,7 +289,8 @@ public class LotService {
                 newUnitCost = lotSource.getUnitCost();
             }
             // Tao lich su cho lot nguon
-            lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget));
+            InvHeader invHeader = headerByMap.get(lotSource.getInvHeaderId());
+            lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget, invHeader));
             codes.add(lotSource.getItemCode());
         });
         if (codes.size() > 1) {
@@ -290,14 +298,15 @@ public class LotService {
         }
 
         // Tao lich su cho lot dich
+        LotActionInfo lotActionInc = LotActionInfo.createMerge(ApplicationConstants.Command.INCREASE);
         if (lotTarget.isNew()) {
-            // Xu ly tao Lich su lo dich duoc tao moi
-            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
+            InvHeader invHeader = invHeaderService.cloneForMergeLot(context, lotTarget);
+            // Xu ly tao Lich su lo dich duoc tao mo
+            lotHistories.add(LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc));
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
-            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
+            InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());
+            lotHistories.add(LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc));
         }
 
         lotMasterRepo.save(lotTarget);
@@ -624,14 +633,10 @@ public class LotService {
     protected LotMaster getOrCreateTargetLotForTransfer(
             RequestContext context,
             Long targetId,
-            List<LotMaster> sources,
-            List<LotHistory> lotHistories
+            List<LotMaster> sources
     ) {
         if (ObjectUtils.isNotEmpty(targetId)) {
-            LotMaster lotTarget = getLotById(context, targetId);
-            LotActionInfo lotActionDec = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
-            return lotTarget;
+            return getLotById(context, targetId);
         } else {
             // Tạo lot mới
             LotMaster lotMaster = sources.getFirst();

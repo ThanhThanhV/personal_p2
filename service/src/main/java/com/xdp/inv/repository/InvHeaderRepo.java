@@ -201,8 +201,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     Stream<InvHeaderDTO> getByIds(Long cid, Set<Long> ids);
 
-    @Query("SELECT i FROM InvHeader i WHERE i.companyId = :companyId   AND i.code in :codes")
-    Stream<InvHeader> getByCodes(@Param("companyId") Long companyId, @Param("codes") Set<String> codes);
+    @Query("SELECT i FROM InvHeader i WHERE i.companyId = :cid AND i.code IN :codes")
+    Stream<InvHeader> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
+
+    @Query("SELECT i FROM InvHeader i WHERE i.companyId = :cid   AND i.id IN :ids")
+    Stream<InvHeader> findByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
     @Transactional
     @Modifying

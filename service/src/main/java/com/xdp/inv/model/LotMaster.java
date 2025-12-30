@@ -5,15 +5,15 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
-import com.xdp.lib.utils.MapperUtils;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -193,7 +193,9 @@ public class LotMaster extends PersistableEntity<Long> {
         return LotHistory.transfer(context, quantity, unitCost, lotActionInfo, source);
     }
 
-    public List<LotHistory> transferTo(RequestContext context, Double newAvailable, Double unitCost, LotMaster targetLot) {
+    public List<LotHistory> transferTo(RequestContext context,
+                                       Double newAvailable, Double unitCost,
+                                       LotMaster targetLot, InvHeader header) {
         if (this.getAvailable() <= newAvailable) {
             throw new BusinessException(ValidationCode.lot_master_validate_not_transfer_quantity_all);
         }
@@ -201,6 +203,9 @@ public class LotMaster extends PersistableEntity<Long> {
         List<LotHistory> lotHistories = new ArrayList<>();
         setAvailable(getAvailable() - newAvailable);
         setTotalAmount(BigDecimal.valueOf(getAvailable()).multiply(BigDecimal.valueOf(getUnitCost())));
+
+        // Lay du lieu cu
+        LotMaster oldTargetLot = MapperUtils.copy(targetLot, new LotMaster());
 
         targetLot.setAvailable(targetLot.getAvailable() + newAvailable);
         if (targetLot.isNew()) {
@@ -210,12 +215,8 @@ public class LotMaster extends PersistableEntity<Long> {
         targetLot.setTotalAmount(BigDecimal.valueOf(targetLot.getAvailable()).multiply(BigDecimal.valueOf(targetLot.getUnitCost())));
 
         // Tao Lot History moi tu du lieu goc (DECREASE command) chuyen thanh gia tri am
-        LotActionInfo lotActionDes = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionDes, this, targetLot, -this.getOldAvailable(), getUnitCost()));
-
-        // Tao Lot History cho du lieu moi (INCREASE command)
-        LotActionInfo lotActionIns = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-        lotHistories.add(LotHistory.createTransferDetail(context, lotActionIns, this, targetLot, newAvailable, targetLot.getUnitCost()));
+        LotActionInfo lotActionDes = LotActionInfo.createMerge(ApplicationConstants.Command.DECREASE);
+        lotHistories.add(LotHistory.buildHistory(context, this, oldTargetLot, header, lotActionDes, newAvailable));
 
         if (getAvailable().equals(0.0)) {
             lotHistories.add(close(context, "Available is zero"));
