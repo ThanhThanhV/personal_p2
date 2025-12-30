@@ -230,6 +230,8 @@ public class ApplicationConstants extends Constants {
         LOT("LOT"),
         GI("GI"),
         GR("GR"),
+        INV_GR("INV-GR"),
+        INV_GI("INV-GI"),
         ADJ("ADJ"),
         ADJ_IN("ADJ-IN"),
         ADJ_OUT("ADJ-OUT"),

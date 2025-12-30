@@ -5,12 +5,13 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -270,6 +271,46 @@ public class GRCalculationHandler
         result.setInvTransactions(invTransactions);
     }
 
+    private void processQuantityGRPO(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<InvTransactionDTO> DTOs
+    ) {
+        processRefUsage(
+                context,
+                headerDTO,
+                DTOs,
+                ApplicationConstants.Application.scm_po_service.getValue(),
+                this::validGRPORef,
+                this::buildGRPORefUsage,
+                false
+        );
+    }
+
+    private boolean validGRPORef(InvTransactionDTO dto) {
+        return ObjectUtils.isNotEmpty(dto.getRefHeaderCode())
+                && ObjectUtils.isNotEmpty(dto.getRefId())
+                && ObjectUtils.isNotEmpty(dto.getItemId())
+                && ObjectUtils.isNotEmpty(dto.getQuantity());
+    }
+
+    private RefUsageOtherDTO buildGRPORefUsage(InvTransactionDTO dto) {
+        return RefUsageOtherDTO.builder()
+                // Nguon du lieu
+                .sourceType(ApplicationConstants.TransactionType.GR.getValue())
+                .sourceCode(dto.getRefHeaderCode())
+                .sourceTransId(dto.getRefId())
+                // Dich du lieu
+                .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
+                .targetCode(dto.getHeaderCode())
+                .targetTransId(dto.getId())
+                .targetItemId(dto.getItemId())
+                // Thong tin du lieu Dich
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .build();
+    }
+
     @Override
     public void saveBatchOptionAll(
             Connection connection,
@@ -301,6 +342,9 @@ public class GRCalculationHandler
             // Cap nhap trang thai Phieu
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
+
+        // Luu du lieu ghi nhan So luong
+        processQuantityGRPO(context, header, rs.getInvTransactions());
     }
 
 }
