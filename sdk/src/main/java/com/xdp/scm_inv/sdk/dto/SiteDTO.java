@@ -1,12 +1,16 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.md.sdk.utils.ApplicationConstants;
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 @Setter
@@ -32,6 +36,9 @@ public class SiteDTO extends XDPBaseDTO {
 
     @Builder.Default
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
+
+    private Map<String, List<String>> involves;
+
 
     public SiteDTO(Long id, String code, String name, String address, Map<String, Object> config, String description,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
