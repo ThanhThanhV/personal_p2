@@ -97,7 +97,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                         .itemId(dto.getItemId())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
-                        .refHeaderCode(dto.getDoHeaderCode())
+                        .refHeaderCode(dto.getHeaderCode())
                         .refCode(dto.getCode())
                         .refId(dto.getId())
                         .build();
