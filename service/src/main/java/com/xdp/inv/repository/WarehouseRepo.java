@@ -164,6 +164,23 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
+                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+                  AND (wh.siteId IN :siteIds)
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getBySiteIds(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
                     wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId, wh.status
                 )
                 FROM Warehouse wh
