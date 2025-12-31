@@ -355,12 +355,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Lay du lieu Item Warehouse
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    ObjectUtils.isNotEmpty(idCollector.getWarehouseIds())
+                    ObjectUtils.isNotEmpty(idCollector.getSiteIds())
                             ? CompletableFuture.supplyAsync(
-                            () -> warehouseService.getMapDTOByIds(
-                                    context,
-                                    idCollector.getWarehouseIds()
-                            ),
+                            () -> warehouseService.getBySiteIds(
+                                            context,
+                                            idCollector.getSiteIds()
+                                    )
+                                    .stream()
+                                    .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity())),
                             IO_POOL
                     ).exceptionally(e -> {
                         log.error("---> Error fetching Warehouse: ", e);
@@ -562,6 +564,21 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setPricingMethod(itemDTO.getPricingMethod());
         transaction.setUnitBase(itemDTO.getUnit());
 
+        // Don vi tinh
+        Set<String> units = new HashSet<>();
+        units.add(itemDTO.getUnit());
+
+        List<ItemExchangeDTO> exchanges = itemDTO.getExchanges();
+        if (ObjectUtils.isNotEmpty(exchanges)) {
+            exchanges.forEach(e -> {
+                units.add(e.getFromUnit());
+                units.add(e.getToUnit());
+            });
+        }
+        if (!units.contains(transaction.getTransaction())) {
+            errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
+        }
+
         if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationCode())) {
             WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
@@ -570,6 +587,12 @@ public abstract class AbstractImportHandler implements ImportHandler {
                         ? location.getCode()
                         : pathCode + "||" + location.getCode();
                 transaction.setLocationCode(locationCode);
+            }
+        }
+        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(transaction.getWarehouseId());
+            if (ObjectUtils.isEmpty(warehouseDTO)) {
+                errors.addTransaction(checkId, "warehouse", ValidationCode.transaction_validate_not_found_warehouse);
             }
         }
     }

@@ -532,6 +532,8 @@ public class ApplicationConstants extends Constants {
         transaction_validate_adjust_decrease("3002", "transaction.validate.adjust.decrease", "transaction.validate.adjust.decrease"),
         transaction_validate_not_found_quantity_exchange("3100", "transaction.validate.not_found.quantity.exchange", "transaction.validate.not_found.quantity.exchange"),
         transaction_validate_not_found_unit_cost_adjust("3101", "transaction.validate.not_found.unit_cost.adjust", "transaction.validate.not_found.unit_cost.adjust"),
+        transaction_validate_not_found_unit("3102", "transaction.validate.not_found.unit", "transaction.validate.not_found.unit"),
+        transaction_validate_not_found_warehouse("3103", "transaction.validate.not_found.warehouse", "transaction.validate.not_found.warehouse"),
         transaction_validate_not_blank_id("3200", "transaction.validate.not_blank.id", "transaction.validate.not_blank.id"),
         transaction_validate_not_blank_type("3201", "transaction.validate.not_blank.type", "transaction.validate.not_blank.type"),
         transaction_validate_not_blank_quantity("3202", "transaction.validate.not_blank.quantity", "transaction.validate.not_blank.quantity"),
