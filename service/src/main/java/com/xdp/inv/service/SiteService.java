@@ -11,7 +11,9 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
-import java.util.function.Function;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 @Service
 @Slf4j
@@ -36,6 +37,9 @@ public class SiteService {
     private SiteRepo repo;
     @Autowired
     private InvolveService involveService;
+
+    @Autowired
+    private SiteClient siteClient;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, SiteDTO dto) {
@@ -71,6 +75,11 @@ public class SiteService {
         Site saveSite = repo.save(site);
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
         involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
+
+        // Gan vao cache
+        SiteDTO siteDTO = MapperUtils.copy(site, new SiteDTO());
+        siteClient.putCache(context, List.of(siteDTO));
+
         return saveSite;
     }
 
@@ -83,6 +92,11 @@ public class SiteService {
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
         involveService.updateInvolves(context, Site.class.getSimpleName(), request);
+
+        // Gan vao cache
+        SiteDTO siteDTO = MapperUtils.copy(site, new SiteDTO());
+        siteClient.putCache(context, List.of(siteDTO));
+
         return updatedSite;
     }
 
@@ -112,16 +126,71 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
-    public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
-        return repo.search(context.getCompanyId(),context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
+    public List<SiteDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        return new ArrayList<>(getMapByIds(context, ids).values());
+    }
+
+    public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        Map<Long, SiteDTO> results = new ConcurrentHashMap<>();
+        if (ObjectUtils.isEmpty(ids)) {
+            return results;
+        }
+        Set<Long> finds = new HashSet<>(ids);
+        Map<Long, SiteDTO> cached = siteClient.getCacheByIds(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            // Gan vao cache
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
+        }
+
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        Map<Long, SiteDTO> missDTOs = repo.getByIds(context.getCompanyId(), new HashSet<>(finds))
+                .collect(Collectors.toMap(SiteDTO::getId, dto -> dto));
+
+        if (ObjectUtils.isNotEmpty(missDTOs)) {
+            siteClient.putCache(context, missDTOs.values().stream().toList());
+        }
+
+        results.putAll(missDTOs);
+        return results;
     }
 
     @Transactional(readOnly = true)
+    public List<SiteDTO> getByCodes(RequestContext context, Set<String> codes) {
+        List<SiteDTO> results = new ArrayList<>();
+        Set<String> finds = new HashSet<>(codes);
+        Map<String, SiteDTO> cached = siteClient.getMapByCodes(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.addAll(cached.values());
+            finds.removeAll(cached.keySet());
+        }
+
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        List<SiteDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        siteClient.putCache(context, missDTOs);
+        results.addAll(missDTOs);
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    /*@Transactional(readOnly = true)
     public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
         try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), ids)) {
             return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
         }
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public Boolean hasManageQuantity(RequestContext context, Long siteId) {
