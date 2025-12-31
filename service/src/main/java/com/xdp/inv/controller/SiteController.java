@@ -159,7 +159,7 @@ public class SiteController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(siteService.search(RequestContext.of(cid, uid), search, pageable));
+            return ResponseUtils.handlerSuccess(siteService.siteSearch(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

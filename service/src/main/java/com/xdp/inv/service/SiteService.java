@@ -11,7 +11,6 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
@@ -75,11 +74,6 @@ public class SiteService {
         Site saveSite = repo.save(site);
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
         involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
-
-        // Gan vao cache
-        SiteDTO siteDTO = MapperUtils.copy(site, new SiteDTO());
-        siteClient.putCache(context, List.of(siteDTO));
-
         return saveSite;
     }
 
@@ -92,11 +86,6 @@ public class SiteService {
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
         involveService.updateInvolves(context, Site.class.getSimpleName(), request);
-
-        // Gan vao cache
-        SiteDTO siteDTO = MapperUtils.copy(site, new SiteDTO());
-        siteClient.putCache(context, List.of(siteDTO));
-
         return updatedSite;
     }
 
@@ -183,6 +172,11 @@ public class SiteService {
     @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Site> siteSearch(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
     }
 
     /*@Transactional(readOnly = true)
