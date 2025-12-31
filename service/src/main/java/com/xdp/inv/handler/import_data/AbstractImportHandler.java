@@ -1,7 +1,5 @@
 package com.xdp.inv.handler.import_data;
 
-import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
-import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
@@ -14,7 +12,6 @@ import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -27,9 +24,12 @@ import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
@@ -357,10 +357,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
                     ObjectUtils.isNotEmpty(idCollector.getSiteIds())
                             ? CompletableFuture.supplyAsync(
-                            () -> warehouseService.getBySiteIds(
-                                            context,
-                                            idCollector.getSiteIds()
-                                    )
+                            () -> warehouseService.getBySiteIds(context, idCollector.getSiteIds())
                                     .stream()
                                     .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity())),
                             IO_POOL
@@ -437,9 +434,21 @@ public abstract class AbstractImportHandler implements ImportHandler {
         TransactionTypeDTO transactionTypeDTO = response.getTransactionTypeDTOMap().get(header.getTransCode());
         header.setTransType(transactionTypeDTO.getType());
 
-        // Gan tien te
-        header.setCurrency(ObjectUtils.isNotEmpty(response.getUnitInfo()) ? response.getUnitInfo().getCode() : "VND");
-        header.setExchangeRate(1.0);
+        // Don vi tinh
+        UnitInfo unitInfo = response.getUnitInfo();
+        if (ObjectUtils.isEmpty(header.getCurrency())) {
+            header.setCurrency(
+                    ObjectUtils.isNotEmpty(unitInfo) && ObjectUtils.isNotEmpty(unitInfo.getCode())
+                            ? unitInfo.getCode()
+                            : "VND"
+            );
+            header.setExchangeRate(1.0);
+        }
+        if (ObjectUtils.isNotEmpty(unitInfo)
+                && Objects.equals(unitInfo.getCode(), header.getCurrency())
+                && Boolean.TRUE.equals(unitInfo.isBase())) {
+            header.setExchangeRate(1.0);
+        }
 
         Long checkId = header.getId();
         Long siteId = header.getSiteId();
