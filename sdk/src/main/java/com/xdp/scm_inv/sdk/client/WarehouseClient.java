@@ -39,7 +39,7 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
 
     @Override
     protected List<WarehouseDTO> fetchByIds(RequestContext context, Set<Long> ids) {
-        return sharedWarehouseAPI.getByIds(context.getCompanyId(), context.getRequester(), ids);
+        return sharedWarehouseAPI.getByIds(context, ids);
     }
 
     @Override
@@ -47,7 +47,7 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
         @SuppressWarnings("unchecked")
         Set<String> stringKeys = (Set<String>) keys;
         return switch (indexName) {
-            case "code" -> sharedWarehouseAPI.getByCodes(context.getCompanyId(), context.getRequester(), stringKeys);
+            case "code" -> sharedWarehouseAPI.getByCodes(context, stringKeys);
             default -> throw new IllegalArgumentException("Unknown index: " + indexName);
         };
     }

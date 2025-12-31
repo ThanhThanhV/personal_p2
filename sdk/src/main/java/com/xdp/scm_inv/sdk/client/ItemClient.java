@@ -15,7 +15,7 @@ import java.util.Set;
 
 /**
  * Item cache client using annotation-based auto-discovery
- * 
+ * <p>
  * Indexes are automatically discovered from @CacheIndex annotations in ItemDTO:
  * - "code" index (priority 10)
  * - "sku" index (priority 5)
@@ -39,8 +39,8 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
     }
 
     @Override
-    protected List<ItemDTO> fetchByIds(RequestContext requestContext, Set<Long> ids) {
-        return sharedItemAPI.getByIds(requestContext.getCompanyId(), requestContext.getRequester(), ids);
+    protected List<ItemDTO> fetchByIds(RequestContext context, Set<Long> ids) {
+        return sharedItemAPI.getByIds(context, ids);
     }
 
     @Override
@@ -49,11 +49,10 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
         @SuppressWarnings("unchecked")
         Set<String> stringKeys = (Set<String>) keys;
         return switch (indexName) {
-            case "code" -> sharedItemAPI.getByCodes(context.getCompanyId(), context.getRequester(), stringKeys);
+            case "code" -> sharedItemAPI.getByCodes(context, stringKeys);
             default -> throw new IllegalArgumentException("Unknown index: " + indexName);
         };
     }
-
 
 
     /**
@@ -74,7 +73,6 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
     public Map<String, ItemDTO> getMapByCodes(RequestContext context, Set<String> codes) {
         return getMapByIndex(context, "code", codes);
     }
-
 
 
 }

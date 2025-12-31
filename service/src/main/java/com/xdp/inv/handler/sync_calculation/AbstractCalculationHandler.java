@@ -20,7 +20,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.scm_po.sdk.api.SharedRefUsageOtherAPI;
+import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -117,7 +117,7 @@ public abstract class AbstractCalculationHandler {
     protected SupportService supportService;
 
     @Autowired
-    protected SharedRefUsageOtherAPI sharedRefUsageOtherAPI;
+    protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -236,10 +236,10 @@ public abstract class AbstractCalculationHandler {
 
         if (isReturn) {
             // Hoan du lieu
-            sharedRefUsageOtherAPI.processCancelOther(context, refUsages, true);
+            sharedRefUsagePoAPI.processCancelOther(context, refUsages, true);
         } else {
             // Luu du lieu
-            sharedRefUsageOtherAPI.processSaveOther(context, refUsages, true);
+            sharedRefUsagePoAPI.processSaveOther(context, refUsages, true);
         }
     }
 

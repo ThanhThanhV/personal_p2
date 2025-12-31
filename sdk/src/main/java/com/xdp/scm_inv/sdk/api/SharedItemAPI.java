@@ -30,22 +30,22 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public List<ItemDTO> getByIds(Long cid, String uid, Set<Long> ids) {
+    public List<ItemDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
 
-    public List<ItemDTO> getByCodes(Long cid, String uid, Set<String> codes) {
+    public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/item/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }

@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.import_data.gr;
 
-import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
@@ -9,7 +9,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;
@@ -81,12 +81,10 @@ public class GrImportHandler extends AbstractImportHandler {
             });
         });
 
-        // Lay du lieu Warehouse
-        if (ObjectUtils.isNotEmpty(warehouseIds)) {
+        // Lay du lieu Warehouse neu chua co
+        if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
             response.setWarehouseDTOMap(new ConcurrentHashMap<>(warehouseDTOMap));
-        } else {
-            response.setWarehouseDTOMap(Map.of());
         }
     }
 

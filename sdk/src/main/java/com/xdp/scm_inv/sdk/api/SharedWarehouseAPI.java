@@ -30,32 +30,32 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public List<WarehouseDTO> getByIds(Long cid, String uid, Set<Long> ids) {
+    public List<WarehouseDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/warehouse/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
 
-    public List<WarehouseDTO> getByCodes(Long cid, String uid, Set<String> codes) {
+    public List<WarehouseDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/warehouse/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
 
-    public List<WarehouseDTO> getBySiteIds(Long cid, String uid, Set<Long> siteIds) {
+    public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
                 .path("/warehouse/get-by-site-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, siteIds, createHeader(RequestContext.of(cid, uid)), new ParameterizedTypeReference<>() {
+        return exchange(url, HttpMethod.POST, siteIds, createHeader(context), new ParameterizedTypeReference<>() {
                 }, false
         );
     }
