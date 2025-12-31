@@ -45,6 +45,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND (ih.createBy = :uid 
+                    or EXISTS 
+                        (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
+                            header.siteId=involve.entityId and involve.id = :uid  )
+                      )
                 AND (
                     :statusWork = -1
                     OR (:statusWork = 0 AND ih.createBy = :uid)
@@ -98,6 +103,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
+                  AND (ih.createBy = :uid 
+                    or EXISTS 
+                        (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
+                            header.siteId=involve.entityId and involve.id = :uid  )
+                      )
                 AND (
                     :statusWork = -1
                     OR (:statusWork = 0 AND ih.createBy = :uid)
@@ -165,6 +175,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
                 FROM InvHeader ih
                 WHERE ih.companyId = :cid
+                      AND (ih.createBy = :uid 
+                    or EXISTS 
+                        (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
+                            header.siteId=involve.entityId and involve.id = :uid  )
+                      )
                     AND ih.transaction IN (:transactions)
             """)
     TaskCountResponse countTaskSummary(
