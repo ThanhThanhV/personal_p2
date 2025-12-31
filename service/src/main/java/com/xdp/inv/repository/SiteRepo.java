@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.model.Site;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
@@ -37,6 +38,39 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     )
     Page<Site> search(
             @Param("companyId") Long companyId,
+            @Param("keyword") String keyword,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+
+    @Query("""
+            SELECT s.id as id, s.companyId as companyId , s.code as code, s.name as name,s.status as status FROM Site s
+                WHERE s.companyId = :companyId
+                  AND (
+                        LOWER(CONCAT(
+                            COALESCE(s.code, ''),
+                            COALESCE(s.name, ''),
+                            COALESCE(s.address, '')
+                        )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                        OR :keyword = '#'
+                      )
+                  AND (-1 = :status OR s.status = :status)
+                  AND (
+                        EXISTS (
+                            SELECT 1 FROM Involve i 
+                            WHERE i.companyId = :companyId
+                              AND i.entity = 'Site'
+                              AND i.entityId = s.id
+                              AND i.involveId = :uid
+                        )
+                      )
+                ORDER BY s.name DESC 
+            """
+    )
+    Page<BaseResponse> search(
+            @Param("companyId") Long companyId,
+            @Param("uid") String uid,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
             Pageable pageable

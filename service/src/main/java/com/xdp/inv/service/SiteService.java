@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.BaseResponse;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
@@ -111,8 +112,8 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Site> search(RequestContext context, BasicSearch search, Pageable pageable) {
-        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(),context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)
