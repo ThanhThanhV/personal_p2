@@ -575,7 +575,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                 units.add(e.getToUnit());
             });
         }
-        if (!units.contains(transaction.getTransaction())) {
+        if (!units.contains(transaction.getUnit())) {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
