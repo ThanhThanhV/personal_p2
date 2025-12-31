@@ -48,7 +48,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (ih.createBy = :uid 
                     or EXISTS 
                         (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
-                            header.siteId=involve.entityId and involve.id = :uid  )
+                            ih.siteId=involve.entityId and involve.id = :uid  )
                       )
                 AND (
                     :statusWork = -1
@@ -106,7 +106,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   AND (ih.createBy = :uid 
                     or EXISTS 
                         (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
-                            header.siteId=involve.entityId and involve.id = :uid  )
+                            ih.siteId=involve.entityId and involve.id = :uid  )
                       )
                 AND (
                     :statusWork = -1
@@ -178,7 +178,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                       AND (ih.createBy = :uid 
                     or EXISTS 
                         (select 1 from Involve involve where involve.companyId = :cid and involve.entity= 'Site' 
-                            header.siteId=involve.entityId and involve.id = :uid  )
+                            ih.siteId=involve.entityId and involve.id = :uid  )
                       )
                     AND ih.transaction IN (:transactions)
             """)
