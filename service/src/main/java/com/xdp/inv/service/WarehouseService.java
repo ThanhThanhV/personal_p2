@@ -14,7 +14,9 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -29,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,6 +47,8 @@ public class WarehouseService {
     final WarehouseCacheService warehouseCacheService;
 
     final SiteService siteService;
+
+    final WarehouseClient warehouseClient;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -139,9 +144,16 @@ public class WarehouseService {
         processPath(context, dto);
         Warehouse warehouse = repo.save(Warehouse.of(context, dto));
         updateHierarchyFields(context, warehouse);
-        // Send event notification
+
         warehouse = repo.save(warehouse);
+
+        // Gan vao cache
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+
+        // Send event notification
         sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_CREATE);
+
         return warehouse;
     }
 
@@ -167,6 +179,11 @@ public class WarehouseService {
         }
 
         warehouse = repo.save(warehouse);
+
+        // Gan vao cache
+        WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
+        warehouseClient.putCache(context, List.of(warehouseDTO));
+
         // Send event notification
         sendWareHouseEvent(context, warehouse, ApplicationConstants.CMD_UPDATE);
         return warehouse;
@@ -200,6 +217,68 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public Stream<Warehouse> findByIds(RequestContext context, Set<Long> ids) {
         return repo.findByCompanyIdAndIdIn(context.getCompanyId(), ids);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        return new ArrayList<>(getMapByIds(context, ids).values());
+    }
+
+    public Map<Long, WarehouseDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        Map<Long, WarehouseDTO> results = new ConcurrentHashMap<>();
+        if (ObjectUtils.isEmpty(ids)) {
+            return results;
+        }
+        Set<Long> finds = new HashSet<>(ids);
+        Map<Long, WarehouseDTO> cached = warehouseClient.getCacheByIds(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            // Gan vao cache
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
+        }
+
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        Map<Long, WarehouseDTO> missDTOs = repo.getByIds(context.getCompanyId(), new HashSet<>(finds))
+                .collect(Collectors.toMap(WarehouseDTO::getId, dto -> dto));
+
+        if (ObjectUtils.isNotEmpty(missDTOs)) {
+            warehouseClient.putCache(context, missDTOs.values().stream().toList());
+        }
+
+        results.putAll(missDTOs);
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getByCodes(RequestContext context, Set<String> codes) {
+        List<WarehouseDTO> results = new ArrayList<>();
+        Set<String> finds = new HashSet<>(codes);
+        Map<String, WarehouseDTO> cached = warehouseClient.getMapByCodes(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.addAll(cached.values());
+            finds.removeAll(cached.keySet());
+        }
+
+        if (ObjectUtils.isEmpty(finds)) {
+            return results;
+        }
+
+        List<WarehouseDTO> missDTOs = repo.getByCodes(context.getCompanyId(), new HashSet<>(finds)).toList();
+        warehouseClient.putCache(context, missDTOs);
+        results.addAll(missDTOs);
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
+        try (Stream<WarehouseDTO> stream = repo.getBySiteIds(context.getCompanyId(), siteIds)) {
+            return stream.toList();
+        }
     }
 
     @Transactional(readOnly = true)

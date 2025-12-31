@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.xdp.scm_inv.sdk.cache.CacheId;
+import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -14,13 +16,14 @@ import java.util.Map;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Danh muc Kho
-public class WarehouseDTO extends XDPBaseDTO {
+public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @Builder.Default
     Long parentId = 0L;
 
     Long siteId;
 
+    @CacheIndex(name = "code", priority = 10)
     String code;
 
     // Loai: warehouse/zone/rack
