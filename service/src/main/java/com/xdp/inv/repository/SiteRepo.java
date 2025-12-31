@@ -90,4 +90,18 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     )
     Stream<SiteDTO> getByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
+                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.companyId, s.createDate, s.createBy, s.modifiedDate,
+                s.updateBy, s.version, s.status
+            )
+            FROM Site s
+            WHERE s.companyId = :cid
+              AND s.code IN (:codes)
+            ORDER BY s.status DESC, s.createDate DESC
+            """
+    )
+    Stream<SiteDTO> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
+
 }
