@@ -117,6 +117,11 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    public Page<Site> siteSearch(RequestContext context, BasicSearch search, Pageable pageable) {
+        return repo.search(context.getCompanyId(), search.getKeyword(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, SiteDTO> getMapByIds(RequestContext context, Set<Long> ids) {
         try (Stream<SiteDTO> stream = repo.getByIds(context.getCompanyId(), ids)) {
             return stream.collect(Collectors.toMap(SiteDTO::getId, Function.identity()));
