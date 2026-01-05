@@ -201,7 +201,7 @@ public class CategoryService {
         if (category.isPresent()) {
             category.get().updateFrom(context, categoryRequest);
         } else {
-            category = Optional.of(Category.of(context, categoryRequest));
+            category = Optional.of(Category.syncFromMD(context, categoryRequest));
         }
         categoryRepo.save(category.get());
     }

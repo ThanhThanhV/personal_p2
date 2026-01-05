@@ -117,6 +117,33 @@ public class Category extends PersistableEntity<Long> {
                 .build();
     }
 
+    /**
+     * Factory method để tạo Category từ CategoryDTO
+     */
+    public static Category syncFromMD(RequestContext context, CategoryRequest dto) {
+        return Category.builder()
+                .id(dto.getId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .revenueAccount(dto.getRevenueAccount())
+                .locale(dto.getLocale())
+                .accountId(dto.getAccountId())
+                .cogsAccount(dto.getCogsAccount())
+                .parentId(dto.getParentId())
+                .props(dto.getProps())
+                .locale(dto.getLocale())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .name(dto.getName())
+                .code(dto.getCode())
+                .type(dto.getType())
+                .itemType(dto.getItemType())
+                .description(dto.getDescription())
+                .build();
+    }
+
     public void changeStatus(RequestContext context, Integer status) {
         this.setStatus(status);
         this.setModifiedDate(context.getRequestTime());
