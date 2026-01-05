@@ -155,6 +155,11 @@ public class InvHeaderService {
         validate(context, dto, entity, true);
         entity.update(context, dto);
 
+        // Tao ma chung tu neu chua co
+        if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
+            entity.setDocumentNo(generateDocumentNo(context));
+        }
+
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
 
