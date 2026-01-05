@@ -1255,6 +1255,11 @@ public class LotService {
             // Neu la dieu chinh tang (+ 1), nguoc lai (-1)
             int adjustmentFactor = increase ? 1 : -1;
 
+            // Gan lai du lieu cu
+            if (ObjectUtils.isEmpty(currentDTO.getOldAvailable())) {
+                currentDTO.setOldAvailable(currentDTO.getAvailable());
+            }
+
             double newAvailable = currentDTO.getAvailable() + (lotMasterDTO.getQuantity() * adjustmentFactor);
             currentDTO.setAvailable(newAvailable);
 
