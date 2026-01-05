@@ -260,7 +260,7 @@ public class AdjustCalculationHandler
             // Xu ly ItemWarehouse
             double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
                     itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
                     processItemWarehouseHistories, increase
             );
