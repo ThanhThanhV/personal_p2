@@ -128,6 +128,7 @@ public class InvHeaderService {
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
         dto.setCode(generateCode(context, dto));
+        dto.setDocumentNo(generateDocumentNo(context));
         checkExists(context, dto);
         InvHeader entity = InvHeader.of(context, dto);
 
@@ -680,6 +681,14 @@ public class InvHeaderService {
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+        );
+    }
+
+    public String generateDocumentNo(RequestContext context) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                "document_no"
         );
     }
 

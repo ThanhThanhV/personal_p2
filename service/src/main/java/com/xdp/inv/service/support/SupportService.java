@@ -36,18 +36,32 @@ public class SupportService {
     }
 
     public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType) {
-        return generateCode(context, entityType, null);
+        return generateCode(context, entityType, null, null);
+    }
+
+    public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType, Map<String, Object> dataReplace) {
+        return generateCode(context, entityType, null, dataReplace);
+    }
+
+    public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType, String type) {
+        return generateCode(context, entityType, type, null);
     }
 
     public String generateCode(
             RequestContext context,
             ApplicationConstants.EntityType entityType,
+            String type,
             Map<String, Object> dataReplace
     ) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("application", this.application);
         payload.put("refType", "autoCode");
-        payload.put("refId", entityType.getValue());
+
+        String refId = entityType.getValue();
+        if (ObjectUtils.isNotEmpty(type)) {
+            refId = refId + ApplicationConstants.Symbol.DOT.getValue() + type;
+        }
+        payload.put("refId", refId);
 
         if (MapUtils.isNotEmpty(dataReplace)) {
             payload.put("dataReplace", dataReplace);

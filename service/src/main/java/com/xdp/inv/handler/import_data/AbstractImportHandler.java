@@ -214,6 +214,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(invHeaderService.generateCode(context, header));
+        header.setDocumentNo(invHeaderService.generateDocumentNo(context));
         header.setTransaction(transaction);
         header.setCompanyId(context.getCompanyId());
         header.setCreateBy(context.getRequester());
