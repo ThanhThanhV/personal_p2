@@ -6,7 +6,6 @@ import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -14,7 +13,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -146,12 +147,12 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Category> searchByType(RequestContext context, String type, Map<String,Object> payload, Pageable pageable) {
+    public Page<Category> searchByType(RequestContext context, String type, Map<String, Object> payload, Pageable pageable) {
         JsonObject search = new JsonObject(payload);
-        String keyword= search.getString("keyword","#");
-        Integer status= search.getInteger("status",-1);
-        if(keyword==null || keyword.isEmpty()){
-            keyword="#";
+        String keyword = search.getString("keyword", "#");
+        Integer status = search.getInteger("status", -1);
+        if (keyword == null || keyword.isEmpty()) {
+            keyword = "#";
         }
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
     }
@@ -160,7 +161,6 @@ public class CategoryService {
     public List<Category> getByType(RequestContext context, String type, Integer status) {
         return repo.getByType(context.getCompanyId(), type, status);
     }
-
 
 
     @Transactional(readOnly = true)
@@ -190,6 +190,20 @@ public class CategoryService {
         } catch (Exception ignored) {
             log.error("Error sending MD event for item: {}", category.getId(), ignored);
         }
+    }
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, CategoryRequest categoryRequest) {
+        if (categoryRequest.getId() == null) {
+            categoryRequest.setId(SnowflakeId.getInstance().nextId());
+        }
+        Optional<Category> category = repo.findByCompanyIdAndId(context.getCompanyId(), categoryRequest.getId());
+        if (category.isPresent()) {
+            category.get().updateFrom(context, categoryRequest);
+        } else {
+            category = Optional.of(Category.of(context, categoryRequest));
+        }
+        categoryRepo.save(category.get());
     }
 
 
