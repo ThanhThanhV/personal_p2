@@ -179,6 +179,10 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     }
 
     public static Map<String, Object> buildOldData(ItemWarehouseDTO dto) {
+        if (ObjectUtils.isEmpty(dto)) {
+            return Map.of();
+        }
+
         // Sinh history truoc khi thay doi du lieu cu
         Map<String, Object> oldData = new HashMap<>();
         oldData.put("id", dto.getId());

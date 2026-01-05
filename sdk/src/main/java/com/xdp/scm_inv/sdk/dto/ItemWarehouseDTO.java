@@ -3,7 +3,6 @@ package com.xdp.scm_inv.sdk.dto;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -143,10 +142,6 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 return existing;
             }
         });
-    }
-
-    public static String buildKey(LotMasterDTO dto) {
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
     }
 
     @Override

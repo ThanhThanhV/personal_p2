@@ -241,7 +241,7 @@ public class GRCalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         invTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteBase(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.processItemSiteForGR(
                     context,
                     header,
                     itemSiteKey,

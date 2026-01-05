@@ -277,7 +277,7 @@ public class AdjustCalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteAdjust(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.processItemSiteForAdjust(
                     context,
                     header,
                     itemSiteKey,

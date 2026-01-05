@@ -171,13 +171,41 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotTransactionDTO lotTransactionDTO,
             String command
     ) {
-        Map<String, Object> oldData = buildOldData(oldDTO);
         LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
-        historyDTO.setOldData(oldData);
+
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            historyDTO.setOldData(buildOldData(oldDTO));
+        }
+
+        return historyDTO;
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            LotTransactionDTO lotTransactionDTO,
+            Long parentId,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
+
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            historyDTO.setOldData(buildOldData(oldDTO));
+        }
+
+        if (ObjectUtils.isNotEmpty(parentId)) {
+            historyDTO.setParentId(parentId);
+        }
+
         return historyDTO;
     }
 
     public static Map<String, Object> buildOldData(LotMasterDTO dto) {
+        if (ObjectUtils.isEmpty(dto)) {
+            return Map.of();
+        }
+
         Map<String, Object> oldData = new HashMap<>();
 
         // Them vao History cu
