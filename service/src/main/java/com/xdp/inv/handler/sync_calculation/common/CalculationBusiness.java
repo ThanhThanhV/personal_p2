@@ -23,7 +23,7 @@ public class CalculationBusiness {
 
     static final SnowflakeId snowflakeId = SnowflakeId.getInstance();
 
-    public static ItemWarehouseDTO buildOrUpdateItemWarehouse(
+    public static ItemWarehouseDTO processItemWarehouse(
             String key,
             InvHeaderDTO invHeaderDTO,
             LotMasterDTO lotMasterDTO,
@@ -73,7 +73,7 @@ public class CalculationBusiness {
         });
     }
 
-    public static ItemSiteDTO buildOrUpdateItemSiteBase(
+    public static ItemSiteDTO processItemSiteForGR(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             String itemSiteKey,
@@ -104,7 +104,10 @@ public class CalculationBusiness {
                 })
                 .sum();
 
-        List<Long> transactionIds = transactions.stream().map(InvTransactionDTO::getId).toList();
+        // Tong kha dung moi
+        double newAvailable = totalQty;
+
+        List<Long> invTransactionIds = transactions.stream().map(InvTransactionDTO::getId).toList();
         Map<String, Object> oldData = new HashMap<>();
 
         ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
@@ -120,18 +123,19 @@ public class CalculationBusiness {
             // Them vao History cu
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
 
-            double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
             double oldAvgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
-            double oldAmount = oldQty * oldAvgCost;
+            double oldAmount = oldAvailable * oldAvgCost;
 
-            totalQty = oldQty + totalQty;
-            totalAmount = oldAmount + totalAmount;
-            itemSiteDTO.setAvailable(totalQty);
+            totalAmount += oldAmount;
+            newAvailable += oldAvailable;
+
+            itemSiteDTO.setAvailable(newAvailable);
         }
 
         // Tinh gia trung binh
-        if (totalQty > 0) {
-            double amount = CommonUtils.round(totalAmount / totalQty);
+        if (newAvailable > 0) {
+            double amount = CommonUtils.round(totalAmount / newAvailable);
             itemSiteDTO.setStandardCost(amount);
             itemSiteDTO.setAverageCost(amount);
         }
@@ -157,13 +161,92 @@ public class CalculationBusiness {
         // Them vao History
         ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
         itemSiteHistoryDTO.setQuantity(totalQty);
-        itemSiteHistoryDTO.setTransactionIds(transactionIds);
+        itemSiteHistoryDTO.setTransactionIds(invTransactionIds);
         itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
 
         return itemSiteDTO;
     }
 
-    public static <T> ItemSiteDTO buildOrUpdateItemSiteAdjust(
+    public static <T> ItemSiteDTO processItemSiteForGI(
+            RequestContext context,
+            String itemSiteKey,
+            InvHeaderDTO invHeaderDTO,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            Map<String, Double> totalAvailableByMap,
+            Map<String, String> pricingMethodByMap,
+            Map<String, T> lastTransactionByMap,
+            List<T> transactions,
+            List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
+            Function<T, Double> getQuantity,
+            Function<T, Double> getUnitCost,
+            Function<T, Double> getStandardCost,
+            Function<T, Long> getInvTransactionId
+    ) {
+        // Xu ly lay hoac tao moi ItemSite
+        ItemSiteKey itemKey = convertItemKey(itemSiteKey);
+
+        // Tong quantity
+        double totalQty = transactions.stream()
+                .mapToDouble(r -> {
+                    Double qty = getQuantity.apply(r);
+                    return qty == null ? 0D : qty;
+                })
+                .sum();
+
+        Map<String, Object> oldData = new HashMap<>();
+
+        List<Long> invTransactionIds = transactions.stream().map(getInvTransactionId).collect(Collectors.toList());
+
+        // Xu ly lay hoac tao moi ItemSite
+        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
+        if (ObjectUtils.isEmpty(itemSiteDTO)) {
+            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
+            itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
+
+            // Update available
+            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
+            itemSiteDTO.setAvailable(totalQtyAvailable);
+        } else {
+            // Them vao History cu
+            oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
+
+            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+            double newAvailable = oldAvailable - totalQty;
+            itemSiteDTO.setAvailable(newAvailable);
+        }
+
+        // Lay lastCost
+        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+                .map(getUnitCost)
+                .orElse(null);
+
+        // Lay standardCost
+        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
+                .map(getStandardCost)
+                .orElse(null);
+
+        // Xu ly phuong thuc tinh gia SC
+        if (!pricingMethodByMap.isEmpty()
+                && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethodByMap.get(itemKey.toKey()))) {
+            itemSiteDTO.setStandardCost(standardCost);
+        }
+
+        // Gán Last cost nếu có
+        if (ObjectUtils.isNotEmpty(lastCost)) {
+            itemSiteDTO.setLastCost(lastCost);
+        }
+
+        // Them vao History
+        ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
+        itemSiteHistoryDTO.setQuantity(totalQty);
+        itemSiteHistoryDTO.setTransactionIds(invTransactionIds);
+        itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
+
+        return itemSiteDTO;
+    }
+
+    public static <T> ItemSiteDTO processItemSiteForAdjust(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             String itemSiteKey,
@@ -281,7 +364,7 @@ public class CalculationBusiness {
         return itemSiteDTO;
     }
 
-    public static void buildOrUpdateItemSiteForTransfer(
+    public static void processItemSiteForTransfer(
             RequestContext context,
             String sourceItemSiteKey,
             String targetItemSiteKey,
@@ -332,106 +415,26 @@ public class CalculationBusiness {
         Map<String, Object> oldData = new HashMap<>();
 
         double quantity = totalAvailableByMap.getOrDefault(key, 0.0);
-        double operand = quantity * (increase ? 1 : -1);
+        double newAvailable = quantity * (increase ? 1 : -1);;
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
             itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
             itemSiteDTO.setDescription(description);
-            itemSiteDTO.setAvailable(operand);
+            itemSiteDTO.setAvailable(newAvailable);
         } else {
             oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
-            double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
-            itemSiteDTO.setAvailable(oldQty + operand);
+            double oldAvailable = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
+            newAvailable += oldAvailable;
+            itemSiteDTO.setAvailable(newAvailable);
         }
 
         ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData, increase);
         historyDTO.setQuantity(quantity);
-        historyDTO.setAvailable(quantity);
+        historyDTO.setAvailable(newAvailable);
 
         histories.add(historyDTO);
         itemSiteDTOByMap.put(key, itemSiteDTO);
-    }
-
-
-    public static <T> ItemSiteDTO buildOrUpdateItemSiteForGI(
-            RequestContext context,
-            String itemSiteKey,
-            InvHeaderDTO invHeaderDTO,
-            Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            Map<String, Double> totalAvailableByMap,
-            Map<String, String> pricingMethodByMap,
-            Map<String, T> lastTransactionByMap,
-            List<T> transactions,
-            List<ItemSiteHistoryDTO> itemSiteHistoryDTOs,
-            Function<T, Double> getQuantity,
-            Function<T, Double> getUnitCost,
-            Function<T, Double> getStandardCost,
-            Function<T, Long> getInvTransactionId
-    ) {
-        // Xu ly lay hoac tao moi ItemSite
-        ItemSiteKey itemKey = convertItemKey(itemSiteKey);
-
-        // Tong quantity
-        double totalQty = transactions.stream()
-                .mapToDouble(r -> {
-                    Double qty = getQuantity.apply(r);
-                    return qty == null ? 0D : qty;
-                })
-                .sum();
-
-        Map<String, Object> oldData = new HashMap<>();
-
-        List<Long> invTransactionIds = transactions.stream().map(getInvTransactionId).collect(Collectors.toList());
-
-        // Xu ly lay hoac tao moi ItemSite
-        ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemKey.toKey());
-        if (ObjectUtils.isEmpty(itemSiteDTO)) {
-            ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
-            itemSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
-            itemSiteDTO.setDescription("---> CREATE FROM TRANSACTION ---> GI");
-
-            // Update available
-            double totalQtyAvailable = totalAvailableByMap.getOrDefault(itemKey.toKey(), 0D);
-            itemSiteDTO.setAvailable(totalQtyAvailable);
-        } else {
-            // Them vao History cu
-            oldData = ItemSiteDTO.buildOldData(itemSiteDTO);
-
-            double oldQty = Optional.ofNullable(itemSiteDTO.getAvailable()).orElse(0D);
-
-            totalQty = oldQty - totalQty;
-            itemSiteDTO.setAvailable(totalQty);
-        }
-
-        // Lay lastCost
-        Double lastCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
-                .map(getUnitCost)
-                .orElse(null);
-
-        // Lay standardCost
-        Double standardCost = Optional.ofNullable(lastTransactionByMap.get(itemKey.toKey()))
-                .map(getStandardCost)
-                .orElse(null);
-
-        // Xu ly phuong thuc tinh gia SC
-        if (!pricingMethodByMap.isEmpty()
-                && ApplicationConstants.PricingMethod.SC.name().equals(pricingMethodByMap.get(itemKey.toKey()))) {
-            itemSiteDTO.setStandardCost(standardCost);
-        }
-
-        // Gán Last cost nếu có
-        if (ObjectUtils.isNotEmpty(lastCost)) {
-            itemSiteDTO.setLastCost(lastCost);
-        }
-
-        // Them vao History
-        ItemSiteHistoryDTO itemSiteHistoryDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, itemSiteDTO, oldData);
-        itemSiteHistoryDTO.setQuantity(totalQty);
-        itemSiteHistoryDTO.setTransactionIds(invTransactionIds);
-        itemSiteHistoryDTOs.add(itemSiteHistoryDTO);
-
-        return itemSiteDTO;
     }
 
     /*public static void sortLotMasters(List<LotMasterDTO> lotMasterDTOs, String pricingMethod) {

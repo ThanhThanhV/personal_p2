@@ -184,6 +184,7 @@ public class TransferCalculationHandler
 
             // Source: Giam ve 0, Luu ban cu + Lich su
             LotMasterDTO oldSourceDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
+            // Dieu chinh Lot nguon
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
@@ -193,7 +194,7 @@ public class TransferCalculationHandler
 
             // Target: Cong so luong, luu ban cu + Lich su
             LotMasterDTO targetDTO = lotMasterDTOByMap.get(targetKey);
-            LotMasterDTO oldTargetDTO = new LotMasterDTO();
+            LotMasterDTO oldTargetDTO = null;
             if (ObjectUtils.isEmpty(targetDTO)) {
                 // Tao lo dich
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
@@ -211,10 +212,11 @@ public class TransferCalculationHandler
                 oldTargetDTO = MapperUtils.copy(targetDTO, new LotMasterDTO());
             }
 
+            // Dieu chinh Lot dich
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
-                    targetDTO, oldTargetDTO, invHeaderDTO, dto,
+                    targetDTO, oldTargetDTO, invHeaderDTO, dto, oldSourceDTO.getId(),
                     ApplicationConstants.Command.INCREASE.name())
             );
 
@@ -239,7 +241,7 @@ public class TransferCalculationHandler
                 boolean source = key.equals(sourceItemWarehouseKey);
 
                 // Xu ly ItemWarehouse
-                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
+                ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
                         key, invHeaderDTO, lotMasterDTO, dto, null,
                         itemWareHouseDTOByMap, processItemWarehouseHistories, !source
                 );
@@ -252,7 +254,7 @@ public class TransferCalculationHandler
             }
 
             // Cap nhap Item Site va Item Site History
-            CalculationBusiness.buildOrUpdateItemSiteForTransfer(
+            CalculationBusiness.processItemSiteForTransfer(
                     context,
                     sourceItemSiteKey,
                     targetItemSiteKey,
@@ -320,12 +322,18 @@ public class TransferCalculationHandler
         lot.setTotalAmount(BigDecimal.ZERO);
     }
 
-    private void mergeLot(LotMasterDTO target, LotMasterDTO from) {
-        target.setAvailable(target.getAvailable() + from.getAvailable());
-        target.setQuantity(target.getQuantity() + from.getQuantity());
+    private void mergeLot(LotMasterDTO target, LotMasterDTO source) {
+        if (ObjectUtils.isEmpty(source)) {
+            return;
+        }
+
+        target.setAvailable(target.getAvailable() + source.getAvailable());
+        if (target.isNew()) {
+            target.setQuantity(target.getQuantity() + source.getQuantity());
+        }
 
         double unitCost = ObjectUtils.isEmpty(target.getUnitCost()) || Objects.equals(target.getUnitCost(), 0D)
-                ? from.getUnitCost()
+                ? source.getUnitCost()
                 : target.getUnitCost();
 
         target.setUnitCost(unitCost);
