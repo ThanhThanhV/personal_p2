@@ -474,28 +474,40 @@ public class InvHeaderService {
         //  - Co lot
         //  - So ban ghi inv == So ban ghi lot
         if (isAdj) {
-            List<InvTransaction> invTransactions = invTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(cid, headerId)
-                    .toList();
+            if (ApplicationConstants.AdjustType.AUDIT.getValue().equalsIgnoreCase(invHeader.getType())) {
+                List<LotTransaction> lotTransactions = lotTransactionRepo
+                        .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .toList();
 
-            List<LotTransaction> lotTransactions = lotTransactionRepo
-                    .findByCompanyIdAndInvHeaderId(cid, headerId)
-                    .toList();
+                if (ObjectUtils.isEmpty(lotTransactions)) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_required_lot_transaction
+                    );
+                }
+            } else {
+                List<InvTransaction> invTransactions = invTransactionRepo
+                        .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .toList();
 
-            if (ObjectUtils.isEmpty(invTransactions)) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.inv_header_validate_required_transaction
-                );
-            }
-            if (ObjectUtils.isEmpty(lotTransactions)) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.inv_header_validate_required_lot_transaction
-                );
-            }
-            if (invTransactions.size() != lotTransactions.size()) {
-                throw new BusinessException(
-                        ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
-                );
+                List<LotTransaction> lotTransactions = lotTransactionRepo
+                        .findByCompanyIdAndInvHeaderId(cid, headerId)
+                        .toList();
+
+                if (ObjectUtils.isEmpty(invTransactions)) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_required_transaction
+                    );
+                }
+                if (ObjectUtils.isEmpty(lotTransactions)) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_required_lot_transaction
+                    );
+                }
+                if (invTransactions.size() != lotTransactions.size()) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.inv_header_validate_not_equals_transaction
+                    );
+                }
             }
         }
     }
