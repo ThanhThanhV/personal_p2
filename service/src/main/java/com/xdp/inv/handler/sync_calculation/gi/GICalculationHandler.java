@@ -314,7 +314,7 @@ public class GICalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOSiteGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteForGI(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.processItemSiteForGI(
                     context,
                     itemSiteKey,
                     header,

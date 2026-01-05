@@ -260,7 +260,7 @@ public class AdjustCalculationHandler
             // Xu ly ItemWarehouse
             double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
                     itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
                     processItemWarehouseHistories, increase
             );
@@ -277,7 +277,7 @@ public class AdjustCalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteAdjust(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.processItemSiteForAdjust(
                     context,
                     header,
                     itemSiteKey,

@@ -140,7 +140,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                   AND ('#' IN :units OR it.unit IN :units)
                   AND ('#' IN :accountIds OR it.accountId IN :accountIds)
                   AND (-1 = :status OR it.status = :status)
-                ORDER BY it.code DESC
+                ORDER BY it.createDate, it.code DESC
             """)
     Page<ItemDTO> findSearch(
             @Param("companyId") Long companyId,
