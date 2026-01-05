@@ -49,7 +49,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     String refCode;
 
-    // Ma giao dich (La so chung tu)
+    // Ma giao dich
     @Column(nullable = false, length = 30)
     String code;
 
