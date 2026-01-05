@@ -70,6 +70,10 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Builder.Default
     Double available = 0D;
 
+    // Kha dung cu
+    @Builder.Default
+    Double oldAvailable = 0D;
+
     // Hang giu cho
     // @Builder.Default
     // Double allocated = 0D;
