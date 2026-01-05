@@ -144,8 +144,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Xu lu so tien
-        LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
-        calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
+        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
