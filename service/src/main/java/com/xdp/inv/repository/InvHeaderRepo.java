@@ -46,33 +46,26 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-                AND (ih.createBy = :uid
-                    or EXISTS
-                        (select 1 from InvHeader ih JOIN Involve i ON i.entityId = ih.siteId
-                     WHERE ih.companyId = :cid AND i.entity = 'Site' AND i.involveId = :uid and i.companyId = :cid)
-                      )
                 AND (
-                    :statusWork = -1
-                    OR (:statusWork = 0 AND ih.createBy = :uid)
-                    OR (
-                        :statusWork IN (1, 2)
-                        AND EXISTS (
-                            SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid
-                                AND (
-                                    (:statusWork = 1 AND wt.status = 0)
-                                    OR (:statusWork = 2 AND wt.status IN (1, 3))
-                                )
+                  (:statusWork = 0 AND ih.createBy = :uid)
+                   OR (:statusWork IN (1, 2)
+                    AND EXISTS (
+                        SELECT 1
+                        FROM WorkflowActivity wa
+                        JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                        WHERE wa.companyId = :cid
+                            AND wa.workflowProcessInstanceId = ih.processInstanceId
+                            AND wt.responsibleId = :uid
+                            AND (
+                                (:statusWork = 1 AND wt.status = 0)
+                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                            )
                         )
                     )
                 )
             ORDER BY ih.createDate DESC
             """)
-    Page<InvHeader> search(
+    Page<InvHeader> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -100,38 +93,85 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     OR :keyword = '#'
                 )
                 AND ('#' IN :transactions OR ih.transaction IN :transactions)
+                AND ('#' IN :tranTypes OR ih.transType IN :tranTypes)
+                AND ('#' IN :creators OR ih.createBy IN :creators)
+                AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
+                AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
+                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND (
+                       ( EXISTS (
+                            SELECT 1
+                            FROM Involve i
+                            WHERE i.companyId = :cid
+                            AND i.entity = 'Site'
+                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
+                            AND i.involveId = :uid)
+                       )
+                       OR (ih.createBy = :uid)
+                       OR (EXISTS (
+                                    SELECT 1
+                                    FROM WorkflowActivity wa
+                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                                    WHERE wa.companyId = :cid
+                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                        AND wt.responsibleId = :uid)
+                       )
+            
+                )
+            ORDER BY ih.createDate DESC
+            """)
+    Page<InvHeader> searchAll(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("keyword") String keyword,
+            @Param("transactions") Set<String> transactions,
+            @Param("tranTypes") Set<String> tranTypes,
+            @Param("creators") Set<String> creators,
+            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
+            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("checkFromDate") boolean checkFromDate,
+            @Param("checkToDate") boolean checkToDate,
+            @Param("statuses") Set<Integer> statuses,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.documentNo, ''),
+                        COALESCE(ih.invoiceNo, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' IN :transactions OR ih.transaction IN :transactions)
                 AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
                 AND ('#' IN :creators OR ih.createBy IN :creators)
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-                    AND (ih.createBy = :uid
-                    OR EXISTS
-                        (select 1 from InvHeader ih JOIN Involve i ON i.entityId = ih.siteId
-                     WHERE ih.companyId = :cid AND i.entity = 'Site' AND i.involveId = :uid and i.companyId = :cid)
-                      )
                 AND (
-                    :statusWork = -1
-                    OR (:statusWork = 0 AND ih.createBy = :uid)
-                    OR (
-                        :statusWork IN (1, 2)
-                        AND EXISTS (
-                            SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid
-                                AND (
-                                    (:statusWork = 1 AND wt.status = 0)
-                                    OR (:statusWork = 2 AND wt.status IN (1, 3))
-                                )
+                  (:statusWork = 0 AND ih.createBy = :uid)
+                   OR (:statusWork IN (1, 2)
+                    AND EXISTS (
+                        SELECT 1
+                        FROM WorkflowActivity wa
+                        JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                        WHERE wa.companyId = :cid
+                            AND wa.workflowProcessInstanceId = ih.processInstanceId
+                            AND wt.responsibleId = :uid
+                            AND (
+                                (:statusWork = 1 AND wt.status = 0)
+                                OR (:statusWork = 2 AND wt.status IN (1, 3))
+                            )
                         )
                     )
                 )
             ORDER BY ih.documentDate DESC
             """)
-    List<InvHeader> search(
+    List<InvHeader> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -144,6 +184,59 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
             @Param("statusWork") Integer statusWork
+    );
+
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(ih.code, ''),
+                        COALESCE(ih.documentNo, ''),
+                        COALESCE(ih.invoiceNo, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND ('#' IN :transactions OR ih.transaction IN :transactions)
+                AND ('#' IN :tranTypes OR ih.transCode IN :tranTypes)
+                AND ('#' IN :creators OR ih.createBy IN :creators)
+                AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
+                AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
+                AND (-1 IN :statuses OR ih.status IN :statuses)
+                AND (
+                       ( EXISTS (
+                            SELECT 1
+                            FROM Involve i
+                            WHERE i.companyId = :cid
+                            AND i.entity = 'Site'
+                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
+                            AND i.involveId = :uid)
+                       )
+                       OR (ih.createBy = :uid)
+                       OR (EXISTS (
+                                    SELECT 1
+                                    FROM WorkflowActivity wa
+                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                                    WHERE wa.companyId = :cid
+                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                        AND wt.responsibleId = :uid)
+                       )
+            
+                )
+            ORDER BY ih.documentDate DESC
+            """)
+    List<InvHeader> searchAll(
+            @Param("cid") Long cid,
+            @Param("uid") String uid,
+            @Param("keyword") String keyword,
+            @Param("transactions") Set<String> transactions,
+            @Param("tranTypes") Set<String> tranTypes,
+            @Param("creators") Set<String> creators,
+            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
+            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("checkFromDate") boolean checkFromDate,
+            @Param("checkToDate") boolean checkToDate,
+            @Param("statuses") Set<Integer> statuses
     );
 
     @Query("""
@@ -177,12 +270,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
                 FROM InvHeader ih
                 WHERE ih.companyId = :cid
-                         AND (ih.createBy = :uid 
-                    or EXISTS 
-                        (select 1 from InvHeader ih JOIN Involve i ON i.entityId = ih.siteId
-                     WHERE ih.companyId = :cid AND i.entity = 'Site' AND i.involveId = :uid and i.companyId = :cid)
-                      )
-                    AND ih.transaction IN (:transactions)
+                AND (
+                       ( EXISTS (
+                            SELECT 1
+                            FROM Involve i
+                            WHERE i.companyId = :cid
+                            AND i.entity = 'Site'
+                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
+                            AND i.involveId = :uid)
+                       )
+                       OR (ih.createBy = :uid)
+                       OR (EXISTS (
+                                    SELECT 1
+                                    FROM WorkflowActivity wa
+                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                                    WHERE wa.companyId = :cid
+                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                        AND wt.responsibleId = :uid)
+                       )
+            
+                )
+                AND ih.transaction IN (:transactions)
             """)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,

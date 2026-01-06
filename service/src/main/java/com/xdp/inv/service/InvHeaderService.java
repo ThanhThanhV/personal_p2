@@ -236,7 +236,15 @@ public class InvHeaderService {
     public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
-        return repo.search(
+        if (CompareUtil.compare(search.getStatusWork(), -1)) {
+            return repo.searchAll(
+                    context.getCompanyId(), context.getRequester(), search.getKeyword(),
+                    search.getTransactions(), search.getTranTypes(), search.getCreators(),
+                    search.getFromDocumentDate(), search.getToDocumentDate(),
+                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(), pageable
+            );
+        }
+        return repo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
@@ -563,13 +571,22 @@ public class InvHeaderService {
         if (search.getIds() != null && !search.getIds().isEmpty()) {
             invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
         } else {
-            invHeaders = repo.search(
-                    context.getCompanyId(), context.getRequester(), search.getKeyword(),
-                    search.getTransactions(), search.getTranTypes(), search.getCreators(),
-                    search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                    search.getStatusWork()
-            );
+            if (CompareUtil.compare(search.getStatusWork(), -1)) {
+                invHeaders = repo.searchAll(
+                        context.getCompanyId(), context.getRequester(), search.getKeyword(),
+                        search.getTransactions(), search.getTranTypes(), search.getCreators(),
+                        search.getFromDocumentDate(), search.getToDocumentDate(),
+                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+                );
+            } else {
+                invHeaders = repo.searchWithTask(
+                        context.getCompanyId(), context.getRequester(), search.getKeyword(),
+                        search.getTransactions(), search.getTranTypes(), search.getCreators(),
+                        search.getFromDocumentDate(), search.getToDocumentDate(),
+                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
+                        search.getStatusWork()
+                );
+            }
             if (invHeaders != null && !invHeaders.isEmpty()) {
                 ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
             }
