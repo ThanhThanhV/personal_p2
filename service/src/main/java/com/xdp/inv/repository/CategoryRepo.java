@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -75,10 +76,10 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             Pageable pageable
     );
 
+    @Transactional
     @Modifying
     @Query("update Item item set item.stock = :stock  where item.companyId = :companyId and  item.goodsTypeId = :goodsTypeId ")
     void updateItemStock(@Param("companyId") Long companyId, @Param("goodsTypeId") Long goodsTypeId, @Param("stock") Boolean stock);
-
 
     @Query(value = """
     WITH RECURSIVE item_hierarchy AS (

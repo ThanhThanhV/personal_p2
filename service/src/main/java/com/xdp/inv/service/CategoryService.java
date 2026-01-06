@@ -82,13 +82,13 @@ public class CategoryService {
         Category category = findById(context, id);
         valid(request);
         category.updateFrom(context, request);
-        Category updatedCategory = repo.save(category);
-        if ("goods-type".equalsIgnoreCase(updatedCategory.getType())) {
-            updateItemGoodsType(context, updatedCategory);
+        category = repo.save(category);
+        if ("goods-type".equalsIgnoreCase(category.getType())) {
+            updateItemGoodsType(context, category);
         }
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        cacheService.putCache(context, BaseCategory.of(updatedCategory));
-        return updatedCategory;
+        cacheService.putCache(context, BaseCategory.of(category));
+        return category;
     }
 
     @Transactional
@@ -114,7 +114,7 @@ public class CategoryService {
         return changeStatus(context, id, ApplicationConstants.ENTITY_ACTIVE);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Category findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id).orElseThrow(() -> new EntityNotFoundException(Category.class, id));
     }
