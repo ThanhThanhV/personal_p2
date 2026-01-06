@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -82,12 +83,12 @@ public class CategoryService {
         Category category = findById(context, id);
         valid(request);
         category.updateFrom(context, request);
-        category = repo.save(category);
-        if ("goods-type".equalsIgnoreCase(category.getType())) {
-            updateItemGoodsType(context, category);
+        Category updateCategory = repo.save(category);
+        if ("goods-type".equalsIgnoreCase(updateCategory.getType())) {
+            updateItemGoodsType(context, updateCategory);
         }
-        sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        cacheService.putCache(context, BaseCategory.of(category));
+        sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
+        cacheService.putCache(context, BaseCategory.of(updateCategory));
         return category;
     }
 
@@ -173,7 +174,8 @@ public class CategoryService {
         return repo.findItemsByLevel(context.getCompanyId(), type, level);
     }
 
-    private void sendMd(RequestContext context, Category category, String action) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    protected void sendMd(RequestContext context, Category category, String action) {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             Map<String, Object> payload = new HashMap<>();
@@ -192,7 +194,7 @@ public class CategoryService {
         }
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void syncFromMasterData(RequestContext context, CategoryRequest categoryRequest) {
         if (categoryRequest.getId() == null) {
             categoryRequest.setId(SnowflakeId.getInstance().nextId());
