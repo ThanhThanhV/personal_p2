@@ -150,10 +150,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto, String type) {
+    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto) {
         double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
         double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
-        BigDecimal totalAmount = ApplicationConstants.TransactionType.ADJ.getValue().equals(type)
+        BigDecimal totalAmount = quantity == 0
                 ? dto.getTotalAmount()
                 : BigDecimal.valueOf(quantity * unitCost);
 

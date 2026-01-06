@@ -95,7 +95,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
 
-            transaction = InvTransactionDTO.create(context, record, ApplicationConstants.TransactionType.GR.getValue());
+            transaction = InvTransactionDTO.create(context, record);
         } else {
             oldItemId = transaction.getItemId();
             oldQuantity = transaction.getQuantity();

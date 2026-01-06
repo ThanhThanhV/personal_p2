@@ -88,7 +88,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (ObjectUtils.isEmpty(transaction)) {
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
-            transaction = InvTransactionDTO.create(context, record, ApplicationConstants.TransactionType.ADJ.getValue());
+            transaction = InvTransactionDTO.create(context, record);
         } else {
             String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
             String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
@@ -146,6 +146,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         // Xu lu so tien
         // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
+        // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
+        transaction.setTotalAmount(record.getTotalAmount());
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);

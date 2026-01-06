@@ -106,7 +106,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             // record.setCode(generateCode(context, header));
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
-            transaction = InvTransactionDTO.create(context, record, ApplicationConstants.TransactionType.GI.getValue());
+            transaction = InvTransactionDTO.create(context, record);
         } else {
             String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
             String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
