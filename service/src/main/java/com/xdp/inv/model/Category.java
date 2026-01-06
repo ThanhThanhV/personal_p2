@@ -162,6 +162,7 @@ public class Category extends PersistableEntity<Long> {
         this.setAccountId(request.getAccountId());
         this.setRevenueAccount(request.getRevenueAccount());
         this.setCogsAccount(request.getCogsAccount());
+        this.setType(request.getType());
         this.setItemType(request.getItemType());
         this.setProps(request.getProps());
         this.setLocale(request.getLocale());
