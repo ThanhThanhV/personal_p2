@@ -35,6 +35,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
+                        COALESCE(ih.documentNo, ''),
                         COALESCE(ih.invoiceNo, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
@@ -45,8 +46,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = FALSE OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-                AND (ih.createBy = :uid 
-                    or EXISTS 
+                AND (ih.createBy = :uid
+                    or EXISTS
                         (select 1 from InvHeader ih JOIN Involve i ON i.entityId = ih.siteId
                      WHERE ih.companyId = :cid AND i.entity = 'Site' AND i.involveId = :uid and i.companyId = :cid)
                       )
@@ -93,6 +94,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (
                     LOWER(CONCAT(
                         COALESCE(ih.code, ''),
+                        COALESCE(ih.documentNo, ''),
                         COALESCE(ih.invoiceNo, '')
                     )) LIKE CONCAT('%', LOWER(:keyword), '%')
                     OR :keyword = '#'
@@ -103,8 +105,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkFromDate = false OR ih.documentDate >= :fromDocumentDate)
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
-                    AND (ih.createBy = :uid 
-                    or EXISTS 
+                    AND (ih.createBy = :uid
+                    OR EXISTS
                         (select 1 from InvHeader ih JOIN Involve i ON i.entityId = ih.siteId
                      WHERE ih.companyId = :cid AND i.entity = 'Site' AND i.involveId = :uid and i.companyId = :cid)
                       )
