@@ -264,7 +264,7 @@ public class LotService {
                 .collect(Collectors.toList());
 
         // Lay du lieu Header
-        Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).collect(Collectors.toSet());
+        Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).filter(ObjectUtils::isNotEmpty).collect(Collectors.toSet());
         if (ObjectUtils.isNotEmpty(targetId)) {
             headerIds.add(targetId);
         }
