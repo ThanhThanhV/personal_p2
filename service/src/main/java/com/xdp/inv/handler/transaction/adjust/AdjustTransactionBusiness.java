@@ -88,7 +88,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (ObjectUtils.isEmpty(transaction)) {
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
-            transaction = InvTransactionDTO.create(context, record);
+            transaction = InvTransactionDTO.create(context, record, ApplicationConstants.TransactionType.ADJ.getValue());
         } else {
             String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
             String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());

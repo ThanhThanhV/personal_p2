@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -149,9 +150,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto) {
+    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto, String type) {
         double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
         double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
+        BigDecimal totalAmount = ApplicationConstants.TransactionType.ADJ.getValue().equals(type)
+                ? dto.getTotalAmount()
+                : BigDecimal.valueOf(quantity * unitCost);
 
         Long id = (ObjectUtils.isNotEmpty(dto.getRefCode()) || ObjectUtils.isEmpty(dto.getId()))
                 ? SnowflakeId.getInstance().nextId()
@@ -184,7 +188,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
-                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
+                .totalAmount(totalAmount)
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
