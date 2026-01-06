@@ -265,6 +265,9 @@ public class LotService {
 
         // Lay du lieu Header
         Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).collect(Collectors.toSet());
+        if (ObjectUtils.isNotEmpty(targetId)) {
+            headerIds.add(targetId);
+        }
         Map<Long, InvHeader> headerByMap = invHeaderService
                 .findByIds(context, headerIds)
                 .collect(Collectors.toMap(InvHeader::getId, Function.identity()));
@@ -306,6 +309,9 @@ public class LotService {
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
             InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());
+            if (ObjectUtils.isEmpty(invHeader)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_not_found);
+            }
             lotHistories.add(LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc));
         }
 
@@ -366,7 +372,8 @@ public class LotService {
                 // available * inputValue / 100
                 BigDecimal percentQty = available
                         .multiply(inputValue)
-                        .divide(BigDecimal.valueOf(100), 8, RoundingMode.DOWN);
+                        .divide(BigDecimal.valueOf(100), 4, RoundingMode.DOWN)
+                        .setScale(0, RoundingMode.FLOOR);
 
                 return percentQty.min(available);
             }
