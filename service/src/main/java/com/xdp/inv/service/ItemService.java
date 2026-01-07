@@ -273,6 +273,11 @@ public class ItemService {
             item = Optional.of(Item.of(context, itemSyncRequest));
         }
         itemRepo.save(item.get());
+
+        if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
+            Category category = categoryService.findById(context, item.get().getGoodsTypeId());
+            updateStockByGoodsType(context, category);
+        }
     }
 
 
@@ -628,9 +633,10 @@ public class ItemService {
             Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 BaseCategory category = found.get(request.getGoodsTypeId());
-                Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
+                boolean stock = "item".equalsIgnoreCase(category.getItemType());
+                /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
-                        : false;
+                        : false;*/
                 request.setStock(stock);
                 request.setItemType(category.getItemType());
             }
