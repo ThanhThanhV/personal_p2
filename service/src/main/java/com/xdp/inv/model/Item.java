@@ -130,7 +130,7 @@ public class Item extends PersistableEntity<Long> {
     public void updateFrom(RequestContext context, ItemSyncRequest request) {
         this.setName(request.getName());
         this.setDescription(request.getDescription());
-        this.setStock(request.getStock());
+        // this.setStock(request.getStock());
         this.setGoodsGroupId(request.getGoodsGroupId());
         this.setGoodsTypeId(request.getGoodsTypeId());
         this.setStatus(request.getStatus());

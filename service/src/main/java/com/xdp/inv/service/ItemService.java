@@ -273,6 +273,11 @@ public class ItemService {
             item = Optional.of(Item.of(context, itemSyncRequest));
         }
         itemRepo.save(item.get());
+
+        if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
+            Category category = categoryService.findById(context, item.get().getGoodsTypeId());
+            updateStockByGoodsType(context, category);
+        }
     }
 
 
