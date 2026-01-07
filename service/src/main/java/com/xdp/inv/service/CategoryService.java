@@ -18,6 +18,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -69,12 +70,28 @@ public class CategoryService {
         return category;
     }
 
-
     @Transactional
     public void updateItemGoodsType(RequestContext requestContext, Category goodsType) {
-        if (goodsType != null && goodsType.getProps() != null && !goodsType.getProps().isEmpty()) {
-            Boolean stock = new JsonObject(goodsType.getProps()).getBoolean("stock", false);
-            repo.updateItemStock(requestContext.getCompanyId(), goodsType.getId(), stock);
+        if (ObjectUtils.isEmpty(goodsType)) {
+            return;
+        }
+
+        Map<String, Object> props = goodsType.getProps();
+
+        boolean stock = false;
+        if (ObjectUtils.isNotEmpty(props) && props.containsKey("stock")) {
+            Object value = props.get("stock");
+            if (value instanceof Boolean) {
+                stock = (Boolean) value;
+            }
+        }
+
+        if (!stock) {
+            repo.updateItemStock(
+                    requestContext.getCompanyId(),
+                    goodsType.getId(),
+                    true
+            );
         }
     }
 
