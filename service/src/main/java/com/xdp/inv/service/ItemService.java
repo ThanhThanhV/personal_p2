@@ -10,6 +10,7 @@ import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
@@ -18,7 +19,6 @@ import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -32,6 +32,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -676,6 +677,46 @@ public class ItemService {
                 .ifPresent(item -> {
                     throw new BusinessException(ApplicationConstants.ValidationCode.item_code_exists);
                 });
+    }
+
+    @Transactional
+    public void updateStockByGoodsType(RequestContext context,
+                                       Category category) {
+        if (ObjectUtils.isEmpty(category)) return;
+
+        // Chi xu ly cho goods-type + item
+        if (!"goods-type".equalsIgnoreCase(category.getType())) {
+            return;
+        }
+
+        /*boolean stock = Optional.ofNullable(category.getProps())
+                .map(p -> p.get("stock"))
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast)
+                .orElse(false);*/
+
+        // Khong phai item → luon false
+        boolean stock = "item".equalsIgnoreCase(category.getItemType());
+
+        try (Stream<Item> stream =
+                     itemRepo.findItemByGoodsTypeId(context.getCompanyId(), category.getId())) {
+
+            List<Item> items = stream
+                    .peek(item -> {
+                        item.setStock(stock);
+                        item.setUpdateBy(context.getRequester());
+                        item.setModifiedDate(new Date());
+                    })
+                    .toList();
+
+            if (ObjectUtils.isNotEmpty(items)) {
+                items = itemRepo.saveAll(items);
+
+                // Gan vao cache
+                List<ItemDTO> itemDTOs = items.stream().map(Item::toItemDto).toList();
+                itemClient.putCache(context, itemDTOs);
+            }
+        }
     }
 
     // =============== Event Publishing ===============
