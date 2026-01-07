@@ -102,6 +102,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
+        header.setDocumentNo(generateDocumentNo(context));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
@@ -150,6 +151,14 @@ public abstract class BaseSyncHandler implements SyncHandler {
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+        );
+    }
+
+    private String generateDocumentNo(RequestContext context) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                "document_no"
         );
     }
 

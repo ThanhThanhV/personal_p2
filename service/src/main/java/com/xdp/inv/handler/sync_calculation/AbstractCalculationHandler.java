@@ -236,10 +236,10 @@ public abstract class AbstractCalculationHandler {
 
         if (isReturn) {
             // Hoan du lieu
-            sharedRefUsagePoAPI.processCancelOther(context, refUsages, true);
+            sharedRefUsagePoAPI.processCancelOther(context, refUsages);
         } else {
             // Luu du lieu
-            sharedRefUsagePoAPI.processSaveOther(context, refUsages, true);
+            sharedRefUsagePoAPI.processSaveOther(context, refUsages);
         }
     }
 
