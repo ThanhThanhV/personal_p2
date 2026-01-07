@@ -18,7 +18,6 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -71,25 +70,26 @@ public class CategoryService {
     }
 
     @Transactional
-    public void updateItemGoodsType(RequestContext requestContext, Category goodsType) {
-        if (ObjectUtils.isEmpty(goodsType)) {
+    public void updateItemGoodsType(RequestContext requestContext, Category category) {
+        if (category == null) return;
+
+        // Chi xu ly cho goods-type + item
+        if (!"goods-type".equalsIgnoreCase(category.getType())
+                || !"item".equalsIgnoreCase(category.getItemType())) {
             return;
         }
 
-        Map<String, Object> props = goodsType.getProps();
+        boolean stock = Optional.ofNullable(category.getProps())
+                .map(p -> p.get("stock"))
+                .filter(Boolean.class::isInstance)
+                .map(Boolean.class::cast)
+                .orElse(false);
 
-        boolean stock = false;
-        if (ObjectUtils.isNotEmpty(props) && props.containsKey("stock")) {
-            Object value = props.get("stock");
-            if (value instanceof Boolean) {
-                stock = (Boolean) value;
-            }
-        }
-
+        // Khong co stock || stock = false → update
         if (!stock) {
             repo.updateItemStock(
                     requestContext.getCompanyId(),
-                    goodsType.getId(),
+                    category.getId(),
                     true
             );
         }
@@ -101,9 +101,10 @@ public class CategoryService {
         valid(request);
         category.updateFrom(context, request);
         Category updateCategory = repo.save(category);
-        if ("goods-type".equalsIgnoreCase(updateCategory.getType())) {
-            updateItemGoodsType(context, updateCategory);
-        }
+
+        // Cap nhap hang hoa -> Stock
+        updateItemGoodsType(context, updateCategory);
+
         sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
         cacheService.putCache(context, BaseCategory.of(updateCategory));
         return category;
