@@ -34,13 +34,19 @@ import java.util.stream.Stream;
 @Service
 @Slf4j
 public class CategoryService {
+
     @Autowired
     private CategoryRepo repo;
 
     @Autowired
     private CategoryCache cacheService;
+
     @Autowired
     private CategoryRepo categoryRepo;
+
+    private ItemService getItemService() {
+        return StaticContextAccessor.getBean(ItemService.class);
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {
@@ -70,32 +76,6 @@ public class CategoryService {
     }
 
     @Transactional
-    public void updateItemGoodsType(RequestContext requestContext, Category category) {
-        if (category == null) return;
-
-        // Chi xu ly cho goods-type + item
-        if (!"goods-type".equalsIgnoreCase(category.getType())
-                || !"item".equalsIgnoreCase(category.getItemType())) {
-            return;
-        }
-
-        boolean stock = Optional.ofNullable(category.getProps())
-                .map(p -> p.get("stock"))
-                .filter(Boolean.class::isInstance)
-                .map(Boolean.class::cast)
-                .orElse(false);
-
-        // Khong co stock || stock = false → update
-        if (!stock) {
-            repo.updateItemStock(
-                    requestContext.getCompanyId(),
-                    category.getId(),
-                    true
-            );
-        }
-    }
-
-    @Transactional
     public Category update(RequestContext context, Long id, CategoryRequest request) throws Exception {
         Category category = findById(context, id);
         valid(request);
@@ -103,7 +83,7 @@ public class CategoryService {
         Category updateCategory = repo.save(category);
 
         // Cap nhap hang hoa -> Stock
-        updateItemGoodsType(context, updateCategory);
+        getItemService().updateStockByGoodsType(context, category);
 
         sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
         cacheService.putCache(context, BaseCategory.of(updateCategory));
