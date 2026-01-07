@@ -292,6 +292,9 @@ public class LotService {
                 newUnitCost = lotSource.getUnitCost();
             }
             // Tao lich su cho lot nguon
+            if (ObjectUtils.isEmpty(lotSource.getInvHeaderId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found_header_id, lotSource.getCode());
+            }
             InvHeader invHeader = headerByMap.get(lotSource.getInvHeaderId());
             lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget, invHeader));
             codes.add(lotSource.getItemCode());
