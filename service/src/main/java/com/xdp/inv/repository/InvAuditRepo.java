@@ -202,7 +202,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                                     WHERE wa.companyId = :cid
                                         AND wa.workflowProcessInstanceId = ia.processInstanceId
                                         AND wt.responsibleId = :uid)
-                   )
+                   ))
             """)
     TaskCountResponse countTaskSummary(
             @Param("cid") Long cid,
