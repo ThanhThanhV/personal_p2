@@ -204,6 +204,9 @@ public class CategoryService {
             category = Optional.of(Category.syncFromMD(context, categoryRequest));
         }
         categoryRepo.save(category.get());
+
+        // Cap nhap hang hoa -> Stock
+        getItemService().updateStockByGoodsType(context, category.get());
     }
 
 
