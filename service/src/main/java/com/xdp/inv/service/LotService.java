@@ -119,7 +119,7 @@ public class LotService {
                                           LotSearch lotSearch,
                                           Pageable pageable) {
         return lotMasterRepo.search(
-                context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
+                context.getCompanyId(), context.getRequester(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
                 lotSearch.getLocationId(), lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getItemId(),
                 lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable
         );

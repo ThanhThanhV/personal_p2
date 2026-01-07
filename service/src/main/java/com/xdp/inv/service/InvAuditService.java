@@ -155,7 +155,15 @@ public class InvAuditService {
     @Transactional(readOnly = true)
     public Page<InvAuditResponse> search(RequestContext context, InvAuditSearch search, Pageable pageable) {
         log.info("Tìm kiếm invAudit với điều kiện: {}", search);
-        return invAuditRepo.search(
+        if (search.getStatusWork() == -1) {
+            return invAuditRepo.searchAll(
+                    context.getCompanyId(), context.getRequester(), search.getCode(),
+                    search.getSiteId(), search.getWarehouseId(),
+                    search.getPeriod(), search.getFromDate(), search.getToDate(),
+                    search.getCreators(), search.getStatus(), pageable
+            );
+        }
+        return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
                 search.getSiteId(), search.getWarehouseId(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
