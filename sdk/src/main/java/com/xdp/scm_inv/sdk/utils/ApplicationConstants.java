@@ -590,6 +590,7 @@ public class ApplicationConstants extends Constants {
         lot_master_validate_required_data_split("7003", "lot_master.validate.required.data.split", "lot_master.validate.required.data.split"),
         lot_master_validate_required_minimum_merge("7004", "lot_master.validate.required.minimum.merge", "lot_master.validate.required.minimum_merge"),
         lot_master_validate_not_found("7102", "lot_master.validate.not_found", "lot_master.validate.not_found"),
+        lot_master_validate_not_found_header_id("7103", "lot_master.validate.not_found.header_id", "lot_master.validate.not_found.header_id"),
         lot_master_validate_not_enough_quantity("7200", "lot_master.validate.not_enough.quantity", "lot_master.validate.not_enough.quantity"),
         lot_master_validate_not_enough_quantity_transfer("7201", "lot_master.validate.not_enough.quantity.transfer", "lot_master.validate.not_enough.quantity.transfer"),
         lot_master_validate_not_enough_quantity_split("7201", "lot_master.validate.not_enough.quantity.split", "lot_master.validate.not_enough.quantity.split"),
