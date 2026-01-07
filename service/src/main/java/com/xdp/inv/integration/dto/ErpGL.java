@@ -76,7 +76,7 @@ public class ErpGL extends GlTransHeaderDTO {
                 .recordType(recordType.getValue())
                 .localAmount(dto.getAmount())
                 .transactionAmount(dto.getAmount())
-                .referenceItemId(dto.getItemId())
+                .referenceItemId(dto.getId())
                 .build();
     }
 
