@@ -50,7 +50,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             "               COALESCE(w.code, ''), " +
             "               COALESCE(w.name, ''))) " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR w.status = :status) " +
-            "    ORDER BY w.name,w.createDate DESC ")
+            "    ORDER BY w.createDate DESC ")
     Page<Warehouse> findByCompanyIdAndSiteId(
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
