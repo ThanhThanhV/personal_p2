@@ -303,12 +303,12 @@ public class LotService {
             throw new BusinessException(ValidationCode.lot_merge_incompatible);
         }
 
+        // Lay nguon lich su
+        List<Long> sourceHisIds = lotHistories.stream().map(LotHistory::getId).toList();
+
         // Tao lich su cho lot dich
         LotActionInfo lotActionInc = LotActionInfo.createMerge(ApplicationConstants.Command.INCREASE);
         if (lotTarget.isNew()) {
-            // Lay nguon lich su
-            List<Long> sourceHisIds = lotHistories.stream().map(LotHistory::getId).toList();
-
             InvHeader invHeader = invHeaderService.cloneForMergeLot(context, lotTarget);
             // Xu ly tao Lich su lo dich duoc tao mo
             LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
@@ -320,7 +320,9 @@ public class LotService {
             if (ObjectUtils.isEmpty(invHeader)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_found);
             }
-            lotHistories.add(LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc));
+            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
+            history.setSourceHisIds(sourceHisIds);
+            lotHistories.add(history);
         }
 
         lotMasterRepo.save(lotTarget);
