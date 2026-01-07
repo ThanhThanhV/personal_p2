@@ -178,6 +178,7 @@ public class InvHeaderService {
         invTransactionRepo.save(transaction);
 
         // Gan lai cho Lot
+        lotMaster.setInvHeaderId(header.getId());
         lotMaster.setInvTransactionId(transaction.getId());
 
         return header;

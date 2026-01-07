@@ -306,9 +306,14 @@ public class LotService {
         // Tao lich su cho lot dich
         LotActionInfo lotActionInc = LotActionInfo.createMerge(ApplicationConstants.Command.INCREASE);
         if (lotTarget.isNew()) {
+            // Lay nguon lich su
+            List<Long> sourceHisIds = lotHistories.stream().map(LotHistory::getId).toList();
+
             InvHeader invHeader = invHeaderService.cloneForMergeLot(context, lotTarget);
             // Xu ly tao Lich su lo dich duoc tao mo
-            lotHistories.add(LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc));
+            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
+            history.setSourceHisIds(sourceHisIds);
+            lotHistories.add(history);
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
             InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());

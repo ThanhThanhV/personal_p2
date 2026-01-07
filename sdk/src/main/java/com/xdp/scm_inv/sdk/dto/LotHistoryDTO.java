@@ -14,10 +14,7 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Setter
 @Getter
@@ -85,6 +82,8 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String week;
 
     Map<String, Object> oldData;
+
+    List<Long> sourceLotIds;
 
     private static LotHistoryDTO build(
             LotMasterDTO lotMasterDTO,
