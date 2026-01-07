@@ -10,11 +10,13 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
 import java.util.*;
@@ -104,6 +106,10 @@ public class LotHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> oldData;
+
+    @Type(ListArrayType.class)
+    @Column(name = "source_his_ids", columnDefinition = "bigint[]")
+    List<Long> sourceHisIds;
 
     /**
      * Tạo LotDetail từ LotActionInfo và LotMaster
@@ -513,7 +519,8 @@ public class LotHistory extends PersistableEntity<Long> {
                 .warehouseId(lotMaster.getWarehouseId())
                 .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())
-                .invHeaderId(invHeader.getId())
+                .invHeaderId(Optional.ofNullable(lotMaster.getInvHeaderId()).orElse(invHeader.getId()))
+                .invTransactionId(lotMaster.getInvTransactionId())
                 .type(invHeader.getTransType())
                 .transCode(invHeader.getTransCode())
                 .transType(invHeader.getTransType())
