@@ -1,16 +1,18 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.vertx.core.json.JsonObject;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -31,6 +36,7 @@ import java.util.Set;
 public class WarehouseController {
 
     final WarehouseService warehouseService;
+    final WarehouseClient warehouseClient;
 
     @PostMapping
     @Operation(summary = "Create new warehouse")
@@ -297,6 +303,23 @@ public class WarehouseController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(warehouseService.getAll(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/test-cache")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> testCache(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request Payload") @RequestBody Map<String, Object> payload
+    ) {
+        try {
+            JsonObject search = new JsonObject(payload);
+            List<String> codes = (List<String>) search.getJsonArray("codes").getList();
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(codes));
+            return ResponseUtils.handlerSuccess(warehouseDTOMap);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

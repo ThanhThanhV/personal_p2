@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,12 +44,21 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
     }
 
     @Override
-    protected List<WarehouseDTO> fetchByIndex(RequestContext context, String indexName, Set<?> keys) {
+    protected List<WarehouseDTO> fetchByIndex(
+            RequestContext context,
+            String indexName,
+            Set<?> keys
+    ) {
+        if (keys == null || keys.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         @SuppressWarnings("unchecked")
         Set<String> stringKeys = (Set<String>) keys;
+
         return switch (indexName) {
             case "code" -> sharedWarehouseAPI.getByCodes(context, stringKeys);
-            default -> throw new IllegalArgumentException("Unknown index: " + indexName);
+            default -> throw new IllegalArgumentException("---> Unknown index: " + indexName);
         };
     }
 
@@ -60,7 +70,10 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
         return getByIndex(context, "code", codes);
     }
 
-    public Map<String, WarehouseDTO> getMapByCodes(RequestContext context, Set<String> codes) {
+    public Map<String, WarehouseDTO> getMapByCodes(
+            RequestContext context,
+            Set<String> codes
+    ) {
         return getMapByIndex(context, "code", codes);
     }
 

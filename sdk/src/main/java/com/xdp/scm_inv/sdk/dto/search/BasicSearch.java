@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.search;
+package com.xdp.scm_inv.sdk.dto.search;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.Temporal;
