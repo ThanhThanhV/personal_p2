@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;

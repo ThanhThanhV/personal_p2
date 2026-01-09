@@ -2,11 +2,11 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.*;
@@ -49,7 +49,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     String refCode;
 
-    // Ma giao dich (La so chung tu)
+    // Ma giao dich
     @Column(nullable = false, length = 30)
     String code;
 
@@ -161,6 +161,30 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
+                .build();
+    }
+
+    public static InvHeader cloneForLot(RequestContext context, LotMaster lotMaster) {
+        Long id = SnowflakeId.getInstance().nextId();
+        return InvHeader.builder()
+                .id(id)
+                .code(String.format("GR-MERGE-LOT_%s", id))
+                .siteId(lotMaster.getSiteId())
+                .transCode("MERGE-LOT")
+                .transType("MERGE-LOT")
+                .transaction("MERGE")
+                .transDate(context.getRequestTime())
+                .currency("VND")
+                .exchangeRate(1.0)
+                .documentDate(context.getRequestTime())
+                .totalAmount(lotMaster.getTotalAmount().doubleValue())
+                .description("CREATE FROM MERGE LOT MASTER ID: " + lotMaster.getId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_ACTIVE)
                 .build();
     }
 

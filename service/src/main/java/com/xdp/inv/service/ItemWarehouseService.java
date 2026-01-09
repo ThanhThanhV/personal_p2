@@ -1,14 +1,15 @@
 package com.xdp.inv.service;
 
+import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -282,6 +283,39 @@ public class ItemWarehouseService {
         itemWarehouseDTO.setUpdateBy(context.getRequester());
         itemWarehouseDTO.setModifiedDate(context.getRequestTime());
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> getListBy(
+            RequestContext context,
+            ItemWarehouseSearch search
+    ) {
+        try (Stream<ItemWarehouseDTO> stream =
+                     itemWarehouseRepo.getItemWareHouseDTOsBy(
+                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
+            RequestContext context,
+            ItemWarehouseSearch search
+    ) {
+        try (Stream<ItemWarehouseDTO> stream =
+                     itemWarehouseRepo.getItemWareHouseDTOsBy(
+                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+
+            return stream.collect(Collectors.toMap(
+                    iw -> StringUtils.buildMultiKey(
+                            iw.getUnit(),
+                            iw.getItemId(),
+                            iw.getSiteId(),
+                            iw.getWarehouseId()
+                    ),
+                    iw -> iw
+            ));
+        }
     }
 
     @Transactional(readOnly = true)

@@ -181,6 +181,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
                       AND (-1 = :status OR lot.status = :status)
+                      AND ( EXISTS (
+                            SELECT 1
+                            FROM {h-schema}involve i
+                            WHERE i.company_id = :cid
+                            AND i.entity = 'Site'
+                            AND (i.entity_id = lot.site_id)
+                            AND i.involve_id = :uid)
+                      )
                     ORDER BY lot.create_date DESC
                     """,
             countQuery = """
@@ -198,11 +206,20 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
                       AND (-1 = :status OR lot.status = :status)
+                      AND ( EXISTS (
+                            SELECT 1
+                            FROM {h-schema}involve i
+                            WHERE i.company_id = :cid
+                            AND i.entity = 'Site'
+                            AND (i.entity_id = lot.site_id)
+                            AND i.involve_id = :uid)
+                      )
                     """,
             nativeQuery = true
     )
     Page<LotMasterResponse> search(
             @Param("cid") Long cid,
+            @Param("uid") String uid,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("locationId") Long locationId,

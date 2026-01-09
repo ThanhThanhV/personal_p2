@@ -1,14 +1,20 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.util.*;
 
 @Setter
 @Getter
@@ -19,16 +25,30 @@ import java.util.Date;
 // Lich su Lo hang hoa
 public class LotHistoryDTO extends XDPBaseDTO {
 
+    Long invHeaderId;
+
+    Long invTransactionId;
+
     Long lotMasterId;
 
     Long itemId;
 
+    Long siteId;
+
+    Long warehouseId;
+
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
     Date transDate;
 
     String transCode;
+
+    String transType;
 
     String action;
 
@@ -40,6 +60,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     @Builder.Default
     Double quantity = 0D;
+
+    @Builder.Default
+    Double available = 0D;
 
     String transactionRef;
 
@@ -55,5 +78,144 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String parentType;
 
     Long parentId;
+
+    String week;
+
+    Map<String, Object> oldData;
+
+    List<Long> sourceLotIds;
+
+    private static LotHistoryDTO build(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            Long invTransactionId,
+            Double quantity,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
+
+        historyDTO.setId(SnowflakeId.getInstance().nextId());
+        historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setItemId(lotMasterDTO.getItemId());
+        historyDTO.setSiteId(lotMasterDTO.getSiteId());
+        historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
+        historyDTO.setParentId(lotMasterDTO.getId());
+        historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
+
+        historyDTO.setInvHeaderId(invHeaderDTO.getId());
+        historyDTO.setTransCode(invHeaderDTO.getTransCode());
+        historyDTO.setTransType(invHeaderDTO.getTransType());
+        historyDTO.setTransDate(invHeaderDTO.getTransDate());
+        historyDTO.setInvTransactionId(invTransactionId);
+        historyDTO.setVersion(0L);
+        historyDTO.setNew(true);
+
+        boolean ignoreUnitCost =
+                ApplicationConstants.TransactionType.GI.name()
+                        .equalsIgnoreCase(invHeaderDTO.getTransaction());
+
+        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
+        historyDTO.setUnitCost(unitCost);
+
+        historyDTO.setQuantity(quantity);
+        historyDTO.setAvailable(lotMasterDTO.getAvailable());
+        historyDTO.setTotalAmount(
+                BigDecimal.valueOf(historyDTO.getQuantity() * unitCost)
+        );
+
+        historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+        historyDTO.setType(invHeaderDTO.getTransType());
+        historyDTO.setAction(invHeaderDTO.getTransaction());
+        historyDTO.setCommand(command);
+        historyDTO.setWeek(DateUtils.getWeekCurrent());
+
+        return historyDTO;
+    }
+
+    private static double resolveUnitCost(
+            LotMasterDTO lotMasterDTO,
+            boolean ignoreUnitCost
+    ) {
+        if (ObjectUtils.isNotEmpty(lotMasterDTO.getUnitCost())) {
+            return lotMasterDTO.getUnitCost();
+        }
+
+        double unitCost = CommonUtils.round(
+                Optional.ofNullable(lotMasterDTO.getTotalAmount())
+                        .map(BigDecimal::doubleValue)
+                        .orElse(0D)
+                        / Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
+        );
+
+        if (!ignoreUnitCost) {
+            lotMasterDTO.setUnitCost(unitCost);
+        }
+
+        return unitCost;
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            InvTransactionDTO invTransactionDTO,
+            String command
+    ) {
+        return build(lotMasterDTO, invHeaderDTO, invTransactionDTO.getId(), invTransactionDTO.getQuantity(), command);
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            LotTransactionDTO lotTransactionDTO,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
+
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            historyDTO.setOldData(buildOldData(oldDTO));
+        }
+
+        return historyDTO;
+    }
+
+    public static LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            LotTransactionDTO lotTransactionDTO,
+            Long parentId,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
+
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            historyDTO.setOldData(buildOldData(oldDTO));
+        }
+
+        if (ObjectUtils.isNotEmpty(parentId)) {
+            historyDTO.setParentId(parentId);
+        }
+
+        return historyDTO;
+    }
+
+    public static Map<String, Object> buildOldData(LotMasterDTO dto) {
+        if (ObjectUtils.isEmpty(dto)) {
+            return Map.of();
+        }
+
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", dto.getId());
+        oldData.put("available", dto.getAvailable());
+        oldData.put("unitCost", dto.getUnitCost());
+        oldData.put("totalAmount", dto.getTotalAmount());
+        oldData.put("invHeaderId", dto.getInvHeaderId());
+        oldData.put("invTransactionId", dto.getInvTransactionId());
+
+        return oldData;
+    }
 
 }

@@ -1,11 +1,10 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.response.LotWarehouseStatistic;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -15,7 +14,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 @Entity
-@Data
+@Setter
+@Getter
 @SuperBuilder
 @AllArgsConstructor
 @NoArgsConstructor
@@ -28,7 +28,6 @@ import lombok.experimental.SuperBuilder;
         @Index(name = "item_warehouse_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
         @Index(name = "item_warehouse_idx_item_site_id", columnList = "companyId, itemId, siteId"),
         @Index(name = "item_warehouse_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
-        @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
         @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -46,16 +45,16 @@ public class ItemWarehouse extends PersistableEntity<Long> {
 
     String unit;
 
-    // Tồn kho thực tế = onHand - allocated
+    // Ton kho thuc te = onHand - allocated
     Double available;
 
-    // Số lượng hàng thực tế
+    // So luong hang thuc te
     Double onHand;
 
-    // Hàng giữ chỗ
+    // Hang giu cho
     Double allocated;
 
-    public static ItemWarehouse of(RequestContext context, LotWarehouseStatistic statistic) {
+    /*public static ItemWarehouse of(RequestContext context, LotWarehouseStatistic statistic) {
         return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -70,7 +69,7 @@ public class ItemWarehouse extends PersistableEntity<Long> {
                 .available(statistic.getAvailable()) // Số lượng từ 1 lot riêng lẻ
                 .unit(statistic.getUnit()) // Unit từ lot
                 .build();
-    }
+    }*/
 
     public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
         return ItemWarehouse.builder()
@@ -89,7 +88,7 @@ public class ItemWarehouse extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
+    /*public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, String type, Double available) {
         return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -104,6 +103,6 @@ public class ItemWarehouse extends PersistableEntity<Long> {
                 .unit(unit)
                 .available(available) // Số lượng đã tổng hợp từ tất cả lot cùng type
                 .build();
-    }
+    }*/
 
 }

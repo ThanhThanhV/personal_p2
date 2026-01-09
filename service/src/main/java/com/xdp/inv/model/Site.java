@@ -12,6 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -46,6 +47,11 @@ public class Site extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
+    @Convert(converter = HashMapConverter.class)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, List<String>> involves;
+
+
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -54,6 +60,7 @@ public class Site extends PersistableEntity<Long> {
                 .address(dto.getAddress())
                 .config(dto.getConfig())
                 .description(dto.getDescription())
+                .involves(dto.getInvolves())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -67,6 +74,7 @@ public class Site extends PersistableEntity<Long> {
         this.setName(dto.getName());
         this.setAddress(dto.getAddress());
         this.setConfig(dto.getConfig());
+        this.setInvolves(dto.getInvolves());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());

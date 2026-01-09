@@ -5,6 +5,7 @@ import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
 import com.xdp.inv.model.*;
@@ -13,14 +14,13 @@ import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -52,6 +52,7 @@ public class LotService {
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
+    private final InvTransactionService invTransactionService;
     private final SupportService supportService;
     private final ScmProperties scmProperties;
 
@@ -118,7 +119,7 @@ public class LotService {
                                           LotSearch lotSearch,
                                           Pageable pageable) {
         return lotMasterRepo.search(
-                context.getCompanyId(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
+                context.getCompanyId(), context.getRequester(), lotSearch.getSiteId(), lotSearch.getWarehouseId(),
                 lotSearch.getLocationId(), lotSearch.getCode(), lotSearch.getItemCode(), lotSearch.getItemId(),
                 lotSearch.getFromExpired(), lotSearch.getToExpired(), lotSearch.getStatus(), pageable
         );
@@ -209,8 +210,8 @@ public class LotService {
         List<LotMaster> lotMasters = new ArrayList<>();
         AtomicLong index = new AtomicLong(sourceLot.getIndex());
         // Tao ra lich su truoc khi tach lo
-        LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
-        lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
+        // LotActionInfo lotActionDec = LotActionInfo.createSplit(ApplicationConstants.Command.DECREASE);
+        // lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, sourceLot));
         request.getItems().forEach(item -> {
             LotMaster targetLot = LotMaster.splitLotMaster(context, sourceLot, item, index.incrementAndGet());
             String code = generateCode(context, targetLot);
@@ -262,11 +263,20 @@ public class LotService {
                 .peek(item -> item.setOldAvailable(item.getAvailable()))
                 .collect(Collectors.toList());
 
+        // Lay du lieu Header
+        Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).filter(ObjectUtils::isNotEmpty).collect(Collectors.toSet());
+        if (ObjectUtils.isNotEmpty(targetId)) {
+            headerIds.add(targetId);
+        }
+        Map<Long, InvHeader> headerByMap = invHeaderService
+                .findByIds(context, headerIds)
+                .collect(Collectors.toMap(InvHeader::getId, Function.identity()));
+
         // Validate thong tin lot
         validateLotsCompatibility(lotSources);
 
         // Cap nhap hoac tao moi Lot
-        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources, lotHistories);
+        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources);
         codes.add(lotTarget.getItemCode());
 
         // Tao giao dich dieu chuyen
@@ -282,22 +292,37 @@ public class LotService {
                 newUnitCost = lotSource.getUnitCost();
             }
             // Tao lich su cho lot nguon
-            lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget));
+            if (ObjectUtils.isEmpty(lotSource.getInvHeaderId())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_found_header_id, lotSource.getCode());
+            }
+            InvHeader invHeader = headerByMap.get(lotSource.getInvHeaderId());
+            lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget, invHeader));
             codes.add(lotSource.getItemCode());
         });
         if (codes.size() > 1) {
             throw new BusinessException(ValidationCode.lot_merge_incompatible);
         }
 
+        // Lay nguon lich su
+        List<Long> sourceHisIds = lotHistories.stream().map(LotHistory::getId).toList();
+
         // Tao lich su cho lot dich
+        LotActionInfo lotActionInc = LotActionInfo.createMerge(ApplicationConstants.Command.INCREASE);
         if (lotTarget.isNew()) {
-            // Xu ly tao Lich su lo dich duoc tao moi
-            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
+            InvHeader invHeader = invHeaderService.cloneForMergeLot(context, lotTarget);
+            // Xu ly tao Lich su lo dich duoc tao mo
+            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
+            history.setSourceHisIds(sourceHisIds);
+            lotHistories.add(history);
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
-            LotActionInfo lotActionInc = LotActionInfo.createLotTransfer(ApplicationConstants.Command.INCREASE);
-            lotHistories.add(LotHistory.createHistoryIns(context, lotActionInc, lotTarget));
+            InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());
+            if (ObjectUtils.isEmpty(invHeader)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_not_found);
+            }
+            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
+            history.setSourceHisIds(sourceHisIds);
+            lotHistories.add(history);
         }
 
         lotMasterRepo.save(lotTarget);
@@ -357,7 +382,8 @@ public class LotService {
                 // available * inputValue / 100
                 BigDecimal percentQty = available
                         .multiply(inputValue)
-                        .divide(BigDecimal.valueOf(100), 8, RoundingMode.DOWN);
+                        .divide(BigDecimal.valueOf(100), 4, RoundingMode.DOWN)
+                        .setScale(0, RoundingMode.FLOOR);
 
                 return percentQty.min(available);
             }
@@ -624,14 +650,10 @@ public class LotService {
     protected LotMaster getOrCreateTargetLotForTransfer(
             RequestContext context,
             Long targetId,
-            List<LotMaster> sources,
-            List<LotHistory> lotHistories
+            List<LotMaster> sources
     ) {
         if (ObjectUtils.isNotEmpty(targetId)) {
-            LotMaster lotTarget = getLotById(context, targetId);
-            LotActionInfo lotActionDec = LotActionInfo.createLotTransfer(ApplicationConstants.Command.DECREASE);
-            lotHistories.add(LotHistory.createHistoryDes(context, lotActionDec, lotTarget));
-            return lotTarget;
+            return getLotById(context, targetId);
         } else {
             // Tạo lot mới
             LotMaster lotMaster = sources.getFirst();
@@ -1249,6 +1271,11 @@ public class LotService {
 
             // Neu la dieu chinh tang (+ 1), nguoc lai (-1)
             int adjustmentFactor = increase ? 1 : -1;
+
+            // Gan lai du lieu cu
+            if (ObjectUtils.isEmpty(currentDTO.getOldAvailable())) {
+                currentDTO.setOldAvailable(currentDTO.getAvailable());
+            }
 
             double newAvailable = currentDTO.getAvailable() + (lotMasterDTO.getQuantity() * adjustmentFactor);
             currentDTO.setAvailable(newAvailable);

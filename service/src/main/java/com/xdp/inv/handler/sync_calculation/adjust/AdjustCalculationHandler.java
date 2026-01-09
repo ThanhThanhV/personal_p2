@@ -5,13 +5,13 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -219,8 +219,8 @@ public class AdjustCalculationHandler
         // Xu ly tung Lot
         lotMasterDTOs.forEach(dto -> {
             String key = CalculationBusiness.buildKeyLotMaster(dto);
-            LotTransactionDTO lotTransactionDTO = lotTransactionMap.get(key);
-            if (ObjectUtils.isEmpty(lotTransactionDTO)) {
+            LotTransactionDTO tranDTO = lotTransactionMap.get(key);
+            if (ObjectUtils.isEmpty(tranDTO)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
                 return;
             }
@@ -229,11 +229,11 @@ public class AdjustCalculationHandler
             LotMasterDTO oldDTO = LotMasterDTO.copy(dto);
 
             // Dieu chinh So luong
-            double adjustQty = Optional.ofNullable(lotTransactionDTO.getQuantity())
+            double adjustQty = Optional.ofNullable(tranDTO.getQuantity())
                     .orElse(0D);
 
             // Dieu chinh Don gia
-            double adjustUnitCost = Optional.ofNullable(lotTransactionDTO.getUnitCost())
+            double adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
                     .orElse(0D);
             if (adjustUnitCost > 0) {
                 dto.setUnitCost(adjustUnitCost);
@@ -252,23 +252,18 @@ public class AdjustCalculationHandler
             // dto.setQuantity(quantity);
             dto.setAvailable(available);
             dto.setTotalAmount(BigDecimal.valueOf(dto.getAvailable() * dto.getUnitCost()));
-            dto.setInvHeaderId(header.getId());
             processLotMasters.add(dto);
 
-            // Tao ra du lieu lich su cu va moi (Co the la Tang/Giam)
-            LotHistoryDTO newHistoryDTO = CalculationBusiness.buildLotHistory(dto, header, command, increase);
-            newHistoryDTO.setQuantity(available);
-            newHistoryDTO.setTotalAmount(BigDecimal.valueOf(newHistoryDTO.getQuantity() * newHistoryDTO.getUnitCost()));
-            processLotHistories.add(newHistoryDTO);
-
-            // Tao ra Lich su cu se bi Giam
-            LotHistoryDTO oldHistoryDTO = CalculationBusiness.buildLotHistory(oldDTO, header, command, false);
-            processLotHistories.add(oldHistoryDTO);
+            // Tao lich su
+            processLotHistories.add(LotHistoryDTO.buildHistory(dto, oldDTO, header, tranDTO, command));
 
             // Xu ly ItemWarehouse
             double adjustQuantity = allowAdjust ? adjustQty : dto.getAvailable();
             String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(dto);
-            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.buildOrUpdateItemWarehouse(itemWarehouseKey, dto, adjustQuantity, itemWareHouseDTOByMap, processItemWarehouseHistories, increase);
+            ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
+                    itemWarehouseKey, header, dto, tranDTO, adjustQuantity, itemWareHouseDTOByMap,
+                    processItemWarehouseHistories, increase
+            );
             itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
 
             // Update totalAvailableByMap
@@ -282,9 +277,9 @@ public class AdjustCalculationHandler
 
         // Xu ly InvTransaction de tinh gia trung binh
         lotTransactionDTOGroupByMap.forEach((itemSiteKey, list) -> {
-            ItemSiteDTO itemSiteDTO = CalculationBusiness.buildOrUpdateItemSiteAdjust(
+            ItemSiteDTO itemSiteDTO = CalculationBusiness.processItemSiteForAdjust(
                     context,
-                    header.getType(),
+                    header,
                     itemSiteKey,
                     itemSiteDTOByMap,
                     totalAvailableByMap,
@@ -296,7 +291,8 @@ public class AdjustCalculationHandler
                     LotTransactionDTO::getQuantity,
                     LotTransactionDTO::getUnitCost,
                     LotTransactionDTO::getTotalAmount,
-                    LotTransactionDTO::getStandardCost
+                    LotTransactionDTO::getStandardCost,
+                    LotTransactionDTO::getInvTransactionId
             );
             processItemSites.add(itemSiteDTO);
         });

@@ -1,17 +1,17 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -144,8 +144,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Xu lu so tien
-        LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
-        calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
+        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
+        // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
+        transaction.setTotalAmount(record.getTotalAmount());
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
@@ -174,15 +176,13 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         // Dieu chinh Tang/Giam
         boolean increase = adjustType.equals(ApplicationConstants.Command.INCREASE.name());
-        // Dieu kien de hoan lai so goc
-        int returnFactor = increase ? -1 : 1;
 
         // Thong tin nhap
         double inputQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
         BigDecimal inputUnitCost = BigDecimal.valueOf(Optional.ofNullable(transaction.getUnitCost()).orElse(0.0));
 
-        // Lay thong tin goc (Do ham truoc no tru di so luong cua du lieu cua LotMaster de check, len phai cong lai coi nhu hoan lai de tinh tiep)
-        double lotAvailable = lotMasterDTO.getAvailable() + (inputQuantity * returnFactor); // So luong ton
+        // Lay thong tin goc
+        double lotAvailable = Optional.ofNullable(lotMasterDTO.getOldAvailable()).orElse(lotMasterDTO.getAvailable()); // So luong ton
         BigDecimal lotUnitCost = BigDecimal.valueOf(lotMasterDTO.getUnitCost());   // Don gia goc
 
         boolean invalid = (increase && inputUnitCost.compareTo(BigDecimal.ZERO) != 0)

@@ -3,22 +3,23 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
+import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Entity
 @Data
@@ -33,9 +34,13 @@ import java.util.Optional;
         @Index(name = "lot_history_idx_trans_code", columnList = "companyId, transCode"),
         @Index(name = "lot_history_idx_action", columnList = "companyId, action"),
         @Index(name = "lot_history_idx_command", columnList = "companyId, command"),
+        @Index(name = "lot_history_idx_week", columnList = "companyId, week"),
+        @Index(name = "lot_history_idx_create_date", columnList = "companyId, itemId, siteId, warehouseId, createDate"),
         @Index(name = "lot_history_idx_type", columnList = "companyId, type"),
         @Index(name = "lot_history_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_history_idx_parent", columnList = "companyId, parentType, parentId"),
+        @Index(name = "lot_history_idx_header", columnList = "companyId, invHeaderId"),
+        @Index(name = "lot_history_idx_transaction", columnList = "companyId, invTransactionId"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -44,9 +49,17 @@ public class LotHistory extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    Long invHeaderId;
+
+    Long invTransactionId;
+
     Long lotMasterId;
 
     Long itemId;
+
+    Long siteId;
+
+    Long warehouseId;
 
     // Ngày giao dịch
     @Temporal(TemporalType.TIMESTAMP)
@@ -54,6 +67,8 @@ public class LotHistory extends PersistableEntity<Long> {
     Date transDate;
 
     String transCode;
+
+    String transType;
 
     String action;
 
@@ -64,8 +79,11 @@ public class LotHistory extends PersistableEntity<Long> {
     @Column(columnDefinition = "text")
     String description;
 
-    // Số lượng
+    // So luong
     Double quantity;
+
+    // Kha dung
+    Double available;
 
     String transactionRef;
 
@@ -83,12 +101,22 @@ public class LotHistory extends PersistableEntity<Long> {
 
     Long parentId;
 
+    String week;
+
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> oldData;
+
+    @Type(ListArrayType.class)
+    @Column(name = "source_his_ids", columnDefinition = "bigint[]")
+    List<Long> sourceHisIds;
+
     /**
      * Tạo LotDetail từ LotActionInfo và LotMaster
      */
-    public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, LotMaster master) {
+    /*public static LotHistory createFromMaster(RequestContext context, LotActionInfo info, LotMaster master) {
         return createFromMaster(context, info, null, null, master);
-    }
+    }*/
 
     /**
      * Tạo LotDetail từ LotActionInfo, parent info và LotMaster
@@ -121,9 +149,9 @@ public class LotHistory extends PersistableEntity<Long> {
     /**
      * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
      */
-    public static List<LotHistory> createFromMaster(RequestContext context, LotActionInfo info, LotMaster source, List<LotMaster> masters) {
+    /*public static List<LotHistory> createFromMaster(RequestContext context, LotActionInfo info, LotMaster source, List<LotMaster> masters) {
         return masters.stream().map(item -> createFromMaster(context, info, source.getClass().getSimpleName(), source.getId(), item)).toList();
-    }
+    }*/
 
     /**
      * Tạo nhiều LotDetail từ LotActionInfo, source và list masters
@@ -143,29 +171,30 @@ public class LotHistory extends PersistableEntity<Long> {
             LotMaster lot,
             LotMaster parent,
             Double quantity,
+            Double available,
             String description
     ) {
-        boolean increase = ApplicationConstants.Command.INCREASE.name().equals(info.getCommand());
-        BigDecimal newQty = BigDecimal.valueOf(quantity * (increase ? 1 : -1));
+        // boolean increase = ApplicationConstants.Command.INCREASE.name().equals(info.getCommand());
+        BigDecimal newQty = BigDecimal.valueOf(quantity);
         BigDecimal unitCost = BigDecimal.valueOf(lot.getUnitCost());
         BigDecimal totalAmount = newQty.multiply(unitCost);
 
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(lot.getInvHeaderId())
+                .invTransactionId(lot.getInvTransactionId())
                 .action(info.getAction())
                 .command(info.getCommand())
                 .type(info.getType())
                 .transCode(lot.getTransCode())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
+                .transType(lot.getTransType())
                 .lotMasterId(lot.getId())
                 .transDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .quantity(newQty.doubleValue())
+                .available(available)
                 .itemId(lot.getItemId())
+                .siteId(lot.getSiteId())
+                .warehouseId(lot.getWarehouseId())
                 .unitCost(lot.getUnitCost())
                 .totalAmount(totalAmount)
                 .unit(lot.getUnit())
@@ -173,6 +202,13 @@ public class LotHistory extends PersistableEntity<Long> {
                 .parentId(parent.getId())
                 .transactionRef(parent.getCode())
                 .description(description)
+                .week(DateUtils.getWeekCurrent())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
     }
 
@@ -180,10 +216,15 @@ public class LotHistory extends PersistableEntity<Long> {
             RequestContext context,
             LotActionInfo info,
             LotMaster sourceLot,
-            Double quantity
+            Double quantity,
+            Double available
     ) {
         String description = "HISTORY_CREATE_BY: SOURCE: " + sourceLot.getCode();
-        return createHistory(context, info, sourceLot, sourceLot, quantity, description);
+        Map<String, Object> oldData = buildOldData(sourceLot);
+
+        LotHistory history = createHistory(context, info, sourceLot, sourceLot, quantity, available, description);
+        history.setOldData(oldData);
+        return history;
     }
 
     public static LotHistory createSplitHistory(
@@ -198,7 +239,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 sourceLot.getCode(),
                 targetLot.getCode()
         );
-        return createHistory(context, info, targetLot, sourceLot, quantity, description);
+        return createHistory(context, info, targetLot, sourceLot, quantity, quantity, description);
     }
 
     public static LotHistory createHistory(
@@ -248,13 +289,13 @@ public class LotHistory extends PersistableEntity<Long> {
         return createHistory(context, info, sourceLot, "HISTORY_CREATE_BY: ");
     }
 
-    public static LotHistory createHistoryDes(
+    /*public static LotHistory createHistoryDes(
             RequestContext context,
             LotActionInfo info,
             LotMaster sourceLot
     ) {
         return createHistory(context, info, sourceLot, "HISTORY_OLD_CREATE_BY: ");
-    }
+    }*/
 
     /**
      * Tạo LotDetail cho thao tác gộp lot (merge)
@@ -266,7 +307,7 @@ public class LotHistory extends PersistableEntity<Long> {
      * @param quantity  Số lượng được gộp
      * @return LotDetail cho thao tác gộp
      */
-    public static LotHistory createMergeDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+    /*public static LotHistory createMergeDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -291,7 +332,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .parentId(targetLot.getId())
                 .transactionRef("MERGE_TO_" + targetLot.getCode())
                 .build();
-    }
+    }*/
 
     /**
      * Tạo LotDetail cho thao tác tách lot (split)
@@ -303,7 +344,7 @@ public class LotHistory extends PersistableEntity<Long> {
      * @param quantity  Số lượng được tách
      * @return LotDetail cho thao tác tách
      */
-    public static LotHistory createSplitDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
+    /*public static LotHistory createSplitDetail(RequestContext context, LotActionInfo info, LotMaster sourceLot, LotMaster targetLot, Double quantity) {
         BigDecimal totalAmount = BigDecimal.valueOf(quantity).multiply(BigDecimal.valueOf(sourceLot.getUnitCost()));
         return LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -328,7 +369,7 @@ public class LotHistory extends PersistableEntity<Long> {
                 .parentId(targetLot.getId())
                 .transactionRef(targetLot.getCode())
                 .build();
-    }
+    }*/
 
     /**
      * Tạo LotDetail cho thao tác điều chuyển lot (transfer)
@@ -442,23 +483,60 @@ public class LotHistory extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static LotHistory buildHistory(RequestContext context, LotMaster lotMaster, InvHeader invHeader, String command, boolean increase) {
+    public static LotHistory buildHistory(
+            RequestContext context, LotMaster lotMaster, LotMaster oldLotMaster,
+            InvHeader invHeader, LotActionInfo lotAction, double quantity
+    ) {
+        Map<String, Object> oldData = buildOldData(oldLotMaster);
+        LotHistory history = build(context, lotMaster, invHeader, lotAction, quantity);
+        history.setOldData(oldData);
+        return history;
+    }
+
+    public static LotHistory buildHistory(
+            RequestContext context, LotMaster lotMaster,
+            InvHeader invHeader, LotActionInfo lotAction
+    ) {
+        return build(context, lotMaster, invHeader, lotAction, lotMaster.getAvailable());
+    }
+
+    public static LotHistory buildHistory(
+            RequestContext context, LotMaster lotMaster,
+            InvHeader invHeader, LotActionInfo lotAction, double quantity
+    ) {
+        return build(context, lotMaster, invHeader, lotAction, quantity);
+    }
+
+    public static LotHistory build(
+            RequestContext context, LotMaster lotMaster,
+            InvHeader invHeader, LotActionInfo lotAction, double quantity
+    ) {
         LotHistory history = LotHistory.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .lotMasterId(lotMaster.getId())
                 .itemId(lotMaster.getItemId())
-                .parentId(invHeader.getId())
+                .siteId(lotMaster.getSiteId())
+                .warehouseId(lotMaster.getWarehouseId())
+                .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())
+                .invHeaderId(Optional.ofNullable(lotMaster.getInvHeaderId()).orElse(invHeader.getId()))
+                .invTransactionId(lotMaster.getInvTransactionId())
+                .type(invHeader.getTransType())
                 .transCode(invHeader.getTransCode())
-                .transDate(new Date())
+                .transType(invHeader.getTransType())
+                .transDate(invHeader.getTransDate())
                 .unitCost(lotMaster.getUnitCost())
                 .unit(lotMaster.getUnit())
+                .action(lotAction.getAction())
+                .command(lotAction.getCommand())
+                .week(DateUtils.getWeekCurrent())
                 .isNew(true)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATE_ACTIVE)
                 .build();
 
         if (ObjectUtils.isEmpty(lotMaster.getUnitCost())) {
@@ -473,16 +551,27 @@ public class LotHistory extends PersistableEntity<Long> {
         }
 
         // Quantity: Neu giam thi doi dau
-        double available = lotMaster.getAvailable();
-        history.setQuantity(increase ? available : -available);
+        history.setQuantity(quantity);
+        history.setAvailable(lotMaster.getAvailable());
 
         // Total amount = available * unitCost
         history.setTotalAmount(BigDecimal.valueOf(history.getQuantity() * lotMaster.getUnitCost()));
 
-        history.setStatus(ApplicationConstants.STATE_ACTIVE);
-        history.setAction(invHeader.getTransaction());
-        history.setCommand(command);
         return history;
+    }
+
+    public static Map<String, Object> buildOldData(LotMaster entity) {
+        Map<String, Object> oldData = new HashMap<>();
+
+        // Them vao History cu
+        oldData.put("id", entity.getId());
+        oldData.put("available", entity.getAvailable());
+        oldData.put("unitCost", entity.getUnitCost());
+        oldData.put("totalAmount", entity.getTotalAmount());
+        oldData.put("invHeaderId", entity.getInvHeaderId());
+        oldData.put("invTransactionId", entity.getInvTransactionId());
+
+        return oldData;
     }
 
 }

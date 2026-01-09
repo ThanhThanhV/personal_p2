@@ -3,10 +3,9 @@ package com.xdp.inv.service;
 import com.xdp.inv.cache.CategoryCache;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.response.BaseCategory;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -14,7 +13,9 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -32,13 +34,19 @@ import java.util.stream.Stream;
 @Service
 @Slf4j
 public class CategoryService {
+
     @Autowired
     private CategoryRepo repo;
 
     @Autowired
     private CategoryCache cacheService;
+
     @Autowired
     private CategoryRepo categoryRepo;
+
+    private ItemService getItemService() {
+        return StaticContextAccessor.getBean(ItemService.class);
+    }
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, CategoryRequest request) {
@@ -67,27 +75,19 @@ public class CategoryService {
         return category;
     }
 
-
-    @Transactional
-    public void updateItemGoodsType(RequestContext requestContext, Category goodsType) {
-        if (goodsType != null && goodsType.getProps() != null && !goodsType.getProps().isEmpty()) {
-            Boolean stock = new JsonObject(goodsType.getProps()).getBoolean("stock", false);
-            repo.updateItemStock(requestContext.getCompanyId(), goodsType.getId(), stock);
-        }
-    }
-
     @Transactional
     public Category update(RequestContext context, Long id, CategoryRequest request) throws Exception {
         Category category = findById(context, id);
         valid(request);
         category.updateFrom(context, request);
-        Category updatedCategory = repo.save(category);
-        if ("goods-type".equalsIgnoreCase(updatedCategory.getType())) {
-            updateItemGoodsType(context, updatedCategory);
-        }
-        sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        cacheService.putCache(context, BaseCategory.of(updatedCategory));
-        return updatedCategory;
+        Category updateCategory = repo.save(category);
+
+        // Cap nhap hang hoa -> Stock
+        getItemService().updateStockByGoodsType(context, category);
+
+        sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
+        cacheService.putCache(context, BaseCategory.of(updateCategory));
+        return category;
     }
 
     @Transactional
@@ -113,7 +113,7 @@ public class CategoryService {
         return changeStatus(context, id, ApplicationConstants.ENTITY_ACTIVE);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Category findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id).orElseThrow(() -> new EntityNotFoundException(Category.class, id));
     }
@@ -146,12 +146,12 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Category> searchByType(RequestContext context, String type, Map<String,Object> payload, Pageable pageable) {
+    public Page<Category> searchByType(RequestContext context, String type, Map<String, Object> payload, Pageable pageable) {
         JsonObject search = new JsonObject(payload);
-        String keyword= search.getString("keyword","#");
-        Integer status= search.getInteger("status",-1);
-        if(keyword==null || keyword.isEmpty()){
-            keyword="#";
+        String keyword = search.getString("keyword", "#");
+        Integer status = search.getInteger("status", -1);
+        if (keyword == null || keyword.isEmpty()) {
+            keyword = "#";
         }
         return repo.findByCompanyIdAndType(context.getCompanyId(), type, keyword, status, pageable);
     }
@@ -160,7 +160,6 @@ public class CategoryService {
     public List<Category> getByType(RequestContext context, String type, Integer status) {
         return repo.getByType(context.getCompanyId(), type, status);
     }
-
 
 
     @Transactional(readOnly = true)
@@ -173,7 +172,8 @@ public class CategoryService {
         return repo.findItemsByLevel(context.getCompanyId(), type, level);
     }
 
-    private void sendMd(RequestContext context, Category category, String action) {
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    protected void sendMd(RequestContext context, Category category, String action) {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             Map<String, Object> payload = new HashMap<>();
@@ -190,6 +190,23 @@ public class CategoryService {
         } catch (Exception ignored) {
             log.error("Error sending MD event for item: {}", category.getId(), ignored);
         }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void syncFromMasterData(RequestContext context, CategoryRequest categoryRequest) {
+        if (categoryRequest.getId() == null) {
+            categoryRequest.setId(SnowflakeId.getInstance().nextId());
+        }
+        Optional<Category> category = repo.findByCompanyIdAndId(context.getCompanyId(), categoryRequest.getId());
+        if (category.isPresent()) {
+            category.get().updateFrom(context, categoryRequest);
+        } else {
+            category = Optional.of(Category.syncFromMD(context, categoryRequest));
+        }
+        categoryRepo.save(category.get());
+
+        // Cap nhap hang hoa -> Stock
+        getItemService().updateStockByGoodsType(context, category.get());
     }
 
 

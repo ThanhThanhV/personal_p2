@@ -19,4 +19,6 @@ public class SiteRequest {
     @Builder.Default
     List<IDTypeRequest> requests = Collections.emptyList();
 
+    String itemType;
+
 }

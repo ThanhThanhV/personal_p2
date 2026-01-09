@@ -10,10 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
+import java.sql.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -79,10 +76,13 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
     }
 
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
+        Timestamp createdAt = new Timestamp(System.currentTimeMillis());
+        Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
+
         preparedStatement.setObject(1, context.getCompanyId());
         preparedStatement.setObject(2, context.getRequester());
-        preparedStatement.setObject(3, new Date(), Types.TIMESTAMP);
-        preparedStatement.setObject(4, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
+        preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
         preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
         preparedStatement.setObject(6, context.getRequester());
         preparedStatement.setObject(7, 0);

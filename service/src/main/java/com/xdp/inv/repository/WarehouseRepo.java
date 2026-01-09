@@ -50,7 +50,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             "               COALESCE(w.code, ''), " +
             "               COALESCE(w.name, ''))) " +
             "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR w.status = :status) " +
-            "    ORDER BY w.name,w.createDate DESC ")
+            "    ORDER BY w.createDate DESC ")
     Page<Warehouse> findByCompanyIdAndSiteId(
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
@@ -160,6 +160,23 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     Stream<WarehouseDTO> getByCodes(
             @Param("cid") Long cid,
             @Param("codes") Set<String> codes
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
+                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
+                    wh.updateBy, wh.version, wh.status
+                )
+                FROM Warehouse wh
+                WHERE wh.companyId = :cid
+                  AND (wh.siteId IN :siteIds)
+                ORDER BY wh.createDate ASC
+            """)
+    Stream<WarehouseDTO> getBySiteIds(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds
     );
 
     @Query("""

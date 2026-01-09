@@ -4,6 +4,7 @@ import com.xdp.cache.service.XdpBucketCache;
 import com.xdp.lib.dto.RequestContext;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 
 import java.lang.reflect.Method;
 import java.util.*;
@@ -402,15 +403,49 @@ public abstract class AnnotationCacheService<ID, DTO extends CacheId<ID>> extend
                 return results;
             }
 
-            Map<KEY, ID> cacheRefer = getCache().get(context, keys);
-            if (cacheRefer != null && !cacheRefer.isEmpty()) {
-                Map<ID, DTO> cached = parent.getCacheByIds(context, new HashSet<>(cacheRefer.values()));
-                cacheRefer.forEach((key, id) -> {
-                    if (cached.containsKey(id)) {
-                        results.put(key, cached.get(id));
+            // Get mapping key -> id from index cache
+            Map<KEY, ID> mapping = getCache().get(context, keys);
+
+            Set<KEY> missingKeys = new HashSet<>(keys);
+
+            // Cache hit
+            if (mapping != null && !mapping.isEmpty()) {
+                Map<ID, DTO> cached =
+                        parent.getCacheByIds(context, new HashSet<>(mapping.values()));
+
+                mapping.forEach((key, id) -> {
+                    DTO dto = cached.get(id);
+                    if (dto != null) {
+                        results.put(key, dto);
                     }
                 });
+
+                missingKeys.removeAll(mapping.keySet());
             }
+
+            // Cache miss → fetch DB
+            if (!missingKeys.isEmpty()) {
+                @SuppressWarnings("unchecked")
+                List<DTO> fetched = parent.fetchByIndex(
+                        context,
+                        metadata.getIndexName(),
+                        (Set<Object>) missingKeys
+                );
+
+                if (ObjectUtils.isNotEmpty(fetched)) {
+                    // put cache
+                    parent.putCache(context, fetched);
+
+                    // map key -> dto
+                    for (DTO dto : fetched) {
+                        KEY key = metadata.extractKey(dto);
+                        if (key != null) {
+                            results.put(key, dto);
+                        }
+                    }
+                }
+            }
+
             return results;
         }
 
