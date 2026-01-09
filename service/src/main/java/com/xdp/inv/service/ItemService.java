@@ -7,7 +7,7 @@ import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.*;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.Category;

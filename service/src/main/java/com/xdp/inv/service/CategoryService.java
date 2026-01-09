@@ -3,7 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.cache.CategoryCache;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.response.BaseCategory;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.MapUtils;

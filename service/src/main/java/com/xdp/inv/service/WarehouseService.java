@@ -4,7 +4,7 @@ import com.xdp.inv.cache.WarehouseCacheService;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;

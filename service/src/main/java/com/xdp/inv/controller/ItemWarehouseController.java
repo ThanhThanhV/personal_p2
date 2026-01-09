@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.SoTransactionService;
 import com.xdp.lib.annotation.ActionMapping;
@@ -30,6 +31,34 @@ public class ItemWarehouseController {
 
     final ItemWarehouseService service;
     final SoTransactionService soTransactionService;
+
+    @PostMapping("/get-list-by")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getListBy(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody ItemWarehouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getListBy(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/get-by-map")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getItemWarehouseDTOByMap(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody ItemWarehouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getItemWarehouseDTOByMap(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @GetMapping("/find-by-item")
     @ActionMapping(action = Permission.VIEW)

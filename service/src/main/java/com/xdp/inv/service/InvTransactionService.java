@@ -2,7 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.response.*;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;

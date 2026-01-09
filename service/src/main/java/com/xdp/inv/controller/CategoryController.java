@@ -1,7 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CategoryRequest;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;

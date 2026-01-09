@@ -3,7 +3,9 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.ParameterizedTypeReference;
@@ -14,6 +16,7 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
@@ -30,6 +33,28 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
 
     private HttpHeaders createHeader(RequestContext context) {
         return createDefaultHeaders(context, scmInvServiceKey);
+    }
+
+    public List<ItemWarehouseDTO> getListBy(RequestContext context, ItemWarehouseSearch search) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item-warehouse/get-list-by")
+                .toUriString();
+
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
+    public Map<String, ItemWarehouseDTO> getByMap(RequestContext context, ItemWarehouseSearch search) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item-warehouse/get-by-map")
+                .toUriString();
+
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
     }
 
     public Map<Long, List<InfoMessageDTO>> processInventoryBySoTransaction(RequestContext context, TransactionRequest<?> request) {

@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.BaseResponse;
-import com.xdp.inv.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
