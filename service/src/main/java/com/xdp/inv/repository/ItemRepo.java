@@ -335,6 +335,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.name                       AS name,
                 i.unit                       AS unit,
                 ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
@@ -357,21 +358,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC
-            """,
-            countQuery = """
-                    SELECT COUNT(*)
-                    FROM {h-schema}item i
-                    WHERE i.company_id = :companyId
-                      AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                                LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#'
-                          )
-                      AND i.status = 1
-                    """,
-            nativeQuery = true)
+            """,nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword
