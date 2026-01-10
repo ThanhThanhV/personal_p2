@@ -239,7 +239,8 @@ public class ApplicationConstants extends Constants {
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
-        GI_RET("GI-RET");
+        GI_RET("GI-RET"),
+        GI_DO("SO-02");
 
         private final String value;
 
@@ -425,7 +426,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum EventHandler {
-        GrHeader, PurchaseAllocation
+        GrHeader, DoHeader, PurchaseAllocation
     }
 
     @Getter

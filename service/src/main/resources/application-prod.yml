@@ -126,7 +126,8 @@ nspace:
   sync-handler:
     topic-sync:
       inventory:
-        gr: 'scm-inv-service-sync-gr'
+        po: 'scm-inv-service-sync-po'
+        so: 'scm-inv-service-sync-so'
         invoice: 'scm-inv-service-sync-invoice'
 
   error:
