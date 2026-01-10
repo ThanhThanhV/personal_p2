@@ -21,7 +21,7 @@ import java.util.*;
 
 @Component
 @RequiredArgsConstructor
-public class GiRetSyncHandler extends BaseSyncHandler {
+public class GiSyncHandler extends BaseSyncHandler {
 
     private final ItemSiteService itemSiteService;
     private final ItemExchangeService itemExchangeService;
@@ -29,7 +29,9 @@ public class GiRetSyncHandler extends BaseSyncHandler {
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
-        return List.of(TransactionType.GI_RET);
+        // GI_RET xuat tra hang ben PO
+        // GI_DO xuat ban hang ben SO
+        return List.of(TransactionType.GI_RET, TransactionType.GI_DO);
     }
 
     @Override
