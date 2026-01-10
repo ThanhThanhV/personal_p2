@@ -19,6 +19,7 @@ import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -302,6 +303,12 @@ public class ItemController {
     ) {
         try {
             JsonObject search = new JsonObject(payload);
+            List<Long> ids = (List<Long>) search.getJsonArray("ids").getList();
+            if (ObjectUtils.isNotEmpty(ids)) {
+                List<ItemDTO> itemDTOs = itemClient.getByIds(RequestContext.of(cid, uid), ids);
+                return ResponseUtils.handlerSuccess(itemDTOs);
+            }
+
             List<String> codes = (List<String>) search.getJsonArray("codes").getList();
             Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(codes));
             return ResponseUtils.handlerSuccess(itemDTOMap);
