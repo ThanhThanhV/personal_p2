@@ -16,7 +16,6 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @Entity
 @Data
@@ -151,12 +150,7 @@ public class Category extends PersistableEntity<Long> {
         this.setUpdateBy(context.getRequester());
     }
 
-    /**
-     * Cập nhật thông tin từ CategoryDTO
-     */
-    public void updateFrom(RequestContext context, CategoryRequest request) {
-        String itemType = Optional.ofNullable(request.getItemType()).orElse(this.itemType);
-
+    public void update(RequestContext context, CategoryRequest request) {
         this.setName(request.getName());
         this.setDescription(request.getDescription());
         this.setLocale(request.getLocale());
@@ -166,8 +160,20 @@ public class Category extends PersistableEntity<Long> {
         this.setRevenueAccount(request.getRevenueAccount());
         this.setCogsAccount(request.getCogsAccount());
         this.setType(request.getType());
-        this.setItemType(itemType);
+        this.setItemType(request.getItemType());
         this.setProps(request.getProps());
+        this.setLocale(request.getLocale());
+        this.setModifiedDate(context.getRequestTime());
+        this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
+    }
+
+    public void updateSyncMD(RequestContext context, CategoryRequest request) {
+        this.setName(request.getName());
+        this.setDescription(request.getDescription());
+        this.setLocale(request.getLocale());
+        this.setUpdateBy(context.getRequester());
+        this.setParentId(request.getParentId());
+        this.setType(request.getType());
         this.setLocale(request.getLocale());
         this.setModifiedDate(context.getRequestTime());
         this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
