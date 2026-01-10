@@ -1,14 +1,14 @@
 package com.xdp.inv.event.listener;
 
-import com.xdp.inv.event.handler.GrHandler;
+import com.xdp.inv.event.handler.DoHandler;
 import com.xdp.kafka.handler.Handler;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
-public class GRListener extends BaseListener {
+public class DoListener extends BaseListener {
 
-    @Value("${nspace.sync-handler.topic-sync.inventory.gr:scm-inv-service-sync-gr}")
+    @Value("${nspace.sync-handler.topic-sync.inventory.so:scm-inv-service-sync-so}")
     private String topic;
 
     @Override
@@ -18,7 +18,7 @@ public class GRListener extends BaseListener {
 
     @Override
     protected Handler<?> createHandler() {
-        return new GrHandler();
+        return new DoHandler();
     }
 
 }
