@@ -16,7 +16,7 @@ variables:
   DEV_APPLICATION: application-prod.yml
   QAS_BUILD: jdk
   QAS_APPLICATION: application-prod.yml
-  PROD_BUILD: native
+  PROD_BUILD: jdk
   PROD_APPLICATION: application-prod.yml
 
   KUBE_NAMESPACE: scm
