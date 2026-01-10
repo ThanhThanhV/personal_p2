@@ -49,6 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -715,11 +716,37 @@ public class ItemService {
                     })
                     .toList();
 
+            if (ObjectUtils.isEmpty(items)) return;
+
+            Set<Long> goodsGroupIds = items.stream()
+                    .map(Item::getGoodsGroupId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            Map<Long, BaseCategory> goodsGroupByMap =
+                    goodsGroupIds.isEmpty()
+                            ? Map.of()
+                            : categoryService.findByIds(context, goodsGroupIds)
+                            .collect(Collectors.toMap(
+                                    BaseCategory::getId,
+                                    Function.identity()
+                            ));
+
             if (ObjectUtils.isNotEmpty(items)) {
                 items = itemRepo.saveAll(items);
 
                 // Gan vao cache
-                List<ItemDTO> itemDTOs = items.stream().map(Item::toItemDto).toList();
+                List<ItemDTO> itemDTOs = items.stream().map(item -> {
+                    ItemDTO itemDTO = item.toItemDto();
+                    itemDTO.setItemType(category.getItemType());
+
+                    BaseCategory goodGroup = goodsGroupByMap.get(item.getGoodsGroupId());
+                    if (ObjectUtils.isNotEmpty(goodGroup)) {
+                        itemDTO.setGoodsGroupCode(goodGroup.getCode());
+                    }
+
+                    return itemDTO;
+                }).toList();
                 itemClient.putCache(context, itemDTOs);
             }
         }
