@@ -42,11 +42,11 @@ RUN mkdir -p /app/logs && \
     chown -R appuser:appuser /app
 
 # Copy native executable
-COPY --from=builder /app/service/build/native/nativeCompile/taskcenter-service-native /app/taskcenter-service-native
+COPY --from=builder /app/service/build/native/nativeCompile/scm-inv-service-native /app/scm-inv-service-native
 
 # Set ownership
-RUN chown appuser:appuser /app/taskcenter-service-native && \
-    chmod +x /app/taskcenter-service-native
+RUN chown appuser:appuser /app/scm-inv-service-native && \
+    chmod +x /app/scm-inv-service-native
 
 # Switch to app user
 USER appuser
@@ -67,4 +67,4 @@ ENV OTEL_JAVA_GLOBAL_AUTOCONFIGURE_ENABLED=true
 ENV OTEL_INSTRUMENTATION_SPRING_BOOT_ENABLED=true
 
 # Run the native application
-ENTRYPOINT ["./taskcenter-service-native"] 
+ENTRYPOINT ["./scm-inv-service-native"] 

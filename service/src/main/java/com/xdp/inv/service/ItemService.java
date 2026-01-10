@@ -776,6 +776,16 @@ public class ItemService {
                     .filter(Objects::nonNull)
                     .collect(Collectors.toSet());
 
+            Set<Long> itemIds = items.stream()
+                    .map(Item::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+                    itemExchangeRepo
+                            .getItemExchangeDTOByIds(context.getCompanyId(), itemIds)
+                            .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
             Map<Long, BaseCategory> goodsGroupByMap =
                     goodsGroupIds.isEmpty()
                             ? Map.of()
@@ -796,6 +806,11 @@ public class ItemService {
                     BaseCategory goodGroup = goodsGroupByMap.get(item.getGoodsGroupId());
                     if (ObjectUtils.isNotEmpty(goodGroup)) {
                         itemDTO.setGoodsGroupCode(goodGroup.getCode());
+                    }
+
+                    List<ItemExchangeDTO> exchangeDTOs = exchangeByItemId.get(item.getId());
+                    if (ObjectUtils.isNotEmpty(exchangeDTOs)) {
+                        itemDTO.setExchanges(exchangeDTOs);
                     }
 
                     return itemDTO;
