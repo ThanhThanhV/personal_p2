@@ -7,7 +7,6 @@ import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.*;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.Category;
@@ -32,6 +31,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
@@ -199,67 +199,120 @@ public class ItemService {
         return new ArrayList<>(getMapByIds(context, ids).values());
     }
 
+    @Transactional(readOnly = true)
     public Map<Long, ItemDTO> getMapByIds(RequestContext context, Set<Long> ids) {
         Map<Long, ItemDTO> results = new ConcurrentHashMap<>();
         if (ids == null || ids.isEmpty()) {
             return results;
         }
+
         Set<Long> finds = new HashSet<>(ids);
+
         Map<Long, ItemDTO> cached = itemClient.getCacheByIds(context, finds);
 
-        // Lay du lieu Quy doi
-        Map<Long, List<ItemExchangeDTO>> itemExchangeDTOsByMap = itemExchangeRepo
-                .getItemExchangeDTOByIds(context.getCompanyId(), finds)
-                .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+        Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+                itemExchangeRepo
+                        .getItemExchangeDTOByIds(context.getCompanyId(), finds)
+                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            // Gan vao cache
-            cached.forEach((key, value) -> value.setExchanges(itemExchangeDTOsByMap.getOrDefault(value.getId(), Collections.emptyList())));
+            enrichItemDTOs(context, cached.values(), exchangeByItemId);
+
             results.putAll(cached);
             finds.removeAll(cached.keySet());
         }
+
         if (finds.isEmpty()) {
             return results;
         }
 
-        Map<Long, ItemDTO> miss = itemRepo.getItemDTOByIds(context.getCompanyId(), new HashSet<>(finds)).peek(
-                item -> item.setExchanges(itemExchangeDTOsByMap.getOrDefault(item.getId(), Collections.emptyList()))
-        ).collect(Collectors.toMap(ItemDTO::getId, item -> item));
+        Map<Long, ItemDTO> miss = itemRepo
+                .getItemDTOByIds(context.getCompanyId(), finds)
+                .collect(Collectors.toMap(ItemDTO::getId, Function.identity()));
 
-        if (ObjectUtils.isNotEmpty(itemExchangeDTOsByMap)) {
-            itemClient.putCache(context, miss.values().stream().toList());
+        if (miss.isEmpty()) {
+            return results;
         }
 
+        enrichItemDTOs(context, miss.values(), exchangeByItemId);
+
+        itemClient.putCache(context, new ArrayList<>(miss.values()));
         results.putAll(miss);
+
         return results;
     }
-
 
     @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
+        if (codes == null || codes.isEmpty()) {
+            return results;
+        }
+
         Set<String> finds = new HashSet<>(codes);
+
         Map<String, ItemDTO> cached = itemClient.getMapByCodes(context, finds);
-        if (cached != null && !cached.isEmpty()) {
+        if (ObjectUtils.isNotEmpty(cached)) {
             results.addAll(cached.values());
             finds.removeAll(cached.keySet());
         }
+
         if (finds.isEmpty()) {
             return results;
         }
-        Map<Long, List<ItemExchangeDTO>> dbData = itemExchangeRepo.getItemExchangeDTOByCodes(context.getCompanyId(), new HashSet<>(finds)).collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
-        List<ItemDTO> miss = itemRepo.getItemDTOByCodes(context.getCompanyId(), new HashSet<>(finds)).map(
-                item -> {
-                    List<ItemExchangeDTO> exchanges = dbData.getOrDefault(item.getId(), Collections.emptyList());
-                    item.setExchanges(exchanges);
-                    return item;
-                }
-        ).toList();
+
+        Map<Long, List<ItemExchangeDTO>> exchangeByItemId =
+                itemExchangeRepo
+                        .getItemExchangeDTOByCodes(context.getCompanyId(), finds)
+                        .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
+
+        List<ItemDTO> miss = itemRepo
+                .getItemDTOByCodes(context.getCompanyId(), finds)
+                .toList();
+
+        if (miss.isEmpty()) {
+            return results;
+        }
+
+        enrichItemDTOs(context, miss, exchangeByItemId);
+
         itemClient.putCache(context, miss);
+
         results.addAll(miss);
         return results;
     }
 
+    private void enrichItemDTOs(
+            RequestContext context,
+            Collection<ItemDTO> items,
+            Map<Long, List<ItemExchangeDTO>> exchangeMap
+    ) {
+        if (items.isEmpty()) return;
+
+        Set<Long> categoryIds = items.stream()
+                .flatMap(dto -> Stream.of(dto.getGoodsTypeId(), dto.getGoodsGroupId()))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, BaseCategory> categoryMap =
+                categoryIds.isEmpty()
+                        ? Map.of()
+                        : categoryService.findByIds(context, categoryIds)
+                        .collect(Collectors.toMap(
+                                BaseCategory::getId,
+                                Function.identity()
+                        ));
+
+        items.forEach(dto -> {
+            dto.setExchanges(exchangeMap.getOrDefault(dto.getId(), Collections.emptyList()));
+
+            BaseCategory goodsType = categoryMap.get(dto.getGoodsTypeId());
+            if (goodsType != null) dto.setItemType(goodsType.getItemType());
+
+            BaseCategory goodsGroup = categoryMap.get(dto.getGoodsGroupId());
+            if (goodsGroup != null) dto.setGoodsGroupCode(goodsGroup.getCode());
+        });
+    }
 
     @Transactional
     public void syncMdItem(RequestContext context, ItemSyncRequest itemSyncRequest) {
