@@ -3,7 +3,6 @@ package com.xdp.inv.service;
 import com.xdp.inv.cache.CategoryCache;
 import com.xdp.inv.dto.request.CategoryRequest;
 import com.xdp.inv.dto.response.BaseCategory;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.MapUtils;
@@ -15,6 +14,7 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
@@ -23,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
@@ -79,11 +78,11 @@ public class CategoryService {
     public Category update(RequestContext context, Long id, CategoryRequest request) throws Exception {
         Category category = findById(context, id);
         valid(request);
-        category.updateFrom(context, request);
+        category.update(context, request);
         Category updateCategory = repo.save(category);
 
         // Cap nhap hang hoa -> Stock
-        getItemService().updateStockByGoodsType(context, category);
+        getItemService().updateStockByGoodsType(context, updateCategory);
 
         sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
         cacheService.putCache(context, BaseCategory.of(updateCategory));
@@ -172,7 +171,7 @@ public class CategoryService {
         return repo.findItemsByLevel(context.getCompanyId(), type, level);
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(readOnly = true)
     protected void sendMd(RequestContext context, Category category, String action) {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
@@ -192,14 +191,14 @@ public class CategoryService {
         }
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public void syncFromMasterData(RequestContext context, CategoryRequest categoryRequest) {
         if (categoryRequest.getId() == null) {
             categoryRequest.setId(SnowflakeId.getInstance().nextId());
         }
         Optional<Category> category = repo.findByCompanyIdAndId(context.getCompanyId(), categoryRequest.getId());
         if (category.isPresent()) {
-            category.get().updateFrom(context, categoryRequest);
+            category.get().updateSyncMD(context, categoryRequest);
         } else {
             category = Optional.of(Category.syncFromMD(context, categoryRequest));
         }
@@ -218,30 +217,30 @@ public class CategoryService {
     }
 
     @Transactional
-    public Map<String, Object> importList(RequestContext requestContext, boolean forceUpdate, String type, List<CategoryRequest> categoryRequests) throws Exception {
+    public Map<String, Object> importList(RequestContext context, boolean forceUpdate, String type, List<CategoryRequest> categoryRequests) throws Exception {
         List<Category> categories = new ArrayList<>();
         Map<String, CategoryRequest> groupByCode = categoryRequests.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(CategoryRequest::getCode, item -> item));
-        Map<String, Category> exitsList = categoryRepo.getCategoryByCodes(requestContext.getCompanyId(), type, groupByCode.keySet()).collect(Collectors.toMap(Category::getCode, ctg -> ctg));
-        Map<String, Object> errors = validate(requestContext, forceUpdate, categoryRequests, exitsList);
+        Map<String, Category> exitsList = categoryRepo.getCategoryByCodes(context.getCompanyId(), type, groupByCode.keySet()).collect(Collectors.toMap(Category::getCode, ctg -> ctg));
+        Map<String, Object> errors = validate(context, forceUpdate, categoryRequests, exitsList);
         if (errors != null && !errors.isEmpty()) {
             return Map.of("errors", errors);
         }
         if (forceUpdate) {
             if (exitsList != null) {
                 exitsList.forEach((code, categoryExits) -> {
-                    categoryExits.updateFrom(requestContext, groupByCode.get(code));
+                    categoryExits.update(context, groupByCode.get(code));
                     categories.add(categoryExits);
                     groupByCode.remove(categoryExits.getCode());
                 });
             }
         }
-        categories.addAll(Category.of(requestContext, type, groupByCode.values().stream().toList()));
+        categories.addAll(Category.of(context, type, groupByCode.values().stream().toList()));
         categoryRepo.saveAll(categories);
         // Publish events for each created/updated category
         categories.forEach(category -> {
-            sendMd(requestContext, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
+            sendMd(context, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
         });
-        cacheService.clearCompanyCache(requestContext);
+        cacheService.clearCompanyCache(context);
         return Map.of();
     }
 
