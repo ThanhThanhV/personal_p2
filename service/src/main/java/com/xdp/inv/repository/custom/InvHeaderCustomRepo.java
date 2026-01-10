@@ -2,13 +2,13 @@ package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvHeaderService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -21,10 +21,12 @@ import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
 import java.sql.*;
-import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -41,12 +43,12 @@ public class InvHeaderCustomRepo {
 
     public StringBuilder sqlInsertData() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(27, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_header( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, application, ref_type, ref_code, site_id, to_site_id, trans_code, trans_type, trans_date, \n");
         sql.append("transaction, type, period, currency, exchange_rate, exchange_effect_date, \n");
-        sql.append("document_date, expired_date, total_amount, description) \n");
+        sql.append("document_no, document_date, expired_date, total_amount, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -156,10 +158,11 @@ public class InvHeaderCustomRepo {
         preparedStatement.setObject(21, dto.getCurrency());
         preparedStatement.setObject(22, dto.getExchangeRate());
         preparedStatement.setObject(23, dto.getExchangeEffectDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(24, dto.getDocumentDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(25, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(26, dto.getTotalAmount());
-        preparedStatement.setObject(27, dto.getDescription());
+        preparedStatement.setObject(24, dto.getDocumentNo());
+        preparedStatement.setObject(25, dto.getDocumentDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(26, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(27, dto.getTotalAmount());
+        preparedStatement.setObject(28, dto.getDescription());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvHeaderDTO dto) throws SQLException {
