@@ -118,7 +118,7 @@ public class ItemController {
             @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
     ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getMapByIds(RequestContext.of(cid, uid), ids));
+            return ResponseUtils.handlerSuccess(itemService.getByIds(RequestContext.of(cid, uid), ids));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
