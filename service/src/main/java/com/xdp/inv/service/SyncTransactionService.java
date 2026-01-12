@@ -3,13 +3,16 @@ package com.xdp.inv.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.handler.sync.SyncHandler;
 import com.xdp.inv.handler.sync.SyncHandlerFactory;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.LogSyncData;
+import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LogSyncDataRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import io.vertx.core.json.JsonObject;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +34,7 @@ import static com.xdp.inv.utils.ValidateUtils.addMessage;
 public class SyncTransactionService {
 
     final SyncHandlerFactory handlerFactory;
+    final InvHeaderRepo invHeaderRepo;
     final LogSyncDataRepo logSyncDataRepo;
     final ObjectMapper objectMapper;
 
@@ -60,6 +64,50 @@ public class SyncTransactionService {
                 }
             }
 
+        } catch (Exception e) {
+            hasError = true;
+            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            log.setMessageError(e.getMessage());
+            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+
+            // Add thong tin loi
+            addMessage(result, e.getMessage());
+        } finally {
+            Date end = new Date();
+            log.setEndDate(end);
+            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            log.setModifiedDate(end);
+            log.setUpdateBy(context.getRequester());
+
+            if (!hasError) {
+                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            }
+
+            logSyncDataRepo.save(log);
+        }
+        return result;
+    }
+
+    public Object processSyncErpGL(EventRequest<Map<String, Object>> record) {
+        RequestContext context = RequestContext.of(record.getCompanyId(), "system");
+        JsonObject payload = new JsonObject(record.getPayload());
+
+        String invHeaderCode = payload.getString("invHeaderCode");
+        String erpGLCode = payload.getString("erpGLCode");
+
+        Date start = new Date();
+        String method = String.format("SyncTransactionService ---> processSyncErpGL() ---> InvHeaderCode: %s, ErpGLCode: %s", invHeaderCode, erpGLCode);
+        LogSyncData log = LogSyncData.of(context, invHeaderCode, method, "SYNC_ERP_GL", ApplicationConstants.LogSyncDataStatus.INIT.name());
+
+        Map<String, Object> result = new HashMap<>();
+        boolean hasError = false;
+        try {
+            InvHeader invHeader = invHeaderRepo.findByCompanyIdAndCode(context.getCompanyId(), invHeaderCode)
+                    .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
+
+            invHeader.setInvoiceNo(erpGLCode);
+            invHeaderRepo.save(invHeader);
         } catch (Exception e) {
             hasError = true;
             log.setStatus(ApplicationConstants.STATUS_INACTIVE);

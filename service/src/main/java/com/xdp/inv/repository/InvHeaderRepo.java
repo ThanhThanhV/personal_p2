@@ -25,7 +25,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Optional<InvHeader> findByCompanyIdAndId(Long cid, Long id);
 
-    List<InvHeader> findByCompanyIdAndCode(Long cid, String code);
+    Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);
+
+    boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
@@ -116,7 +118,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                         AND wa.workflowProcessInstanceId = ih.processInstanceId
                                         AND wt.responsibleId = :uid)
                        )
-            
+                        
                 )
             ORDER BY ih.createDate DESC
             """)
@@ -221,7 +223,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                         AND wa.workflowProcessInstanceId = ih.processInstanceId
                                         AND wt.responsibleId = :uid)
                        )
-            
+                        
                 )
             ORDER BY ih.documentDate DESC
             """)
@@ -288,7 +290,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                         AND wa.workflowProcessInstanceId = ih.processInstanceId
                                         AND wt.responsibleId = :uid)
                        )
-            
+                        
                 )
                 AND ih.transaction IN (:transactions)
             """)
