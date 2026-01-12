@@ -316,7 +316,7 @@ public class LotService {
             lotHistories.add(history);
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
-            InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());
+            InvHeader invHeader = invHeaderService.findById(context, lotTarget.getInvHeaderId());
             if (ObjectUtils.isEmpty(invHeader)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_found);
             }

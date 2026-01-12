@@ -616,7 +616,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_required_site_id("8011", "inv_header.validate.required.site_id", "inv_header.validate.required.site_id"),
         inv_header_validate_required_warehouse_id("8012", "inv_header.validate.required.warehouse_id", "inv_header.validate.required.warehouse_id"),
         inv_header_validate_required_inv_header_id("8013", "inv_header.validate.required.inv_header_id", "inv_header.validate.required.inv_header_id"),
-        inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found.transaction"),
+        inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found"),
         inv_header_validate_not_found_transaction("8101", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
         inv_header_validate_not_found_transaction_type("8102", "inv_header.validate.not_found.transaction_type", "inv_header.validate.not_found.transaction_type"),
         inv_header_validate_not_found_trans_code("8103", "inv_header.validate.not_found.trans_code", "inv_header.validate.not_found.trans_code"),
