@@ -135,6 +135,7 @@ nspace:
       inventory:
         po: 'scm-inv-service-sync-po'
         so: 'scm-inv-service-sync-so'
+        gl: 'scm-inv-service-sync-gl'
         invoice: 'scm-inv-service-sync-invoice'
 
   error:

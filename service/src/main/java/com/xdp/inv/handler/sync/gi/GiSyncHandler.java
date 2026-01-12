@@ -40,10 +40,6 @@ public class GiSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
-            headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
-        }
-
         Set<Long> siteIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -62,9 +58,21 @@ public class GiSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            siteIds.add(transaction.getSiteId());
-            itemIds.add(transaction.getItemId());
-            warehouseIds.add(transaction.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+                siteIds.add(transaction.getSiteId());
+            }
+            if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
+                itemIds.add(transaction.getItemId());
+            }
+            if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+                warehouseIds.add(transaction.getWarehouseId());
+            }
+        }
+
+        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
+            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
+            headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
