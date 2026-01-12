@@ -240,7 +240,8 @@ public class ApplicationConstants extends Constants {
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
         GI_RET("GI-RET"),
-        GI_DO("SO-02");
+        GI_DO("SO-02"),
+        GI_DO_RET("SO-03");
 
         private final String value;
 

@@ -20,12 +20,13 @@ import java.util.*;
 
 @Slf4j
 @Component
-public class GrPoSyncHandler extends BaseSyncHandler {
+public class GrSyncHandler extends BaseSyncHandler {
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
         // GR_PO nhap hang ben PO
-        return List.of(TransactionType.GR_PO);
+        // GI_DO_RET tra lai hang nhap kho cua don ban hang
+        return List.of(TransactionType.GR_PO, TransactionType.GI_DO_RET);
     }
 
     @Override
