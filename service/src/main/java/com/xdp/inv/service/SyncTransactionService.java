@@ -44,7 +44,7 @@ public class SyncTransactionService {
 
         // Xu ly luu log
         Date start = new Date();
-        String method = "SyncTransactionService ---> processSync() ---> Type: " + type;
+        String method = "SyncTransactionService ---> processSync() ---> Type: " + type.getValue();
         LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
 
         Map<String, Object> result = new HashMap<>();
