@@ -45,6 +45,11 @@ public class GrSyncHandler extends BaseSyncHandler {
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
+
+            if (Objects.equals("ODOO", transaction.getTransaction())) {
+                transaction.setTransaction(TransactionType.GR.getValue());
+            }
+
             invTransactionDTOs.add(transaction);
 
             itemIds.add(transaction.getItemId());

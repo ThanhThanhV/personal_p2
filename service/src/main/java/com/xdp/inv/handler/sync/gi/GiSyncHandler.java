@@ -56,6 +56,11 @@ public class GiSyncHandler extends BaseSyncHandler {
             }
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
+
+            if (Objects.equals("ODOO", transaction.getTransaction())) {
+                transaction.setTransaction(TransactionType.GI.getValue());
+            }
+
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
