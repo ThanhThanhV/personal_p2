@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.sync;
 
-import com.xdp.inv.handler.sync.gr.GrPoSyncHandler;
+import com.xdp.inv.handler.sync.gr.GrSyncHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -213,7 +213,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GrPoSyncHandler.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.calculate() ---> Catch: {}", GrSyncHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
