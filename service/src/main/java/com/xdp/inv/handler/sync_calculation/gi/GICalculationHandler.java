@@ -297,7 +297,9 @@ public class GICalculationHandler
         // Neu nguon la app scm_po_service thi check theo kieu khac
         boolean checkApp = false;
         if (ObjectUtils.isNotEmpty(header.getApplication())) {
-            ApplicationConstants.Application app = ApplicationConstants.Application.fromValue(header.getApplication());
+            ApplicationConstants.Application app =
+                    ApplicationConstants.Application.fromValue(header.getApplication());
+
             checkApp = app == ApplicationConstants.Application.scm_po_service;
         }
 
