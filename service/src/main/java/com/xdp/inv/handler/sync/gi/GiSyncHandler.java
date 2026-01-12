@@ -40,6 +40,10 @@ public class GiSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
+        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
+        }
+
         Set<Long> siteIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
@@ -56,11 +60,6 @@ public class GiSyncHandler extends BaseSyncHandler {
             }
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
-
-            if (Objects.equals("ODOO", transaction.getTransaction())) {
-                transaction.setTransaction(TransactionType.GI.getValue());
-            }
-
             invTransactionDTOs.add(transaction);
 
             siteIds.add(transaction.getSiteId());
