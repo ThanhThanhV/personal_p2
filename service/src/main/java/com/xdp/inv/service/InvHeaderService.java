@@ -110,8 +110,8 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderDTO dto) {
         if (StringUtils.isNotEmpty(dto.getCode())) {
-            List<InvHeader> existingHeaders = repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode());
-            if (!existingHeaders.isEmpty()) {
+            boolean exists = repo.existsAllByCompanyIdAndCode(context.getCompanyId(), dto.getCode());
+            if (exists) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_code_exists);
             }
         }

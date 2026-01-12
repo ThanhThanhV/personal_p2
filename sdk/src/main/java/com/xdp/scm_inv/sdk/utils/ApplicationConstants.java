@@ -428,7 +428,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum EventHandler {
-        GrHeader, DoHeader, PurchaseAllocation
+        ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }
 
     @Getter
