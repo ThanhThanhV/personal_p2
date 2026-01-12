@@ -227,6 +227,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum TransactionType {
+        ODOO("ODOO"),
         LOT("LOT"),
         GI("GI"),
         GR("GR"),

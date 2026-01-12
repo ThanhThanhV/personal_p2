@@ -36,6 +36,10 @@ public class GrSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
+        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
+        }
+
         Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -45,11 +49,6 @@ public class GrSyncHandler extends BaseSyncHandler {
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
 
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
-
-            if (Objects.equals("ODOO", transaction.getTransaction())) {
-                transaction.setTransaction(TransactionType.GR.getValue());
-            }
-
             invTransactionDTOs.add(transaction);
 
             itemIds.add(transaction.getItemId());
