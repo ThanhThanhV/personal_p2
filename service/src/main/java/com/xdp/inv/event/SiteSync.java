@@ -4,10 +4,12 @@ import com.xdp.inv.service.SiteService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import io.vertx.core.json.JsonObject;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+@Slf4j
 @Component
 public class SiteSync implements MDSync {
 
@@ -31,6 +33,8 @@ public class SiteSync implements MDSync {
         RequestContext context = RequestContext.of(cid, uid);
 
         SiteDTO siteDTO = data.mapTo(SiteDTO.class);
+
+        log.info("---> SiteSync.process() ---> With Site ID: {}", siteDTO.getId());
 
         siteService.syncFromMasterData(context, siteDTO);
     }
