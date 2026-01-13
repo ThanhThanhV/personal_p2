@@ -57,7 +57,7 @@ public class WarehouseClient extends AnnotationCacheService<Long, WarehouseDTO> 
         Set<String> stringKeys = (Set<String>) keys;
 
         return switch (indexName) {
-            case "code" -> sharedWarehouseAPI.getByCodes(context, stringKeys);
+            case "code" -> sharedWarehouseAPI.findByCodes(context, stringKeys);
             default -> throw new IllegalArgumentException("---> Unknown index: " + indexName);
         };
     }

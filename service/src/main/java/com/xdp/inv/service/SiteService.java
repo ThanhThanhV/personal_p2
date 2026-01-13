@@ -171,6 +171,11 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
     }
