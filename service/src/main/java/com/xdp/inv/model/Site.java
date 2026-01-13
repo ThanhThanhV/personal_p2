@@ -1,12 +1,12 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -51,7 +51,6 @@ public class Site extends PersistableEntity<Long> {
     @Column(columnDefinition = "jsonb")
     private Map<String, List<String>> involves;
 
-
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -70,7 +69,36 @@ public class Site extends PersistableEntity<Long> {
                 .build();
     }
 
+    public static Site syncFromMD(RequestContext context, SiteDTO dto) {
+        return Site.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .code(dto.getCode())
+                .name(dto.getName())
+                .address(dto.getAddress())
+                .config(dto.getConfig())
+                .description(dto.getDescription())
+                .involves(dto.getInvolves())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .build();
+    }
+
     public void update(RequestContext context, SiteDTO dto) {
+        this.setName(dto.getName());
+        this.setAddress(dto.getAddress());
+        this.setConfig(dto.getConfig());
+        this.setInvolves(dto.getInvolves());
+        this.setDescription(dto.getDescription());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+        this.setStatus(Optional.ofNullable(dto.getStatus()).orElse(Constants.ENTITY_INACTIVE));
+    }
+
+    public void updateSyncMD(RequestContext context, SiteDTO dto) {
         this.setName(dto.getName());
         this.setAddress(dto.getAddress());
         this.setConfig(dto.getConfig());
