@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -60,4 +61,8 @@ public class SharedItemAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<ItemDTO> getByBase(RequestContext context, Map<String,Object> params) {
+        String url = UriComponentsBuilder.fromHttpUrl(this.scmInvServiceURL).path("/item/list-base").toUriString();
+        return exchange(url, HttpMethod.POST, params, createHeader(context), new ParameterizedTypeReference<>() {}, false);
+    }
 }
