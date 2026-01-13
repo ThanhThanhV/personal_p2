@@ -171,6 +171,11 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
     }
@@ -225,6 +230,9 @@ public class SiteService {
             site = Optional.of(Site.syncFromMD(context, siteDTO));
         }
         repo.save(site.get());
+
+        // Put vao cache
+        siteClient.putCache(context, List.of(site.get().toDTO()));
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {

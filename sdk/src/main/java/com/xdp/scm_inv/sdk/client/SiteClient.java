@@ -57,7 +57,7 @@ public class SiteClient extends AnnotationCacheService<Long, SiteDTO> {
         Set<String> stringKeys = (Set<String>) keys;
 
         return switch (indexName) {
-            case "code" -> sharedSiteAPI.getByCodes(context, stringKeys);
+            case "code" -> sharedSiteAPI.findByCodes(context, stringKeys);
             default -> throw new IllegalArgumentException("---> Unknown index: " + indexName);
         };
     }

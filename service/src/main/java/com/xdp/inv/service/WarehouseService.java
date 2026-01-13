@@ -4,7 +4,6 @@ import com.xdp.inv.cache.WarehouseCacheService;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
@@ -18,6 +17,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -272,6 +272,11 @@ public class WarehouseService {
         warehouseClient.putCache(context, missDTOs);
         results.addAll(missDTOs);
         return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
     }
 
     @Transactional(readOnly = true)
