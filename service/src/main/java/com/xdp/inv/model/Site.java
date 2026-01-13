@@ -115,4 +115,22 @@ public class Site extends PersistableEntity<Long> {
         this.setUpdateBy(context.getRequester());
     }
 
+    public SiteDTO toDTO() {
+        return SiteDTO.builder()
+                .id(id)
+                .code(code)
+                .name(name)
+                .address(address)
+                .config(config)
+                .description(description)
+                .involves(involves)
+                .companyId(getCompanyId())
+                .createBy(getCreateBy())
+                .updateBy(getUpdateBy())
+                .createDate(getCreateDate())
+                .modifiedDate(getModifiedDate())
+                .status(getStatus())
+                .build();
+    }
+
 }

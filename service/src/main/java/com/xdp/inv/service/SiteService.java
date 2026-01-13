@@ -230,6 +230,9 @@ public class SiteService {
             site = Optional.of(Site.syncFromMD(context, siteDTO));
         }
         repo.save(site.get());
+
+        // Put vao cache
+        siteClient.putCache(context, List.of(site.get().toDTO()));
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {
