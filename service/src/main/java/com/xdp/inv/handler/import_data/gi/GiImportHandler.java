@@ -80,7 +80,10 @@ public class GiImportHandler extends AbstractImportHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
 
         // Build du lieu tai khoan
-        invAccountingService.buildInvAccounting(context, header, transaction, itemDTO, transCoaDTO, response.getInvAccountingDTOs());
+        invAccountingService.buildInvAccounting(
+                context, header, transaction, itemDTO,
+                transCoaDTO, response.getInvAccountingDTOs(), errors
+        );
     }
 
     @Override

@@ -631,6 +631,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
         inv_header_validate_max_length_invoice_no("8400", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
+        // Inv Transaction
+        inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         // Warehouse
         warehouse_validate_not_found("8300", "warehouse.validate.not_found", "warehouse.validate.not_found"),
         //
