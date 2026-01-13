@@ -317,4 +317,16 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/list-base")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getListBase(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody Map<String, Object> payload) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getListBaseItem(RequestContext.of(companyId, requester), payload));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 }

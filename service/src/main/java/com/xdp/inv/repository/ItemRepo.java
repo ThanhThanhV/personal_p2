@@ -366,4 +366,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             @Param("keyword") String keyword
     );
 
+    @Query(value = "select new com.xdp.scm_inv.sdk.dto.ItemDTO(i.id,i.code,i.name,c.code) " +
+            "from Item i " +
+            "LEFT JOIN Category c on i.goodsGroupId = c.id " +
+            "where i.companyId = :cid")
+    List<ItemDTO> getListBaseItem(@Param("cid")Long cid);
 }

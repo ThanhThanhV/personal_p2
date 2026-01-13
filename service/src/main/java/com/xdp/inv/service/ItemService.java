@@ -906,4 +906,8 @@ public class ItemService {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 
+
+    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String,Object> params) {
+        return itemRepo.getListBaseItem(context.getCompanyId());
+    }
 }
