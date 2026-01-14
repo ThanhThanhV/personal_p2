@@ -1,0 +1,154 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.ItemWarehouseHistory;
+import com.xdp.inv.model.WarehouseSummary;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.ItemWarehouseHistoryRepo;
+import com.xdp.inv.repository.WarehouseSummaryRepo;
+import com.xdp.lib.utils.CompareUtil;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class WarehouseSummaryService {
+    private final WarehouseSummaryRepo repo;
+    private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
+    private final InvHeaderRepo invHeaderRepo;
+
+    private static final String INCREASE = "INCREASE";
+    private static final String DECREASE = "DECREASE";
+    private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("MM-yyyy");
+
+    @Transactional
+    public void summaryWarehouse(Long companyId, List<Long> historyIds) {
+        List<ItemWarehouseHistory> histories = itemWarehouseHistoryRepo.findByCompanyIdAndIdIn(companyId, historyIds);
+        if (histories.isEmpty()) return;
+        processSummary(companyId, histories);
+    }
+
+    @Transactional
+    public void mirageDataByHistory(Long companyId) {
+        List<ItemWarehouseHistory> histories = itemWarehouseHistoryRepo.findByCompanyId(companyId);
+        if (histories.isEmpty()) return;
+
+        processSummary(companyId, histories);
+    }
+
+
+    private void processSummary(Long companyId, List<ItemWarehouseHistory> histories) {
+        Set<Long> headerIds = histories.stream().map(ItemWarehouseHistory::getInvHeaderId).collect(Collectors.toSet());
+        List<InvHeader> headers = invHeaderRepo.findByCompanyIdAndIdIn(companyId, headerIds)
+                .sorted(Comparator.comparing(InvHeader::getTransDate))
+                .toList();
+
+        if (headers.isEmpty()) return;
+
+        Map<Long, String> headerMonthMap = headers.stream().collect(Collectors.toMap(InvHeader::getId,
+                h -> DateUtils.format(h.getTransDate(), "MM-yyyy")));
+
+        List<String> months = headerMonthMap.values().stream().distinct().sorted(Comparator.comparing(
+                m -> YearMonth.parse(m, MONTH_FORMAT))).toList();
+
+        Map<String, List<ItemWarehouseHistory>> historiesByKey = histories.stream().collect(Collectors.groupingBy(this::buildKey));
+
+        Set<Long> siteIds = histories.stream().map(ItemWarehouseHistory::getSiteId).collect(Collectors.toSet());
+        Set<Long> warehouseIds = histories.stream().map(ItemWarehouseHistory::getWarehouseId).collect(Collectors.toSet());
+        Set<Long> itemIds = histories.stream().map(ItemWarehouseHistory::getItemId).collect(Collectors.toSet());
+
+        List<WarehouseSummary> existing = repo.getByIn(companyId, siteIds, warehouseIds, itemIds, months);
+
+        Map<String, WarehouseSummary> summaryIndex = existing.stream().collect(Collectors.toMap(
+                        s -> buildKey(s.getSiteId(), s.getWarehouseId(), s.getItemId(), s.getMonth()),
+                        s -> s));
+
+        List<WarehouseSummary> toSave = new ArrayList<>();
+
+        for (String month : months) {
+            String prevMonth = previousMonth(month);
+            for (Map.Entry<String, List<ItemWarehouseHistory>> entry : historiesByKey.entrySet()) {
+                String keyPrefix = entry.getKey();
+
+                List<ItemWarehouseHistory> historiesOfMonth = entry.getValue().stream().filter(h -> CompareUtil.compare(
+                                        headerMonthMap.get(h.getInvHeaderId()), month)).toList();
+
+                WarehouseSummary prevSummary = summaryIndex.get(keyPrefix + "-" + prevMonth);
+                WarehouseSummary summary = summaryIndex.get(keyPrefix + "-" + month);
+
+                if (historiesOfMonth.isEmpty()) {
+                    if (prevSummary == null) continue;
+                    if (summary == null) {
+                        summary = createFromPrev(companyId, prevSummary, month);
+                    }
+
+                    toSave.add(summary);
+                    summaryIndex.put(keyPrefix + "-" + month, summary);
+                    continue;
+                }
+
+                ItemWarehouseHistory first = historiesOfMonth.getFirst();
+
+                if (summary == null) {
+                    summary = WarehouseSummary.of(companyId, first.getSiteId(), first.getWarehouseId(), first.getItemId(), first.getUnit(), 0D, month);
+                }
+
+                double opening = prevSummary != null ? prevSummary.getQuantity() : 0D;
+                summary.setInitialQuantity(opening);
+                summary.setQuantity(opening);
+
+                double in = 0D, out = 0D;
+
+                for (ItemWarehouseHistory h : historiesOfMonth) {
+                    if (CompareUtil.compare(h.getCommand(), INCREASE)) {
+                        in += h.getQuantity();
+                    } else if (CompareUtil.compare(h.getCommand(), DECREASE)) {
+                        out += h.getQuantity();
+                    }
+                }
+
+                summary.setImportQuantity(in);
+                summary.setExportQuantity(out);
+                summary.setQuantity(opening + in - out);
+
+                toSave.add(summary);
+                summaryIndex.put(keyPrefix + "-" + month, summary);
+            }
+        }
+
+        if (!toSave.isEmpty()) {
+            repo.saveAll(toSave);
+        }
+    }
+
+
+    private WarehouseSummary createFromPrev(Long companyId, WarehouseSummary prev, String month) {
+        WarehouseSummary s = WarehouseSummary.of(companyId, prev.getSiteId(), prev.getWarehouseId(), prev.getItemId(), prev.getUnit(),
+                prev.getQuantity(), month);
+        s.setInitialQuantity(prev.getQuantity());
+        s.setImportQuantity(0D);
+        s.setExportQuantity(0D);
+        return s;
+    }
+
+    private String buildKey(ItemWarehouseHistory h) {
+        return h.getSiteId() + "-" + h.getWarehouseId() + "-" + h.getItemId();
+    }
+
+    private String buildKey(Long siteId, Long warehouseId, Long itemId, String month) {
+        return siteId + "-" + warehouseId + "-" + itemId + "-" + month;
+    }
+
+    private String previousMonth(String month) {
+        return YearMonth.parse(month, MONTH_FORMAT)
+                .minusMonths(1)
+                .format(MONTH_FORMAT);
+    }
+}
