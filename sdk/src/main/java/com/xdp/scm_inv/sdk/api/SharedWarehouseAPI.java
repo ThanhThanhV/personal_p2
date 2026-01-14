@@ -50,6 +50,16 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/warehouse/find-by-codes")
+                .toUriString();
+        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
     public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)

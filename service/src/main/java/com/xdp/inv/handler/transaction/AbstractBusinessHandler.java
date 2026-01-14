@@ -92,8 +92,9 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             try {
                 validateCommon(header, record, showError, refResponse, infoMessages);
                 processRecord(context, header, record, refResponse, showError, infoMessages);
-            } catch (BusinessException ex) {
-                handleInfoMessages(showError, infoMessages, record.getId(), "exception", ApplicationConstants.ValidationCode.data_save_error);
+            } catch (BusinessException e) {
+                throw new BusinessException(e.getMessage());
+                // handleInfoMessages(showError, infoMessages, record.getId(), "exception", ApplicationConstants.ValidationCode.data_save_error);
             }
         }
     }

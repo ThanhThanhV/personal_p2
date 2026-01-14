@@ -8,7 +8,6 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.SiteService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
@@ -16,8 +15,10 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -89,6 +90,11 @@ public class IntegrationService {
     public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
+
+            if (ObjectUtils.isEmpty(invHeaderDTO.getSiteId())) {
+                log.error("---> IntegrationService.syncErpGL() ---> (I) ---> Not Found SiteID by HeaderID: {}", invHeaderDTO.getId());
+                return;
+            }
 
             boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteId());
             if (!hasPrice) {

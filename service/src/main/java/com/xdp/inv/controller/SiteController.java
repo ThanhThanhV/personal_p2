@@ -140,6 +140,21 @@ public class SiteController {
         }
     }
 
+    @PostMapping("find-by-codes")
+    @Operation(summary = "Find item by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.findByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all sites with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

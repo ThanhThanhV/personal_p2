@@ -1,15 +1,15 @@
 package com.xdp.inv.handler.sync.gi;
 
-import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
@@ -58,9 +58,21 @@ public class GiSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            siteIds.add(transaction.getSiteId());
-            itemIds.add(transaction.getItemId());
-            warehouseIds.add(transaction.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+                siteIds.add(transaction.getSiteId());
+            }
+            if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
+                itemIds.add(transaction.getItemId());
+            }
+            if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+                warehouseIds.add(transaction.getWarehouseId());
+            }
+        }
+
+        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
+            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
+            headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
@@ -75,7 +87,13 @@ public class GiSyncHandler extends BaseSyncHandler {
                 ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds)
                 : new HashMap<>();
 
-        List<LotMasterDTO> lotMasterDTOs = lotService.getLotMasterListByRefIds(context, refIds);
+        ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
+        List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
+            case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
+            case GI_DO -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+            default -> Collections.emptyList();
+        };
+
         Map<Long, LotTransactionDTO> lotTransactionDTOByMap = new HashMap<>();
 
         // Lay thong tin tai khoan tu ERP

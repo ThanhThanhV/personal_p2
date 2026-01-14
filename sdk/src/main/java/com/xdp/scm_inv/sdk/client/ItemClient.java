@@ -49,7 +49,7 @@ public class ItemClient extends AnnotationCacheService<Long, ItemDTO> {
         @SuppressWarnings("unchecked")
         Set<String> stringKeys = (Set<String>) keys;
         return switch (indexName) {
-            case "code" -> sharedItemAPI.getByCodes(context, stringKeys);
+            case "code" -> sharedItemAPI.findByCodes(context, stringKeys);
             default -> throw new IllegalArgumentException("Unknown index: " + indexName);
         };
     }

@@ -1,7 +1,6 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.BaseResponse;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.Involve;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.SiteRepo;
@@ -11,9 +10,11 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -170,6 +171,11 @@ public class SiteService {
     }
 
     @Transactional(readOnly = true)
+    public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return repo.getByCodes(context.getCompanyId(), new HashSet<>(codes)).toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
         return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
     }
@@ -210,6 +216,23 @@ public class SiteService {
                 .filter(Objects::nonNull)
                 .map(Object::toString)
                 .anyMatch(type::equals);
+    }
+
+    @Transactional
+    public void syncFromMasterData(RequestContext context, SiteDTO siteDTO) {
+        if (siteDTO.getId() == null) {
+            siteDTO.setId(SnowflakeId.getInstance().nextId());
+        }
+        Optional<Site> site = repo.findByCompanyIdAndId(context.getCompanyId(), siteDTO.getId());
+        if (site.isPresent()) {
+            site.get().updateSyncMD(context, siteDTO);
+        } else {
+            site = Optional.of(Site.syncFromMD(context, siteDTO));
+        }
+        repo.save(site.get());
+
+        // Put vao cache
+        siteClient.putCache(context, List.of(site.get().toDTO()));
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {

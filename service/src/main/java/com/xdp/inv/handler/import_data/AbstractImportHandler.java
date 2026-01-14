@@ -9,6 +9,7 @@ import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
+import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
@@ -66,6 +67,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected InvAccountingCustomRepo invAccountingCustomRepo;
+
+    @Autowired
+    protected LotTransactionCustomRepo lotTransactionCustomRepo;
 
     @Autowired
     protected InvHeaderService invHeaderService;
@@ -642,8 +646,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
         invHeaderRepo.updateTotalAmount(context.getCompanyId(), response.getHeaderIds());
     }
 
-    protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
-        log.info("---> AbstractImportHandler.saveBatchOtherAll() ---> Init...");
-    }
+    protected abstract void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response);
 
 }

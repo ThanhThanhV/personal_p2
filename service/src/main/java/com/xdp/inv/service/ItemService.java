@@ -243,6 +243,13 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public List<ItemDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return itemRepo
+                .getItemDTOByCodes(context.getCompanyId(), codes)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
         if (codes == null || codes.isEmpty()) {
@@ -906,4 +913,8 @@ public class ItemService {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 
+
+    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String,Object> params) {
+        return itemRepo.getListBaseItem(context.getCompanyId());
+    }
 }

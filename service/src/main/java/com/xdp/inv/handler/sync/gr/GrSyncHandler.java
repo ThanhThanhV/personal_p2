@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,12 +21,13 @@ import java.util.*;
 
 @Slf4j
 @Component
-public class GrPoSyncHandler extends BaseSyncHandler {
+public class GrSyncHandler extends BaseSyncHandler {
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
         // GR_PO nhap hang ben PO
-        return List.of(TransactionType.GR_PO);
+        // GI_DO_RET tra lai hang nhap kho cua don ban hang
+        return List.of(TransactionType.GR_PO, TransactionType.GI_DO_RET);
     }
 
     @Override
@@ -35,6 +37,7 @@ public class GrPoSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
+        Set<Long> siteIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -46,7 +49,18 @@ public class GrPoSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            itemIds.add(transaction.getItemId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+                siteIds.add(transaction.getSiteId());
+            }
+            if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
+                itemIds.add(transaction.getItemId());
+            }
+        }
+
+        if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
+            headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
+            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
+            headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc

@@ -42,6 +42,7 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum Application {
         scm_po_service("scm-po-service"),
+        scm_so_service("scm-so-service"),
         scm_invoice_service("scm-invoice-service");
 
         private final String value;
@@ -227,6 +228,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum TransactionType {
+        ODOO("ODOO"),
         LOT("LOT"),
         GI("GI"),
         GR("GR"),
@@ -240,7 +242,8 @@ public class ApplicationConstants extends Constants {
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
         GI_RET("GI-RET"),
-        GI_DO("SO-02");
+        GI_DO("SO-02"),
+        GI_DO_RET("SO-03");
 
         private final String value;
 
@@ -426,7 +429,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum EventHandler {
-        GrHeader, DoHeader, PurchaseAllocation
+        ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }
 
     @Getter
@@ -615,7 +618,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_required_site_id("8011", "inv_header.validate.required.site_id", "inv_header.validate.required.site_id"),
         inv_header_validate_required_warehouse_id("8012", "inv_header.validate.required.warehouse_id", "inv_header.validate.required.warehouse_id"),
         inv_header_validate_required_inv_header_id("8013", "inv_header.validate.required.inv_header_id", "inv_header.validate.required.inv_header_id"),
-        inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found.transaction"),
+        inv_header_validate_not_found("8100", "inv_header.validate.not_found", "inv_header.validate.not_found"),
         inv_header_validate_not_found_transaction("8101", "inv_header.validate.not_found.transaction", "inv_header.validate.not_found.transaction"),
         inv_header_validate_not_found_transaction_type("8102", "inv_header.validate.not_found.transaction_type", "inv_header.validate.not_found.transaction_type"),
         inv_header_validate_not_found_trans_code("8103", "inv_header.validate.not_found.trans_code", "inv_header.validate.not_found.trans_code"),
@@ -628,6 +631,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
         inv_header_validate_max_length_invoice_no("8400", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
+        // Inv Transaction
+        inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         // Warehouse
         warehouse_validate_not_found("8300", "warehouse.validate.not_found", "warehouse.validate.not_found"),
         //
