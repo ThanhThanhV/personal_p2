@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.sql.Connection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -89,6 +90,11 @@ public class GrImportHandler extends AbstractImportHandler {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
             response.setWarehouseDTOMap(new ConcurrentHashMap<>(warehouseDTOMap));
         }
+    }
+
+    @Override
+    protected void saveBatchOtherAll(Connection connection, RequestContext context, RefTransactionResponse response) {
+        log.info("---> GrImportHandler.saveBatchOtherAll() ---> Init...");
     }
 
 }
