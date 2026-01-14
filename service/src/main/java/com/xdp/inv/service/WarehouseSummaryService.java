@@ -147,8 +147,6 @@ public class WarehouseSummaryService {
     }
 
     private String previousMonth(String month) {
-        return YearMonth.parse(month, MONTH_FORMAT)
-                .minusMonths(1)
-                .format(MONTH_FORMAT);
+        return YearMonth.parse(month, MONTH_FORMAT).minusMonths(1).format(MONTH_FORMAT);
     }
 }
