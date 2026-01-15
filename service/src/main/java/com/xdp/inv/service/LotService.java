@@ -255,13 +255,15 @@ public class LotService {
         Long targetId = request.getTarget();
 
         Map<Long, TransferItem> sourceMapping = request.getSources().stream()
-                .filter(item -> !Objects.equals(item.getId(), targetId))
                 .collect(Collectors.toMap(TransferItem::getId, Function.identity()));
 
         // Lay danh sach cac lo can dieu chuyen (Map du lieu kha dung cu)
         List<LotMaster> lotSources = lotMasterRepo.getAllLotBy(context.getCompanyId(), sourceMapping.keySet())
                 .peek(item -> item.setOldAvailable(item.getAvailable()))
                 .collect(Collectors.toList());
+
+        // Validate thong tin lot
+        validateLotsCompatibility(lotSources);
 
         // Lay du lieu Header
         Set<Long> headerIds = lotSources.stream().map(LotMaster::getInvHeaderId).filter(ObjectUtils::isNotEmpty).collect(Collectors.toSet());
@@ -272,22 +274,24 @@ public class LotService {
                 .findByIds(context, headerIds)
                 .collect(Collectors.toMap(InvHeader::getId, Function.identity()));
 
-        // Validate thong tin lot
-        validateLotsCompatibility(lotSources);
+        List<LotMaster> processLotSource = lotSources
+                .stream()
+                .filter(lot -> !Objects.equals(lot.getId(), targetId))
+                .toList();
 
         // Cap nhap hoac tao moi Lot
-        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), lotSources);
+        LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), processLotSource);
         codes.add(lotTarget.getItemCode());
 
         // Tao giao dich dieu chuyen
-        lotSources.forEach(lotSource -> {
+        processLotSource.forEach(lotSource -> {
             TransferItem transferItem = sourceMapping.get(lotSource.getId());
             // Tinh toan So luong transfer dua tren type (UNIT hoac PERCENT)
             double transferQuantity = calculateTransferQuantity(lotSource, transferItem).doubleValue();
             if (lotSource.getAvailable() < transferQuantity) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity_transfer);
             }
-            Double newUnitCost = calculateTransferUnitCost(lotSources, sourceMapping, request.getPriceMethod());
+            Double newUnitCost = calculateTransferUnitCost(processLotSource, sourceMapping, request.getPriceMethod());
             if (newUnitCost == null) {
                 newUnitCost = lotSource.getUnitCost();
             }
@@ -316,7 +320,11 @@ public class LotService {
             lotHistories.add(history);
         } else {
             // Xu ly tao Lich su lo dich khi la cap nhap chuyen so luong tang len
-            InvHeader invHeader = invHeaderService.findById(context, lotTarget.getInvHeaderId());
+            InvHeader invHeader = headerByMap.get(lotTarget.getInvHeaderId());
+            if (ObjectUtils.isEmpty(invHeader)) {
+                invHeader = invHeaderService.findById(context, lotTarget.getInvHeaderId());
+            }
+
             if (ObjectUtils.isEmpty(invHeader)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_found);
             }
@@ -326,7 +334,7 @@ public class LotService {
         }
 
         lotMasterRepo.save(lotTarget);
-        lotMasterRepo.saveAll(lotSources);
+        lotMasterRepo.saveAll(processLotSource);
         // Lưu các LotDetail đã tạo trước đó
         lotHistoryRepo.saveAll(lotHistories);
     }
