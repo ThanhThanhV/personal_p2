@@ -1397,6 +1397,16 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    public List<LotMasterDTO> getLotMasterListByRefHeaderCodes(RequestContext context, Set<String> refHeaderCodes) {
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefHeaderCodes(context.getCompanyId(), refHeaderCodes)) {
+            return stream.toList();
+        } catch (Exception e) {
+            log.error("---> Error fetching LotMasterDTO list for refHeaderCodes={}", refHeaderCodes, e);
+            return Collections.emptyList();
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, LotMasterDTO> getLotMasterMapByRefIds(RequestContext context, Set<Long> refIds) {
         try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterByRefIds(context.getCompanyId(), refIds)) {
             return stream.collect(Collectors.toMap(
