@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gi;
 
+import com.xdp.inv.handler.ref_usage.RefUsageSoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -13,10 +14,12 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +40,9 @@ import java.util.*;
 public class GICalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private RefUsageSoProcessor refUsageSoProcessor;
 
     @Override
     public String getType() {
@@ -395,6 +401,40 @@ public class GICalculationHandler
         result.setLotTransactions(lotTransactions);
     }
 
+    private void processQuantityGIDO(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<InvTransactionDTO> DTOs
+    ) {
+        processRefUsage(
+                context,
+                headerDTO,
+                DTOs,
+                ApplicationConstants.Application.scm_so_service,
+                this::validRefUsage,
+                this::buildGIDORefUsage,
+                refUsageSoProcessor,
+                false
+        );
+    }
+
+    private RefUsageSoDTO buildGIDORefUsage(InvTransactionDTO dto) {
+        return RefUsageSoDTO.builder()
+                // Nguon du lieu
+                .sourceType(ApplicationConstants.TransactionType.DO.getValue())
+                .sourceCode(dto.getRefHeaderCode())
+                .sourceTransId(dto.getRefId())
+                // Dich du lieu
+                .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
+                .targetCode(dto.getHeaderCode())
+                .targetTransId(dto.getId())
+                .targetItemId(dto.getItemId())
+                // Thong tin du lieu Dich
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .build();
+    }
+
     @Override
     public void saveBatchOptionAll(
             Connection connection,
@@ -427,6 +467,9 @@ public class GICalculationHandler
 
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }
+
+        // Luu du lieu ghi nhan So luong
+        processQuantityGIDO(context, header, rs.getInvTransactions());
     }
 
 }

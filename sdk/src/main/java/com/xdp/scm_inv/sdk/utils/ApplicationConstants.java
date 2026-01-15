@@ -232,6 +232,7 @@ public class ApplicationConstants extends Constants {
         LOT("LOT"),
         GI("GI"),
         GR("GR"),
+        DO("DO"),
         INV_GR("INV-GR"),
         INV_GI("INV-GI"),
         ADJ("ADJ"),
