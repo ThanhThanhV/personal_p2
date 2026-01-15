@@ -32,6 +32,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     String refCode;
 
+    String relatedRef;
+
     // Ma giao dich
     String code;
 

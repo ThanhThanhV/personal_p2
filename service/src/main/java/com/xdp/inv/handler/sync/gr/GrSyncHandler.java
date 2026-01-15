@@ -2,6 +2,7 @@ package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -61,6 +62,9 @@ public class GrSyncHandler extends BaseSyncHandler {
             headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
             headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
             headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
+            if (ObjectUtils.isEmpty(headerDTO.getRelatedRef())) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_related_ref);
+            }
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
