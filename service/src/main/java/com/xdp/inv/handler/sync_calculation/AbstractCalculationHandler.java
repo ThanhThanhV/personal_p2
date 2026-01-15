@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -17,6 +18,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -27,6 +29,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
@@ -39,6 +42,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+// isSync = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
+// isSync = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
@@ -121,6 +126,9 @@ public abstract class AbstractCalculationHandler {
 
     @Autowired
     protected TenantManager tenantManager;
+
+    @Autowired
+    protected ApplicationEventPublisher eventPublisher;
 
 
     // ================== COMMON UTILS ==================
@@ -256,17 +264,14 @@ public abstract class AbstractCalculationHandler {
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
-            // Luu du lieu Ton kho
-            itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
-
-            // Luu lich su Ton kho
-            itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
-
             // Luu Hang hoa theo Nha may
             itemSiteCustomRepo.processSaveAll(connection, context, rs.getItemSites());
 
             // Luu lich su Hang hoa theo Nha may
             itemSiteHistoryCustomRepo.processSaveAll(connection, context, rs.getItemSiteHistories());
+
+            // Luu lich su Ton kho
+            itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
@@ -284,16 +289,44 @@ public abstract class AbstractCalculationHandler {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+
+        // Tong hop du lieu Item Warehouse
+        summaryItemWarehouse(context, rs.getItemWarehouseHistories());
     }
 
-    protected void saveBatchOptionAll(
+    protected abstract void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
             boolean isSync
+    );
+
+    protected void summaryItemWarehouse(
+            RequestContext context,
+            List<ItemWarehouseHistoryDTO> historyDTOs
     ) {
-        log.info("---> AbstractCalculationStrategy.saveBatchOptionAll() ---> Init...");
+        if (ObjectUtils.isEmpty(historyDTOs)) {
+            return;
+        }
+
+        // Danh sach IDs
+        List<Long> ids = historyDTOs.stream()
+                .map(ItemWarehouseHistoryDTO::getId)
+                .toList();
+
+        log.info("""
+                        ---> AbstractCalculationHandler.summaryItemWarehouse
+                             IDs: {}
+                        """,
+                ids.stream()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(", "))
+        );
+
+        // Push Event
+        WarehouseSummaryEvent warehouseSummaryEvent = new WarehouseSummaryEvent(this, context.getCompanyId(), ids);
+        eventPublisher.publishEvent(warehouseSummaryEvent);
     }
 
 }
