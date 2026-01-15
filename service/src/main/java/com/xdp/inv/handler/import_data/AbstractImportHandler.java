@@ -6,10 +6,7 @@ import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
@@ -70,6 +67,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected LotTransactionCustomRepo lotTransactionCustomRepo;
+
+    @Autowired
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
 
     @Autowired
     protected InvHeaderService invHeaderService;
@@ -613,6 +613,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
         DataSource dataSource = null;
@@ -624,6 +625,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+
+            // Luu du lieu Ton kho
+            itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
 
             // Luu du lieu Tai khoan
             invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());

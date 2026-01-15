@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -8,6 +7,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
@@ -200,6 +200,30 @@ public class ItemWarehouseService {
 
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - restoreQuantity);
             itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+        });
+    }
+
+    public static void adjustAllocatedItemWarehouse(
+            Map<String, ItemWarehouseDTO> itemWarehouseMap,
+            Map<String, Double> quantityMap,
+            boolean increase
+    ) {
+        if (itemWarehouseMap == null || quantityMap == null) {
+            return;
+        }
+
+        double factor = increase ? 1.0 : -1.0;
+
+        itemWarehouseMap.forEach((key, itemWarehouseDTO) -> {
+            double adjustQty = quantityMap.getOrDefault(key, 0.0) * factor;
+
+            itemWarehouseDTO.setAllocated(
+                    itemWarehouseDTO.getAllocated() + adjustQty
+            );
+
+            itemWarehouseDTO.setAvailable(
+                    itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated()
+            );
         });
     }
 

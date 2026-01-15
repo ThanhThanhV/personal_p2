@@ -123,7 +123,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                    it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                    it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                     gg.accountId, gg.revenueAccount, gg.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
@@ -169,7 +169,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
@@ -193,7 +193,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, s.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
