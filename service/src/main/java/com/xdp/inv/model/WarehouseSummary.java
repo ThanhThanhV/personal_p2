@@ -23,7 +23,7 @@ import java.util.Date;
         @Index(name = "warehouse_summary_site_idx", columnList = "companyId, siteId"),
         @Index(name = "warehouse_summary_warehouse_idx", columnList = "companyId, warehouseId"),
         @Index(name = "warehouse_summary_item_idx", columnList = "companyId, itemId"),
-        @Index(name = "warehouse_summary_period_idx", columnList = "companyId, period"),
+        // @Index(name = "warehouse_summary_period_idx", columnList = "companyId, period"),
         @Index(name = "warehouse_summary_unq", columnList = "companyId, siteId, warehouseId, itemId, month", unique = true),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
