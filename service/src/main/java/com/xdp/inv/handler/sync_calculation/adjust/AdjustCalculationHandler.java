@@ -10,7 +10,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -321,21 +320,18 @@ public class AdjustCalculationHandler
             CalculationResult rs,
             boolean isSync
     ) {
+        // Luu du lieu Ton kho
+        itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+
         if (isSync) {
-            CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                    c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
-                    connection, context
-            );
+            // Luu du lieu Giao dich
+            invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
-            CommonUtils.saveBatch("InvAccounting", rs.getInvTransactions().size(),
-                    c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
-                    connection, context
-            );
+            // Luu du lieu Giao dich LOT
+            lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
 
-            CommonUtils.saveBatch("LotTransaction", rs.getLotTransactions().size(),
-                    c -> lotTransactionCustomRepo.processSaveAll(c, context, rs.getLotTransactions()),
-                    connection, context
-            );
+            // Luu du lieu Tai khoan
+            invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {

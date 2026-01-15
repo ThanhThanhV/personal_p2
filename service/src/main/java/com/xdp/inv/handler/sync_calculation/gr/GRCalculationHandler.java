@@ -319,6 +319,9 @@ public class GRCalculationHandler
             CalculationResult rs,
             boolean isSync
     ) {
+        // Luu du lieu Ton kho
+        itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+
         if (isSync) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
