@@ -98,25 +98,28 @@ public class WarehouseSummaryService {
 
                 if (summary == null) {
                     summary = WarehouseSummary.of(companyId, first.getSiteId(), first.getWarehouseId(), first.getItemId(), first.getUnit(), 0D, month);
+                    double opening = prevSummary != null ? prevSummary.getQuantity() : 0D;
+                    summary.setInitialQuantity(opening);
+                    summary.setQuantity(opening);
                 }
 
-                double opening = prevSummary != null ? prevSummary.getQuantity() : 0D;
-                summary.setInitialQuantity(opening);
-                summary.setQuantity(opening);
 
-                double in = 0D, out = 0D;
+
+                double in = summary.getImportQuantity(), out = summary.getExportQuantity(), quantity = summary.getQuantity();
 
                 for (ItemWarehouseHistory h : historiesOfMonth) {
                     if (CompareUtil.compare(h.getCommand(), INCREASE)) {
                         in += h.getQuantity();
+                        quantity += h.getQuantity();
                     } else if (CompareUtil.compare(h.getCommand(), DECREASE)) {
                         out += h.getQuantity();
+                        quantity -= h.getQuantity();
                     }
                 }
 
                 summary.setImportQuantity(in);
                 summary.setExportQuantity(out);
-                summary.setQuantity(opening + in - out);
+                summary.setQuantity(quantity);
 
                 toSave.add(summary);
                 summaryIndex.put(keyPrefix + "-" + month, summary);
