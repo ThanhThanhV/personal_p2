@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
 import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -18,12 +19,13 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
-import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
+import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -125,6 +127,9 @@ public abstract class AbstractCalculationHandler {
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     @Autowired
+    protected SharedRefUsageSoAPI sharedRefUsageSoAPI;
+
+    @Autowired
     protected TenantManager tenantManager;
 
     @Autowired
@@ -218,37 +223,43 @@ public abstract class AbstractCalculationHandler {
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
-    protected <T> void processRefUsage(
+    protected <T, R> void processRefUsage(
             RequestContext context,
             InvHeaderDTO headerDTO,
             List<T> DTOs,
-            String expectApplication,
+            ApplicationConstants.Application application,
             Predicate<T> filter,
-            Function<T, RefUsageOtherDTO> mapper,
+            Function<T, R> mapper,
+            RefUsageProcessor<R> processor,
             boolean isReturn
     ) {
-        if (!Objects.equals(headerDTO.getApplication(), expectApplication)) {
-            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Skip processRefUsage, with Application: {}", headerDTO.getApplication());
+        if (!Objects.equals(headerDTO.getApplication(), application.getValue())) {
+            log.debug("---> Skip processRefUsage, application={}", headerDTO.getApplication());
             return;
         }
 
-        List<RefUsageOtherDTO> refUsages = DTOs.stream()
+        List<R> refUsages = DTOs.stream()
                 .filter(filter)
                 .map(mapper)
                 .toList();
 
         if (ObjectUtils.isEmpty(refUsages)) {
-            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Not found refUsages");
+            log.debug("Not found refUsages");
             return;
         }
 
         if (isReturn) {
-            // Hoan du lieu
-            sharedRefUsagePoAPI.processCancelOther(context, refUsages);
+            processor.cancel(context, refUsages);
         } else {
-            // Luu du lieu
-            sharedRefUsagePoAPI.processSaveOther(context, refUsages);
+            processor.save(context, refUsages);
         }
+    }
+
+    protected boolean validRefUsage(InvTransactionDTO dto) {
+        return ObjectUtils.isNotEmpty(dto.getRefHeaderCode())
+                && ObjectUtils.isNotEmpty(dto.getRefId())
+                && ObjectUtils.isNotEmpty(dto.getItemId())
+                && ObjectUtils.isNotEmpty(dto.getQuantity());
     }
 
     protected void saveBatchAll(
