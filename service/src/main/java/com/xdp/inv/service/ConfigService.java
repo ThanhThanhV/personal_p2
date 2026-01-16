@@ -1,14 +1,13 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.model.Config;
 import com.xdp.inv.repository.ConfigRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
-import java.util.Optional;
 
 @Service
 @Slf4j
@@ -21,7 +20,9 @@ public class ConfigService {
 
     public boolean isCompany(RequestContext context) {
         return repo
-                .findTopByCompanyIdAndTypeOrderByCreateDateDesc(context.getCompanyId(), ITEM_SITE)
+                .findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(
+                        context.getCompanyId(), ITEM_SITE, ApplicationConstants.STATUS_ACTIVE
+                )
                 .map(cfg -> isCompany(cfg.getConfig()))
                 .orElse(true);
     }

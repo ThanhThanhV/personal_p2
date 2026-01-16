@@ -9,6 +9,6 @@ import java.util.Optional;
 @Repository
 public interface ConfigRepo extends BaseRepo<Config, Long> {
 
-    Optional<Config> findTopByCompanyIdAndTypeOrderByCreateDateDesc(Long cid, String type);
+    Optional<Config> findTopByCompanyIdAndTypeAndStatusOrderByCreateDateDesc(Long cid, String type, Integer status);
 
 }
