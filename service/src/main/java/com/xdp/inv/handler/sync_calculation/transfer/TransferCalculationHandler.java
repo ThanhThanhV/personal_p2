@@ -101,7 +101,8 @@ public class TransferCalculationHandler
             return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         Set<Long> lotIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();

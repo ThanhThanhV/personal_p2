@@ -47,6 +47,9 @@ public class GiSyncHandler extends BaseSyncHandler {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
+
         for (Object object : jsonArray) {
             JsonObject data = JsonObject.mapFrom(object);
             InvTransactionDTO transaction = data.mapTo(InvTransactionDTO.class);
@@ -118,7 +121,7 @@ public class GiSyncHandler extends BaseSyncHandler {
 
             // Build du lieu Lot Transaction
             lotService.processUpdateLot(
-                    context, transaction, pricingMethod, baseUnit, baseQuantity, headerDTO,
+                    context, isCompany, transaction, pricingMethod, baseUnit, baseQuantity, headerDTO,
                     lotMasterDTOs, itemSiteDTOByMap, lotTransactionDTOByMap
             );
 

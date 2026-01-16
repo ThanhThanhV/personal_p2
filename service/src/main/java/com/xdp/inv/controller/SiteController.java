@@ -1,6 +1,5 @@
 package com.xdp.inv.controller;
 
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.service.SiteService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -8,6 +7,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.client.SiteClient;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.vertx.core.json.JsonObject;
@@ -165,12 +165,28 @@ public class SiteController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
+            search.setPermission(true);
             return ResponseUtils.handlerSuccess(siteService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
 
+    @PostMapping("/search")
+    @Operation(summary = "Get all sites with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> search(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(siteService.search(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/search")
     @Operation(summary = "Get all sites with paging and status filter")

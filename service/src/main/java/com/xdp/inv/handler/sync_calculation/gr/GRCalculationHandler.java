@@ -132,7 +132,8 @@ public class GRCalculationHandler
             return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();

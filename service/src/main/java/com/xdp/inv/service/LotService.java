@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.LotBasicResponse;
@@ -52,9 +51,8 @@ public class LotService {
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
-    private final InvTransactionService invTransactionService;
     private final SupportService supportService;
-    private final ScmProperties scmProperties;
+    private final ConfigService configService;
 
     @Transactional(readOnly = true)
     public LotMasterDTO findById(RequestContext context, Long id) {
@@ -1014,6 +1012,7 @@ public class LotService {
 
     public void processUpdateLot(
             RequestContext context,
+            boolean isCompany,
             InvTransactionDTO invTransaction,
             String pricingMethod,
             String baseUnit,
@@ -1047,7 +1046,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceCommon(context, lot, pricingMethod, itemSiteDTOByMap, true);
+            double itemPrice = getPriceCommon(isCompany, lot, pricingMethod, itemSiteDTOByMap, true);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
@@ -1146,7 +1145,7 @@ public class LotService {
             if (remainQuantity <= 0) break;
 
             // Lay gia theo phuong phap
-            double itemPrice = getPriceCommon(context, lot, pricingMethod, refResponse.getItemSiteDTOMap(), false);
+            double itemPrice = getPriceCommon(refResponse.isCompany(), lot, pricingMethod, refResponse.getItemSiteDTOMap(), false);
 
             double currentAvailable = Optional.ofNullable(lot.getAvailable()).orElse(0D);
             lot.setAvailable(currentAvailable); // Gan de tao lich su ban dau
@@ -1318,13 +1317,12 @@ public class LotService {
     }
 
     private Double getPriceCommon(
-            RequestContext context,
+            boolean isCompany,
             LotMasterDTO lot,
             String pricingMethod,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
             boolean isReturnCase
     ) {
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
         String itemSiteKey = isCompany
                 ? StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), 0)
                 : StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());

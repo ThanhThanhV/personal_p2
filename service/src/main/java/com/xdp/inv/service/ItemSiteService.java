@@ -1,10 +1,9 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.repository.ItemSiteRepo;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +11,10 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -23,7 +25,7 @@ import java.util.stream.Stream;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ItemSiteService {
 
-    final ScmProperties scmProperties;
+    final ConfigService configService;
     final ItemSiteRepo itemSiteRepo;
 
     @Transactional(readOnly = true)
@@ -42,7 +44,8 @@ public class ItemSiteService {
     ) {
         Set<Long> defaultValues = Set.of(-1L);
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
         itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
