@@ -62,14 +62,14 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                 )
                 AND (-1 = :status OR s.status = :status)
                 AND (
-                    :isPermission = TRUE
-                    AND EXISTS (
+                    (:isPermission = FALSE
+                    OR EXISTS (
                         SELECT 1 FROM Involve i
                         WHERE i.companyId = :cid
                             AND i.entity = 'Site'
                             AND i.entityId = s.id
                             AND i.involveId = :uid
-                    )
+                    ))
                 )
             ORDER BY s.name DESC
                 """
