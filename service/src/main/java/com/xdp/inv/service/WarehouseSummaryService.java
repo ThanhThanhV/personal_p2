@@ -103,8 +103,6 @@ public class WarehouseSummaryService {
                     summary.setQuantity(opening);
                 }
 
-
-
                 double in = summary.getImportQuantity(), out = summary.getExportQuantity(), quantity = summary.getQuantity();
 
                 for (ItemWarehouseHistory h : historiesOfMonth) {

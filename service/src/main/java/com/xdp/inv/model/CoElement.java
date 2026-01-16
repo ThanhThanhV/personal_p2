@@ -22,11 +22,11 @@ import lombok.experimental.SuperBuilder;
 public class CoElement  extends PersistableEntity<Long> {
     @Id
     private Long id;
-    private Long invTransactionId;
+    private Long invAccountId;
     private Long segmentId;
     private Long segmentValueId;
 
-    public static CoElement of(RequestContext context, Long invoiceAccountId, CoElementDTO dto) {
+    public static CoElement of(RequestContext context, Long invAccountId, CoElementDTO dto) {
         return CoElement.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -35,7 +35,7 @@ public class CoElement  extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
-                .invTransactionId(invoiceAccountId)
+                .invAccountId(invAccountId)
                 .segmentId(dto.getSegmentId())
                 .segmentValueId(dto.getSegmentValueId())
                 .build();

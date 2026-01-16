@@ -22,7 +22,7 @@ public class CoElementDTO {
     private Date modifiedDate;
     private Integer status;
 
-    private Long invTransactionId;
+    private Long invAccountId;
     private Long segmentId;
     private Long segmentValueId;
 }
