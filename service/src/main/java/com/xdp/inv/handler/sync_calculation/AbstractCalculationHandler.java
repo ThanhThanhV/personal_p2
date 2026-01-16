@@ -1,16 +1,12 @@
 package com.xdp.inv.handler.sync_calculation;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
 import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -62,9 +58,6 @@ public abstract class AbstractCalculationHandler {
             ApplicationConstants.STATUS_NEW,
             ApplicationConstants.STATUS_PENDING
     );
-
-    @Autowired
-    protected ScmProperties scmProperties;
 
     @Autowired
     protected InvHeaderCustomRepo invHeaderCustomRepo;
@@ -122,6 +115,9 @@ public abstract class AbstractCalculationHandler {
 
     @Autowired
     protected SupportService supportService;
+
+    @Autowired
+    protected ConfigService configService;
 
     @Autowired
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;

@@ -1,13 +1,15 @@
 package com.xdp.inv.handler.import_data.gi;
 
-import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
@@ -53,6 +55,12 @@ public class GiImportHandler extends AbstractImportHandler {
         if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
             errors.addTransaction(checkId, "quantity", ApplicationConstants.ValidationCode.transaction_validate_not_blank_base_quantity);
         }
+
+        // Ghi nhan tru vao kho
+        Map<String, Double> diffQuantityByMap = new HashMap<>();
+        String key = StringUtils.buildMultiKey(baseUnit, transaction.getItemId(), transaction.getSiteId(), transaction.getWarehouseId());
+        diffQuantityByMap.put(key, baseQuantity);
+        ItemWarehouseService.adjustAllocatedItemWarehouse(response.getItemWarehouseDTOMap(), diffQuantityByMap, true);
 
         // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)
         if (isMethodLot) {

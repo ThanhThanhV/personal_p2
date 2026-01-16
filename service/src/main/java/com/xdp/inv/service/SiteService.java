@@ -177,7 +177,7 @@ public class SiteService {
 
     @Transactional(readOnly = true)
     public Page<BaseResponse> search(RequestContext context, BasicSearch search, Pageable pageable) {
-        return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), pageable);
+        return repo.search(context.getCompanyId(), context.getRequester(), search.getKeyword(), search.getStatus(), search.isPermission(), pageable);
     }
 
     @Transactional(readOnly = true)

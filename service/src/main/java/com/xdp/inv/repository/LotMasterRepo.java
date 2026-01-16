@@ -5,9 +5,9 @@ import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -485,6 +485,31 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Stream<LotMasterDTO> getLotMasterByRefIds(
             @Param("cid") Long cid,
             @Param("refIds") Set<Long> refIds
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationCode, lot.quantity, lot.available,
+                    lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+                FROM LotMaster lot
+                JOIN InvTransaction ivt ON ivt.lotId = lot.id
+                WHERE lot.companyId = :cid
+                  AND EXISTS (
+                      SELECT 1
+                      FROM InvTransaction iv
+                      WHERE ivt.lotId = lot.id
+                        AND iv.refHeaderCode IN (:refHeaderCodes)
+                  )
+                ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterByRefHeaderCodes(
+            @Param("cid") Long cid,
+            @Param("refHeaderCodes") Set<String> refHeaderCodes
     );
 
     @Query("""
