@@ -45,34 +45,41 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
 
     @Query("""
-            SELECT s.id as id, s.companyId as companyId , s.code as code, s.name as name,s.status as status FROM Site s
-                WHERE s.companyId = :companyId
-                  AND (
-                        LOWER(CONCAT(
-                            COALESCE(s.code, ''),
-                            COALESCE(s.name, ''),
-                            COALESCE(s.address, '')
-                        )) LIKE CONCAT('%', LOWER(:keyword), '%')
-                        OR :keyword = '#'
-                      )
-                  AND (-1 = :status OR s.status = :status)
-                  AND (
-                        EXISTS (
-                            SELECT 1 FROM Involve i 
-                            WHERE i.companyId = :companyId
-                              AND i.entity = 'Site'
-                              AND i.entityId = s.id
-                              AND i.involveId = :uid
-                        )
-                      )
-                ORDER BY s.name DESC 
-            """
+            SELECT  s.id        AS id,
+                    s.companyId AS companyId,
+                    s.code      AS code,
+                    s.name      AS name,
+                    s.status    AS status
+            FROM Site s
+            WHERE s.companyId = :cid
+                AND (
+                    LOWER(CONCAT(
+                        COALESCE(s.code, ''),
+                        COALESCE(s.name, ''),
+                        COALESCE(s.address, '')
+                    )) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+                )
+                AND (-1 = :status OR s.status = :status)
+                AND (
+                    :isPermission = TRUE
+                    AND EXISTS (
+                        SELECT 1 FROM Involve i
+                        WHERE i.companyId = :cid
+                            AND i.entity = 'Site'
+                            AND i.entityId = s.id
+                            AND i.involveId = :uid
+                    )
+                )
+            ORDER BY s.name DESC
+                """
     )
     Page<BaseResponse> search(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
             @Param("status") Integer status,
+            @Param("isPermission") boolean isPermission,
             Pageable pageable
     );
 
