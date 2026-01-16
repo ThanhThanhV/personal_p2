@@ -172,7 +172,7 @@ public class SiteController {
         }
     }
 
-    @PostMapping("/search")
+    @PostMapping("/search-by")
     @Operation(summary = "Get all sites with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
