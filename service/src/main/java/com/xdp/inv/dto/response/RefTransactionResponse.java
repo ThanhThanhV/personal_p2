@@ -26,6 +26,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 // Thong tin du lieu chung
 public class RefTransactionResponse {
 
+    boolean isCompany;
+
     UnitInfo unitInfo;
 
     @Builder.Default

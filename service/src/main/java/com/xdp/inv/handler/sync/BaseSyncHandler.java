@@ -8,6 +8,7 @@ import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
+import com.xdp.inv.service.ConfigService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LogSyncDataService;
@@ -58,6 +59,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
 
     @Autowired
     protected SupportService supportService;
+
+    @Autowired
+    protected ConfigService configService;
 
     @Autowired
     protected ItemClient itemClient;

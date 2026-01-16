@@ -125,7 +125,9 @@ public class AdjustCalculationHandler
             return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
+
         boolean allowAdjust = ObjectUtils.isNotEmpty(header.getType())
                 && Set.of(
                         ApplicationConstants.AdjustType.AUDIT.getValue(),

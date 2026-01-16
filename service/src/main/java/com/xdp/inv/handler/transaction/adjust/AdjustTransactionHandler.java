@@ -1,16 +1,16 @@
 package com.xdp.inv.handler.transaction.adjust;
 
+import com.xdp.inv.dto.response.LotAvailableResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.LotAvailableResponse;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -57,8 +57,6 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         if (ObjectUtils.isEmpty(records)) return;
-
-        // boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
 
         Set<Long> siteIds = Set.of(invHeader.getSiteId());
         Set<Long> itemIds = idCollector.getItemIds();

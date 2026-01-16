@@ -108,6 +108,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected TransactionTypeSharedService transactionTypeSharedService;
 
     @Autowired
+    protected ConfigService configService;
+
+    @Autowired
     protected ItemClient itemClient;
 
     @Autowired
@@ -383,6 +386,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             response.setItemDTOMap(itemF.join());
             response.setSiteDTOMap(siteF.join());
             response.setWarehouseDTOMap(warehouseF.join());
+
+            // Cau hinh theo Hang hoa hoac Nha may
+            response.setCompany(configService.isCompany(context));
 
             return response;
         } catch (CompletionException e) {
