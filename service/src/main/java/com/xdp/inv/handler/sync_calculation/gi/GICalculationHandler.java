@@ -1,11 +1,11 @@
 package com.xdp.inv.handler.sync_calculation.gi;
 
+import com.xdp.inv.handler.ref_usage.RefUsageSoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
-import com.xdp.inv.handler.sync_calculation.gr.GRCalculationHandler;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -14,10 +14,12 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
@@ -38,6 +40,9 @@ import java.util.*;
 public class GICalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private RefUsageSoProcessor refUsageSoProcessor;
 
     @Override
     public String getType() {
@@ -75,7 +80,7 @@ public class GICalculationHandler
         if ("error".equals(validate.get("status"))) return validate;
 
         // Save
-        saveBatchAll(context, header, result, false);
+        super.saveBatchAll(context, header, result, false);
 
         return validate;
     }
@@ -108,7 +113,8 @@ public class GICalculationHandler
 
         if ("error".equals(validate.get("status"))) return validate;
 
-        saveBatchAll(context, header, result, true);
+        // Save
+        super.saveBatchAll(context, header, result, true);
 
         return validate;
     }
@@ -230,7 +236,8 @@ public class GICalculationHandler
             return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
@@ -395,82 +402,75 @@ public class GICalculationHandler
         result.setLotTransactions(lotTransactions);
     }
 
-    protected void saveBatchAll(
+    private void processQuantityGIDO(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            List<InvTransactionDTO> DTOs
+    ) {
+        processRefUsage(
+                context,
+                headerDTO,
+                DTOs,
+                ApplicationConstants.Application.scm_so_service,
+                this::validRefUsage,
+                this::buildGIDORefUsage,
+                refUsageSoProcessor,
+                false
+        );
+    }
+
+    private RefUsageSoDTO buildGIDORefUsage(InvTransactionDTO dto) {
+        return RefUsageSoDTO.builder()
+                // Nguon du lieu
+                .sourceType(ApplicationConstants.TransactionType.DO.getValue())
+                .sourceCode(dto.getRefHeaderCode())
+                .sourceTransId(dto.getRefId())
+                // Dich du lieu
+                .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
+                .targetCode(dto.getHeaderCode())
+                .targetTransId(dto.getId())
+                .targetItemId(dto.getItemId())
+                // Thong tin du lieu Dich
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .build();
+    }
+
+    @Override
+    public void saveBatchOptionAll(
+            Connection connection,
             RequestContext context,
             InvHeaderDTO header,
             CalculationResult rs,
             boolean isSync
     ) {
-        DataSource dataSource = null;
-        Connection connection = null;
-        try {
-            dataSource = getDataSource(context);
-            connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+        if (isSync) {
+            // Luu du lieu Giao dich
+            invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());
 
-            CommonUtils.saveBatch("ItemSite", rs.getItemSites().size(),
-                    c -> itemSiteCustomRepo.processSaveAll(c, context, rs.getItemSites()),
-                    connection, context
-            );
+            // Luu du lieu Giao dich Lot
+            lotTransactionCustomRepo.processSaveAll(connection, context, rs.getLotTransactions());
 
-            CommonUtils.saveBatch("ItemSiteHistory", rs.getItemSiteHistories().size(),
-                    c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, rs.getItemSiteHistories()),
-                    connection, context
-            );
+            // Luu du lieu Tai khoan
+            invAccountingCustomRepo.processSaveAll(connection, context, rs.getInvAccountings());
 
-            CommonUtils.saveBatch("LotMaster", rs.getLots().size(),
-                    c -> lotMasterCustomRepo.processSaveAll(c, context, rs.getLots()),
-                    connection, context
-            );
+            // Tong tien
+            BigDecimal totalAmount = rs.getInvTransactions().stream()
+                    .map(InvTransactionDTO::getTotalAmount)
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            header.setTotalAmount(totalAmount.doubleValue());
 
-            CommonUtils.saveBatch("LotHistory", rs.getLotHistories().size(),
-                    c -> lotHistoryCustomRepo.processSaveAll(c, context, rs.getLotHistories()),
-                    connection, context
-            );
+            invHeaderCustomRepo.processSave(connection, context, header);
+        } else {
+            // Cap nhap du lieu Ton kho
+            itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-            CommonUtils.saveBatch("ItemWarehouseHistory", rs.getItemWarehouseHistories().size(),
-                    c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, rs.getItemWarehouseHistories()),
-                    connection, context
-            );
-
-            if (isSync) {
-                CommonUtils.saveBatch("InvTransaction", rs.getInvTransactions().size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, rs.getInvTransactions()),
-                        connection, context
-                );
-                CommonUtils.saveBatch("LotTransaction", rs.getLotTransactions().size(),
-                        c -> lotTransactionCustomRepo.processSaveAll(c, context, rs.getLotTransactions()),
-                        connection, context
-                );
-                CommonUtils.saveBatch("InvAccounting", rs.getInvAccountings().size(),
-                        c -> invAccountingCustomRepo.processSaveAll(c, context, rs.getInvAccountings()),
-                        connection, context
-                );
-
-                // Tong tien
-                BigDecimal totalAmount = rs.getInvTransactions().stream()
-                        .map(InvTransactionDTO::getTotalAmount)
-                        .filter(Objects::nonNull)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                header.setTotalAmount(totalAmount.doubleValue());
-
-                invHeaderCustomRepo.processSave(connection, context, header);
-            } else {
-                CommonUtils.saveBatch("ItemWarehouse", rs.getItemWarehouses().size(),
-                        c -> itemWarehouseCustomRepo.processSaveAll(c, context, rs.getItemWarehouses()),
-                        connection, context
-                );
-
-                invHeaderCustomRepo.updateStatus(connection, context, header);
-            }
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GRCalculationHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
+            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
+
+        // Luu du lieu ghi nhan So luong
+        processQuantityGIDO(context, header, rs.getInvTransactions());
     }
 
 }

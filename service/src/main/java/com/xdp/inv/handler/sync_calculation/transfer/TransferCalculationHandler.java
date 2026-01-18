@@ -2,25 +2,22 @@ package com.xdp.inv.handler.sync_calculation.transfer;
 
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
+import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
@@ -45,17 +42,67 @@ public class TransferCalculationHandler
 
     @Override
     @Transactional
-    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO invHeaderDTO, boolean isThrow) {
-        Map<String, Object> result = CalculationValidator.validate(
-                invHeaderDTO, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkApprovedStatuses, isThrow
+    public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        Map<String, Object> validate = CalculationValidator.validate(
+                header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
 
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
+        // Lay du lieu LotTransaction
+        List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
+                context, header.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
+        );
+
+        CalculationResult result = CalculationResult.builder()
+                .validate(validate)
+                .lotTransactions(lotTransactions)
+                .build();
+
+        // Xu ly tinh toan du lieu
+        processCalculation(context, header, result, false, isThrow);
+
+        validate = result.getValidate();
+
+        if ("error".equals(validate.get("status"))) return validate;
+
+        // Save
+        super.saveBatchAll(context, header, result, false);
+
+        return validate;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
+        return Map.of();
+    }
+
+    @Override
+    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        return Map.of();
+    }
+
+    private void processCalculation(
+            RequestContext context,
+            InvHeaderDTO header,
+            CalculationResult result,
+            boolean isSync,
+            boolean isThrow
+    ) {
+        if (ObjectUtils.isEmpty(result)) {
+            return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        Map<String, Object> validate = result.getValidate();
+        List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
+
+        if (ObjectUtils.isEmpty(lotTransactions)) {
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
+        }
+
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         Set<Long> lotIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
@@ -64,10 +111,8 @@ public class TransferCalculationHandler
         //
         Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
-        // Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, Double> totalSourceAvailableByMap = new HashMap<>();
         Map<String, Double> totalTargetAvailableByMap = new HashMap<>();
-        // Map<String, String> pricingMethodByMap = new HashMap<>();
         //
         List<LotMasterDTO> processLotMasters = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
@@ -82,13 +127,6 @@ public class TransferCalculationHandler
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(dto);
             lotTransactionMap.put(lotTransactionKey, dto);
 
-            // Lay giao dich moi nhat
-            /*lastLotTransactionByMap.merge(groupKey, dto, (oldVal, newVal) ->
-                    newVal.getCreateDate().after(oldVal.getCreateDate()) ? newVal : oldVal);*/
-
-            // Phuong thuc tinh gia
-            // pricingMethodByMap.put(groupKey, dto.getPricingMethod());
-
             if (!isTarget) {
                 Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
                 Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
@@ -96,15 +134,6 @@ public class TransferCalculationHandler
                 Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
             }
         };
-
-        // Lay du lieu LotTransaction
-        List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
-                context, invHeaderDTO.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
-        );
-
-        if (ObjectUtils.isEmpty(lotTransactions)) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-        }
 
         lotTransactions.forEach(sourceDTO -> {
             // Neu khac don vi co so thi quy doi
@@ -118,7 +147,7 @@ public class TransferCalculationHandler
             LotTransactionTransferDTO transferDTO = sourceDTO.getLotTransactionTransferDTO();
 
             if (ObjectUtils.isEmpty(transferDTO)) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
                 return;
             } else {
                 Optional.ofNullable(transferDTO.getSiteId()).ifPresent(siteIds::add);
@@ -139,11 +168,6 @@ public class TransferCalculationHandler
             processTransaction.accept(sourceDTO, false);
         });
 
-        isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
-        }
-
         // Lay danh sach va Map ItemWarehouse
         Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
                 .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
@@ -155,7 +179,9 @@ public class TransferCalculationHandler
         Map<String, LotMasterDTO> lotMasterDTOByMap = getLotMasterDTOByMap(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (lotMasterDTOByMap.isEmpty()) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         // Kiem tra Transaction map co bi thieu Key nao khong
@@ -163,7 +189,9 @@ public class TransferCalculationHandler
                 .anyMatch(key -> !lotTransactionMap.containsKey(key));
 
         if (hasMissingTransaction) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            result.setValidate(validate);
+            return;
         }
 
         // Xu ly dieu chinh LotMaster & LotHistory
@@ -174,11 +202,11 @@ public class TransferCalculationHandler
             String sourceKey = CalculationBusiness.buildKeyLotTransaction(dto);
             LotMasterDTO sourceDTO = lotMasterDTOByMap.get(sourceKey);
             if (ObjectUtils.isEmpty(sourceDTO)) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot_source, isThrow);
                 return;
             }
             if (sourceDTO.getAvailable() <= 0D) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability, isThrow);
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_insufficient_availability, isThrow);
                 return;
             }
 
@@ -188,7 +216,7 @@ public class TransferCalculationHandler
             adjustLotToZero(sourceDTO);
             processLotMasters.add(sourceDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
-                    sourceDTO, oldSourceDTO, invHeaderDTO, dto,
+                    sourceDTO, oldSourceDTO, header, dto,
                     ApplicationConstants.Command.DECREASE.name())
             );
 
@@ -200,7 +228,7 @@ public class TransferCalculationHandler
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
                 String code = generateCode(context, Map.of("ITEM", targetDTO.getItemCode()));
                 targetDTO.setCode(code);
-                targetDTO.setTransCode(invHeaderDTO.getTransCode());
+                targetDTO.setTransCode(header.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
                 targetDTO.setSiteId(transferDTO.getSiteId());
                 targetDTO.setWarehouseId(transferDTO.getWarehouseId());
@@ -216,7 +244,7 @@ public class TransferCalculationHandler
             mergeLot(targetDTO, oldSourceDTO);
             processLotMasters.add(targetDTO);
             processLotHistories.add(LotHistoryDTO.buildHistory(
-                    targetDTO, oldTargetDTO, invHeaderDTO, dto, oldSourceDTO.getId(),
+                    targetDTO, oldTargetDTO, header, dto, oldSourceDTO.getId(),
                     ApplicationConstants.Command.INCREASE.name())
             );
 
@@ -242,7 +270,7 @@ public class TransferCalculationHandler
 
                 // Xu ly ItemWarehouse
                 ItemWarehouseDTO itemWarehouseDTO = CalculationBusiness.processItemWarehouse(
-                        key, invHeaderDTO, lotMasterDTO, dto, null,
+                        key, header, lotMasterDTO, dto, null,
                         itemWareHouseDTOByMap, processItemWarehouseHistories, !source
                 );
                 itemWareHouseDTOByMap.put(key, itemWarehouseDTO);
@@ -258,7 +286,7 @@ public class TransferCalculationHandler
                     context,
                     sourceItemSiteKey,
                     targetItemSiteKey,
-                    invHeaderDTO,
+                    header,
                     totalSourceAvailableByMap,
                     totalTargetAvailableByMap,
                     itemSiteDTOByMap,
@@ -266,54 +294,39 @@ public class TransferCalculationHandler
             );
         });
 
+        boolean isError = validate.get("status").equals("error");
+        if (isError) {
+            result.setValidate(validate);
+            return;
+        }
+
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
         // Du lieu ItemSite can xu ly
         List<ItemSiteDTO> processItemSites = new ArrayList<>(itemSiteDTOByMap.values());
 
-        isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
-        }
+        result.setValidate(validate);
+        result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseHistories(processItemWarehouseHistories);
+        result.setItemSites(processItemSites);
+        result.setItemSiteHistories(processItemSiteHistories);
+        result.setLots(processLotMasters);
+        result.setLotHistories(processLotHistories);
+        result.setLotTransactions(lotTransactions);
+    }
 
-        // Batch save
-        DataSource dataSource = null;
-        Connection connection = null;
-        try {
-            dataSource = getDataSource(context);
-            connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
+    @Override
+    protected void saveBatchOptionAll(Connection connection, RequestContext context, InvHeaderDTO invHeaderDTO, CalculationResult rs, boolean isSync) {
+        // Luu du lieu Ton kho
+        itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
 
-            CommonUtils.saveBatch(LotMasterDTO.class.getSimpleName(), processLotMasters.size(), c -> lotMasterCustomRepo.processSaveAll(c, context, processLotMasters), connection, context);
-            CommonUtils.saveBatch(LotHistoryDTO.class.getSimpleName(), processLotHistories.size(), c -> lotHistoryCustomRepo.processSaveAll(c, context, processLotHistories), connection, context);
-            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
-            CommonUtils.saveBatch(ItemWarehouseHistoryDTO.class.getSimpleName(), processItemWarehouseHistories.size(), c -> itemWarehouseHistoryCustomRepo.processSaveAll(c, context, processItemWarehouseHistories), connection, context);
-            CommonUtils.saveBatch(ItemSiteDTO.class.getSimpleName(), processItemSites.size(), c -> itemSiteCustomRepo.processSaveAll(c, context, processItemSites), connection, context);
-            CommonUtils.saveBatch(ItemSiteHistoryDTO.class.getSimpleName(), processItemSiteHistories.size(), c -> itemSiteHistoryCustomRepo.processSaveAll(c, context, processItemSiteHistories), connection, context);
-
+        if (isSync) {
+            // Chua can lam gi
+        } else {
+            // Cap nhap Header
             invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> LotTransferCalculationStrategy.calculate() ---> Catch: {}", e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
         }
-
-        return result;
-    }
-
-    @Override
-    @Transactional
-    public Map<String, Object> calculateSync(RequestContext context, HeaderRequest request, boolean isThrow) {
-        return null;
-    }
-
-    @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        return Map.of();
     }
 
     private void adjustLotToZero(LotMasterDTO lot) {

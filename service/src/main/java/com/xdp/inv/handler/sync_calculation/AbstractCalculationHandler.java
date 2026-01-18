@@ -1,14 +1,12 @@
 package com.xdp.inv.handler.sync_calculation;
 
-import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
+import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
-import com.xdp.inv.service.CodeGeneratorService;
-import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemSiteService;
-import com.xdp.inv.service.ItemWarehouseService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -17,16 +15,19 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
-import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
+import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
 import javax.sql.DataSource;
@@ -39,6 +40,8 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+// isSync = true, la luong day tu cac he thong khac ve tu dong tao cac du lieu tinh toan luon
+// isSync = false, la cac giao dich nhap tay tren he thong, nhung chua phe duyet, phe duyet thi se lay du lieu de tinh toan
 @Slf4j
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public abstract class AbstractCalculationHandler {
@@ -55,9 +58,6 @@ public abstract class AbstractCalculationHandler {
             ApplicationConstants.STATUS_NEW,
             ApplicationConstants.STATUS_PENDING
     );
-
-    @Autowired
-    protected ScmProperties scmProperties;
 
     @Autowired
     protected InvHeaderCustomRepo invHeaderCustomRepo;
@@ -117,10 +117,19 @@ public abstract class AbstractCalculationHandler {
     protected SupportService supportService;
 
     @Autowired
+    protected ConfigService configService;
+
+    @Autowired
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     @Autowired
+    protected SharedRefUsageSoAPI sharedRefUsageSoAPI;
+
+    @Autowired
     protected TenantManager tenantManager;
+
+    @Autowired
+    protected ApplicationEventPublisher eventPublisher;
 
 
     // ================== COMMON UTILS ==================
@@ -210,37 +219,43 @@ public abstract class AbstractCalculationHandler {
                 .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
-    protected <T> void processRefUsage(
+    protected <T, R> void processRefUsage(
             RequestContext context,
             InvHeaderDTO headerDTO,
             List<T> DTOs,
-            String expectApplication,
+            ApplicationConstants.Application application,
             Predicate<T> filter,
-            Function<T, RefUsageOtherDTO> mapper,
+            Function<T, R> mapper,
+            RefUsageProcessor<R> processor,
             boolean isReturn
     ) {
-        if (!Objects.equals(headerDTO.getApplication(), expectApplication)) {
-            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Skip processRefUsage, with Application: {}", headerDTO.getApplication());
+        if (!Objects.equals(headerDTO.getApplication(), application.getValue())) {
+            log.debug("---> Skip processRefUsage, application={}", headerDTO.getApplication());
             return;
         }
 
-        List<RefUsageOtherDTO> refUsages = DTOs.stream()
+        List<R> refUsages = DTOs.stream()
                 .filter(filter)
                 .map(mapper)
                 .toList();
 
         if (ObjectUtils.isEmpty(refUsages)) {
-            log.warn("---> AbstractCalculationHandler.processRefUsage() ---> Not found refUsages");
+            log.debug("Not found refUsages");
             return;
         }
 
         if (isReturn) {
-            // Hoan du lieu
-            sharedRefUsagePoAPI.processCancelOther(context, refUsages);
+            processor.cancel(context, refUsages);
         } else {
-            // Luu du lieu
-            sharedRefUsagePoAPI.processSaveOther(context, refUsages);
+            processor.save(context, refUsages);
         }
+    }
+
+    protected boolean validRefUsage(InvTransactionDTO dto) {
+        return ObjectUtils.isNotEmpty(dto.getRefHeaderCode())
+                && ObjectUtils.isNotEmpty(dto.getRefId())
+                && ObjectUtils.isNotEmpty(dto.getItemId())
+                && ObjectUtils.isNotEmpty(dto.getQuantity());
     }
 
     protected void saveBatchAll(
@@ -256,17 +271,14 @@ public abstract class AbstractCalculationHandler {
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
-            // Luu du lieu Ton kho
-            itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
-
-            // Luu lich su Ton kho
-            itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
-
             // Luu Hang hoa theo Nha may
             itemSiteCustomRepo.processSaveAll(connection, context, rs.getItemSites());
 
             // Luu lich su Hang hoa theo Nha may
             itemSiteHistoryCustomRepo.processSaveAll(connection, context, rs.getItemSiteHistories());
+
+            // Luu lich su Ton kho
+            itemWarehouseHistoryCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseHistories());
 
             // Luu Lo
             lotMasterCustomRepo.processSaveAll(connection, context, rs.getLots());
@@ -284,16 +296,44 @@ public abstract class AbstractCalculationHandler {
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+
+        // Tong hop du lieu Item Warehouse
+        summaryItemWarehouse(context, rs.getItemWarehouseHistories());
     }
 
-    protected void saveBatchOptionAll(
+    protected abstract void saveBatchOptionAll(
             Connection connection,
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
             CalculationResult rs,
             boolean isSync
+    );
+
+    protected void summaryItemWarehouse(
+            RequestContext context,
+            List<ItemWarehouseHistoryDTO> historyDTOs
     ) {
-        log.info("---> AbstractCalculationStrategy.saveBatchOptionAll() ---> Init...");
+        if (ObjectUtils.isEmpty(historyDTOs)) {
+            return;
+        }
+
+        // Danh sach IDs
+        List<Long> ids = historyDTOs.stream()
+                .map(ItemWarehouseHistoryDTO::getId)
+                .toList();
+
+        log.info("""
+                        ---> AbstractCalculationHandler.summaryItemWarehouse
+                             IDs: {}
+                        """,
+                ids.stream()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(", "))
+        );
+
+        // Push Event
+        WarehouseSummaryEvent warehouseSummaryEvent = new WarehouseSummaryEvent(this, context.getCompanyId(), ids);
+        eventPublisher.publishEvent(warehouseSummaryEvent);
     }
 
 }
