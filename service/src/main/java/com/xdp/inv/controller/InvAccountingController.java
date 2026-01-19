@@ -120,7 +120,7 @@ public class InvAccountingController {
     /**
      * Xóa InvAccounting theo ID
      */
-    @GetMapping("/{headerId}")
+    @GetMapping("/by-header/{headerId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByHeaderId(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
