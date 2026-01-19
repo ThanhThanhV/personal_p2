@@ -441,29 +441,29 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             for (Map<String, Object> task : tasks) {
                 Map<String, Object> wfInfo = new HashMap<>();
 
-                wfInfo.put("business_code", businessCode);
-                wfInfo.put("process_key", processKey);
-                wfInfo.put("task_name", MapUtils.getString(task, "name"));
+                wfInfo.put("businessCode", businessCode);
+                wfInfo.put("processKey", processKey);
+                wfInfo.put("taskName", MapUtils.getString(task, "name"));
 
                 // close_on: number -> Date
                 Object closeOnObj = task.get("closeOn");
                 if (closeOnObj instanceof Number) {
-                    wfInfo.put("close_on", DateUtils.formatDate(new Date(((Number) closeOnObj).longValue()), DateUtils.PATTERN_DATE_FORMAT_DMY));
+                    wfInfo.put("closeOn", DateUtils.formatDate(new Date(((Number) closeOnObj).longValue()), DateUtils.PATTERN_DATE_FORMAT_DMY));
                 } else {
-                    wfInfo.put("close_on", null);
+                    wfInfo.put("closeOn", null);
                 }
 
                 // state_name
                 String stateCode = MapUtils.getString(task, "state");
-                wfInfo.put("state_name", stateMap.get(stateCode));
+                wfInfo.put("stateName", stateMap.get(stateCode));
 
                 // responsible
                 String responsibleId = MapUtils.getString(task, "responsibleId");
-                wfInfo.put("responsible_id", responsibleId);
+                wfInfo.put("responsibleId", responsibleId);
 
                 Map<String, Object> user = responsibleId != null ? userMap.get(responsibleId) : null;
 
-                wfInfo.put("responsible_name", user != null ? MapUtils.getString(user, "fullName") : null);
+                wfInfo.put("responsibleName", user != null ? MapUtils.getString(user, "fullName") : null);
 
                 workflowInfos.add(wfInfo);
             }
