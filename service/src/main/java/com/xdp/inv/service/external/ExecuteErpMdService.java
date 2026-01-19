@@ -1,8 +1,6 @@
 package com.xdp.inv.service.external;
 
-import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
-import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
-import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.erp.*;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -57,7 +55,9 @@ public class ExecuteErpMdService extends AbstractExternalService {
     public enum MdContextPath {
         TRANSACTION_COA("TRANSACTION_COA", "/erp/trans-coa/list-trans-by-code/"),
         PERIOD_BY_DATES("PERIOD_BY_DATES", "/erp/period/get-period-by-dates"),
-        CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch");
+        CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch"),
+        TERM("ERP_TERM", "/erp/term/list"),
+        TAX("ERP_TAX", "/erp/tax/list");
 
         private final String key;
         private final String path;
@@ -240,6 +240,86 @@ public class ExecuteErpMdService extends AbstractExternalService {
         for (CheckPeriodDTO dto : source) {
             target.put(dto.getDate(), dto);
         }
+    }
+
+    public Map<String, TermDTO> getTermByMap(RequestContext context, Set<String> codes) {
+        MdContextPath api = MdContextPath.TERM;
+
+        Map<String, TermDTO> result = new HashMap<>();
+        List<String> missingCodes = new ArrayList<>();
+
+        for (String code : codes) {
+            TermDTO cached = getFromCache(context, api.getKey(), code);
+
+            if (cached != null) {
+                result.put(code, cached);
+            } else {
+                missingCodes.add(code);
+            }
+        }
+
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            String url = UriComponentsBuilder
+                    .fromHttpUrl(serviceBaseUrl())
+                    .path(api.getPath())
+                    .build()
+                    .toUriString();
+
+            List<TermDTO> fetched = fetch(context, url, HttpMethod.GET, null,
+                    new ParameterizedTypeReference<>() {
+                    }
+            );
+
+            if (ObjectUtils.isNotEmpty(fetched)) {
+                fetched.forEach(term -> {
+                    String key = term.getTermCode();
+                    putToCache(context, api.getKey(), key, term);
+                    result.put(key, term);
+                });
+            }
+        }
+
+        return result;
+    }
+
+    public Map<String, TaxDTO> getTaxByMap(RequestContext context, Set<String> codes) {
+        MdContextPath api = MdContextPath.TAX;
+
+        Map<String, TaxDTO> result = new HashMap<>();
+        List<String> missingCodes = new ArrayList<>();
+
+        for (String code : codes) {
+            TaxDTO cached = getFromCache(context, api.getKey(), code);
+
+            if (cached != null) {
+                result.put(code, cached);
+            } else {
+                missingCodes.add(code);
+            }
+        }
+
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            String url = UriComponentsBuilder
+                    .fromHttpUrl(serviceBaseUrl())
+                    .path(api.getPath())
+                    .build()
+                    .toUriString();
+
+            List<TaxDTO> fetched = fetch(context, url, HttpMethod.GET, null,
+                    new ParameterizedTypeReference<>() {
+                    }
+            );
+
+            if (ObjectUtils.isNotEmpty(fetched)) {
+                fetched.forEach(term -> {
+                    String key = term.getTaxCode();
+                    putToCache(context, api.getKey(), key, term);
+                    result.put(key, term);
+                });
+            }
+        }
+
+        return result;
     }
 
 }

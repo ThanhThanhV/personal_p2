@@ -1,0 +1,385 @@
+package com.xdp.inv.handler.export;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xdp.inv.service.external.ExecuteMdService;
+import com.xdp.inv.utils.MapUtils;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_po.sdk.dto.XDPBaseDTO;
+import com.xdp.storage.share.dto.*;
+import com.xdp.storage.share.external.AttachmentShareApi;
+import com.xdp.storage.share.external.AttachmentShareV2Api;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+
+@Slf4j
+public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends BaseTransactionDTO> implements ExportHandler {
+
+    @Value("${spring.application.name:scm-po-service}")
+    protected String application;
+
+    protected final ObjectMapper mapper = new ObjectMapper();
+
+    @Autowired
+    protected ExportReferenceLoader referenceLoader;
+
+    @Autowired
+    protected ExecuteMdService executeMdService;
+
+    @Autowired
+    protected AttachmentShareApi attachmentShareApi;
+
+    @Autowired
+    protected AttachmentShareV2Api attachmentShareV2Api;
+
+    @Override
+    public ExportResult process(RequestContext context, ExportRequest request) {
+        if (ObjectUtils.isEmpty(request) || ObjectUtils.isEmpty(request.getIds())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        // Loai ket xuat
+        ApplicationConstants.ExportType exportType = ApplicationConstants.ExportType.fromValue(request.getExportType());
+
+        ExportResult result = ExportResult.builder()
+                .application(this.application)
+                .refType(getTemplate().getValue())
+                .build();
+
+        List<Map<String, Object>> infos = new ArrayList<>();
+
+        // Lay du lieu File
+        AttachmentResponse attachmentResponse = getAttachment(context, exportType);
+
+        // Lay du lieu Headers
+        List<H> headers = getHeaders(context, request.getIds());
+
+        // Lay du lieu dung chung
+        ExportResponse<H> response = initData(context, headers);
+
+        headers.forEach(header -> {
+            List<Map<String, Object>> fillTransactions = new ArrayList<>();
+            Map<String, Object> fillHeader = new HashMap<>();
+
+            // Bind Header
+            bindInfoHeader(context, fillHeader, header, response);
+
+            // Bind Business Header
+            bindInfoBusinessHeader(context, fillHeader, header, response);
+
+            int count = 1;
+            for (T transaction : getTransactions(header)) {
+                Map<String, Object> fillTransaction = new HashMap<>();
+                fillTransaction.put("no", count++);
+
+                // Bind Info transaction
+                bindInfoTransaction(context, fillTransaction, header, transaction, response);
+
+                // Bind Info Business Transaction
+                bindInfoBusinessTransaction(context, fillTransaction, header, transaction, response);
+
+                // Add du lieu
+                fillTransactions.add(fillTransaction);
+            }
+            fillHeader.put("transactions", fillTransactions);
+
+            // log.info("---> Data Export Header: {}, Payload: {}", header.getCode(), JsonObject.mapFrom(fillHeader));
+
+            // Clone File
+            AttachmentActionResponse attachmentActionResponse = cloneAttachment(context, attachmentResponse, header.getId());
+
+            // Xu ly Fill du lieu
+            Map<String, Object> actionResult = actionFillAttachment(context, header.getId(), fillHeader, request.isToPdf(), attachmentActionResponse);
+            infos.add(actionResult);
+        });
+
+        result.setInfos(infos);
+        return result;
+    }
+
+    public AttachmentResponse getAttachment(RequestContext context, ApplicationConstants.ExportType exportType) {
+        Map<String, Object> templateData = executeMdService.getTemplateDataByGroup(context, getTemplate().getValue(), exportType);
+
+        if (ObjectUtils.isEmpty(templateData)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_template);
+        }
+
+        String id = String.valueOf(MapUtils.getLong(templateData, "id"));
+        String code = MapUtils.getString(templateData, "code");
+
+        List<AttachmentResponse> attachmentResponses = attachmentShareApi.getByRefId(
+                context.getCompanyId(), context.getRequester(), "ui-md", code, id
+        );
+
+        if (ObjectUtils.isEmpty(attachmentResponses)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_file);
+        }
+
+        return attachmentResponses.getFirst();
+    }
+
+    public AttachmentActionResponse cloneAttachment(RequestContext context,
+                                                    AttachmentResponse attachment,
+                                                    Long headerId) {
+        CloneAttachmentDTO cloneAttachmentDTO = new CloneAttachmentDTO();
+        cloneAttachmentDTO.setSrcAttachment(buildAttachment(attachment));
+        cloneAttachmentDTO.setTargetAttachment(buildAttachment(headerId));
+
+        // Lay du lieu Clone
+        List<AttachmentActionResponse> attachmentActionResponses = attachmentShareApi
+                .clone(context.getCompanyId(), context.getRequester(), cloneAttachmentDTO);
+
+        if (ObjectUtils.isEmpty(attachmentActionResponses)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_file_clone);
+        }
+        return attachmentActionResponses.getFirst();
+    }
+
+    public Map<String, Object> actionFillAttachment(RequestContext context,
+                                                    Long headerId,
+                                                    Map<String, Object> data,
+                                                    boolean toPdf,
+                                                    AttachmentActionResponse attachment) {
+        ActionRequest actionRequest = MapperUtils.map(attachment, ActionRequest.class);
+        actionRequest.setCompanyId(context.getCompanyId());
+        actionRequest.setRequester(context.getRequester());
+
+        String locate = Optional.ofNullable(context.getLocale()).orElse("vi");
+
+        Map<String, Object> props = new HashMap<>(data);
+        actionRequest.setProps(props);
+        actionRequest.setIds(Set.of(attachment.getId()));
+
+        Set<String> actions = new HashSet<>(Set.of(ApplicationConstants.AttachmentAction.fill.name()));
+        if (toPdf) {
+            actions.addAll(Set.of(
+                    ApplicationConstants.AttachmentAction.toPdf.name(),
+                    ApplicationConstants.AttachmentAction.topdf.name()
+            ));
+        }
+        actionRequest.setAction(actions);
+
+        // Xu ly Fill file
+        List<AttachmentResponse> responses = attachmentShareApi.action(
+                context.getCompanyId(), context.getRequester(), locate, actionRequest
+        );
+
+        AttachmentResponse response = mapper.convertValue(responses.getFirst(), AttachmentResponse.class);
+        if (ObjectUtils.isEmpty(response)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_file_fill);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("refId", headerId);
+        result.put("attachmentId", response.getId());
+        result.put("fileId", response.getFile().getId());
+
+        return result;
+    }
+
+    public AttachmentRequest buildAttachment(AttachmentResponse attachment) {
+        return AttachmentRequest.builder()
+                .application(attachment.getApplication())
+                .refType(attachment.getRefType())
+                .refId(attachment.getRefId())
+                .build();
+    }
+
+    public AttachmentRequest buildAttachment(Long headerId) {
+        return AttachmentRequest.builder()
+                .application(this.application)
+                .refType(getTemplate().getValue())
+                .refId(String.valueOf(headerId))
+                .build();
+    }
+
+    private ExportResponse<H> initData(RequestContext context, List<H> headers) {
+        if (ObjectUtils.isEmpty(headers)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        // Gom thong tin Id de tim kiem
+        IdCollector idCollector = collectAllIds(headers);
+
+        // Query song song du lieu
+        ExportResponse<H> response = loadReferences(context, idCollector);
+
+        // Gan du lieu Headers
+        response.setHeaders(headers);
+
+        return response;
+    }
+
+    private IdCollector collectAllIds(List<H> headers) {
+        IdCollector idCollector = new IdCollector();
+
+        List<CompletableFuture<Void>> tasks = headers.stream()
+                .map(header -> CompletableFuture.runAsync(() -> {
+                    if (ObjectUtils.isNotEmpty(getSiteId(header))) {
+                        idCollector.addSiteId(getSiteId(header));
+                    }
+                    if (ObjectUtils.isNotEmpty(header.getCreateBy())) {
+                        idCollector.addUserId(header.getCreateBy());
+                    }
+                    if (ObjectUtils.isNotEmpty(header.getUpdateBy())) {
+                        idCollector.addUserId(header.getUpdateBy());
+                    }
+
+                    collectAllId(idCollector, header);
+
+                    for (T transaction : getTransactions(header)) {
+                        if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
+                            idCollector.addItemId(transaction.getItemId());
+                        }
+                        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+                            idCollector.addWarehouseId(transaction.getWarehouseId());
+                        }
+                        if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+                            idCollector.addSiteId(transaction.getSiteId());
+                        }
+                        if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
+                            idCollector.addRefCode(transaction.getRefCode());
+                        }
+
+                        collectAllId(idCollector, transaction);
+                    }
+                }, referenceLoader.CPU_POOL))
+                .toList();
+
+        CompletableFuture.allOf(
+                tasks.toArray(new CompletableFuture[0])
+        ).join();
+
+        return idCollector;
+    }
+
+    // Lay du lieu dung chung trong DB song song
+    protected ExportResponse<H> loadReferences(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        ExportResponse<H> response = new ExportResponse<>();
+
+        try {
+            // Lay danh sanh Don vi tinh
+            CompletableFuture<Map<String, UnitInfo>> unitInfoF = referenceLoader.loadUnitInfoMap(context);
+
+            // Lay danh sach du lieu Item
+            CompletableFuture<Map<Long, ItemDTO>> itemF = referenceLoader.loadItemMap(context, idCollector);
+
+            // Lay du lieu Warehouse
+            CompletableFuture<Map<Long, WarehouseDTO>> warehouseF = referenceLoader.loadWarehouseMap(context, idCollector);
+
+            // Lay du lieu Site
+            CompletableFuture<Map<Long, SiteDTO>> siteF = referenceLoader.loadSiteMap(context, idCollector);
+
+            // Gom tat ca future
+            List<CompletableFuture<?>> futures = new ArrayList<>(
+                    List.of(unitInfoF, itemF, warehouseF, siteF)
+            );
+
+            // Cho class con bo sung
+            futures.addAll(loadAdditionalReferences(context, idCollector, response));
+
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+
+            // Result
+            response.setUnitInfoMap(unitInfoF.join());
+            response.setItemDTOMap(itemF.join());
+            response.setWarehouseDTOMap(warehouseF.join());
+            response.setSiteDTOMap(siteF.join());
+
+            // Lay du lieu nguoi dung
+            try {
+                Map<String, Map<String, Object>> userInfo = referenceLoader.userService.getUserInfo(context.getCompanyId(), idCollector.getUserIds());
+                response.setUserInfoMap(userInfo);
+            } catch (Exception e) {
+                throw new BusinessException(e.getMessage());
+            }
+
+            return response;
+        } catch (CompletionException e) {
+            throw new BusinessException("---> Failed to load reference data: ", e.getCause());
+        }
+    }
+
+    protected abstract void collectAllId(IdCollector idCollector, H header);
+
+    protected abstract void collectAllId(IdCollector idCollector, T transaction);
+
+    protected abstract Long getHeaderId(H header);
+
+    protected abstract Long getSiteId(H header);
+
+    protected abstract List<H> getHeaders(RequestContext context, Set<Long> ids);
+
+    protected abstract List<T> getTransactions(H header);
+
+    protected void bindInfoHeader(RequestContext context, Map<String, Object> data, H header, ExportResponse<H> response) {
+        Map<String, Object> createBy = response.getUserInfoMap().getOrDefault(header.getCreateBy(), new HashMap<>());
+        data.put("createBy", MapUtils.getString(createBy, "fullName", header.getCreateBy()));
+
+        if (!Objects.equals(header.getCreateBy(), header.getUpdateBy())) {
+            Map<String, Object> updateBy = response.getUserInfoMap().getOrDefault(header.getUpdateBy(), new HashMap<>());
+            data.put("updateBy", MapUtils.getString(updateBy, "fullName", header.getUpdateBy()));
+        }
+
+        data.put("code", header.getCode());
+        data.put("createDate", DateUtils.formatDate(header.getCreateDate(), DateUtils.PATTERN_DATE_FORMAT_DMY));
+        data.put("modifiedDate", DateUtils.formatDate(header.getModifiedDate(), DateUtils.PATTERN_DATE_FORMAT_DMY));
+
+        // Trang thai
+        data.put("statusName", ApplicationConstants.CommonStatus.toText(header.getStatus()));
+    }
+
+    protected abstract void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, H header, ExportResponse<H> response);
+
+    protected void bindInfoTransaction(RequestContext context, Map<String, Object> data, H header, T transaction, ExportResponse<H> response) {
+        // Lay du lieu hang hoa
+        ItemDTO itemDTO = response.getItemDTOMap().getOrDefault(transaction.getItemId(), new ItemDTO());
+        data.put("itemCode", itemDTO.getCode());
+        data.put("itemName", itemDTO.getName());
+
+        // Lay du lieu Kho
+        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().getOrDefault(transaction.getWarehouseId(), new WarehouseDTO());
+            data.put("warehouseCode", warehouseDTO.getCode());
+            data.put("warehouseName", warehouseDTO.getName());
+        }
+
+        // Lay du lieu Site
+        if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+            SiteDTO siteDTO = response.getSiteDTOMap().getOrDefault(transaction.getSiteId(), new SiteDTO());
+            data.put("siteCode", siteDTO.getCode());
+            data.put("siteName", siteDTO.getName());
+        }
+
+        data.put("refHeaderCode", ObjectUtils.isNotEmpty(transaction.getRefHeaderCode()) ? transaction.getRefHeaderCode() : StringUtils.EMPTY);
+        data.put("quantity", ObjectUtils.isNotEmpty(transaction.getQuantity()) ? transaction.getQuantity() : StringUtils.EMPTY);
+    }
+
+    protected abstract void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, H header, T transaction, ExportResponse<H> response);
+
+    protected abstract List<CompletableFuture<?>> loadAdditionalReferences(
+            RequestContext context,
+            IdCollector idCollector,
+            ExportResponse<H> response
+    );
+
+}

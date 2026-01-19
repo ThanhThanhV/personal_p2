@@ -2,12 +2,15 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.handler.export.ExportHandlerFactory;
+import com.xdp.inv.handler.export.ExportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -35,6 +38,10 @@ import java.util.Map;
 public class InvHeaderController {
 
     final InvHeaderService invHeaderService;
+
+    private ExportHandlerFactory getExportHandlerFactory() {
+        return StaticContextAccessor.getBean(ExportHandlerFactory.class);
+    }
 
     @PostMapping
     @Operation(summary = "Create new invoice header")
@@ -231,4 +238,19 @@ public class InvHeaderController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/export-data")
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> exportData(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody ExportRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(getExportHandlerFactory().exportData(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }
