@@ -117,9 +117,6 @@ public class InvAccountingController {
         }
     }
 
-    /**
-     * Xóa InvAccounting theo ID
-     */
     @GetMapping("/by-header/{headerId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByHeaderId(
