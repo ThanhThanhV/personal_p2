@@ -31,6 +31,16 @@ public class IdCollector {
 
     final List<Date> dates = new CopyOnWriteArrayList<>();
 
+    final Set<Long> orgIds = ConcurrentHashMap.newKeySet();
+
+    final Set<String> supplierCodes = ConcurrentHashMap.newKeySet();
+
+    final Set<String> taxCodes = ConcurrentHashMap.newKeySet();
+
+    final Set<String> termCodes = ConcurrentHashMap.newKeySet();
+
+    final Set<String> userIds = ConcurrentHashMap.newKeySet();
+
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
     }
@@ -65,6 +75,26 @@ public class IdCollector {
 
     public void addDate(Date date) {
         if (ObjectUtils.isNotEmpty(date)) dates.add(date);
+    }
+
+    public void addOrgId(Long id) {
+        if (ObjectUtils.isNotEmpty(id)) orgIds.add(id);
+    }
+
+    public void addSupplierCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) supplierCodes.add(code);
+    }
+
+    public void addTaxCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) taxCodes.add(code);
+    }
+
+    public void addTermCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) termCodes.add(code);
+    }
+
+    public void addUserId(String id) {
+        if (ObjectUtils.isNotEmpty(id)) userIds.add(id);
     }
 
 }
