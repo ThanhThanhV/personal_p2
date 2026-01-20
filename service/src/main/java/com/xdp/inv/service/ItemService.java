@@ -118,25 +118,25 @@ public class ItemService {
     }
 
     @Transactional
-    public Item update(RequestContext context, Long id, ItemRequest request) {
+    public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
         Item existingItem = findById(context, id);
         validate(context, request, existingItem);
         // Update item properties
         existingItem.updateFrom(context, request);
-        Item updatedItem = itemRepo.save(existingItem);
+        itemRepo.save(existingItem);
         // Send event notification
-        sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
+        sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
 
         List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
-            itemExchanges = createExchange(context, updatedItem, request.getExchanges());
+            itemExchanges = createExchange(context, existingItem, request.getExchanges());
         }
 
         ItemDTO itemDTO;
         if (itemExchanges != null && !itemExchanges.isEmpty()) {
-            itemDTO = updatedItem.toItemDto(itemExchanges);
+            itemDTO = existingItem.toItemDto(itemExchanges);
         } else {
-            itemDTO = updatedItem.toItemDto();
+            itemDTO = existingItem.toItemDto();
         }
 
         // Gan du lieu cho DTO
@@ -146,7 +146,7 @@ public class ItemService {
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
         publisher.publishEvent(new SyncCouchDBEvent<>(this, itemDTO, Item.class.getSimpleName()));
-        return updatedItem;
+        return itemDTO;
     }
 
     @Transactional
