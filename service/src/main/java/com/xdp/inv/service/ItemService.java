@@ -108,7 +108,7 @@ public class ItemService {
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
-        publisher.publishEvent(new SyncCouchDBEvent<>(this,savedItem));
+        publisher.publishEvent(new SyncCouchDBEvent<>(this, itemDTO, item.getClass().getSimpleName()));
         return savedItem;
     }
 
@@ -145,7 +145,7 @@ public class ItemService {
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
-        publisher.publishEvent(new SyncCouchDBEvent<>(this,existingItem));
+        publisher.publishEvent(new SyncCouchDBEvent<>(this, itemDTO, Item.class.getSimpleName()));
         return updatedItem;
     }
 
@@ -159,7 +159,7 @@ public class ItemService {
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
         itemClient.putCache(context, itemDTO);
-        publisher.publishEvent(new SyncCouchDBEvent<>(this,updatedItem));
+        publisher.publishEvent(new SyncCouchDBEvent<>(this, updatedItem));
         return updatedItem;
     }
 
@@ -922,16 +922,7 @@ public class ItemService {
     }
 
 
-    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String,Object> params) {
+    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String, Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
-    }
-
-    @Transactional(readOnly = true)
-    public long syncAllCategories(Long cid) {
-        return itemSyncCouchDB.streamSyncFromDatabase(
-                () -> itemRepo.streamAllByCompanyId(cid),
-                Item.class,
-                1000
-        );
     }
 }
