@@ -90,8 +90,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, record);
         } else {
-            String oldKey = StringUtils.buildMultiKey(transaction.getSiteId(), transaction.getWarehouseId(), transaction.getItemId(), transaction.getUnit(), transaction.getQuantity());
-            String newKey = StringUtils.buildMultiKey(record.getSiteId(), record.getWarehouseId(), record.getItemId(), record.getUnit(), record.getQuantity());
+            String oldKey = buildTransactionKey(transaction);
+            String newKey = buildTransactionKey(record);
             ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotId(), record.getLotId()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
 
             transaction.update(context, record);
@@ -114,6 +114,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
+        transaction.setUnitBase(baseUnit);
 
         if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
