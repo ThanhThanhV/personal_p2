@@ -28,10 +28,10 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(15, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(16, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, warehouse_id, site_id, item_id, unit, available, on_hand, allocated) \n");
+        sql.append("id, warehouse_id, location_id, site_id, item_id, unit, available, on_hand, allocated) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -42,7 +42,7 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_warehouse SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                warehouse_id = ?, site_id = ?, item_id = ?, unit = ?, \s
+                warehouse_id = ?, location_id = ?, site_id = ?, item_id = ?, unit = ?, \s
                 available = ?, on_hand = ?, allocated = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -88,12 +88,13 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getWarehouseId());
-        preparedStatement.setObject(10, dto.getSiteId());
-        preparedStatement.setObject(11, dto.getItemId());
-        preparedStatement.setObject(12, dto.getUnit());
-        preparedStatement.setObject(13, dto.getAvailable());
-        preparedStatement.setObject(14, dto.getOnHand());
-        preparedStatement.setObject(15, dto.getAllocated());
+        preparedStatement.setObject(10, dto.getLocationId());
+        preparedStatement.setObject(11, dto.getSiteId());
+        preparedStatement.setObject(12, dto.getItemId());
+        preparedStatement.setObject(13, dto.getUnit());
+        preparedStatement.setObject(14, dto.getAvailable());
+        preparedStatement.setObject(15, dto.getOnHand());
+        preparedStatement.setObject(16, dto.getAllocated());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseDTO dto) throws SQLException {
@@ -102,14 +103,15 @@ public class ItemWarehouseCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getWarehouseId());
-        preparedStatement.setObject(6, dto.getSiteId());
-        preparedStatement.setObject(7, dto.getItemId());
-        preparedStatement.setObject(8, dto.getUnit());
-        preparedStatement.setObject(9, dto.getAvailable());
-        preparedStatement.setObject(10, dto.getOnHand());
-        preparedStatement.setObject(11, dto.getAllocated());
-        preparedStatement.setObject(12, context.getCompanyId());
-        preparedStatement.setObject(13, dto.getId());
+        preparedStatement.setObject(6, dto.getLocationId());
+        preparedStatement.setObject(7, dto.getSiteId());
+        preparedStatement.setObject(8, dto.getItemId());
+        preparedStatement.setObject(9, dto.getUnit());
+        preparedStatement.setObject(10, dto.getAvailable());
+        preparedStatement.setObject(11, dto.getOnHand());
+        preparedStatement.setObject(12, dto.getAllocated());
+        preparedStatement.setObject(13, context.getCompanyId());
+        preparedStatement.setObject(14, dto.getId());
     }
 
 }

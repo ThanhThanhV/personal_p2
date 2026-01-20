@@ -114,6 +114,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
+        transaction.setUnitBase(baseUnit);
 
         if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",
