@@ -410,4 +410,39 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
+
+    @Query(value = """
+            SELECT 
+                i.id                         AS couchId,
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                )                            AS exchanges
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+            WHERE i.id = :id
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            """, nativeQuery = true)
+    Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
+
+    Long id(Long id);
 }

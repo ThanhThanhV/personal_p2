@@ -13,6 +13,7 @@ import com.xdp.inv.model.Category;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -108,7 +109,7 @@ public class ItemService {
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
-        publisher.publishEvent(new SyncCouchDBEvent<>(this, itemDTO, item.getClass().getSimpleName()));
+        publisher.publishEvent(new ItemChangeEvent(this, item));
         return savedItem;
     }
 
@@ -145,7 +146,7 @@ public class ItemService {
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
-        publisher.publishEvent(new SyncCouchDBEvent<>(this, itemDTO, Item.class.getSimpleName()));
+        publisher.publishEvent(new ItemChangeEvent(this, existingItem));
         return itemDTO;
     }
 
@@ -159,7 +160,7 @@ public class ItemService {
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
         itemClient.putCache(context, itemDTO);
-        publisher.publishEvent(new SyncCouchDBEvent<>(this, updatedItem));
+        publisher.publishEvent(new ItemChangeEvent(this, updatedItem));
         return updatedItem;
     }
 
