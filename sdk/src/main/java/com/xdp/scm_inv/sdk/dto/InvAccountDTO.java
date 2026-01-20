@@ -24,5 +24,6 @@ public class InvAccountDTO {
     private String itemCode;
     private String itemName;
     private Long sobId;
+    private String accountName;
     private Map<Long, Long> elements;
 }

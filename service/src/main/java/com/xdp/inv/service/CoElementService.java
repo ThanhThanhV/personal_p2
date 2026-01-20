@@ -61,6 +61,7 @@ public class CoElementService {
             Set<String> accountCodes = managementAccountDTOs.keySet();
             for (String accountCode : accountCodes) {
                 List<InvAccountDTO> invAccountDTOS = data.stream().filter(e -> CompareUtil.compare(e.getAccounting(), accountCode)).toList();
+                ManagementAccountDTO managementAccountDTO = managementAccountDTOs.get(accountCode);
                 for (InvAccountDTO invAccountDTO : invAccountDTOS) {
                     if (!elementExists.isEmpty()) {
                         List<CoElement> coElements = elementExists.stream().filter(item -> item.getInvAccountId().equals(invAccountDTO.getId())).toList();
@@ -69,6 +70,7 @@ public class CoElementService {
                             invAccountDTO.setElements(mapElement);
                         }
                     }
+                    invAccountDTO.setAccountName(managementAccountDTO.getAccountName());
                     result.add(invAccountDTO);
                 }
 
