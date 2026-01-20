@@ -99,10 +99,10 @@ public class Site extends PersistableEntity<Long> {
     }
 
     public void updateSyncMD(RequestContext context, SiteDTO dto) {
+        this.setAddress(Optional.ofNullable(dto.getAddress()).orElse(address));
+        this.setConfig(Optional.ofNullable(dto.getConfig()).orElse(config));
+        this.setInvolves(Optional.ofNullable(dto.getInvolves()).orElse(involves));
         this.setName(dto.getName());
-        this.setAddress(dto.getAddress());
-        this.setConfig(dto.getConfig());
-        this.setInvolves(dto.getInvolves());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
