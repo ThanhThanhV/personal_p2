@@ -444,7 +444,7 @@ public class ApplicationConstants extends Constants {
         GR("INV_PR"), // Nhap kho
         GI("INV_GI"), // Xuat kho
         ADJ("INV_ADJ"), // Dieu chinh
-        TRANSFER("INV_TRANSFER"); // Dieu chuyen
+        TRN("INV_TRN"); // Dieu chuyen
 
         private final String value;
 
@@ -466,8 +466,7 @@ public class ApplicationConstants extends Constants {
     public enum BusinessType {
         GR("GR"),
         GI("GI"),
-        ADJ_IN("ADJ-IN"),
-        ADJ_OUT("ADJ-OUT"),
+        ADJ("ADJ"),
         TRN("TRN");
 
         private final String value;
