@@ -568,7 +568,17 @@ public class CalculationBusiness {
         return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
     }
 
-    public static String buildKeyItemWarehouse(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
+    public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
+        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
+            return StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
+        }
+        return StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+    }
+
+    public static String buildKeyItemWarehouseTarget(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
+        if (ObjectUtils.isNotEmpty(transferDTO.getLocationId())) {
+            StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId(), transferDTO.getLocationId());
+        }
         return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
     }
 

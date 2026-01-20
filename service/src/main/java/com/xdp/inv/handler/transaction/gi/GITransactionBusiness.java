@@ -44,7 +44,7 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
         }
         itemWarehouseService().updateWarehouseQuantity(
                 context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
-                outputDTO, baseUnit, baseQuantity, oldQuantity
+                outputDTO, baseQuantity, oldQuantity
         );
     }
 

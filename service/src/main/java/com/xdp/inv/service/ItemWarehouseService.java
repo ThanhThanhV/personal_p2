@@ -229,11 +229,10 @@ public class ItemWarehouseService {
             Map<Long, List<InfoMessageDTO>> infoMessages,
             Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
             InvTransactionDTO transactionDTO,
-            String baseUnit,
             Double baseQuantity,
             Double oldQuantity
     ) {
-        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, transactionDTO.getItemId(), transactionDTO.getSiteId(), transactionDTO.getWarehouseId());
+        String itemWarehouseKey = buildItemWarehouseKey(transactionDTO);
         ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
 
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
