@@ -45,8 +45,10 @@ public class InvAuditService {
     final InvAuditRepo invAuditRepo;
     final InvAuditDetailRepo invAuditDetailRepo;
     final InvAuditDetailCustomRepo invAuditDetailCustomRepo;
-    final InvolveService involveService;
     final LotMasterRepo lotMasterRepo;
+
+    final LotService lotService;
+    final InvolveService involveService;
 
     final SupportService supportService;
     final WorkflowConfigService workflowConfigService;
@@ -79,8 +81,8 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-//            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
-            List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
+            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+            // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
     }
