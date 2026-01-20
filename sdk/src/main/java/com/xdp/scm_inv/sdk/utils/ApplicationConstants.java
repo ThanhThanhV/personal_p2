@@ -466,8 +466,7 @@ public class ApplicationConstants extends Constants {
     public enum BusinessType {
         GR("GR"),
         GI("GI"),
-        ADJ_IN("ADJ-IN"),
-        ADJ_OUT("ADJ-OUT"),
+        ADJ("ADJ"),
         TRN("TRN");
 
         private final String value;
