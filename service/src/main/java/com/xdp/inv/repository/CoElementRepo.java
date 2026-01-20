@@ -8,6 +8,6 @@ import java.util.List;
 
 @Repository
 public interface CoElementRepo extends BaseRepo<CoElement, Long> {
-    List<CoElement> findByCompanyIdAndInvAccountingIdIn(Long companyId, List<Long> invAccountingIds);
+    List<CoElement> findByCompanyIdAndInvAccountIdIn(Long companyId, List<Long> invAccountingIds);
     void deleteByIdIn(List<Long> ids);
 }

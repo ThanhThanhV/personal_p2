@@ -38,7 +38,7 @@ public class CoElementService {
         List<InvAccountDTO> result = new ArrayList<>();
         Map<String, ManagementAccountDTO> managementAccountDTOs = masterDataService.getManagementAccounting(context);
         List<Long> invAccountIds = data.stream().map(InvAccountDTO::getId).toList();
-        List<CoElement> elementExists = repo.findByCompanyIdAndInvAccountingIdIn(context.getCompanyId(), invAccountIds);
+        List<CoElement> elementExists = repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), invAccountIds);
         if (managementAccountDTOs.isEmpty()) {
             if (elementExists.isEmpty()) {
                 return new ArrayList<>();
@@ -92,7 +92,7 @@ public class CoElementService {
         List<CoElement> elementsToSave = new ArrayList<>();
         Set<Long> invAccountIds = req.keySet();
 
-        List<CoElement> existingElements = repo.findByCompanyIdAndInvAccountingIdIn(context.getCompanyId(), new ArrayList<>(invAccountIds));
+        List<CoElement> existingElements = repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), new ArrayList<>(invAccountIds));
 
         Map<Long, Map<Long, CoElement>> existingMap = existingElements.stream().collect(Collectors.groupingBy(
                 CoElement::getInvAccountId,
