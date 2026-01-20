@@ -61,6 +61,8 @@ public class LotHistory extends PersistableEntity<Long> {
 
     Long warehouseId;
 
+    Long locationId;
+
     // Ngày giao dịch
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
