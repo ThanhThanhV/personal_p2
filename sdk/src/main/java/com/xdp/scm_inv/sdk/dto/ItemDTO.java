@@ -129,7 +129,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public ItemDTO(Long id,String code,String name,String goodsGroupCode){
+    public ItemDTO(Long id, String code, String name, String goodsGroupCode) {
         this.id = id;
         this.code = code;
         this.name = name;
