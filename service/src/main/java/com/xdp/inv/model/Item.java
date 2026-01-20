@@ -228,4 +228,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
     }
+
+
 }
