@@ -36,15 +36,29 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
 
     @Query("""
-            SELECT acc.id as id, acc.invTransactionId as invTransactionId, acc.accounting as accounting, acc.type as type,acc.amount as amount,
-                    transaction.itemId as itemId, transaction.itemCode as itemCode,transaction.sobId sobId, item.name as itemName
-            FROM InvAccounting acc 
-                inner join InvTransaction transaction on acc.invTransactionId=transaction.id
-                inner join Item item on item.id=transaction.itemId 
-            WHERE acc.companyId = :companyId AND transaction.invHeaderId = :invHeader
-              AND acc.status = 1
+                SELECT
+                    acc.id                AS id,
+                    acc.invTransactionId  AS invTransactionId,
+                    acc.accounting        AS accounting,
+                    acc.type              AS type,
+                    acc.amount            AS amount,
+                    trans.itemId          AS itemId,
+                    trans.itemCode        AS itemCode,
+                    trans.sobId           AS sobId,
+                    item.name             AS itemName
+                FROM InvAccounting acc
+                    JOIN InvTransaction trans
+                        ON acc.invTransactionId = trans.id
+                    JOIN Item item
+                        ON item.id = trans.itemId
+                WHERE acc.companyId = :companyId
+                  AND trans.invHeaderId = :invHeaderId
+                  AND acc.status = 1
             """)
-    Stream<AccountResponse> getInvAccountByHeader(@Param("companyId") Long companyId, @Param("invHeader") Long invHeader);
+    Stream<AccountResponse> getInvAccountByHeader(
+            @Param("companyId") Long companyId,
+            @Param("invHeaderId") Long invHeaderId
+    );
 
     void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
