@@ -6,11 +6,14 @@ import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -22,6 +25,12 @@ import java.util.stream.Stream;
 public interface ItemRepo extends BaseRepo<Item, Long> {
 
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
+
+    @Transactional(readOnly = true)
+    @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
+    @Query("SELECT i FROM Item i " +
+            "where i.companyId = :cid")
+    Stream<Item> streamAllByCompanyId(@Param("cid") Long cid);
 
     @Query("SELECT i " +
             "  FROM Item i where i.companyId= :companyId and i.id = :id")
