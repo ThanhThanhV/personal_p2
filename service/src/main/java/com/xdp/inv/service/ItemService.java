@@ -22,8 +22,10 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.event.SyncCouchDBEvent;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.service.SyncCouchDB;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
@@ -38,6 +40,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -74,6 +77,8 @@ public class ItemService {
 
     private final ItemClient itemClient;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
+    private final ApplicationEventPublisher publisher;
+    private final SyncCouchDB<Item> itemSyncCouchDB;
 
     // =============== CRUD Operations ===============
 
@@ -103,6 +108,7 @@ public class ItemService {
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
+        publisher.publishEvent(new SyncCouchDBEvent<>(this,savedItem));
         return savedItem;
     }
 
@@ -139,6 +145,7 @@ public class ItemService {
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
+        publisher.publishEvent(new SyncCouchDBEvent<>(this,existingItem));
         return updatedItem;
     }
 
@@ -152,6 +159,7 @@ public class ItemService {
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
         itemClient.putCache(context, itemDTO);
+        publisher.publishEvent(new SyncCouchDBEvent<>(this,updatedItem));
         return updatedItem;
     }
 
@@ -916,5 +924,14 @@ public class ItemService {
 
     public List<ItemDTO> getListBaseItem(RequestContext context, Map<String,Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
+    }
+
+    @Transactional(readOnly = true)
+    public long syncAllCategories(Long cid) {
+        return itemSyncCouchDB.streamSyncFromDatabase(
+                () -> itemRepo.streamAllByCompanyId(cid),
+                Item.class,
+                1000
+        );
     }
 }

@@ -5,6 +5,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -40,9 +41,8 @@ import java.util.Map;
         @Index(name = "item_account_idx", columnList = "companyId, accountId"),
         @Index(name = "item_name_idx", columnList = "companyId, name"),
 })
-@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class Item extends PersistableEntity<Long> {
+public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Id
     private Long id;
 
@@ -222,5 +222,10 @@ public class Item extends PersistableEntity<Long> {
         ItemDTO itemDto = toItemDto();
         itemDto.setExchanges(itemExchangeDTOs);
         return itemDto;
+    }
+
+    @Override
+    public String getCouchId() {
+        return id != null ? String.valueOf(id) : null;
     }
 }
