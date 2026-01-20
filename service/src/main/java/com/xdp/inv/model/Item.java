@@ -183,26 +183,26 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     public ItemDTO toItemDto() {
         return ItemDTO.builder()
-                .id(id)
-                .code(code)
-                .sku(sku)
-                .name(name)
-                .description(description)
-                .unit(unit)
-                .goodsTypeId(goodsTypeId)
-                .goodsOriginId(goodsOriginId)
-                .goodsGroupId(goodsGroupId)
-                .goodsPropertyId(goodsPropertyId)
-                .pricingMethod(pricingMethod)
-                .standardCost(standardCost)
-                .leadTime(leadTime)
-                .safetyStock(safetyStock)
-                .shelfLife(shelfLife)
+                .id(getId())
+                .code(getCode())
+                .sku(getSku())
+                .name(getName())
+                .description(getDescription())
+                .unit(getUnit())
+                .goodsTypeId(getGoodsTypeId())
+                .goodsOriginId(getGoodsOriginId())
+                .goodsGroupId(getGoodsGroupId())
+                .goodsPropertyId(getGoodsPropertyId())
+                .pricingMethod(getPricingMethod())
+                .standardCost(getStandardCost())
+                .leadTime(getLeadTime())
+                .safetyStock(getSafetyStock())
+                .shelfLife(getShelfLife())
                 .stock(getStock())
-                .minOnHand(minOnHand)
-                .maxOnHand(maxOnHand)
-                .accountId(accountId)
-                .attributes(attributes)
+                .minOnHand(getMinOnHand())
+                .maxOnHand(getMaxOnHand())
+                .accountId(getAccountId())
+                .attributes(getAttributes())
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())
@@ -228,4 +228,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
     }
+
+
 }
