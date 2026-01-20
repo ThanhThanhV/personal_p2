@@ -6,13 +6,13 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
 import com.xdp.inv.repository.ItemExchangeRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -380,7 +380,6 @@ public class ItemExchangeService {
     public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity, String fromUnit) {
         // Nếu quantity null hoặc <= 0 thì toàn bộ đơn vị tính đều là 0
 
-
         Optional<ItemDTO> itemResponseOpt = itemClient.getById(context, itemId);
         if (itemResponseOpt.isEmpty()) {
             return Map.of();
@@ -414,7 +413,9 @@ public class ItemExchangeService {
         if (baseUnit != null) {
             graph.putIfAbsent(baseUnit, new HashMap<>());
         }
-        for (var req : itemResponse.getExchanges()) {
+
+        List<ItemExchangeDTO> itemExchangeDTOs = Optional.ofNullable(itemResponse.getExchanges()).orElse(Collections.emptyList());
+        for (var req : itemExchangeDTOs) {
             if (req.getFromUnit() == null || req.getToUnit() == null || req.getRate() == null || req.getRate() <= 0) {
                 continue;
             }
@@ -471,7 +472,6 @@ public class ItemExchangeService {
     @Transactional(readOnly = true)
     public Map<String, Double> convertToAllUnits(RequestContext context, Long itemId, Double quantity) {
         return convertToAllUnits(context, itemId, quantity, null);
-
     }
 
     private double round(double value, int scale) {
