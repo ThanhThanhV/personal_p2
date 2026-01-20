@@ -1172,6 +1172,8 @@ public class LotService {
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransactionDTO.setLotId(lot.getId());
+            invTransactionDTO.setLocationId(lot.getLocationId());
+            invTransactionDTO.setLocationCode(lot.getLocationCode());
 
             totalAmount += lot.getUnitCost() * deduct;
         }
@@ -1304,6 +1306,8 @@ public class LotService {
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransactionDTO.setLotId(currentDTO.getId());
+            invTransactionDTO.setLocationId(currentDTO.getLocationId());
+            invTransactionDTO.setLocationCode(currentDTO.getLocationCode());
 
             totalAmount += currentDTO.getUnitCost() * convertQuantity;
         }

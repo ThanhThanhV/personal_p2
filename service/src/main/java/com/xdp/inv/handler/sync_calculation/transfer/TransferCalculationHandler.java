@@ -254,8 +254,8 @@ public class TransferCalculationHandler
             String targetItemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto, true);
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
-            String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            String targetItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+            String sourceItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseSource(dto);
+            String targetItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseTarget(dto, transferDTO);
 
             Object[][] itemWarehouseEntries = {
                     {sourceItemWarehouseKey, oldSourceDTO},
