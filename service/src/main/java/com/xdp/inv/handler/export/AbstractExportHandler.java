@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Value;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.function.Supplier;
 
 @Slf4j
 public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends BaseTransactionDTO> implements ExportHandler {
@@ -519,5 +520,30 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             IdCollector idCollector,
             ExportResponse<H> response
     );
+
+    protected Map<String, Object> safeGetMap(Map<Long, Map<String, Object>> source, Long id) {
+        return id == null ? Collections.emptyMap() : source.getOrDefault(id, Collections.emptyMap());
+    }
+
+    protected <K, V> V safeGet(
+            Map<K, V> map,
+            K key,
+            Supplier<V> defaultSupplier
+    ) {
+        if (map == null || key == null) {
+            return defaultSupplier.get();
+        }
+        return map.getOrDefault(key, defaultSupplier.get());
+    }
+
+    protected String safeFormatDate(Date date, String pattern) {
+        return date == null
+                ? StringUtils.EMPTY
+                : DateUtils.formatDate(date, pattern);
+    }
+
+    protected String safeFormatDate(Date date) {
+        return safeFormatDate(date, DateUtils.PATTERN_DATE_FORMAT_DMY);
+    }
 
 }

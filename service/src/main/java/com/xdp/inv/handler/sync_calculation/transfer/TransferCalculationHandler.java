@@ -157,6 +157,7 @@ public class TransferCalculationHandler
                 targetDTO.setId(transferDTO.getId());
                 targetDTO.setSiteId(transferDTO.getSiteId());
                 targetDTO.setWarehouseId(transferDTO.getWarehouseId());
+                targetDTO.setLocationId(transferDTO.getLocationId());
                 targetDTO.setQuantity(-transferDTO.getQuantity());
                 targetDTO.setUnitCost(transferDTO.getUnitCost());
                 targetDTO.setRefType(transferDTO.getRefType());
@@ -176,7 +177,7 @@ public class TransferCalculationHandler
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay du lieu va Map LotMaster
-        Map<String, LotMasterDTO> lotMasterDTOByMap = getLotMasterDTOByMap(context, lotIds, itemIds, siteIds, warehouseIds);
+        Map<String, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterDTOByMap(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (lotMasterDTOByMap.isEmpty()) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_not_found, isThrow);
@@ -253,8 +254,8 @@ public class TransferCalculationHandler
             String targetItemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto, true);
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
-            String sourceItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-            String targetItemWarehouseKey = StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+            String sourceItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseSource(dto);
+            String targetItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseTarget(dto, transferDTO);
 
             Object[][] itemWarehouseEntries = {
                     {sourceItemWarehouseKey, oldSourceDTO},

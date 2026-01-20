@@ -54,6 +54,8 @@ public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
                 WHERE acc.companyId = :companyId
                   AND trans.invHeaderId = :invHeaderId
                   AND acc.status = 1
+                group by acc.id, acc.invTransactionId, acc.accounting, acc.type, acc.amount,
+                            trans.itemId, trans.itemCode, trans.sobId, item.name
             """)
     Stream<AccountResponse> getInvAccountByHeader(
             @Param("companyId") Long companyId,

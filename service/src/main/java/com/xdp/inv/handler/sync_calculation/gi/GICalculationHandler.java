@@ -312,8 +312,8 @@ public class GICalculationHandler
 
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
-                ? getLotMasterDTOGroupByMap(context, lotIds)
-                : getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+                ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
+                : lotService.getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

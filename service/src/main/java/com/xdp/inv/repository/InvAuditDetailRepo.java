@@ -113,4 +113,5 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     List<LotMaster> getLotIdsAudit(@Param("companyId") Long companyId,
                                    @Param("auditId") Long auditId,
                                    @Param("lots") Set<Long> lots);
+
 }

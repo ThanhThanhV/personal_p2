@@ -188,6 +188,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .itemId(invTransaction.getItemId())
                 .siteId(invTransaction.getSiteId())
                 .warehouseId(invTransaction.getWarehouseId())
+                .locationId(lotMasterDTO.getLocationId())
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))
