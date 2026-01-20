@@ -19,12 +19,27 @@ import lombok.experimental.SuperBuilder;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-public class CoElement  extends PersistableEntity<Long> {
+public class CoElement extends PersistableEntity<Long> {
     @Id
     private Long id;
     private Long invAccountId;
     private Long segmentId;
     private Long segmentValueId;
+
+    public static CoElement of(RequestContext context, Long invAccountId, Long segmentId, Long segmentValueId) {
+        return CoElement.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.ENTITY_ACTIVE)
+                .invAccountId(invAccountId)
+                .segmentId(segmentId)
+                .segmentValueId(segmentValueId)
+                .build();
+    }
 
     public static CoElement of(RequestContext context, Long invAccountId, CoElementDTO dto) {
         return CoElement.builder()
@@ -44,6 +59,12 @@ public class CoElement  extends PersistableEntity<Long> {
     public void update(RequestContext context, CoElementDTO dto) {
         this.setSegmentId(dto.getSegmentId());
         this.setSegmentValueId(dto.getSegmentValueId());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+    }
+
+    public void update(RequestContext context, Long segmentValueId) {
+        this.setSegmentValueId(segmentValueId);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
     }
