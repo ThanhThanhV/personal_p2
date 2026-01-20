@@ -8,10 +8,14 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Repository
 public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
+    Optional<ItemWarehouseHistory> findByCompanyIdAndId(Long companyId, Long id);
+    List<ItemWarehouseHistory> findByCompanyId(Long companyId);
+    List<ItemWarehouseHistory> findByCompanyIdAndIdIn(Long companyId, List<Long> ids);
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(

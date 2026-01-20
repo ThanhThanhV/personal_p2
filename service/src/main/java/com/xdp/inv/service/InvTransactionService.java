@@ -1,8 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.dto.response.*;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
@@ -16,6 +14,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -63,8 +62,7 @@ public class InvTransactionService {
     private InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    private ScmProperties scmProperties;
-
+    private ConfigService configService;
 
     private InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -777,7 +775,8 @@ public class InvTransactionService {
         InvHeader header = getInvHeaderService().findById(context, invTransaction.getInvHeaderId());
         List<PickItem> transactions = null;
         if (header.getTransaction().equals("GI")) {
-            boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+            // Cau hinh theo Hang hoa hoac Nha may
+            boolean isCompany = configService.isCompany(context);
             // Get pick item if so
             transactions = lotTransactionRepo.findReservedByItemAndWarehouseV2(
                     context.getCompanyId(),

@@ -76,6 +76,8 @@ public class BasicSearch {
     @Builder.Default
     Set<String> types = DEFAULT_STRING_SET;
 
+    boolean isPermission;
+
     public Set<Long> getIds() {
         if (ids == null) {
             return Set.of(-1L);

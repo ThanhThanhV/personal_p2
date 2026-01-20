@@ -38,9 +38,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         if (ObjectUtils.isEmpty(records)) return;
-
-        // boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
-
+        
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 

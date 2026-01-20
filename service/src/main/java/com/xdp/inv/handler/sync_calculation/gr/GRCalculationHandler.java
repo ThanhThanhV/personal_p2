@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.sync_calculation.gr;
 
+import com.xdp.inv.handler.ref_usage.RefUsagePoProcessor;
 import com.xdp.inv.handler.sync_calculation.AbstractCalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
@@ -11,11 +12,12 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
-import com.xdp.scm_po.sdk.dto.RefUsageOtherDTO;
+import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -36,6 +38,9 @@ import java.util.stream.Collectors;
 public class GRCalculationHandler
         extends AbstractCalculationHandler
         implements CalculationHandler<InvHeaderDTO> {
+
+    @Autowired
+    private RefUsagePoProcessor refUsagePoProcessor;
 
     @Override
     public String getType() {
@@ -127,7 +132,8 @@ public class GRCalculationHandler
             return;
         }
 
-        boolean isCompany = scmProperties.getCalculate().isCompany(context.getCompanyId());
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
 
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
@@ -280,22 +286,16 @@ public class GRCalculationHandler
                 context,
                 headerDTO,
                 DTOs,
-                ApplicationConstants.Application.scm_po_service.getValue(),
-                this::validGRPORef,
+                ApplicationConstants.Application.scm_po_service,
+                this::validRefUsage,
                 this::buildGRPORefUsage,
+                refUsagePoProcessor,
                 false
         );
     }
 
-    private boolean validGRPORef(InvTransactionDTO dto) {
-        return ObjectUtils.isNotEmpty(dto.getRefHeaderCode())
-                && ObjectUtils.isNotEmpty(dto.getRefId())
-                && ObjectUtils.isNotEmpty(dto.getItemId())
-                && ObjectUtils.isNotEmpty(dto.getQuantity());
-    }
-
-    private RefUsageOtherDTO buildGRPORefUsage(InvTransactionDTO dto) {
-        return RefUsageOtherDTO.builder()
+    private RefUsagePoDTO buildGRPORefUsage(InvTransactionDTO dto) {
+        return RefUsagePoDTO.builder()
                 // Nguon du lieu
                 .sourceType(ApplicationConstants.TransactionType.GR.getValue())
                 .sourceCode(dto.getRefHeaderCode())
@@ -319,6 +319,9 @@ public class GRCalculationHandler
             CalculationResult rs,
             boolean isSync
     ) {
+        // Luu du lieu Ton kho
+        itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+
         if (isSync) {
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, rs.getInvTransactions());

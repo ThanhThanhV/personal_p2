@@ -1,6 +1,6 @@
 package com.xdp.inv.handler.transaction;
 
-import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotMasterRepo;
@@ -8,7 +8,6 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -16,7 +15,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
 import jakarta.annotation.PreDestroy;
@@ -81,7 +80,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected SupportService supportService;
 
     @Autowired
-    protected ScmProperties scmProperties;
+    protected ConfigService configService;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -223,6 +222,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             response.setItemDTOMap(itemF.join());
             response.setWarehouseDTOMap(warehouseF.join());
             response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
+
+            // Cau hinh theo Hang hoa hoac Nha may
+            response.setCompany(configService.isCompany(context));
 
             return response;
         } catch (CompletionException e) {

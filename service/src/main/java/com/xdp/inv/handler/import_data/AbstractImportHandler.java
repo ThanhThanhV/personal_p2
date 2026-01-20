@@ -6,10 +6,7 @@ import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
-import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
-import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
-import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
+import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
@@ -72,6 +69,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected LotTransactionCustomRepo lotTransactionCustomRepo;
 
     @Autowired
+    protected ItemWarehouseCustomRepo itemWarehouseCustomRepo;
+
+    @Autowired
     protected InvHeaderService invHeaderService;
 
     @Autowired
@@ -106,6 +106,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     @Autowired
     protected TransactionTypeSharedService transactionTypeSharedService;
+
+    @Autowired
+    protected ConfigService configService;
 
     @Autowired
     protected ItemClient itemClient;
@@ -384,6 +387,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
             response.setSiteDTOMap(siteF.join());
             response.setWarehouseDTOMap(warehouseF.join());
 
+            // Cau hinh theo Hang hoa hoac Nha may
+            response.setCompany(configService.isCompany(context));
+
             return response;
         } catch (CompletionException e) {
             throw new BusinessException("---> Failed to load reference data", e.getCause());
@@ -613,6 +619,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
+        List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
         DataSource dataSource = null;
@@ -624,6 +631,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
             // Luu du lieu Giao dich
             invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
+
+            // Luu du lieu Ton kho
+            itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
 
             // Luu du lieu Tai khoan
             invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
