@@ -79,7 +79,7 @@ public class XDPBaseBatchSaver {
                     .orElse(e.getMessage());
             String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
             log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException("1997", messageDetail, e);
+            throw new BusinessException(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), message);
         }
     }
 
