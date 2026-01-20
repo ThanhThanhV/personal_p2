@@ -37,7 +37,7 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, I
 
     @Override
     public ApplicationConstants.TemplateType getTemplate() {
-        return ApplicationConstants.TemplateType.TRANSFER;
+        return ApplicationConstants.TemplateType.TRN;
     }
 
     @Override
