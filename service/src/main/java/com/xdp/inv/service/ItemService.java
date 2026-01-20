@@ -78,7 +78,7 @@ public class ItemService {
     private final ItemClient itemClient;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
     private final ApplicationEventPublisher publisher;
-    private final SyncCouchDB<Item> itemSyncCouchDB;
+    private final SyncCouchDB itemSyncCouchDB;
 
     // =============== CRUD Operations ===============
 
@@ -924,5 +924,10 @@ public class ItemService {
 
     public List<ItemDTO> getListBaseItem(RequestContext context, Map<String, Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
+    }
+
+    @Transactional
+    public long syncCouchDB(Long cid){
+        return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid),Item.class.getSimpleName(),100);
     }
 }

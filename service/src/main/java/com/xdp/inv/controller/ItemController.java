@@ -345,14 +345,14 @@ public class ItemController {
         }
     }
 
-//    @GetMapping("/sync-couchDB")
-//    @Operation(summary = "Get category cache statistics")
-//    @ActionMapping(action = ApplicationPermission.VIEW)
-//    public ResponseEntity<?> syncCouchDB(@RequestHeader(name = "cid", defaultValue = "0") Long cid) {
-//        try {
-//            return ResponseUtils.handlerSuccess(itemService.syncAllCategories(cid));
-//        } catch (Exception e) {
-//            return ResponseUtils.handlerException(e);
-//        }
-//    }
+    @GetMapping("/sync-couchDB")
+    @Operation(summary = "Get category cache statistics")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> syncCouchDB(@RequestHeader(name = "cid", defaultValue = "0") Long cid) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.syncCouchDB(cid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
