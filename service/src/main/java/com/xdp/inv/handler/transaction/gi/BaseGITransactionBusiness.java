@@ -134,6 +134,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
+        transaction.setUnitBase(baseUnit);
 
         if (ObjectUtils.isNotEmpty(quantity) && ObjectUtils.isEmpty(baseQuantity) && baseQuantity <= 0) {
             handleInfoMessages(showError, infoMessages, checkId, "quantity",

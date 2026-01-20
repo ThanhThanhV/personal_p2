@@ -76,14 +76,15 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteId, lt.warehouseId, lt.locationId, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
-                    lt.transCode, lt.expiredDate, lt.reason, lt.action,
-                    invt.adjustDiffAmount, invt.totalAmount,
-                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
-                    lt.updateBy, lt.version, lt.status
+                             lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
+                             lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                             lt.siteId, lt.warehouseId, COALESCE(lt.locationId, lm.locationId) AS locationId,
+                             lt.refCode, lt.refType, lt.unit,
+                             lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
+                             lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                             invt.adjustDiffAmount, invt.totalAmount,
+                             lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                             lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
                     LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
