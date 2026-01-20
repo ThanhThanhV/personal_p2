@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.transaction;
 
 import com.xdp.inv.model.InvHeader;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -8,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -146,6 +148,20 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
         for (int i = 0; i < list.size(); i += size)
             parts.add(list.subList(i, Math.min(i + size, list.size())));
         return parts;
+    }
+
+    protected String buildGITransactionKey(InvTransactionDTO dto) {
+        return StringUtils.buildMultiKey(
+                dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+        );
+    }
+
+    protected String buildTransactionKey(InvTransactionDTO dto) {
+        return StringUtils.buildMultiKey(
+                dto.getSiteId(), dto.getWarehouseId(),
+                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+        );
     }
 
 }
