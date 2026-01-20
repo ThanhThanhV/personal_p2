@@ -164,17 +164,12 @@ public class ItemWarehouseService {
         lotTransactionRepo
                 .getLotTransactionBy(context.getCompanyId(), deleteIds)
                 .forEach(item -> {
-                    String key = StringUtils.buildMultiKey(
-                            item.getUnit(),
-                            item.getItemId(),
-                            item.getSiteId(),
-                            item.getWarehouseId()
-                    );
+                    String itemItemWarehouseKey = buildItemWarehouseKey(item);
 
                     // Cong don theo key trung
-                    restoreQuantityByMap.merge(key, item.getQuantity(), Double::sum);
+                    restoreQuantityByMap.merge(itemItemWarehouseKey, item.getQuantity(), Double::sum);
 
-                    if (!itemWarehouseDTOByMap.containsKey(key)) {
+                    if (!itemWarehouseDTOByMap.containsKey(itemItemWarehouseKey)) {
                         // Ghi nhận các ID
                         itemIds.add(item.getItemId());
                         siteIds.add(item.getSiteId());
@@ -391,6 +386,16 @@ public class ItemWarehouseService {
     public String buildItemWarehouseKey(InvTransactionDTO dto) {
         return buildItemWarehouseKey(
                 dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildItemWarehouseKey(LotTransactionDTO dto) {
+        return buildItemWarehouseKey(
+                dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),
