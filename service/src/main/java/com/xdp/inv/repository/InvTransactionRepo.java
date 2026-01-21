@@ -157,6 +157,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             LEFT JOIN {h-schema}item_warehouse iwh
                 ON iwh.item_id = trans.item_id
                AND iwh.warehouse_id = trans.warehouse_id
+               AND iwh.location_id = trans.location_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
             LEFT JOIN {h-schema}lot_master lm
@@ -326,6 +327,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             LEFT JOIN {h-schema}item_warehouse iwh
                 ON iwh.item_id = trans.item_id
                AND iwh.warehouse_id = trans.warehouse_id
+               AND iwh.location_id = trans.location_id
                AND iwh.site_id = trans.site_id
                AND iwh.status = 1
             LEFT JOIN {h-schema}lot_master lm
