@@ -607,9 +607,13 @@ public class LotTransactionService {
     }
 
     private String buildLotTransactionKey(LotTransactionDTO dto) {
-        return ObjectUtils.isNotEmpty(dto.getLocationId())
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId())
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
 }
