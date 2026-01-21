@@ -22,6 +22,7 @@ public class InvAccountDTO {
     private Double amount;
     private Long itemId;
     private String itemCode;
+    private String itemName;
     private Long sobId;
     private Map<Long, Long> elements;
 }

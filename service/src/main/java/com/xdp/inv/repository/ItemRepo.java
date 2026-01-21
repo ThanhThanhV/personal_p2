@@ -126,14 +126,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                    it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                    it.pricingMethod, it.standardCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                     gg.accountId, gg.revenueAccount, gg.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
                 FROM Item it
-                LEFT JOIN ItemSite s on it.id = s.itemId
                 INNER JOIN Category gg ON gg.id = it.goodsGroupId
                 INNER JOIN Category gt ON gt.id = it.goodsTypeId
                 WHERE it.companyId = :companyId
@@ -172,14 +171,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            LEFT JOIN ItemSite s on it.id = s.itemId
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
             INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
@@ -196,14 +194,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            LEFT JOIN ItemSite s on it.id = s.itemId
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
             INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
@@ -296,9 +293,20 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     AND wh.available > 0
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
-                LEFT JOIN LATERAL(
-                    SELECT SUM(iw.available) AS site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                    FROM {h-schema}item_warehouse iw WHERE iw.item_id = i.id AND iw.available > 0) AS warehouse ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            iw.warehouse_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                        GROUP BY iw.warehouse_id
+                    ) t
+                ) AS warehouse ON TRUE
                 LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId
               AND i.status = 1

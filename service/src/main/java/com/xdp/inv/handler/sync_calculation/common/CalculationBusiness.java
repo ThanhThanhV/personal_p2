@@ -555,58 +555,82 @@ public class CalculationBusiness {
     }
 
     public static String buildKeyItemWarehouse(LotMasterDTO dto) {
-        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
     public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
-        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
     public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
-        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getUnitBase(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
-    public static String buildKeyItemWarehouseTarget(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
-        if (ObjectUtils.isNotEmpty(transferDTO.getLocationId())) {
-            StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId(), transferDTO.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    public static String buildKeyItemWarehouseTarget(
+            LotTransactionDTO dto,
+            LotTransactionTransferDTO transferDTO) {
+
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
+        );
     }
 
     public static String buildKeyLotMaster(LotMasterDTO dto) {
-        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getId(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
     public static String buildKeyLotTransaction(LotTransactionDTO dto) {
-        // Map theo lotId + itemId + siteId + warehouseId + locationId
-        if (ObjectUtils.isNotEmpty(dto.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
-    public static String buildKeyLotTransaction(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
-        // Map theo lotId + itemId + siteId + warehouseId + locationId
-        if (ObjectUtils.isNotEmpty(transferDTO.getLocationId())) {
-            return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId(), transferDTO.getLocationId());
-        }
-        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    public static String buildKeyLotTransaction(
+            LotTransactionDTO dto,
+            LotTransactionTransferDTO transferDTO
+    ) {
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
+        );
     }
 
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
-
         String[] parts = StringUtils.splitKey(itemSiteKey, 3);
         String unit = parts[0];
         Long itemId = Long.valueOf(parts[1]);

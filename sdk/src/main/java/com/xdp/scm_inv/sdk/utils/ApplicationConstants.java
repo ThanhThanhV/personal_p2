@@ -339,6 +339,49 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum WarehouseType {
+
+        WAREHOUSE("warehouse", "zone"),
+        ZONE("zone", "rack"),
+        RACK("rack", "cell"),
+        CELL("cell", null);
+
+        private final String value;
+        private final String childValue;
+
+        WarehouseType(String value, String childValue) {
+            this.value = value;
+            this.childValue = childValue;
+        }
+
+        public boolean canHaveChild() {
+            return childValue != null;
+        }
+
+        public boolean isValidChild(String childType) {
+            return childValue != null && childValue.equalsIgnoreCase(childType);
+        }
+
+        public static WarehouseType fromValue(String value) {
+            if (value == null || value.isBlank()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
+                );
+            }
+
+            for (WarehouseType type : WarehouseType.values()) {
+                if (type.value.equalsIgnoreCase(value)) {
+                    return type;
+                }
+            }
+
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
+            );
+        }
+    }
+
+    @Getter
     public enum Symbol {
         SLASH("/", "slash"),
         COLON(":", "colon"),
@@ -444,7 +487,7 @@ public class ApplicationConstants extends Constants {
         GR("INV_PR"), // Nhap kho
         GI("INV_GI"), // Xuat kho
         ADJ("INV_ADJ"), // Dieu chinh
-        TRANSFER("INV_TRANSFER"); // Dieu chuyen
+        TRN("INV_TRN"); // Dieu chuyen
 
         private final String value;
 
@@ -466,8 +509,7 @@ public class ApplicationConstants extends Constants {
     public enum BusinessType {
         GR("GR"),
         GI("GI"),
-        ADJ_IN("ADJ-IN"),
-        ADJ_OUT("ADJ-OUT"),
+        ADJ("ADJ"),
         TRN("TRN");
 
         private final String value;
@@ -636,6 +678,7 @@ public class ApplicationConstants extends Constants {
         not_found_ref_type("1204", "common.validate.not_found.ref_type", "common.validate.not_found.ref_type"),
         not_found_task_type("1205", "common.validate.not_found.task_type", "common.validate.not_found.task_type"),
         not_found_data("1206", "common.validate.not_found.data", "common.validate.not_found.data"),
+        not_found_data_of("1206", "common.validate.not_found.data_of", "common.validate.not_found.data_of"),
         not_found_company("1207", "common.validate.not_found.company", "common.validate.not_found.company"),
         not_found_org("1208", "common.validate.not_found.org", "common.validate.not_found.org"),
         not_found_employee("1209", "common.validate.not_found.employee", "common.validate.not_found.employee"),
@@ -691,8 +734,9 @@ public class ApplicationConstants extends Constants {
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),
         lot_transaction_not_blank_warehouse_id("4002", "lot_transaction.validate.not_blank.warehouse_id", "lot_transaction.validate.not_blank.warehouse_id"),
-        lot_transaction_validate_not_found_lot_source("4100", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
-        lot_transaction_validate_not_found_lot_target("4101", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
+        lot_transaction_validate_not_found_lot("4100", "lot_transaction.validate.not_found.lot", "lot_transaction.validate.not_found.lot"),
+        lot_transaction_validate_not_found_lot_source("4101", "lot_transaction.validate.not_found.lot_source", "lot_transaction.validate.not_found.lot_source"),
+        lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         // Item Warehouse
         item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
@@ -772,7 +816,10 @@ public class ApplicationConstants extends Constants {
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         // Warehouse
-        warehouse_validate_not_found("8300", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_not_found("10000", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_invalid_type("10100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
+        warehouse_validate_invalid_child_type("10101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
+        warehouse_validate_invalid_type_no_children("10102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

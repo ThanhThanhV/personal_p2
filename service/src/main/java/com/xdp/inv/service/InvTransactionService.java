@@ -931,7 +931,6 @@ public class InvTransactionService {
         return invTransactionRepo.getByHeaders(context.getCompanyId(), invHeaders).collect(Collectors.groupingBy(ItemTransactionResponse::getInvHeaderId));
     }
 
-
     @Transactional(readOnly = true)
     public List<InvTransaction> findByItemId(RequestContext context, Long itemId) {
         return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId);

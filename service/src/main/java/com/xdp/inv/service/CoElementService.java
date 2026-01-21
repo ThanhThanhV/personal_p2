@@ -29,52 +29,52 @@ public class CoElementService {
 
     @Transactional(readOnly = true)
     public List<InvAccountDTO> getByHeaderId(RequestContext context, Long headerId) {
-        Stream<AccountResponse> accountResponses = invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId);
-        List<AccountResponse> collect = accountResponses.toList();
-        if (collect.isEmpty()) {
-            return new ArrayList<>();
-        }
-        List<InvAccountDTO> data = collect.stream().map(e -> JsonObject.mapFrom(e).mapTo(InvAccountDTO.class)).toList();
-        List<InvAccountDTO> result = new ArrayList<>();
-        Map<String, ManagementAccountDTO> managementAccountDTOs = masterDataService.getManagementAccounting(context);
-        List<Long> invAccountIds = data.stream().map(InvAccountDTO::getId).toList();
-        List<CoElement> elementExists = repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), invAccountIds);
-        if (managementAccountDTOs.isEmpty()) {
-            if (elementExists.isEmpty()) {
-                return new ArrayList<>();
-            } else {
-                Set<Long> createdIds = elementExists.stream().map(CoElement::getInvAccountId).collect(Collectors.toSet());
-                for (Long createdId : createdIds) {
-                    InvAccountDTO dto = data.stream().filter(item -> item.getId().equals(createdId)).findFirst().orElse(null);
-                    if (dto != null) {
-                        List<CoElement> coElements = elementExists.stream().filter(item -> item.getInvAccountId().equals(createdId)).toList();
-                        if (!coElements.isEmpty()) {
-                            Map<Long, Long> mapElement = coElements.stream().collect(Collectors.toMap(CoElement::getSegmentId, CoElement::getSegmentValueId));
-                            dto.setElements(mapElement);
-                            result.add(dto);
-                        }
 
-                    }
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)) {
+            List<InvAccountDTO> accounts = stream.map(e -> JsonObject.mapFrom(e).mapTo(InvAccountDTO.class)).toList();
+            if (accounts.isEmpty()) {
+                return Collections.emptyList();
+            }
+            Map<Long, InvAccountDTO> accountMap = accounts.stream().collect(Collectors.toMap(InvAccountDTO::getId, dto -> dto));
+            Map<String, ManagementAccountDTO> managementAccounts = masterDataService.getManagementAccounting(context);
+            List<Long> invAccountIds = accounts.stream().map(InvAccountDTO::getId).toList();
+            List<CoElement> coElements = repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), invAccountIds);
+            Map<Long, List<CoElement>> elementMap = coElements.stream().collect(Collectors.groupingBy(CoElement::getInvAccountId));
+
+            List<InvAccountDTO> result = new ArrayList<>();
+            Set<Long> addedIds = new HashSet<>();
+
+            if (!managementAccounts.isEmpty()) {
+                for (String accountCode : managementAccounts.keySet()) {
+                    accounts.stream().filter(a -> CompareUtil.compare(a.getAccounting(), accountCode)).forEach(dto -> {
+                                applyElements(dto, elementMap.get(dto.getId()));
+                                result.add(dto);
+                                addedIds.add(dto.getId());
+                            });
                 }
             }
-        } else {
-            Set<String> accountCodes = managementAccountDTOs.keySet();
-            for (String accountCode : accountCodes) {
-                List<InvAccountDTO> invAccountDTOS = data.stream().filter(e -> CompareUtil.compare(e.getAccounting(), accountCode)).toList();
-                for (InvAccountDTO invAccountDTO : invAccountDTOS) {
-                    if (!elementExists.isEmpty()) {
-                        List<CoElement> coElements = elementExists.stream().filter(item -> item.getInvAccountId().equals(invAccountDTO.getId())).toList();
-                        if (!coElements.isEmpty()) {
-                            Map<Long, Long> mapElement = coElements.stream().collect(Collectors.toMap(CoElement::getSegmentId, CoElement::getSegmentValueId));
-                            invAccountDTO.setElements(mapElement);
-                        }
-                    }
-                    result.add(invAccountDTO);
-                }
 
-            }
+            elementMap.forEach((invAccountId, elements) -> {
+                if (addedIds.contains(invAccountId)) {
+                    return;
+                }
+                InvAccountDTO dto = accountMap.get(invAccountId);
+                if (dto != null) {
+                    applyElements(dto, elements);
+                    result.add(dto);
+                }
+            });
+
+            return result;
         }
-        return result;
+    }
+
+    private void applyElements(InvAccountDTO dto, List<CoElement> elements) {
+        if (elements == null || elements.isEmpty()) {
+            return;
+        }
+        Map<Long, Long> elementMap = elements.stream().collect(Collectors.toMap(CoElement::getSegmentId, CoElement::getSegmentValueId));
+        dto.setElements(elementMap);
     }
 
     @Transactional

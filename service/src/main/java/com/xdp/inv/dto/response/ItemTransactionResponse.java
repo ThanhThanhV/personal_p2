@@ -68,14 +68,19 @@ public interface ItemTransactionResponse {
     // Long getToWarehouse();
 
     /**
-     * ID Vi tri trong kho
+     * ID cua Vi tri trong Kho
      */
     Long getLocationId();
 
     /**
-     * Ma Vi tri trong kho
+     * Ma cua Vi tri trong Kho
      */
     String getLocationCode();
+
+    /**
+     * Loai cua Vi tri trong Kho
+     */
+    String getLocationType();
 
     String getLotId();
 

@@ -19,6 +19,7 @@ import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -86,7 +87,7 @@ public class WarehouseService {
         siteService.findById(context, dto.getSiteId());
     }
 
-    private void validateParentChild(Warehouse parent, WarehouseDTO child) {
+    /*private void validateParentChild(Warehouse parent, WarehouseDTO child) {
         // Validate warehouse type hierarchy
         switch (parent.getType().toLowerCase()) {
             case "warehouse":
@@ -113,6 +114,26 @@ public class WarehouseService {
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_bin_no_children);
             default:
                 throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_type);
+        }
+    }*/
+
+    private void validateParentChild(Warehouse parent, WarehouseDTO child) {
+        WarehouseType parentType = WarehouseType.fromValue(parent.getType());
+        WarehouseType childType = WarehouseType.fromValue(child.getType());
+
+        if (!parentType.canHaveChild()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_no_children,
+                    parentType.getValue()
+            );
+        }
+
+        if (!parentType.isValidChild(childType.getValue())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_invalid_child_type,
+                    parentType.getValue(),       // {0}
+                    parentType.getChildValue()   // {1}
+            );
         }
     }
 

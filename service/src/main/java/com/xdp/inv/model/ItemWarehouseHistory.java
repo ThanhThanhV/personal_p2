@@ -43,6 +43,8 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     Long locationId;
 
+    String locationType;
+
     Long siteId;
 
     Long itemId;

@@ -502,7 +502,7 @@ public class LotService {
     @Transactional(readOnly = true)
     public Page<LotHistory> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
-        return lotHistoryRepo.findByLotMasterIdOrderByTransDateDesc(lotMaster.getId(), pageable);
+        return lotHistoryRepo.findByLotMasterIdOrderByCreateDateDesc(lotMaster.getId(), pageable);
     }
 
     /**
@@ -1538,19 +1538,12 @@ public class LotService {
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {
-        return ObjectUtils.isNotEmpty(lot.getLocationId())
-                ? StringUtils.buildMultiKey(
+        return StringUtils.buildKey(
                 lot.getUnit(),
                 lot.getItemId(),
                 lot.getSiteId(),
                 lot.getWarehouseId(),
                 lot.getLocationId()
-        )
-                : StringUtils.buildMultiKey(
-                lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId()
         );
     }
 

@@ -45,7 +45,7 @@ public class MasterDataService {
         ACCOUNTING("/erp/account/list?status=1"),
         PERIOD_IS_OPEN("/erp/period/check-period-is-open"),
         PERIOD_BY_DATE("/erp/period/get-period-by-date"),
-        MANAGEMENT_ACCOUNTING("/erp/management-accounting/list?status=1");
+        MANAGEMENT_ACCOUNTING("/erp/management-accounting/list");
 
         final String path;
 

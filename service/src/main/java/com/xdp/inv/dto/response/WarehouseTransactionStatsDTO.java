@@ -47,11 +47,14 @@ public class WarehouseTransactionStatsDTO {
 
     // Long toWarehouse;
 
-    // ID Vi tri trong Kho
+    // ID cua Vi tri trong Kho
     Long locationId;
 
-    // Ma Vi tri trong Kho
+    // Ma cua Vi tri trong Kho
     String locationCode;
+
+    // Loai cua Vi tri trong Kho
+    String locationType;
 
     Double quantity;
 
