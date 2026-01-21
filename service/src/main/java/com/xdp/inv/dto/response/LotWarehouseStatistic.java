@@ -18,7 +18,9 @@ public interface LotWarehouseStatistic {
 
     Long getWarehouseId();
 
-    String getLocation();
+    Long getLocationId();
+    String getLocationCode();
+    String getLocationType();
 
     Double getAvailable();
 

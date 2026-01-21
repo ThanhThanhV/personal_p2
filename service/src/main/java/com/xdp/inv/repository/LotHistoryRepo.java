@@ -8,6 +8,7 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface LotHistoryRepo extends BaseRepo<LotHistory, Long> {
+
     Page<LotHistory> findByCompanyIdAndLotMasterId(Long companyId, Long lotMasterId, org.springframework.data.domain.Pageable pageable);
 
     /**
@@ -17,4 +18,5 @@ public interface LotHistoryRepo extends BaseRepo<LotHistory, Long> {
      * @return Danh sách LotDetail theo thứ tự thời gian
      */
     Page<LotHistory> findByLotMasterIdOrderByCreateDateDesc(Long lotMasterId, Pageable pageable);
+
 }

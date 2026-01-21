@@ -26,8 +26,11 @@ public class LotTransactionTransferDTO {
     // Kho dieu chuyen den
     Long warehouseId;
 
-    // Vi tri
+    // ID cua Vi tri trong Kho
     Long locationId;
+
+    // Loai cua Vi tri trong Kho
+    String locationType;
 
     String unit;
 

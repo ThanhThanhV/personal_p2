@@ -76,6 +76,9 @@ public class InvTransaction extends PersistableEntity<Long> {
     // Ma Vi tri trong kho
     String locationCode;
 
+    // Loai Vi tri trong kho
+    String locationType;
+
     Long refId;
 
     String refCode;
@@ -120,6 +123,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
+                .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
@@ -178,6 +182,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
                 .locationCode(lotMaster.getLocationCode())
+                .locationType(lotMaster.getLocationType())
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
                 .unitCost(unitCost)
@@ -219,48 +224,6 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    /*public static InvTransaction build(
-            RequestContext context,
-            InvHeader invHeader,
-            GrTransactionDTO dto,
-            String itemCode,
-            BigDecimal quantity,
-            BigDecimal unitCost,
-            BigDecimal totalAmount,
-            String code
-    ) {
-        InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
-        invTransaction.setItemId(dto.getItemId());
-        invTransaction.setRefId(dto.getId());
-        invTransaction.setRefCode(dto.getCode());
-        invTransaction.setUnit(dto.getUnit());
-        invTransaction.setSiteId(dto.getSiteId());
-        invTransaction.setWarehouseId(dto.getWarehouseId());
-        invTransaction.setStatus(dto.getStatus());
-        return invTransaction;
-    }
-
-    public static InvTransaction build(
-            RequestContext context,
-            InvHeader invHeader,
-            DoTransactionDTO dto,
-            String itemCode,
-            BigDecimal quantity,
-            BigDecimal unitCost,
-            BigDecimal totalAmount,
-            String code
-    ) {
-        InvTransaction invTransaction = baseBuilder(context, invHeader, itemCode, quantity, unitCost, totalAmount, code);
-        invTransaction.setItemId(dto.getItemId());
-        invTransaction.setRefId(dto.getId());
-        invTransaction.setRefCode(dto.getCode());
-        invTransaction.setUnit(dto.getUnit());
-        invTransaction.setSiteId(dto.getSiteId());
-        invTransaction.setWarehouseId(dto.getWarehouseId());
-        invTransaction.setStatus(dto.getStatus());
-        return invTransaction;
-    }*/
-
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
@@ -273,6 +236,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.sobId = dto.getSobId();
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
+        this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();

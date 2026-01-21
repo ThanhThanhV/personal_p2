@@ -17,10 +17,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +38,21 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
+        Long locationId = transaction.getLocationId();
+        if (ObjectUtils.isNotEmpty(locationId)) {
+            WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
+            if (ObjectUtils.isNotEmpty(location)) {
+                transaction.setLocationType(location.getType());
+                if (ObjectUtils.isEmpty(transaction.getLocationCode())) {
+                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                    String locationCode = pathCode.isEmpty()
+                            ? location.getCode()
+                            : pathCode + "||" + location.getCode();
+                    transaction.setLocationCode(locationCode);
+                }
+            }
+        }
+
         ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemId());
 
         // Lay du lieu tai khoan
