@@ -62,6 +62,9 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Ma Vi tri trong Kho
     String locationCode;
 
+    // Loai Vi tri trong Kho
+    String locationType;
+
     // Tong so hang nhap ve
     @Builder.Default
     Double quantity = 0D;
@@ -102,7 +105,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long invTransactionRefId, Long index, String itemCode, Long itemId, Long siteId, Long warehouseId,
-                        Date receiverDate, Date expiredDate, Long locationId, String locationCode, Double quantity,
+                        Date receiverDate, Date expiredDate, Long locationId, String locationCode, String locationType, Double quantity,
                         Double available, String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -122,6 +125,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.expiredDate = expiredDate;
         this.locationId = locationId;
         this.locationCode = locationCode;
+        this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
@@ -133,7 +137,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, Long locationId, String locationCode, Double quantity, Double available,
+                        Date expiredDate, Long locationId, String locationCode, String locationType, Double quantity, Double available,
                         String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -152,6 +156,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.expiredDate = expiredDate;
         this.locationId = locationId;
         this.locationCode = locationCode;
+        this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
@@ -164,7 +169,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
                         Long index, Long itemId, String itemCode, String itemName, String itemAccountId,
                         Long siteId, Long warehouseId, Date receiverDate, Date expiredDate, Long locationId,
-                        String locationCode, Double quantity, Double available, String unit,
+                        String locationCode, String locationType, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -186,6 +191,7 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.expiredDate = expiredDate;
         this.locationId = locationId;
         this.locationCode = locationCode;
+        this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
         this.unit = unit;
@@ -212,6 +218,7 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .expiredDate(source.getExpiredDate())
                 .locationId(source.getLocationId())
                 .locationCode(source.getLocationCode())
+                .locationType(source.getLocationType())
                 .quantity(source.getQuantity())
                 .available(source.getAvailable())
                 .unit(source.getUnit())
@@ -247,6 +254,7 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .expiredDate(expiredDate)
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
+                .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .available(dto.getQuantity()) // Ban dau available = quantity
                 .unit(dto.getUnit())

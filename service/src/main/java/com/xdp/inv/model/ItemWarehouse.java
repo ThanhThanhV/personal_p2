@@ -42,6 +42,8 @@ public class ItemWarehouse extends PersistableEntity<Long> {
 
     Long locationId;
 
+    String locationType;
+
     Long siteId;
 
     Long itemId;

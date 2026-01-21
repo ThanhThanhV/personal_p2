@@ -82,6 +82,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // Ma Vi tri trong kho
     String locationCode;
 
+    // Loai Vi tri trong kho
+    String locationType;
+
     Double quantity;
 
     String unit;
@@ -108,9 +111,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase, Integer shelfLife, String pricingMethod,
-                             String transCode, String transType, String transaction, Date transDate, Long siteId, Long warehouseId,
-                             String credit, String debit, Long coaId, Long sobId, Long locationId, String locationCode, Double quantity, String unit,
+                             Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
+                             Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
+                             Date transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
+                             Long locationId, String locationCode, String locationType, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -139,6 +143,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.sobId = sobId;
         this.locationId = locationId;
         this.locationCode = locationCode;
+        this.locationType = locationType;
         this.quantity = quantity;
         this.unit = unit;
         this.standardCost = standardCost;
@@ -185,6 +190,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
+                .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
@@ -203,6 +209,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.warehouseId = dto.getWarehouseId();
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
+        this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.debit = dto.getDebit();
         this.credit = dto.getCredit();

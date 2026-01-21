@@ -62,8 +62,11 @@ public class LotTransaction extends PersistableEntity<Long> {
     // Kho
     Long warehouseId;
 
-    // Vi tri
+    // ID cua Vi tri trong Kho
     Long locationId;
+
+    // Loai cua Vi tri trong Kho
+    String locationType;
 
     String refCode;
 
@@ -86,7 +89,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
+    /*public static List<LotTransaction> createReserve(RequestContext context, LotPickRequest request) {
         List<LotTransaction> actions = new ArrayList<>();
         request.getPickItems().forEach(item -> {
             if (item.getQuantity() > 0) {
@@ -94,7 +97,7 @@ public class LotTransaction extends PersistableEntity<Long> {
             }
         });
         return actions;
-    }
+    }*/
 
     public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, Double quantity, Double unitCost) {
         return LotTransaction.builder()
@@ -152,6 +155,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .siteId(dto.getSiteId())
                 .warehouseId(dto.getWarehouseId())
                 .locationId(dto.getLocationId())
+                .locationType(dto.getLocationType())
                 .unit(dto.getUnit())
                 .quantity(dto.getQuantity())
                 .unitCost(dto.getUnitCost())
