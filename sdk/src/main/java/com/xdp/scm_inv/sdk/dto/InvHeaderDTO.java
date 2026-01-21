@@ -94,6 +94,13 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     boolean syncAuto;
 
+    // Nguoi phu trach
+    String responsibleId;
+
+    Long processInstanceId;
+
+    String state;
+
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;
 

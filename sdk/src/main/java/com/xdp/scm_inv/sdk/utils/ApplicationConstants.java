@@ -3,12 +3,14 @@ package com.xdp.scm_inv.sdk.utils;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.MessageContext;
+import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class ApplicationConstants extends Constants {
 
@@ -37,6 +39,29 @@ public class ApplicationConstants extends Constants {
 
     public enum STATE {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum CommonStatus {
+        APPROVED(1, ValidationCode.field_status_approved),
+        PENDING(2, ValidationCode.field_status_pending),
+        REJECTED(3, ValidationCode.field_status_rejected),
+        CANCELLED(4, ValidationCode.field_status_canceled),
+        NEW(5, ValidationCode.field_status_new);
+
+        private final int code;
+        private final ApplicationConstants.ValidationCode text;
+
+        private static final Map<Integer, CommonStatus> MAP =
+                Arrays.stream(values())
+                        .collect(Collectors.toMap(CommonStatus::getCode, e -> e));
+
+        public static String toText(Integer code) {
+            if (code == null) return org.apache.commons.lang3.StringUtils.EMPTY;
+            CommonStatus st = MAP.get(code);
+            return st != null ? MessageContext.getMessage(st.getText().msg) : StringUtils.EMPTY;
+        }
     }
 
     @Getter
@@ -381,6 +406,10 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum AttachmentAction {
+        fill, toPdf, topdf
+    }
+
     @Getter
     public enum EntityType {
         inv_header("inv_header"), // Phieu nhap kho
@@ -402,6 +431,100 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new IllegalArgumentException("Không tìm thấy Entity Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum ExportType {
+        WORD(
+                "WORD",
+                List.of(".doc", ".docx"),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ),
+
+        EXCEL(
+                "EXCEL",
+                List.of(".xlsx", ".xls"),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+
+        private final String value;
+        private final List<String> extensions;
+        private final String contentType;
+
+        ExportType(String value, List<String> extensions, String contentType) {
+            this.value = value;
+            this.extensions = extensions;
+            this.contentType = contentType;
+        }
+
+        public static ExportType fromValue(String value) {
+            for (ExportType t : values()) {
+                if (t.value.equalsIgnoreCase(value)) {
+                    return t;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Export Type cho giá trị: " + value);
+        }
+
+        public String defaultExtension() {
+            return extensions.getFirst();
+        }
+
+        public static List<String> getExtensionsByValue(String value) {
+            return Arrays.stream(values())
+                    .filter(t -> t.value.equalsIgnoreCase(value))
+                    .findFirst()
+                    .map(ExportType::getExtensions)
+                    .orElseThrow(() ->
+                            new IllegalArgumentException("---> Unsupported export type: " + value)
+                    );
+        }
+    }
+
+    @Getter
+    public enum TemplateType {
+        GR("INV_PR"), // Nhap kho
+        GI("INV_GI"), // Xuat kho
+        ADJ("INV_ADJ"), // Dieu chinh
+        TRN("INV_TRN"); // Dieu chuyen
+
+        private final String value;
+
+        TemplateType(String value) {
+            this.value = value;
+        }
+
+        public static TemplateType fromValue(String value) {
+            for (TemplateType templateType : TemplateType.values()) {
+                if (templateType.getValue().equalsIgnoreCase(value)) {
+                    return templateType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Template Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum BusinessType {
+        GR("GR"),
+        GI("GI"),
+        ADJ("ADJ"),
+        TRN("TRN");
+
+        private final String value;
+
+        BusinessType(String value) {
+            this.value = value;
+        }
+
+        public static BusinessType fromValue(String value) {
+            for (BusinessType businessType : BusinessType.values()) {
+                if (businessType.getValue().equalsIgnoreCase(value)) {
+                    return businessType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Business Type cho giá trị: " + value);
         }
     }
 
@@ -505,6 +628,13 @@ public class ApplicationConstants extends Constants {
         data_approved("0008", "common.data.approved", "common.data.approved"),
         data_has_closed("0009", "common.data.has_closed", "common.data.has_closed"),
         data_has_closed_period("0010", "common.data.has_closed.period", "common.data.has_closed.period"),
+        // Field
+        field_status("0012", "common.field.status", "common.field.status"),
+        field_status_approved("0013", "common.field.status.approved", "common.field.status.approved"),
+        field_status_pending("0014", "common.field.status.pending", "common.field.status.pending"),
+        field_status_rejected("0015", "common.field.status.rejected", "common.field.status.rejected"),
+        field_status_canceled("0016", "common.field.status.canceled", "common.field.status.canceled"),
+        field_status_new("0017", "common.field.status.new", "common.field.status.new"),
         // Not Change
         not_change_application("1001", "common.validate.not_change.application", "common.validate.not_change.application"),
         not_change_module("1002", "common.validate.not_change.module", "common.validate.not_change.module"),
@@ -559,6 +689,11 @@ public class ApplicationConstants extends Constants {
         not_found_data_delete("1215", "common.validate.not_found.data.delete", "common.validate.not_found.data.delete"),
         not_found_data_parent("1216", "common.validate.not_found.data.parent", "common.validate.not_found.data.parent"),
         not_found_data_transaction_type("1217", "common.validate.not_found.data.transaction_type", "common.validate.not_found.data.transaction_type"),
+        not_found_template("1218", "common.validate.not_found.template", "common.validate.not_found.template"),
+        not_found_file("1219", "common.validate.not_found.file", "common.validate.not_found.file"),
+        not_found_file_clone("1220", "common.validate.not_found.file_clone", "common.validate.not_found.file_clone"),
+        not_found_file_fill("1221", "common.validate.not_found.file_fill", "common.validate.not_found.file_fill"),
+        not_found_file_format("1222", "common.validate.not_found.file_format", "common.validate.not_found.file_format"),
         // Not Support
         not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),

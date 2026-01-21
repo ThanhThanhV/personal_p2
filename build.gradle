@@ -59,6 +59,7 @@ subprojects {
             dependency "com.xdp:ns-permission:${permissionVersion}"
             dependency "com.xdp:user-share:${userShareVersion}"
             dependency "com.xdp:config-share:${configShareVersion}"
+            dependency "com.xdp:storage-share:${storageShareVersion}"
             dependency "com.xdp:sys-share:${sysVersion}"
             dependency "com.xdp:md-sdk:${mdSdkVersion}"
             dependency "com.xdp:scm-po-sdk:${scmPoSdkVersion}"

@@ -23,6 +23,10 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     String warehouseCode;
     String warehouseName;
 
+    Long locationId;
+    String locationCode;
+    String locationName;
+
     Long siteId;
     String siteCode;
     String siteName;
@@ -48,12 +52,13 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     // Hang giu cho
     Double allocated;
 
-    public ItemWarehouseDTO(Long id, Long warehouseId, Long siteId, Long itemId, String unit,
+    public ItemWarehouseDTO(Long id, Long warehouseId, Long locationId, Long siteId, Long itemId, String unit,
                             Double available, Double onHand, Double allocated,
                             Long companyId, Date createDate, String createBy, Date modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
         this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.siteId = siteId;
         this.itemId = itemId;
         this.unit = unit;
@@ -64,7 +69,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     }
 
     public ItemWarehouseDTO(Long id, Long warehouseId, String warehouseCode, String warehouseName,
-                            Long siteId, String siteCode, String siteName,
+                            Long locationId, String locationCode, String locationName, Long siteId, String siteCode, String siteName,
                             Long itemId, String itemCode, String itemName,
                             String unit, Double available, Double onHand, Integer minOnHand, Integer maxOnHand, Double allocated,
                             Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -73,6 +78,9 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
         this.warehouseName = warehouseName;
+        this.locationId = locationId;
+        this.locationCode = locationCode;
+        this.locationName = locationName;
         this.siteId = siteId;
         this.siteCode = siteCode;
         this.siteName = siteName;
