@@ -1538,19 +1538,12 @@ public class LotService {
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {
-        return ObjectUtils.isNotEmpty(lot.getLocationId()) || !Objects.equals(lot.getWarehouseId(), lot.getLocationId())
-                ? StringUtils.buildMultiKey(
+        return StringUtils.buildKey(
                 lot.getUnit(),
                 lot.getItemId(),
                 lot.getSiteId(),
                 lot.getWarehouseId(),
                 lot.getLocationId()
-        )
-                : StringUtils.buildMultiKey(
-                lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId()
         );
     }
 

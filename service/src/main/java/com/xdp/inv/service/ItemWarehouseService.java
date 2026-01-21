@@ -383,7 +383,7 @@ public class ItemWarehouseService {
     }
 
     public String buildItemWarehouseKey(InvTransactionDTO dto) {
-        return buildItemWarehouseKey(
+        return StringUtils.buildKey(
                 dto.getUnitBase(),
                 dto.getItemId(),
                 dto.getSiteId(),
@@ -393,7 +393,7 @@ public class ItemWarehouseService {
     }
 
     public String buildItemWarehouseKey(LotTransactionDTO dto) {
-        return buildItemWarehouseKey(
+        return StringUtils.buildKey(
                 dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
@@ -403,7 +403,7 @@ public class ItemWarehouseService {
     }
 
     public String buildItemWarehouseKey(ItemWarehouseDTO dto) {
-        return buildItemWarehouseKey(
+        return StringUtils.buildKey(
                 dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
@@ -413,25 +413,13 @@ public class ItemWarehouseService {
     }
 
     public String buildItemWarehouseKey(ItemWarehouse entity) {
-        return buildItemWarehouseKey(
+        return StringUtils.buildKey(
                 entity.getUnit(),
                 entity.getItemId(),
                 entity.getSiteId(),
                 entity.getWarehouseId(),
                 entity.getLocationId()
         );
-    }
-
-    private String buildItemWarehouseKey(
-            String unit,
-            Long itemId,
-            Long siteId,
-            Long warehouseId,
-            Long locationId
-    ) {
-        return ObjectUtils.isNotEmpty(locationId) || !Objects.equals(warehouseId, locationId)
-                ? StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId, locationId)
-                : StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId);
     }
 
 }
