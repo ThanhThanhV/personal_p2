@@ -429,7 +429,7 @@ public class ItemWarehouseService {
             Long warehouseId,
             Long locationId
     ) {
-        return ObjectUtils.isNotEmpty(locationId)
+        return ObjectUtils.isNotEmpty(locationId) || !Objects.equals(warehouseId, locationId)
                 ? StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId, locationId)
                 : StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId);
     }
