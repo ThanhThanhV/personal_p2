@@ -415,7 +415,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :cid
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC
             """, nativeQuery = true)
     Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
@@ -450,7 +450,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.id = :id
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
             """, nativeQuery = true)
     Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
 
