@@ -502,7 +502,7 @@ public class LotService {
     @Transactional(readOnly = true)
     public Page<LotHistory> getLotFullHistory(RequestContext context, Long lotId, Pageable pageable) {
         LotMaster lotMaster = getLotById(context, lotId);
-        return lotHistoryRepo.findByLotMasterIdOrderByTransDateDesc(lotMaster.getId(), pageable);
+        return lotHistoryRepo.findByLotMasterIdOrderByCreateDateDesc(lotMaster.getId(), pageable);
     }
 
     /**
