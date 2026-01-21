@@ -5,13 +5,12 @@ import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.utils.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.Collections;
@@ -84,56 +83,12 @@ public class AdjustExportHandler extends AbstractExportHandler<InvHeaderDTO, Inv
 
     @Override
     protected void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, InvHeaderDTO header, ExportResponse<InvHeaderDTO> response) {
-        // Loai tien te
-        String currency = header.getCurrency();
-        UnitInfo unitInfo = ObjectUtils.isEmpty(currency)
-                ? new UnitInfo()
-                : response.getUnitInfoMap().getOrDefault(currency, new UnitInfo());
 
-        data.put("currencyCode", unitInfo.getCode());
-        data.put("currencyName", unitInfo.getName());
-
-        // Ngay giao dich
-        data.put("transDate",
-                ObjectUtils.isNotEmpty(header.getTransDate())
-                        ? DateUtils.formatDate(header.getTransDate(), DateUtils.PATTERN_DATE_FORMAT_DMY)
-                        : StringUtils.EMPTY
-        );
-
-        // Ngay chung tu
-        data.put("documentDate",
-                ObjectUtils.isNotEmpty(header.getDocumentDate())
-                        ? DateUtils.formatDate(header.getDocumentDate(), DateUtils.PATTERN_DATE_FORMAT_DMY)
-                        : StringUtils.EMPTY
-        );
-
-        // Tong tien
-        data.put("totalAmount", MoneyUtils.format(header.getTotalAmount()));
-        data.put("totalAmountText", MoneyUtils.toVietnameseWords(header.getTotalAmount()));
-
-        // Mo ta
-        data.put("description", header.getDescription());
     }
 
     @Override
     protected void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, InvHeaderDTO header, InvTransactionDTO transaction, ExportResponse<InvHeaderDTO> response) {
-        // Loai tien te
-        String unitKey = transaction.getUnit();
-        UnitInfo unitInfo = ObjectUtils.isEmpty(unitKey)
-                ? new UnitInfo()
-                : response.getUnitInfoMap().getOrDefault(unitKey, new UnitInfo());
 
-        data.put("unitCode", unitInfo.getCode());
-        data.put("unitName", unitInfo.getName());
-
-        // Don gia
-        data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
-
-        // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
-
-        // Mo ta
-        data.put("description", transaction.getDescription());
     }
 
     @Override

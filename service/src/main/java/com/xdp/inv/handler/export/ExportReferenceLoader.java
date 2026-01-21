@@ -13,6 +13,7 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TermDTO;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -169,6 +170,19 @@ public class ExportReferenceLoader {
                 IO_POOL
         ).exceptionally(e -> {
             log.error("---> Error fetching Term: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<String, AccountRefDTO>> loadAccountMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Account: ", e);
             return Map.of();
         });
     }

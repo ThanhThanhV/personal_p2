@@ -57,7 +57,8 @@ public class ExecuteErpMdService extends AbstractExternalService {
         PERIOD_BY_DATES("PERIOD_BY_DATES", "/erp/period/get-period-by-dates"),
         CHECK_PERIOD_IS_OPEN_BATCH("CHECK_PERIOD_IS_OPEN_BATCH", "/erp/period/check-period-is-open/batch"),
         TERM("ERP_TERM", "/erp/term/list"),
-        TAX("ERP_TAX", "/erp/tax/list");
+        TAX("ERP_TAX", "/erp/tax/list"),
+        ACCOUNT("ERP_ACCOUNT", "/erp/account/list");
 
         private final String key;
         private final String path;
@@ -315,6 +316,46 @@ public class ExecuteErpMdService extends AbstractExternalService {
                     String key = term.getTaxCode();
                     putToCache(context, api.getKey(), key, term);
                     result.put(key, term);
+                });
+            }
+        }
+
+        return result;
+    }
+
+    public Map<String, AccountRefDTO> getAccountByMap(RequestContext context, Set<String> codes) {
+        MdContextPath api = MdContextPath.ACCOUNT;
+
+        Map<String, AccountRefDTO> result = new HashMap<>();
+        List<String> missingCodes = new ArrayList<>();
+
+        for (String code : codes) {
+            AccountRefDTO cached = getFromCache(context, api.getKey(), code);
+
+            if (cached != null) {
+                result.put(code, cached);
+            } else {
+                missingCodes.add(code);
+            }
+        }
+
+        if (ObjectUtils.isNotEmpty(missingCodes)) {
+            String url = UriComponentsBuilder
+                    .fromHttpUrl(serviceBaseUrl())
+                    .path(api.getPath())
+                    .build()
+                    .toUriString();
+
+            List<AccountRefDTO> fetched = fetch(context, url, HttpMethod.GET, null,
+                    new ParameterizedTypeReference<>() {
+                    }
+            );
+
+            if (ObjectUtils.isNotEmpty(fetched)) {
+                fetched.forEach(account -> {
+                    String key = account.getAccountCode();
+                    putToCache(context, api.getKey(), key, account);
+                    result.put(key, account);
                 });
             }
         }

@@ -49,7 +49,7 @@ public class TransferCalculationHandler
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
-                context, header.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
+                context, Set.of(header.getId()), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
         );
 
         CalculationResult result = CalculationResult.builder()
