@@ -19,6 +19,7 @@ public interface ItemSuggestResponse extends CouchDbEntity {
     String getItemType();
     String getGoodsGroupCode();
     List<String> getExchanges();
+    Integer getStatus();
 
 
 
