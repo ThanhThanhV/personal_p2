@@ -293,9 +293,20 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     AND wh.available > 0
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
-                LEFT JOIN LATERAL(
-                    SELECT SUM(iw.available) AS site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                    FROM {h-schema}item_warehouse iw WHERE iw.item_id = i.id AND iw.available > 0) AS warehouse ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            iw.warehouse_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                        GROUP BY iw.warehouse_id
+                    ) t
+                ) AS warehouse ON TRUE
                 LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId
               AND i.status = 1
