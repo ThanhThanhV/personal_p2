@@ -48,7 +48,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
+                    iwh.id, iwh.warehouseId, iwh.locationId, iwh.siteId, iwh.itemId,
+                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -68,7 +69,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.id, iwh.warehouseId, wh.code, wh.name,
+                    iwh.locationId, lc.code, lc.name,
+                    iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -77,6 +80,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Item it ON it.id = iwh.itemId
                 LEFT JOIN Site st ON st.id = iwh.siteId
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
               AND (iwh.itemId = :itemId)
               AND (-1 = :status OR iwh.status = :status)
@@ -89,7 +93,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.id, iwh.warehouseId, wh.code, wh.name,
+                    iwh.locationId, lc.code, lc.name,
+                    iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -98,6 +104,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Item it ON it.id = iwh.itemId
                 LEFT JOIN Site st ON st.id = iwh.siteId
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
               AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)

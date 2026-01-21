@@ -17,6 +17,8 @@ import java.util.Date;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class XDPBaseDTO {
 
+    String code;
+
     Long id;
 
     Long companyId;

@@ -25,4 +25,6 @@ public class CoElementDTO {
     private Long invAccountId;
     private Long segmentId;
     private Long segmentValueId;
+
+    private String action;
 }

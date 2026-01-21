@@ -6,11 +6,14 @@ import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -87,7 +90,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
-                
+            
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
                 inner join Category  c on c.id=i.goodsGroupId
@@ -357,7 +360,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND i.status = 1
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC
-            """,nativeQuery = true)
+            """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword
@@ -367,5 +370,76 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "from Item i " +
             "LEFT JOIN Category c on i.goodsGroupId = c.id " +
             "where i.companyId = :cid")
-    List<ItemDTO> getListBaseItem(@Param("cid")Long cid);
+    List<ItemDTO> getListBaseItem(@Param("cid") Long cid);
+
+    @Transactional(readOnly = true)
+    @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
+    @Query(value = """
+            SELECT 
+                i.id                         AS couchId,
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                )                            AS exchanges
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+            WHERE i.company_id = :cid
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            ORDER BY i.code DESC
+            """, nativeQuery = true)
+    Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
+
+    @Query(value = """
+            SELECT 
+                i.id                         AS couchId,
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                )                            AS exchanges
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+            WHERE i.id = :id
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
+            """, nativeQuery = true)
+    Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
+
+    Long id(Long id);
 }

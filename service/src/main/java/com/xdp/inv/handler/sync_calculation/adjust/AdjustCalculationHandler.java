@@ -188,7 +188,7 @@ public class AdjustCalculationHandler
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionByMap.put(itemSiteKey, tranDTO);
 
-            // Map theo lotId + itemId + siteId + warehouseId
+            // Map theo lotId + itemId + siteId + warehouseId + locationId
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(tranDTO);
             lotTransactionMap.put(lotTransactionKey, tranDTO);
         }
@@ -202,8 +202,8 @@ public class AdjustCalculationHandler
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
-                ? getLotMasterDTOs(context, lotIds)
-                : getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
+                ? lotService.getLotMasterDTOs(context, lotIds)
+                : lotService.getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);

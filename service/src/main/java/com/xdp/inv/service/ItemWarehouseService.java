@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -163,17 +164,12 @@ public class ItemWarehouseService {
         lotTransactionRepo
                 .getLotTransactionBy(context.getCompanyId(), deleteIds)
                 .forEach(item -> {
-                    String key = StringUtils.buildMultiKey(
-                            item.getUnit(),
-                            item.getItemId(),
-                            item.getSiteId(),
-                            item.getWarehouseId()
-                    );
+                    String itemItemWarehouseKey = buildItemWarehouseKey(item);
 
                     // Cong don theo key trung
-                    restoreQuantityByMap.merge(key, item.getQuantity(), Double::sum);
+                    restoreQuantityByMap.merge(itemItemWarehouseKey, item.getQuantity(), Double::sum);
 
-                    if (!itemWarehouseDTOByMap.containsKey(key)) {
+                    if (!itemWarehouseDTOByMap.containsKey(itemItemWarehouseKey)) {
                         // Ghi nhận các ID
                         itemIds.add(item.getItemId());
                         siteIds.add(item.getSiteId());
@@ -233,11 +229,10 @@ public class ItemWarehouseService {
             Map<Long, List<InfoMessageDTO>> infoMessages,
             Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
             InvTransactionDTO transactionDTO,
-            String baseUnit,
             Double baseQuantity,
             Double oldQuantity
     ) {
-        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, transactionDTO.getItemId(), transactionDTO.getSiteId(), transactionDTO.getWarehouseId());
+        String itemWarehouseKey = buildItemWarehouseKey(transactionDTO);
         ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
 
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
@@ -278,11 +273,10 @@ public class ItemWarehouseService {
     public void updateWarehouseQuantity(
             RequestContext context,
             Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap,
-            InvTransactionDTO transactionDTO,
-            String baseUnit,
+            InvTransactionDTO tranDTO,
             Double baseQuantity
     ) {
-        String itemWarehouseKey = StringUtils.buildMultiKey(baseUnit, transactionDTO.getItemId(), transactionDTO.getSiteId(), transactionDTO.getWarehouseId());
+        String itemWarehouseKey = buildItemWarehouseKey(tranDTO);
         ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
 
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
@@ -331,13 +325,9 @@ public class ItemWarehouseService {
                              context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
 
             return stream.collect(Collectors.toMap(
-                    iw -> StringUtils.buildMultiKey(
-                            iw.getUnit(),
-                            iw.getItemId(),
-                            iw.getSiteId(),
-                            iw.getWarehouseId()
-                    ),
-                    iw -> iw
+                    this::buildItemWarehouseKey,
+                    Function.identity(),
+                    (oldVal, newVal) -> oldVal
             ));
         }
     }
@@ -360,13 +350,9 @@ public class ItemWarehouseService {
                              context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
 
             return stream.collect(Collectors.toMap(
-                    iw -> StringUtils.buildMultiKey(
-                            iw.getUnit(),
-                            iw.getItemId(),
-                            iw.getSiteId(),
-                            iw.getWarehouseId()
-                    ),
-                    iw -> iw
+                    this::buildItemWarehouseKey,
+                    Function.identity(),
+                    (oldVal, newVal) -> oldVal
             ));
         }
     }
@@ -390,9 +376,62 @@ public class ItemWarehouseService {
         return itemWarehouseRepo
                 .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
                 .collect(Collectors.toMap(
-                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
-                        iw -> iw
+                        this::buildItemWarehouseKey,
+                        Function.identity(),
+                        (oldVal, newVal) -> oldVal
                 ));
+    }
+
+    public String buildItemWarehouseKey(InvTransactionDTO dto) {
+        return buildItemWarehouseKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildItemWarehouseKey(LotTransactionDTO dto) {
+        return buildItemWarehouseKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildItemWarehouseKey(ItemWarehouseDTO dto) {
+        return buildItemWarehouseKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildItemWarehouseKey(ItemWarehouse entity) {
+        return buildItemWarehouseKey(
+                entity.getUnit(),
+                entity.getItemId(),
+                entity.getSiteId(),
+                entity.getWarehouseId(),
+                entity.getLocationId()
+        );
+    }
+
+    private String buildItemWarehouseKey(
+            String unit,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Long locationId
+    ) {
+        return ObjectUtils.isNotEmpty(locationId)
+                ? StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId, locationId)
+                : StringUtils.buildMultiKey(unit, itemId, siteId, warehouseId);
     }
 
 }
