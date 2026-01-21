@@ -398,6 +398,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.unit                       AS unit,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
+                i.status                     AS status,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
@@ -432,6 +433,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.unit                       AS unit,
                 ct.item_type                 AS itemType,
                 c.code                       AS goodsGroupCode,
+                i.status                     AS status,
                 ARRAY(
                     SELECT DISTINCT u
                     FROM unnest(
