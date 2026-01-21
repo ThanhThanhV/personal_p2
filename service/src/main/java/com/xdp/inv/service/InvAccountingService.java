@@ -386,6 +386,10 @@ public class InvAccountingService {
         return invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), invHeader.getId());
     }
 
+    @Transactional(readOnly = true)
+    public List<AccountResponse> getInvAccountByHeader(RequestContext requestContext, Long headerId) {
+        return invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), headerId).toList();
+    }
 
     /**
      * Validate ItemTransaction tồn tại

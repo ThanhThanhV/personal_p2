@@ -9,12 +9,11 @@ dependencies {
     implementation 'com.xdp:ns-native'
     implementation 'com.xdp:sys-share'
     implementation 'com.xdp:config-share'
+    implementation 'com.xdp:storage-share'
     implementation 'com.xdp:md-sdk'
     implementation 'com.xdp:scm-po-sdk'
     implementation 'com.xdp:scm-so-sdk'
     implementation 'com.xdp:workflow-sdk'
-//    implementation "com.xdp.erp:accounting-share-v2"
-//    implementation "com.xdp.erp:md-share-v2"
 
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
     implementation project(":sdk")
