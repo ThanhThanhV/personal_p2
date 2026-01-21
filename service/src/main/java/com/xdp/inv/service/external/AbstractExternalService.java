@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public abstract class AbstractExternalService {
 
-    @Value("${nspace.service.application:scm-po-service}")
+    @Value("${nspace.service.application:scm-inv-service}")
     protected String application;
 
     protected static final long CACHE_TTL_MINUTES = 10;

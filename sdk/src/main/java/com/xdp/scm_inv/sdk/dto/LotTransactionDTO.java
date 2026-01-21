@@ -18,7 +18,7 @@ import java.util.Optional;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Giao dich cua Lo
-public class LotTransactionDTO extends XDPBaseDTO {
+public class LotTransactionDTO extends BaseTransactionDTO {
 
     Long checkId;
 

@@ -118,6 +118,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         String transCode, String transType, Date transDate, String transaction, String period,
                         String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
+                        Long processInstanceId, String state,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status
     ) {
@@ -140,6 +141,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.totalAmount = totalAmount;
         this.expiredDate = expiredDate;
         this.description = description;
+        this.processInstanceId = processInstanceId;
+        this.state = state;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

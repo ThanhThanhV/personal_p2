@@ -7,6 +7,7 @@ import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
+import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TermDTO;
 import lombok.*;
@@ -30,6 +31,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class ExportResponse<H extends XDPBaseDTO> {
 
     @Builder.Default
+    Map<Long, Map<String, Object>> companyMap = Collections.emptyMap();
+
+    @Builder.Default
     Map<String, Map<String, Object>> userInfoMap = Collections.emptyMap();
 
     @Builder.Default
@@ -43,6 +47,9 @@ public class ExportResponse<H extends XDPBaseDTO> {
 
     @Builder.Default
     Map<String, TermDTO> termDTOMap = Collections.emptyMap();
+
+    @Builder.Default
+    Map<String, AccountRefDTO> accountDTOMap = Collections.emptyMap();
 
     @Builder.Default
     Map<Long, OrgDTO> orgDTOMap = Collections.emptyMap();

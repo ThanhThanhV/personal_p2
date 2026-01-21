@@ -484,7 +484,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum TemplateType {
-        GR("INV_PR"), // Nhap kho
+        GR("INV_GR"), // Nhap kho
         GI("INV_GI"), // Xuat kho
         ADJ("INV_ADJ"), // Dieu chinh
         TRN("INV_TRN"); // Dieu chuyen

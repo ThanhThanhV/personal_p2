@@ -561,7 +561,8 @@ public class LotTransactionService {
             throw new BusinessException(ValidationCode.not_support_state);
         }
 
-        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, invHeader.getId(), refType, request.getIds());
+        Set<Long> headerIds = ObjectUtils.isNotEmpty(invHeader.getId()) ? Set.of(invHeader.getId()) : Set.of(-1L);
+        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, headerIds, refType, request.getIds());
 
         if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ValidationCode.not_found_data_delete);
