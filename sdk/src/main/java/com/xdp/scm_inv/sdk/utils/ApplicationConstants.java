@@ -314,6 +314,49 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum WarehouseType {
+
+        WAREHOUSE("warehouse", "zone"),
+        ZONE("zone", "rack"),
+        RACK("rack", "cell"),
+        CELL("cell", null);
+
+        private final String value;
+        private final String childValue;
+
+        WarehouseType(String value, String childValue) {
+            this.value = value;
+            this.childValue = childValue;
+        }
+
+        public boolean canHaveChild() {
+            return childValue != null;
+        }
+
+        public boolean isValidChild(String childType) {
+            return childValue != null && childValue.equalsIgnoreCase(childType);
+        }
+
+        public static WarehouseType fromValue(String value) {
+            if (value == null || value.isBlank()) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
+                );
+            }
+
+            for (WarehouseType type : WarehouseType.values()) {
+                if (type.value.equalsIgnoreCase(value)) {
+                    return type;
+                }
+            }
+
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type
+            );
+        }
+    }
+
+    @Getter
     public enum Symbol {
         SLASH("/", "slash"),
         COLON(":", "colon"),
@@ -636,7 +679,10 @@ public class ApplicationConstants extends Constants {
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         // Warehouse
-        warehouse_validate_not_found("8300", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_not_found("10000", "warehouse.validate.not_found", "warehouse.validate.not_found"),
+        warehouse_validate_invalid_type("10100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
+        warehouse_validate_invalid_child_type("10101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
+        warehouse_validate_invalid_type_no_children("10102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
