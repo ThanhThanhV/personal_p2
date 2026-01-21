@@ -57,6 +57,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.warehouseId AS warehouseId,
                     trans.locationId AS locationId,
                     trans.locationCode AS locationCode,
+                    trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
