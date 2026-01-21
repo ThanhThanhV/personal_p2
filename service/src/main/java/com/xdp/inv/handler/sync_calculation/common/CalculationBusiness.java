@@ -609,7 +609,7 @@ public class CalculationBusiness {
 
     public static String buildKeyLotTransaction(LotTransactionDTO dto) {
         return StringUtils.buildKey(
-                dto.getLotId(),
+                dto.getUnitBase(),
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),
@@ -622,7 +622,7 @@ public class CalculationBusiness {
             LotTransactionTransferDTO transferDTO
     ) {
         return StringUtils.buildKey(
-                dto.getLotId(),
+                dto.getUnitBase(),
                 dto.getItemId(),
                 transferDTO.getSiteId(),
                 transferDTO.getWarehouseId(),

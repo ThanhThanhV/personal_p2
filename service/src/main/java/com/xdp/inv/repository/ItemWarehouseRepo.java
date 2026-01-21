@@ -23,12 +23,41 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
 
-    @Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
+    /*@Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
             " FROM ItemWarehouse iw inner join Item i on i.id = iw.itemId " +
             " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId ")
     Optional<ItemWarehouseResponse> getItemWareHouseBy(@Param("companyId") Long companyId,
                                                        @Param("warehouseId") Long warehouseId,
-                                                       @Param("itemId") Long itemId);
+                                                       @Param("itemId") Long itemId);*/
+
+    @Query(
+            value = """
+                    SELECT
+                        i.id                 AS id,
+                        SUM(iw.available)    AS available,
+                        i.unit               AS unit,
+                        i.code               AS code,
+                        i.name               AS name,
+                        i.pricing_method     AS pricingMethod
+                    FROM {h-schema}item_warehouse iw
+                    INNER JOIN {h-schema}item i ON i.id = iw.item_id
+                    WHERE iw.company_id   = :cid
+                      AND iw.warehouse_id = :warehouseId
+                      AND iw.item_id      = :itemId
+                    GROUP BY
+                        i.id,
+                        i.unit,
+                        i.code,
+                        i.name,
+                        i.pricing_method
+                    """,
+            nativeQuery = true
+    )
+    Optional<ItemWarehouseResponse> getItemWareHouseBy(
+            @Param("cid") Long cid,
+            @Param("warehouseId") Long warehouseId,
+            @Param("itemId") Long itemId
+    );
 
     @Query("""
             SELECT iwh

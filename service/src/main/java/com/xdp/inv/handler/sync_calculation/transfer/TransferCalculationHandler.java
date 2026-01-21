@@ -190,7 +190,7 @@ public class TransferCalculationHandler
                 .anyMatch(key -> !lotTransactionMap.containsKey(key));
 
         if (hasMissingTransaction) {
-            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+            ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_transaction_validate_not_found_lot, isThrow);
             result.setValidate(validate);
             return;
         }
