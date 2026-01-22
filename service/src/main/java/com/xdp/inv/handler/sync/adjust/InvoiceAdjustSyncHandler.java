@@ -1,6 +1,8 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.model.CoElement;
+import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
@@ -28,6 +30,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
 
     final ItemExchangeService itemExchangeService;
     final LotService lotService;
+    final CoElementService coElementService;
 
     @Override
     public List<TransactionType> getTypes() {
@@ -122,9 +125,15 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         if ("error".equals(result.get("status"))) {
             return result;
         }
+        List<CoElement> elements = new ArrayList<>();
+        List<Long> invAccountIds = new ArrayList<>();
+        if (!invAccountingDTOs.isEmpty()) {
+            invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();
+        }
+        elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
 
         return result;
     }

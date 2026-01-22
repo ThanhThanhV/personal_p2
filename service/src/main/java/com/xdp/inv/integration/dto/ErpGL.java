@@ -6,7 +6,9 @@ import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
+import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.lib.utils.CompareUtil;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -17,8 +19,10 @@ import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 @Slf4j
@@ -29,7 +33,8 @@ public class ErpGL extends GlTransHeaderDTO {
     public static GlTransHeaderDTO fromDTO(
             RequestContext context,
             InvHeaderDTO invHeaderDTO,
-            List<InvAccountingDTO> invAccountingDTOs
+            List<InvAccountingDTO> invAccountingDTOs,
+            List<CoElement> coElements
     ) throws Exception {
 
         TransactionTypeDto transactionType = requireTransactionType(context, invHeaderDTO.getTransCode());
@@ -40,7 +45,7 @@ public class ErpGL extends GlTransHeaderDTO {
         Long fiscalYearId = period.getLong("fiscalYearId");
         Long periodId = period.getLong("id");
 
-        List<GlTransDetailsDTO> items = from(context, invAccountingDTOs);
+        List<GlTransDetailsDTO> items = from(context, invAccountingDTOs, coElements);
 
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionType.getId())
@@ -61,14 +66,25 @@ public class ErpGL extends GlTransHeaderDTO {
                 .build();
     }
 
-    public static List<GlTransDetailsDTO> from(RequestContext context, List<InvAccountingDTO> invAccountingDTOs) {
-        return invAccountingDTOs.stream().map(item -> from(context, item)).toList();
+    public static List<GlTransDetailsDTO> from(RequestContext context, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> coElements) {
+        return invAccountingDTOs.stream().map(item -> from(context, item, coElements)).toList();
     }
 
-    public static GlTransDetailsDTO from(RequestContext context, InvAccountingDTO dto) {
+    public static GlTransDetailsDTO from(RequestContext context, InvAccountingDTO dto, List<CoElement> coElements) {
         AccountDto account = getAccountDto(context, dto.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(dto.getType());
+        List<ErpSegments> segments = new ArrayList<>();
+        if (coElements != null && !coElements.isEmpty()) {
+            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(),dto.getId())).toList();
+            if (!elements.isEmpty()) {
+                int count = 1;
+                for (CoElement element : elements) {
+                    segments.add(ErpSegments.of(element.getSegmentId(), element.getSegmentValueId(), count));
+                    count++;
+                }
+            }
 
+        }
         return GlTransDetailsDTO.builder()
                 .accountId(account.getId())
                 .description(dto.getItemCode() + "-" + dto.getItemName())
@@ -77,11 +93,12 @@ public class ErpGL extends GlTransHeaderDTO {
                 .localAmount(dto.getAmount())
                 .transactionAmount(dto.getAmount())
                 .referenceItemId(dto.getId())
+                .segments(segments)
                 .build();
     }
 
 
-    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, Stream<AccountResponse> accountResponseStream) throws Exception {
+    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, Stream<AccountResponse> accountResponseStream, List<CoElement> coElements) throws Exception {
         TransactionTypeDto transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
         if (transactionTypeDto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
@@ -100,7 +117,7 @@ public class ErpGL extends GlTransHeaderDTO {
 
         Long fiscalYearId = result.getLong("fiscalYearId");
         Long periodId = result.getLong("id");
-        List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream);
+        List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream, coElements);
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
@@ -116,14 +133,26 @@ public class ErpGL extends GlTransHeaderDTO {
                 .build();
     }
 
-    public static List<GlTransDetailsDTO> from(RequestContext requestContext, Stream<AccountResponse> accountResponseStream) {
-        return accountResponseStream.map(item -> from(requestContext, item)).toList();
+    public static List<GlTransDetailsDTO> from(RequestContext requestContext, Stream<AccountResponse> accountResponseStream, List<CoElement> coElements) {
+        return accountResponseStream.map(item -> from(requestContext, item, coElements)).toList();
     }
 
-    public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse) {
+    public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse, List<CoElement> coElements) {
         AccountDto accountDto = getAccountDto(requestContext, accountResponse.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(accountResponse.getType());
         String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
+        List<ErpSegments> segments = new ArrayList<>();
+        if (coElements != null && !coElements.isEmpty()) {
+            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(),accountResponse.getId())).toList();
+            if (!elements.isEmpty()) {
+                int count = 1;
+                for (CoElement element : elements) {
+                    segments.add(ErpSegments.of(element.getSegmentId(), element.getSegmentValueId(), count));
+                    count++;
+                }
+            }
+
+        }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
                 localAmount(BigDecimal.valueOf(accountResponse.getAmount())).referenceItemId(accountResponse.getItemId()).
                 transactionAmount(BigDecimal.valueOf(accountResponse.getAmount())).build();

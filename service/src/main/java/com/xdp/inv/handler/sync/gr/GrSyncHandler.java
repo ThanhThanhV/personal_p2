@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.sync.gr;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.model.CoElement;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
@@ -95,9 +96,15 @@ public class GrSyncHandler extends BaseSyncHandler {
         if ("error".equals(result.get("status"))) {
             return result;
         }
+        List<CoElement> elements = new ArrayList<>();
+        List<Long> invAccountIds = new ArrayList<>();
+        if (!invAccountingDTOs.isEmpty()) {
+            invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();
+        }
+        elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
 
         return result;
     }
