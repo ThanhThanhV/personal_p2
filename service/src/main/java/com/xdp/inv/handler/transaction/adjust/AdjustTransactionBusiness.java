@@ -154,7 +154,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
-        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
+        BigDecimal totalAmount = Optional.ofNullable(transaction.getTotalAmount()).orElse(BigDecimal.ZERO);
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
     }
 
     public static void calculateAmounts(
