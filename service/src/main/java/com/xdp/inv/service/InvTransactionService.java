@@ -26,7 +26,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.math.MathContext;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -720,24 +720,21 @@ public class InvTransactionService {
                     .add(BigDecimal.valueOf(inputQuantity)
                             .multiply(BigDecimal.valueOf(adjustFactor)));
 
-            BigDecimal costPerUnit = adjustDiffAmount
-                    .divide(totalAvailable, 10, RoundingMode.HALF_UP);
+            BigDecimal costPerUnit = adjustDiffAmount.divide(totalAvailable, MathContext.DECIMAL128);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
-                            .setScale(2, RoundingMode.HALF_UP);
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+
             dto.setUnitCost(unitCostAfterAdjust);
         } else {
             adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
         }
 
         // Tong gia tri
-        BigDecimal totalAmount = valueAdjustQuantity
-                .add(adjustDiffAmount)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
 
         // Gan vao dto
-        dto.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
+        dto.setAdjustDiffAmount(adjustDiffAmount);
         dto.setTotalAmount(totalAmount);
 
         return dto;

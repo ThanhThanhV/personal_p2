@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -135,9 +136,14 @@ public class CalculationBusiness {
 
         // Tinh gia trung binh
         if (newAvailable > 0) {
-            double amount = CommonUtils.round(totalAmount / newAvailable);
-            itemSiteDTO.setStandardCost(amount);
-            itemSiteDTO.setAverageCost(amount);
+            BigDecimal amount = BigDecimal.valueOf(totalAmount)
+                    .divide(
+                            BigDecimal.valueOf(newAvailable),
+                            MathContext.DECIMAL128
+                    );
+
+            itemSiteDTO.setStandardCost(amount.doubleValue());
+            itemSiteDTO.setAverageCost(amount.doubleValue());
         }
 
         // Lay lastCost
@@ -327,9 +333,14 @@ public class CalculationBusiness {
         log.warn("---> Average cost calculation: numerator = {}", numerator);
 
         // Tu so / mau so
-        double totalAmount = CommonUtils.round(numerator / (denominator));
-        itemSiteDTO.setAverageCost(totalAmount);
-        itemSiteDTO.setStandardCost(totalAmount);
+        BigDecimal totalAmount = BigDecimal.valueOf(numerator)
+                .divide(
+                        BigDecimal.valueOf(denominator),
+                        MathContext.DECIMAL128
+                );
+
+        itemSiteDTO.setAverageCost(totalAmount.doubleValue());
+        itemSiteDTO.setStandardCost(totalAmount.doubleValue());
         itemSiteDTO.setAvailable(denominator);
 
         // Lay lastCost

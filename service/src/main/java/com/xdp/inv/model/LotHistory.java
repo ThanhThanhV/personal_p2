@@ -19,6 +19,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 
 @Entity
@@ -549,14 +550,18 @@ public class LotHistory extends PersistableEntity<Long> {
                 .build();
 
         if (ObjectUtils.isEmpty(lotMaster.getUnitCost())) {
-            double unitCost = CommonUtils.round(
+            BigDecimal unitCost =
                     Optional.ofNullable(lotMaster.getTotalAmount())
-                            .map(BigDecimal::doubleValue)
-                            .orElse(0D)
-                            / Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
-            );
-            lotMaster.setUnitCost(unitCost);
-            history.setUnitCost(unitCost);
+                            .orElse(BigDecimal.ZERO)
+                            .divide(
+                                    BigDecimal.valueOf(
+                                            Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
+                                    ),
+                                    MathContext.DECIMAL128
+                            );
+
+            lotMaster.setUnitCost(unitCost.doubleValue());
+            history.setUnitCost(unitCost.doubleValue());
         }
 
         // Quantity: Neu giam thi doi dau
