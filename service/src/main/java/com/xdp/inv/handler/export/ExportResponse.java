@@ -11,6 +11,8 @@ import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TermDTO;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
+import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -69,6 +71,12 @@ public class ExportResponse<H extends XDPBaseDTO> {
 
     @Builder.Default
     Map<Long, WarehouseResponse> warehousePathMap = Collections.emptyMap();
+
+    @Builder.Default
+    Map<Long, GrTransactionDTO> grTransactionDTOMap = Collections.emptyMap();
+
+    @Builder.Default
+    Map<Long, DoTransactionDTO> doTransactionDTOMap = Collections.emptyMap();
 
     @Builder.Default
     Set<Long> headerIds = ConcurrentHashMap.newKeySet();

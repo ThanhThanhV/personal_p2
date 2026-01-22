@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -135,6 +136,10 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("accountCreditNo", transaction.getCredit());
         data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
 
+        // Tham chieu
+        GrTransactionDTO grTransactionDTO = safeGet(response.getGrTransactionDTOMap(), transaction.getRefId(), GrTransactionDTO::new);
+        data.put("refQuantity", grTransactionDTO.getQuantity());
+
         Long locationId = transaction.getLocationId();
         data.put("locationId", locationId);
 
@@ -160,11 +165,15 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         // Tai khoan
         CompletableFuture<Map<Long, WarehouseResponse>> warehousePathF = referenceLoader.loadWarehousePathMap(context, idCollector);
 
+        // Tham chieu GR-PO
+        CompletableFuture<Map<Long, GrTransactionDTO>> grTransactionF = referenceLoader.loadGrTransactionMap(context, idCollector);
+
         // Sau khi allOf.join() thi join du lieu tim duoc vao response
         accountF.thenAccept(response::setAccountDTOMap);
         warehousePathF.thenAccept(response::setWarehousePathMap);
+        grTransactionF.thenAccept(response::setGrTransactionDTOMap);
 
-        return List.of(accountF, warehousePathF);
+        return List.of(accountF, warehousePathF, grTransactionF);
     }
 
 }

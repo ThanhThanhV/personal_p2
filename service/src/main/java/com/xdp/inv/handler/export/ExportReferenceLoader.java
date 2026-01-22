@@ -19,18 +19,21 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TaxDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TermDTO;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
+import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
+import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import com.xdp.user.share.UserService;
 import jakarta.annotation.PreDestroy;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Function;
@@ -52,6 +55,12 @@ public class ExportReferenceLoader {
 
     @Autowired
     WarehouseService warehouseService;
+
+    @Autowired
+    SharedGrTransactionAPI sharedGrTransactionAPI;
+
+    @Autowired
+    SharedDoTransactionAPI sharedDoTransactionAPI;
 
     @Autowired
     ExecuteCrmMdService executeCrmMdService;
@@ -99,6 +108,10 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getItemIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
+
         Set<Long> itemIds = new HashSet<>(idCollector.getItemIds());
 
         return CompletableFuture.supplyAsync(
@@ -114,6 +127,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getWarehouseIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> warehouseClient.getMapByIds(
                         context,
@@ -130,6 +146,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getLocationIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> warehouseService.findPathNameByIds(
                                 context,
@@ -151,6 +170,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getSiteIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> siteClient.getMapByIds(
                         context,
@@ -167,6 +189,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getSupplierCodes())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> executeCrmMdService.getVendorByMap(context, idCollector.getSupplierCodes()),
                 IO_POOL
@@ -180,6 +205,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getTaxCodes())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> executeErpMdService.getTaxByMap(context, idCollector.getTaxCodes()),
                 IO_POOL
@@ -193,6 +221,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getTermCodes())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> executeErpMdService.getTermByMap(context, idCollector.getTermCodes()),
                 IO_POOL
@@ -206,6 +237,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getAccountCodes())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(
                 () -> executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()),
                 IO_POOL
@@ -219,6 +253,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getOrgIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(() -> {
             try {
                 return orgSharedService.getOrgInfos(
@@ -237,6 +274,9 @@ public class ExportReferenceLoader {
             RequestContext context,
             IdCollector idCollector
     ) {
+        if (ObjectUtils.isEmpty(idCollector.getUserIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
         return CompletableFuture.supplyAsync(() -> {
             try {
                 return userService.getUserInfo(context.getCompanyId(), idCollector.getUserIds());
@@ -245,6 +285,66 @@ public class ExportReferenceLoader {
                 return Map.of();
             }
         }, IO_POOL);
+    }
+
+    public CompletableFuture<Map<Long, GrTransactionDTO>> loadGrTransactionMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        if (ObjectUtils.isEmpty(idCollector.getRefIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
+
+        return CompletableFuture.supplyAsync(
+                () -> Optional.ofNullable(
+                                sharedGrTransactionAPI.getByIds(
+                                        context,
+                                        idCollector.getRefIds()
+                                )
+                        )
+                        .orElseGet(List::of)
+                        .stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(
+                                GrTransactionDTO::getId,
+                                Function.identity(),
+                                (a, b) -> a
+                        )),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Gr Transaction: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, DoTransactionDTO>> loadDoTransactionMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        if (ObjectUtils.isEmpty(idCollector.getRefIds())) {
+            return CompletableFuture.completedFuture(Map.of());
+        }
+
+        return CompletableFuture.supplyAsync(
+                () -> Optional.ofNullable(
+                                sharedDoTransactionAPI.getByIds(
+                                        context,
+                                        idCollector.getRefIds()
+                                )
+                        )
+                        .orElseGet(List::of)
+                        .stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toMap(
+                                DoTransactionDTO::getId,
+                                Function.identity(),
+                                (a, b) -> a
+                        )),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Do Transaction: ", e);
+            return Map.of();
+        });
     }
 
 }
