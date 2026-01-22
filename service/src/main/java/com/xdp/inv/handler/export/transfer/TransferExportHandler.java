@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -157,7 +158,14 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
         data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
 
         // Thanh tien
-        data.put("totalAmount", MoneyUtils.format(transaction.getTotalAmount()));
+        BigDecimal totalAmount = transaction.getTotalAmount();
+        if (ObjectUtils.isEmpty(totalAmount)) {
+            double unitCost = transaction.getUnitCost();
+            double quantity = transaction.getQuantity();
+
+            totalAmount = BigDecimal.valueOf(unitCost).multiply(BigDecimal.valueOf(quantity));
+        }
+        data.put("totalAmount", MoneyUtils.format(totalAmount));
     }
 
     @Override
