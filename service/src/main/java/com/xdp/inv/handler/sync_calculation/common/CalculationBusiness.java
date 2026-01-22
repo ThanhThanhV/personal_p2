@@ -610,7 +610,7 @@ public class CalculationBusiness {
 
     public static String buildKeyLotMaster(LotMasterDTO dto) {
         return StringUtils.buildKey(
-                dto.getId(),
+                dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),
