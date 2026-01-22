@@ -230,18 +230,18 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     .divide(totalAvailable, 10, RoundingMode.HALF_UP);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
-                            .setScale(2, RoundingMode.HALF_UP);
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+
             transaction.setUnitCost(unitCostAfterAdjust.doubleValue());
         } else {
             adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
         }
 
         // Tong gia tri
-        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
 
         // Gan vao transaction
-        transaction.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
+        transaction.setAdjustDiffAmount(adjustDiffAmount);
         transaction.setTotalAmount(totalAmount);
     }
 

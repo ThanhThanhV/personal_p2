@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.sql.Connection;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -183,12 +184,18 @@ public class GRCalculationHandler
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
-                Double amount = CommonUtils.round(tranDTO.getTotalAmount().longValue() / baseQuantity);
-                lotMasterDTO.setUnitCost(amount);
+
+                BigDecimal amount = tranDTO.getTotalAmount()
+                        .divide(
+                                BigDecimal.valueOf(baseQuantity),
+                                MathContext.DECIMAL128
+                        );
+
+                lotMasterDTO.setUnitCost(amount.doubleValue());
                 // Gan cho TransactionDTO
                 tranDTO.setUnit(unitBase);
                 tranDTO.setQuantity(baseQuantity);
-                tranDTO.setUnitCost(amount);
+                tranDTO.setUnitCost(amount.doubleValue());
             }
 
             lotMasterDTO.setInvHeaderId(header.getId());

@@ -695,8 +695,8 @@ public class InvHeaderService {
 
                     return qty.multiply(unitCost);
                 })
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                // .setScale(2, RoundingMode.HALF_UP);
     }
 
     public String generateCode(RequestContext context, InvHeaderDTO dto) {
