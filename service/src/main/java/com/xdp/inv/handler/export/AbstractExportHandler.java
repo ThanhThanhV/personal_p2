@@ -274,6 +274,9 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
                         if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
                             idCollector.addRefCode(transaction.getRefCode());
                         }
+                        if (ObjectUtils.isNotEmpty(transaction.getRefId())) {
+                            idCollector.addRefId(transaction.getRefId());
+                        }
 
                         collectAllId(idCollector, transaction);
                     }

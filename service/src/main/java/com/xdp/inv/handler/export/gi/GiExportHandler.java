@@ -12,6 +12,8 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
+import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
+import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -130,6 +132,10 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("accountCreditNo", transaction.getCredit());
         data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
 
+        // Tham chieu
+        DoTransactionDTO doTransactionDTO = safeGet(response.getDoTransactionDTOMap(), transaction.getRefId(), DoTransactionDTO::new);
+        data.put("refQuantity", doTransactionDTO.getQuantity());
+
         // Don gia
         data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
 
@@ -145,10 +151,14 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         // Tai khoan
         CompletableFuture<Map<String, AccountRefDTO>> accountF = referenceLoader.loadAccountMap(context, idCollector);
 
+        // Tham chieu GI-DO
+        CompletableFuture<Map<Long, DoTransactionDTO>> doTransactionF = referenceLoader.loadDoTransactionMap(context, idCollector);
+
         // Sau khi allOf.join() thi join du lieu tim duoc vao response
         accountF.thenAccept(response::setAccountDTOMap);
+        doTransactionF.thenAccept(response::setDoTransactionDTOMap);
 
-        return List.of(accountF);
+        return List.of(accountF, doTransactionF);
     }
 
 }
