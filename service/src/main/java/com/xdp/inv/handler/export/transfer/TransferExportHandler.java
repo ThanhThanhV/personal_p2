@@ -150,6 +150,9 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
             data.put("locationName", warehouseDTO != null ? warehouseDTO.getName() : null);
         }
 
+        // Ma lo
+        data.put("lotCode", transaction.getLotCode());
+
         // Don gia
         data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
 
