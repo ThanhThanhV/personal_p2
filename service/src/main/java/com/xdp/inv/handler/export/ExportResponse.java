@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.export;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.md.sdk.dto.OrgDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -65,6 +66,9 @@ public class ExportResponse<H extends XDPBaseDTO> {
 
     @Builder.Default
     Map<Long, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
+
+    @Builder.Default
+    Map<Long, WarehouseResponse> warehousePathMap = Collections.emptyMap();
 
     @Builder.Default
     Set<Long> headerIds = ConcurrentHashMap.newKeySet();

@@ -16,6 +16,11 @@ public class DateUtils extends DateUtil {
     public static final WeekFields DEFAULT_WEEK_FIELDS = WeekFields.ISO;
     public static final String PATTERN_DATE_FORMAT = "dd/MM/yyyy HH:mm:ss";
     public final static String PATTERN_DATE_FORMAT_DMY = "dd-MM-yyyy";
+    public static final String PATTERN_DATE_FORMAT_DMY2 = "dd/MM/yyyy";
+    public static final String PATTERN_DAY = "dd";
+    public static final String PATTERN_MONTH = "MM";
+    public static final String PATTERN_YEAR = "yyyy";
+
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
@@ -107,6 +112,18 @@ public class DateUtils extends DateUtil {
         // Lay nam cua tuan (quan trong cho cac tuan dau/cuoi nam)
         int yearOfWeek = date.get(weekFields.weekBasedYear());
         return String.format("%d-W%02d", yearOfWeek, weekOfYear);
+    }
+
+    public static String getDay(Date date) {
+        return DateUtils.formatDate(date, PATTERN_DAY);
+    }
+
+    public static String getMonth(Date date) {
+        return DateUtils.formatDate(date, PATTERN_MONTH);
+    }
+
+    public static String getYear(Date date) {
+        return DateUtils.formatDate(date, PATTERN_YEAR);
     }
 
     public static Date addDays(Date receiverDate, Integer days) {

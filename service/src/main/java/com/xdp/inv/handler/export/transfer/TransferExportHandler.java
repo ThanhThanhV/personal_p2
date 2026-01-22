@@ -14,10 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -48,6 +45,16 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
     @Override
     protected Long getSiteId(InvHeaderDTO header) {
         return header.getSiteId();
+    }
+
+    @Override
+    protected Date getTransDate(InvHeaderDTO header) {
+        return header.getTransDate();
+    }
+
+    @Override
+    protected Date getDocumentDate(InvHeaderDTO header) {
+        return header.getDocumentDate();
     }
 
     @Override
@@ -108,12 +115,6 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
         UnitInfo unitInfo = safeGet(response.getUnitInfoMap(), header.getCurrency(), UnitInfo::new);
         data.put("currencyCode", unitInfo != null ? unitInfo.getCode() : null);
         data.put("currencyName", unitInfo != null ? unitInfo.getName() : null);
-
-        // Ngay nhan hang du kien
-        data.put("transDate", safeFormatDate(header.getTransDate()));
-
-        // Ngay chung tu
-        data.put("documentDate", safeFormatDate(header.getDocumentDate()));
 
         // So chung tu
         data.put("documentNo", header.getDocumentNo());

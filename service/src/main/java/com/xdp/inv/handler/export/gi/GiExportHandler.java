@@ -8,18 +8,16 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
-import com.xdp.scm_inv.sdk.utils.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.MoneyUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -50,6 +48,16 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected Long getSiteId(InvHeaderDTO header) {
         return header.getSiteId();
+    }
+
+    @Override
+    protected Date getTransDate(InvHeaderDTO header) {
+        return header.getTransDate();
+    }
+
+    @Override
+    protected Date getDocumentDate(InvHeaderDTO header) {
+        return header.getDocumentDate();
     }
 
     @Override
@@ -95,12 +103,6 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         UnitInfo unitInfo = safeGet(response.getUnitInfoMap(), header.getCurrency(), UnitInfo::new);
         data.put("currencyCode", unitInfo != null ? unitInfo.getCode() : null);
         data.put("currencyName", unitInfo != null ? unitInfo.getName() : null);
-
-        // Ngay nhan hang du kien
-        data.put("transDate", safeFormatDate(header.getTransDate()));
-
-        // Ngay chung tu
-        data.put("documentDate", safeFormatDate(header.getDocumentDate()));
 
         // So chung tu
         data.put("documentNo", header.getDocumentNo());

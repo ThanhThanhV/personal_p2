@@ -90,7 +90,13 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             bindInfoBusinessHeader(context, fillHeader, header, response);
 
             // Bind Business Site
-            bindInfoBusinessSite(context, fillHeader, getSiteId(header), response);
+            bindInfoBusinessSite(fillHeader, getSiteId(header), response);
+
+            // Bind Business TransDate
+            bindInfoBusinessTransDate(fillHeader, getTransDate(header), response);
+
+            // Bind Business DocumentDate
+            bindInfoBusinessDocumentDate(fillHeader, getDocumentDate(header), response);
 
             // Bind Business Workflow
             bindInfoBusinessWorkflow(context, fillHeader, getProcessInstanceId(header));
@@ -347,6 +353,10 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract Long getSiteId(H header);
 
+    protected abstract Date getTransDate(H header);
+
+    protected abstract Date getDocumentDate(H header);
+
     protected abstract Long getProcessInstanceId(H header);
 
     protected abstract List<H> getHeaders(RequestContext context, Set<Long> ids);
@@ -381,12 +391,28 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, H header, ExportResponse<H> response);
 
-    protected void bindInfoBusinessSite(RequestContext context, Map<String, Object> data, Long siteId, ExportResponse<H> response) {
+    protected void bindInfoBusinessSite(Map<String, Object> data, Long siteId, ExportResponse<H> response) {
         // Lay du lieu Site
         SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), siteId, SiteDTO::new);
         data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
         data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
         data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);
+    }
+
+    protected void bindInfoBusinessTransDate(Map<String, Object> data, Date transDate, ExportResponse<H> response) {
+        // Ngay nhan hang du kien
+        data.put("transDate", safeFormatDate(transDate));
+        data.put("transDateDay", DateUtils.getDay(transDate));
+        data.put("transDateMonth", DateUtils.getMonth(transDate));
+        data.put("transDateYear", DateUtils.getYear(transDate));
+    }
+
+    protected void bindInfoBusinessDocumentDate(Map<String, Object> data, Date documentDate, ExportResponse<H> response) {
+        // Ngay chung tu
+        data.put("documentDate", safeFormatDate(documentDate));
+        data.put("documentDateDay", DateUtils.getDay(documentDate));
+        data.put("documentDateMonth", DateUtils.getMonth(documentDate));
+        data.put("documentDateYear", DateUtils.getYear(documentDate));
     }
 
     @SuppressWarnings("unchecked")
