@@ -261,4 +261,46 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
              """, nativeQuery = true)
     Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
+    @Query(
+            value = """
+                    WITH RECURSIVE tree AS (
+                         SELECT
+                             c.id              AS leaf_id,
+                             c.parent_id,
+                             c.code,
+                             c.name,
+                             c.code::text      AS path_code,
+                             c.name::text      AS path_name
+                         FROM scm_inv_service.warehouse c
+                         WHERE c.id IN (:ids)
+                           AND c.company_id = :cid
+                     
+                         UNION ALL
+                     
+                         SELECT
+                             t.leaf_id,
+                             p.parent_id,
+                             p.code,
+                             p.name,
+                             p.code || ' >> ' || t.path_code AS path_code,
+                             p.name || ' >> ' || t.path_name AS path_name
+                         FROM scm_inv_service.warehouse p
+                         JOIN tree t
+                             ON p.id = t.parent_id
+                            AND p.company_id = :cid
+                     )
+                     SELECT
+                         leaf_id   AS id,
+                         path_code,
+                         path_name
+                     FROM tree
+                     WHERE parent_id = 0;
+                    """,
+            nativeQuery = true
+    )
+    Stream<WarehouseResponse> findPathNameByIds(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids
+    );
+
 }

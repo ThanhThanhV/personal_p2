@@ -404,6 +404,23 @@ public class WarehouseService {
         return repo.findWarehouseByIds(context.getCompanyId(), findIds);
     }
 
+    @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findPathNameByIds(
+            RequestContext context,
+            Set<Long> findIds
+    ) {
+        if (ObjectUtils.isEmpty(findIds)) {
+            return Stream.empty();
+        }
+
+        try (Stream<WarehouseResponse> stream = repo.findPathNameByIds(context.getCompanyId(), findIds)) {
+            return stream.toList().stream();
+        } catch (Exception e) {
+            log.error("---> Error findPathNameByIds, companyId={}, ids={}, error={}", context.getCompanyId(), findIds, e.getMessage());
+            return Stream.empty();
+        }
+    }
+
     private void processPath(RequestContext context, WarehouseDTO dto) {
         Long parentId = dto.getParentId();
         if (ObjectUtils.isEmpty(parentId) || parentId == 0L) {
