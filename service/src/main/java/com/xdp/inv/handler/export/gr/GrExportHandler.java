@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.export.gr;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -8,20 +9,17 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -52,6 +50,16 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected Long getSiteId(InvHeaderDTO header) {
         return header.getSiteId();
+    }
+
+    @Override
+    protected Date getTransDate(InvHeaderDTO header) {
+        return header.getTransDate();
+    }
+
+    @Override
+    protected Date getDocumentDate(InvHeaderDTO header) {
+        return header.getDocumentDate();
     }
 
     @Override
@@ -89,6 +97,9 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         if (ObjectUtils.isNotEmpty(transaction.getDebit())) {
             idCollector.addAccountCode(transaction.getDebit());
         }
+        if (ObjectUtils.isNotEmpty(transaction.getLocationId())) {
+            idCollector.addLocationId(transaction.getLocationId());
+        }
     }
 
     @Override
@@ -97,12 +108,6 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         UnitInfo unitInfo = safeGet(response.getUnitInfoMap(), header.getCurrency(), UnitInfo::new);
         data.put("currencyCode", unitInfo != null ? unitInfo.getCode() : null);
         data.put("currencyName", unitInfo != null ? unitInfo.getName() : null);
-
-        // Ngay nhan hang du kien
-        data.put("transDate", safeFormatDate(header.getTransDate()));
-
-        // Ngay chung tu
-        data.put("documentDate", safeFormatDate(header.getDocumentDate()));
 
         // So chung tu
         data.put("documentNo", header.getDocumentNo());
@@ -130,6 +135,13 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         data.put("accountCreditNo", transaction.getCredit());
         data.put("accountCreditName", creditDTO != null ? String.format("%s - %s", creditDTO.getAccountCode(), creditDTO.getAccountName()) : null);
 
+        Long locationId = transaction.getLocationId();
+        data.put("locationId", locationId);
+
+        WarehouseResponse warehouseResponse = response.getWarehousePathMap().get(locationId);
+        data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
+        data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
+
         // Don gia
         data.put("unitCost", MoneyUtils.format(transaction.getUnitCost()));
 
@@ -145,10 +157,14 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         // Tai khoan
         CompletableFuture<Map<String, AccountRefDTO>> accountF = referenceLoader.loadAccountMap(context, idCollector);
 
+        // Tai khoan
+        CompletableFuture<Map<Long, WarehouseResponse>> warehousePathF = referenceLoader.loadWarehousePathMap(context, idCollector);
+
         // Sau khi allOf.join() thi join du lieu tim duoc vao response
         accountF.thenAccept(response::setAccountDTOMap);
+        warehousePathF.thenAccept(response::setWarehousePathMap);
 
-        return List.of(accountF);
+        return List.of(accountF, warehousePathF);
     }
 
 }

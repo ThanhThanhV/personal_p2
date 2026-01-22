@@ -13,10 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -47,6 +44,16 @@ public class AdjustExportHandler extends AbstractExportHandler<InvHeaderDTO, Inv
     @Override
     protected Long getSiteId(InvHeaderDTO header) {
         return null;
+    }
+
+    @Override
+    protected Date getTransDate(InvHeaderDTO header) {
+        return header.getTransDate();
+    }
+
+    @Override
+    protected Date getDocumentDate(InvHeaderDTO header) {
+        return header.getDocumentDate();
     }
 
     @Override

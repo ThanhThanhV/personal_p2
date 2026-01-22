@@ -1,5 +1,7 @@
 package com.xdp.inv.handler.export;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.inv.service.WarehouseService;
 import com.xdp.inv.service.external.ExecuteCrmMdService;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
@@ -31,6 +33,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j
@@ -45,6 +49,9 @@ public class ExportReferenceLoader {
 
     @Autowired
     SiteClient siteClient;
+
+    @Autowired
+    WarehouseService warehouseService;
 
     @Autowired
     ExecuteCrmMdService executeCrmMdService;
@@ -83,7 +90,7 @@ public class ExportReferenceLoader {
                 () -> unitSharedService.getUnitByCompany(context.getCompanyId()),
                 IO_POOL
         ).exceptionally(e -> {
-            log.error("---> Error fetching Unit Info", e);
+            log.error("---> Error fetching Unit Info: ", e);
             return Map.of();
         });
     }
@@ -98,7 +105,7 @@ public class ExportReferenceLoader {
                 () -> itemClient.getMapByIds(context, itemIds),
                 IO_POOL
         ).exceptionally(e -> {
-            log.error("---> Error fetching Item", e);
+            log.error("---> Error fetching Item: ", e);
             return Map.of();
         });
     }
@@ -114,7 +121,28 @@ public class ExportReferenceLoader {
                 ),
                 IO_POOL
         ).exceptionally(e -> {
-            log.error("---> Error fetching Warehouse", e);
+            log.error("---> Error fetching Warehouse: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, WarehouseResponse>> loadWarehousePathMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> warehouseService.findPathNameByIds(
+                                context,
+                                idCollector.getLocationIds()
+                        )
+                        .collect(Collectors.toMap(
+                                WarehouseResponse::getId,
+                                Function.identity(),
+                                (a, b) -> a
+                        )),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Warehouse Path: ", e);
             return Map.of();
         });
     }
@@ -130,7 +158,7 @@ public class ExportReferenceLoader {
                 ),
                 IO_POOL
         ).exceptionally(e -> {
-            log.error("---> Error fetching Site", e);
+            log.error("---> Error fetching Site: ", e);
             return Map.of();
         });
     }
