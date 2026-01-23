@@ -1,8 +1,6 @@
 package com.xdp.inv.controller;
 
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.service.InvTransactionService;
-import com.xdp.inv.service.InvTransactionV2Service;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -10,6 +8,7 @@ import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,38 +30,6 @@ import org.springframework.web.bind.annotation.*;
 public class InvTransactionController {
 
     final InvTransactionService invTransactionService;
-    final InvTransactionV2Service invTransactionV2Service;
-
-    @PostMapping
-    @Operation(summary = "Create new item transaction")
-    @ActionMapping(action = ApplicationPermission.CREATE)
-    public ResponseEntity<?> create(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload DTO") @Valid @RequestBody InvTransactionDTO dto
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.create(RequestContext.of(cid, uid), dto));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PutMapping("/{id}")
-    @Operation(summary = "Update existing item transaction")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> update(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id,
-            @Parameter(description = "Payload DTO") @Valid @RequestBody InvTransactionDTO dto
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.update(RequestContext.of(cid, uid), id, dto));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 
     @PutMapping("/process-save/{invHeaderId}")
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -73,26 +40,11 @@ public class InvTransactionController {
             @Parameter(description = "Payload Request") @Valid @RequestBody TransactionRequest<InvTransactionDTO> request
     ) {
         try {
-            return ResponseUtils.handlerSuccess(invTransactionV2Service.processSave(RequestContext.of(cid, uid), invHeaderId, request));
+            return ResponseUtils.handlerSuccess(invTransactionService.processSave(RequestContext.of(cid, uid), invHeaderId, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
-
-    /*@PutMapping("/process-save/by-do/{invHeaderId}")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> processSaveByDO(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable InvHeaderID") @PathVariable(value = "invHeaderId") Long invHeaderId,
-            @Parameter(description = "Param Show Error") @RequestParam(value = "showError", defaultValue = "false") boolean showError,
-            @Parameter(description = "Payload Requests") @Valid @RequestBody List<InvTransactionDoRequest> requests) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.processSaveByDO(RequestContext.of(cid, uid), invHeaderId, showError, requests));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }*/
 
     @PostMapping("/calculate-adjust")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -103,36 +55,6 @@ public class InvTransactionController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invTransactionService.calculateAdjust(RequestContext.of(cid, uid), dto));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PutMapping("/{id}/enable")
-    @Operation(summary = "Enable item transaction")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
-    public ResponseEntity<?> enable(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.enable(RequestContext.of(cid, uid), id));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @DeleteMapping("/{id}")
-    @Operation(summary = "Disable item transaction")
-    @ActionMapping(action = ApplicationPermission.DELETE)
-    public ResponseEntity<?> disable(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.disable(RequestContext.of(cid, uid), id));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -178,21 +100,6 @@ public class InvTransactionController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invTransactionService.findByItemId(RequestContext.of(cid, uid), itemId));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/state/{state}")
-    @Operation(summary = "Get all item transactions by state")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findByState(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable State") @PathVariable String state
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invTransactionService.findByState(RequestContext.of(cid, uid), state));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -265,20 +172,5 @@ public class InvTransactionController {
             return ResponseUtils.handlerException(e);
         }
     }
-
-    /*@PutMapping("/delete-by")
-    @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
-    ResponseEntity<?> deleteBy(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Ids") @RequestBody Set<Long> ids
-    ) {
-        try {
-            invTransactionService.deleteBy(RequestContext.of(cid, uid), ids);
-            return ResponseUtils.handlerSuccess();
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }*/
 
 }

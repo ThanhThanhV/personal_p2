@@ -1173,7 +1173,7 @@ public class LotService {
 
             invTransactionDTO.setLotId(lot.getId());
             invTransactionDTO.setLocationId(lot.getLocationId());
-            invTransactionDTO.setLocationCode(lot.getLocationCode());
+            invTransactionDTO.setLocationType(lot.getLocationType());
 
             totalAmount += lot.getUnitCost() * deduct;
         }
@@ -1307,7 +1307,7 @@ public class LotService {
 
             invTransactionDTO.setLotId(currentDTO.getId());
             invTransactionDTO.setLocationId(currentDTO.getLocationId());
-            invTransactionDTO.setLocationCode(currentDTO.getLocationCode());
+            invTransactionDTO.setLocationType(currentDTO.getLocationType());
 
             totalAmount += currentDTO.getUnitCost() * convertQuantity;
         }
@@ -1532,8 +1532,7 @@ public class LotService {
                 search.getLotCodes(), search.getLotIds(),
                 search.getSiteIds(), search.getWarehouseIds(),
                 search.getItemIds(), search.getLocationIds(),
-                search.getLocationCodes(), search.getStatus(),
-                pageable
+                search.getStatus(), pageable
         );
     }
 

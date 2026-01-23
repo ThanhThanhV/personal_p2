@@ -79,8 +79,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // ID Vi tri trong kho
     Long locationId;
 
-    // Ma Vi tri trong kho
-    String locationCode;
+    // Duong dan Vi tri trong kho
+    String locationPath;
 
     // Loai Vi tri trong kho
     String locationType;
@@ -114,7 +114,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
                              Date transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
-                             Long locationId, String locationCode, String locationType, Double quantity, String unit,
+                             Long locationId, String locationPath, String locationType, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -142,7 +142,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.coaId = coaId;
         this.sobId = sobId;
         this.locationId = locationId;
-        this.locationCode = locationCode;
+        this.locationPath = locationPath;
         this.locationType = locationType;
         this.quantity = quantity;
         this.unit = unit;
@@ -189,7 +189,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
-                .locationCode(dto.getLocationCode())
+                .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
@@ -208,7 +208,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.siteId = dto.getSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.locationId = dto.getLocationId();
-        this.locationCode = dto.getLocationCode();
+        this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.debit = dto.getDebit();

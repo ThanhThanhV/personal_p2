@@ -35,7 +35,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, inv_header_id, lot_id, item_id, item_code, site_id, warehouse_id, \n");
-        sql.append("credit, debit, coa_id, sob_id, location_id, location_code, location_type, ref_id, ref_code, ref_header_code, quantity, \n");
+        sql.append("credit, debit, coa_id, sob_id, location_id, location_path, location_type, ref_id, ref_code, ref_header_code, quantity, \n");
         sql.append("unit, unit_cost, total_amount, adjust_diff_amount, state, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -47,7 +47,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, item_code = ?, \s
-                site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_id = ?, location_code = ?, location_type = ?, \s
+                site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_id = ?, location_path = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?, unit_cost = ?,
                 total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -105,7 +105,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(18, dto.getCoaId());
         preparedStatement.setObject(19, dto.getSobId());
         preparedStatement.setObject(20, dto.getLocationId());
-        preparedStatement.setObject(21, dto.getLocationCode());
+        preparedStatement.setObject(21, dto.getLocationPath());
         preparedStatement.setObject(22, dto.getLocationType());
         preparedStatement.setObject(23, dto.getRefId());
         preparedStatement.setObject(24, dto.getRefCode());
@@ -134,7 +134,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(12, dto.getCoaId());
         preparedStatement.setObject(13, dto.getSobId());
         preparedStatement.setObject(14, dto.getLocationId());
-        preparedStatement.setObject(15, dto.getLocationCode());
+        preparedStatement.setObject(15, dto.getLocationPath());
         preparedStatement.setObject(16, dto.getLocationType());
         preparedStatement.setObject(17, dto.getRefId());
         preparedStatement.setObject(18, dto.getRefCode());

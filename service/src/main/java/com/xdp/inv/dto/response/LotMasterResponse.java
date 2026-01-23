@@ -27,11 +27,9 @@ public interface LotMasterResponse {
 
     Long getLocationId();
 
-    String getLocationCode();
+    String getLocationPath();
 
     String getLocationType();
-
-    String getLocationName();
 
     Double getQuantity();
 
