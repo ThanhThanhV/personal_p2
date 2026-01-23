@@ -151,6 +151,12 @@ public class InvAuditService {
         return InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
     }
 
+    @Transactional(readOnly = true)
+    public InvAudit getByCode(RequestContext context, String code) {
+        return invAuditRepo.getByCode(context.getCompanyId(), code)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+    }
+
     /**
      * Tìm kiếm invAudit với phân trang
      */
