@@ -122,7 +122,7 @@ public class InvHeaderBatch implements Serializable {
                 .warehouseId(response.getWarehouseId())
                 .quantity(response.getQuantity())
                 .locationId(response.getLocationId())
-                .locationCode(response.getLocationCode())
+                .locationType(response.getLocationType())
                 .sobId(response.getSobId())
                 .coaId(response.getCoaId())
                 .debit(response.getDebit())

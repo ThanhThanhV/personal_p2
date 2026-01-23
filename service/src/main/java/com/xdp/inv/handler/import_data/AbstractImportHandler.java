@@ -599,14 +599,14 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
-        if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationCode())) {
+        if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationPath())) {
             WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
                 String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                String locationCode = pathCode.isEmpty()
+                String locationPath = pathCode.isEmpty()
                         ? location.getCode()
                         : pathCode + "||" + location.getCode();
-                transaction.setLocationCode(locationCode);
+                transaction.setLocationPath(locationPath);
             }
         }
         if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {

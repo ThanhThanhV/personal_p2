@@ -3,7 +3,6 @@ package com.xdp.inv.dto.response;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
-import com.xdp.inv.model.Item;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 import lombok.AllArgsConstructor;
@@ -39,19 +38,14 @@ public class InvTransactionResponse {
 
     Long warehouseId;
 
-    // Long fromSite;
-
-    // Long fromWarehouse;
-
-    // Long toSite;
-
-    // Long toWarehouse;
-
-    // ID Vi tri trong Kho
+    // ID cua Vi tri trong Kho
     Long locationId;
 
-    // Ma Vi tri trong Kho
-    String locationCode;
+    // Duong dan cua Vi tri trong Kho
+    String locationPath;
+
+    // Loai cua Vi tri trong Kho
+    String locationType;
 
     Double quantity;
 
@@ -85,37 +79,6 @@ public class InvTransactionResponse {
 
     List<PickItem> lot;
 
-    public static InvTransactionResponse of(InvTransaction invTransaction, Item item, List<InvAccounting> accounts) {
-        return InvTransactionResponse.builder()
-                .id(invTransaction.getId())
-                .code(invTransaction.getCode())
-                .invHeaderId(invTransaction.getInvHeaderId())
-                .itemId(invTransaction.getItemId())
-                .itemCode(invTransaction.getItemCode())
-                .itemName(item.getName())
-                .siteId(invTransaction.getSiteId())
-                .warehouseId(invTransaction.getWarehouseId())
-                //.fromSite(invTransaction.getFromSite())
-                //.fromWarehouse(invTransaction.getFromWarehouse())
-                //.toSite(invTransaction.getToSite())
-                //.toWarehouse(invTransaction.getToWarehouse())
-                .locationId(invTransaction.getLocationId())
-                .locationCode(invTransaction.getLocationCode())
-                .quantity(invTransaction.getQuantity())
-                .unit(invTransaction.getUnit())
-                .unitCost(invTransaction.getUnitCost())
-                .totalAmount(invTransaction.getTotalAmount())
-                .state(invTransaction.getState())
-                .createDate(invTransaction.getCreateDate())
-                .modifiedDate(invTransaction.getModifiedDate())
-                .status(invTransaction.getStatus())
-                .companyId(invTransaction.getCompanyId())
-                .createBy(invTransaction.getCreateBy())
-                .updateBy(invTransaction.getUpdateBy())
-                .account(accounts)
-                .build();
-    }
-
     public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts, List<PickItem> items) {
         return InvTransactionResponse.builder()
                 .id(invTransaction.getId())
@@ -125,42 +88,9 @@ public class InvTransactionResponse {
                 .itemCode(invTransaction.getItemCode())
                 .siteId(invTransaction.getSiteId())
                 .warehouseId(invTransaction.getWarehouseId())
-                //.fromSite(invTransaction.getFromSite())
-                //.fromWarehouse(invTransaction.getFromWarehouse())
-                //.toSite(invTransaction.getToSite())
-                //.toWarehouse(invTransaction.getToWarehouse())
                 .locationId(invTransaction.getLocationId())
-                .locationCode(invTransaction.getLocationCode())
-                .quantity(invTransaction.getQuantity())
-                .unit(invTransaction.getUnit())
-                .unitCost(invTransaction.getUnitCost())
-                .totalAmount(invTransaction.getTotalAmount())
-                .state(invTransaction.getState())
-                .createDate(invTransaction.getCreateDate())
-                .modifiedDate(invTransaction.getModifiedDate())
-                .status(invTransaction.getStatus())
-                .companyId(invTransaction.getCompanyId())
-                .createBy(invTransaction.getCreateBy())
-                .updateBy(invTransaction.getUpdateBy())
-                .account(accounts)
-                .lot(items)
-                .build();
-    }
-
-    public static InvTransactionResponse of(InvTransaction invTransaction, Item item, List<InvAccounting> accounts, List<PickItem> items) {
-        return InvTransactionResponse.builder()
-                .id(invTransaction.getId())
-                .code(invTransaction.getCode())
-                .invHeaderId(invTransaction.getInvHeaderId())
-                .itemId(invTransaction.getItemId())
-                .itemName(item.getName())
-                .itemCode(invTransaction.getItemCode())
-                .siteId(invTransaction.getSiteId())
-                .warehouseId(invTransaction.getWarehouseId())
-                //.fromSite(invTransaction.getFromSite())
-                //.fromWarehouse(invTransaction.getFromWarehouse())
-                //.toSite(invTransaction.getToSite())
-                //.toWarehouse(invTransaction.getToWarehouse())
+                .locationPath(invTransaction.getLocationPath())
+                .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())
                 .unit(invTransaction.getUnit())
                 .unitCost(invTransaction.getUnitCost())

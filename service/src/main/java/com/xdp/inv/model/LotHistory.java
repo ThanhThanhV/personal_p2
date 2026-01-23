@@ -8,7 +8,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
@@ -63,8 +62,6 @@ public class LotHistory extends PersistableEntity<Long> {
     Long warehouseId;
 
     Long locationId;
-
-    String locationCode;
 
     String locationType;
 
@@ -525,7 +522,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
-                .locationCode(lotMaster.getLocationCode())
                 .locationType(lotMaster.getLocationType())
                 .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())
