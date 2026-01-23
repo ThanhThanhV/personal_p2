@@ -140,7 +140,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         lot.warehouse_id AS warehouseId,
                         lot.expired_date AS expiredDate,
                         lot.location_id AS locationId,
-                        lot.location_path AS locationPath,
                         lot.location_type AS locationType,
                         lot.quantity AS quantity,
                         lot.unit AS unit,
