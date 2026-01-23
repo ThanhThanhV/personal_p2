@@ -86,9 +86,6 @@ public class LotMaster extends PersistableEntity<Long> {
     // ID Vi tri trong Kho
     Long locationId;
 
-    // Ma Vi tri trong Kho
-    String locationCode;
-
     // Loai Vi tri trong Kho
     String locationType;
 
@@ -176,7 +173,6 @@ public class LotMaster extends PersistableEntity<Long> {
                 .warehouseId(master.getWarehouseId())
                 .expiredDate(master.getExpiredDate())
                 .locationId(master.getLocationId())
-                .locationCode(master.getLocationCode())
                 .locationType(master.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -339,7 +335,6 @@ public class LotMaster extends PersistableEntity<Long> {
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(expiredDate)
                 .locationId(request.getLocationId())
-                .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -371,7 +366,6 @@ public class LotMaster extends PersistableEntity<Long> {
                 .warehouseId(request.getWarehouseId())
                 .expiredDate(request.getExpiredDate())
                 .locationId(request.getLocationId())
-                .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -384,7 +378,6 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public void update(RequestContext context, LotMasterDTO dto) {
         this.locationId = dto.getLocationId();
-        this.locationCode = dto.getLocationCode();
         this.locationType = dto.getLocationType();
 
         // Audit

@@ -83,12 +83,12 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
                 record.setLocationType(location.getType());
-                if (ObjectUtils.isEmpty(record.getLocationCode())) {
+                if (ObjectUtils.isEmpty(record.getLocationPath())) {
                     String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                    String locationCode = pathCode.isEmpty()
+                    String locationPath = pathCode.isEmpty()
                             ? location.getCode()
                             : pathCode + "||" + location.getCode();
-                    record.setLocationCode(locationCode);
+                    record.setLocationPath(locationPath);
                 }
             }
         }

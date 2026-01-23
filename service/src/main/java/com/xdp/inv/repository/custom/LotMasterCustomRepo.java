@@ -28,12 +28,12 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(30, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(29, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_master( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, trans_code, trans_type, type, inv_header_id, inv_transaction_id, index, \n");
         sql.append("item_code, item_id, site_id, warehouse_id, receiver_date, expired_date, \n");
-        sql.append("location_id, location_code, location_type, quantity, available, unit, unit_cost, total_amount, description) \n");
+        sql.append("location_id, location_type, quantity, available, unit, unit_cost, total_amount, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -46,7 +46,7 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
                 update_by = ?, modified_date = ?, version = ?, status = ?, code = ?, trans_code = ?, trans_type = ?, \s
                 type = ?, inv_header_id = ?, inv_transaction_id = ?, index = ?, item_code = ?, item_id = ?, \s
                 site_id = ?, warehouse_id = ?, receiver_date = ?, expired_date = ?, \s
-                location_id = ?, location_code = ?, location_type = ?, quantity = ?, available = ?,
+                location_id = ?, location_type = ?, quantity = ?, available = ?,
                 unit = ?, unit_cost = ?, total_amount = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -105,14 +105,13 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(20, dto.getReceiverDate(), Types.TIMESTAMP);
         preparedStatement.setObject(21, dto.getExpiredDate(), Types.TIMESTAMP);
         preparedStatement.setObject(22, dto.getLocationId());
-        preparedStatement.setObject(23, dto.getLocationCode());
-        preparedStatement.setObject(24, dto.getLocationType());
-        preparedStatement.setObject(25, dto.getQuantity());
-        preparedStatement.setObject(26, dto.getAvailable());
-        preparedStatement.setObject(27, dto.getUnit());
-        preparedStatement.setObject(28, dto.getUnitCost());
-        preparedStatement.setObject(29, dto.getTotalAmount());
-        preparedStatement.setObject(30, dto.getDescription());
+        preparedStatement.setObject(23, dto.getLocationType());
+        preparedStatement.setObject(24, dto.getQuantity());
+        preparedStatement.setObject(25, dto.getAvailable());
+        preparedStatement.setObject(26, dto.getUnit());
+        preparedStatement.setObject(27, dto.getUnitCost());
+        preparedStatement.setObject(28, dto.getTotalAmount());
+        preparedStatement.setObject(29, dto.getDescription());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
@@ -134,16 +133,15 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(16, dto.getReceiverDate(), Types.TIMESTAMP);
         preparedStatement.setObject(17, dto.getExpiredDate(), Types.TIMESTAMP);
         preparedStatement.setObject(18, dto.getLocationId());
-        preparedStatement.setObject(19, dto.getLocationCode());
-        preparedStatement.setObject(20, dto.getLocationType());
-        preparedStatement.setObject(21, dto.getQuantity());
-        preparedStatement.setObject(22, dto.getAvailable());
-        preparedStatement.setObject(23, dto.getUnit());
-        preparedStatement.setObject(24, dto.getUnitCost());
-        preparedStatement.setObject(25, dto.getTotalAmount());
-        preparedStatement.setObject(26, dto.getDescription());
-        preparedStatement.setObject(27, context.getCompanyId());
-        preparedStatement.setObject(28, dto.getId());
+        preparedStatement.setObject(19, dto.getLocationType());
+        preparedStatement.setObject(20, dto.getQuantity());
+        preparedStatement.setObject(21, dto.getAvailable());
+        preparedStatement.setObject(22, dto.getUnit());
+        preparedStatement.setObject(23, dto.getUnitCost());
+        preparedStatement.setObject(24, dto.getTotalAmount());
+        preparedStatement.setObject(25, dto.getDescription());
+        preparedStatement.setObject(26, context.getCompanyId());
+        preparedStatement.setObject(27, dto.getId());
     }
 
 }
