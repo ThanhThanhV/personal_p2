@@ -13,10 +13,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
-import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -388,7 +385,9 @@ public class InvAccountingService {
 
     @Transactional(readOnly = true)
     public List<AccountResponse> getInvAccountByHeader(RequestContext requestContext, Long headerId) {
-        return invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), headerId).toList();
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), headerId)) {
+            return stream.toList();
+        }
     }
 
     /**

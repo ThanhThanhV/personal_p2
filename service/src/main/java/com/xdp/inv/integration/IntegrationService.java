@@ -79,11 +79,11 @@ public class IntegrationService {
                 return;
             }
 
-            Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader);
+            List<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader.getId());
             List<CoElement> elements = new ArrayList<>();
             List<Long> invAccountIds = new ArrayList<>();
-            if (responseStream != null) {
-                invAccountIds = responseStream.toList().stream().map(AccountResponse::getId).toList();
+            if (responseStream != null && !responseStream.isEmpty()) {
+                invAccountIds = responseStream.stream().map(AccountResponse::getId).toList();
 
             }
             elements = coElementService.getByInvAccountIds(context, invAccountIds);

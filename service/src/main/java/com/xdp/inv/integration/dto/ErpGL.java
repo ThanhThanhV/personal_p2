@@ -45,7 +45,7 @@ public class ErpGL extends GlTransHeaderDTO {
         Long fiscalYearId = period.getLong("fiscalYearId");
         Long periodId = period.getLong("id");
 
-        List<GlTransDetailsDTO> items = from(context, invAccountingDTOs, coElements);
+        List<GlTransDetailsDTO> items = fromDTO(context, invAccountingDTOs, coElements);
 
         return GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionType.getId())
@@ -66,7 +66,7 @@ public class ErpGL extends GlTransHeaderDTO {
                 .build();
     }
 
-    public static List<GlTransDetailsDTO> from(RequestContext context, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> coElements) {
+    public static List<GlTransDetailsDTO> fromDTO(RequestContext context, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> coElements) {
         return invAccountingDTOs.stream().map(item -> from(context, item, coElements)).toList();
     }
 
@@ -98,7 +98,7 @@ public class ErpGL extends GlTransHeaderDTO {
     }
 
 
-    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, Stream<AccountResponse> accountResponseStream, List<CoElement> coElements) throws Exception {
+    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, List<AccountResponse> accountResponseStream, List<CoElement> coElements) throws Exception {
         TransactionTypeDto transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
         if (transactionTypeDto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
@@ -133,8 +133,8 @@ public class ErpGL extends GlTransHeaderDTO {
                 .build();
     }
 
-    public static List<GlTransDetailsDTO> from(RequestContext requestContext, Stream<AccountResponse> accountResponseStream, List<CoElement> coElements) {
-        return accountResponseStream.map(item -> from(requestContext, item, coElements)).toList();
+    public static List<GlTransDetailsDTO> from(RequestContext requestContext, List<AccountResponse> accountResponseStream, List<CoElement> coElements) {
+        return accountResponseStream.stream().map(item -> from(requestContext, item, coElements)).toList();
     }
 
     public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse, List<CoElement> coElements) {
@@ -154,7 +154,7 @@ public class ErpGL extends GlTransHeaderDTO {
 
         }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(BigDecimal.valueOf(accountResponse.getAmount())).referenceItemId(accountResponse.getItemId()).
+                localAmount(BigDecimal.valueOf(accountResponse.getAmount())).referenceItemId(accountResponse.getItemId()).segments(segments).
                 transactionAmount(BigDecimal.valueOf(accountResponse.getAmount())).build();
     }
 
