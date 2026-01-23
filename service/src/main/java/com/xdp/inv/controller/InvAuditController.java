@@ -190,7 +190,7 @@ public class InvAuditController {
         }
     }
 
-    @PostMapping("/by-code/{auditCode}")
+    @PostMapping("/details/by-code/{auditCode}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
