@@ -13,19 +13,25 @@ import java.util.Set;
 
 @Repository
 public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory, Long> {
+
     Optional<ItemWarehouseHistory> findByCompanyIdAndId(Long companyId, Long id);
+
     List<ItemWarehouseHistory> findByCompanyId(Long companyId);
+
     List<ItemWarehouseHistory> findByCompanyIdAndIdIn(Long companyId, List<Long> ids);
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                    iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.siteId, iwh.itemId,
+                    iwh.id, iwh.itemWarehouseId, iwh.warehouseId, wh.code, wh.name,
+                    iwh.locationId, lc.code, lc.type, lc.name, iwh.siteId, iwh.itemId,
                     iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.quantity,
                     iwh.available, iwh.onHand, iwh.allocated, iwh.week, iwh.action, iwh.command, iwh.oldData,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
             FROM ItemWarehouseHistory iwh
+            LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+            LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
             WHERE iwh.companyId   = :companyId
               AND (iwh.siteId IN :siteIds)
               AND (iwh.warehouseId IN :warehouseIds)

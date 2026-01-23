@@ -61,6 +61,12 @@ public class LotHistory extends PersistableEntity<Long> {
 
     Long warehouseId;
 
+    Long locationId;
+
+    String locationCode;
+
+    String locationType;
+
     // Ngày giao dịch
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
@@ -517,6 +523,9 @@ public class LotHistory extends PersistableEntity<Long> {
                 .itemId(lotMaster.getItemId())
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
+                .locationId(lotMaster.getLocationId())
+                .locationCode(lotMaster.getLocationCode())
+                .locationType(lotMaster.getLocationType())
                 .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())
                 .invHeaderId(Optional.ofNullable(lotMaster.getInvHeaderId()).orElse(invHeader.getId()))

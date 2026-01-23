@@ -96,4 +96,23 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
                 .collect(Collectors.joining(ApplicationConstants.Symbol.HASHTAG.getValue()));
     }
 
+    public static String buildKey(
+            Object unit,
+            Object itemId,
+            Object siteId,
+            Object warehouseId,
+            Object locationId
+    ) {
+        if (ObjectUtils.isNotEmpty(locationId) && !Objects.equals(warehouseId, locationId)) {
+            return buildKeyWithOptionalLocation(
+                    unit, itemId, siteId, warehouseId, locationId);
+        }
+        return buildKeyWithOptionalLocation(
+                unit, itemId, siteId, warehouseId);
+    }
+
+    private static String buildKeyWithOptionalLocation(Object... baseKeys) {
+        return StringUtils.buildMultiKey(baseKeys);
+    }
+
 }

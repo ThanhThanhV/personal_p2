@@ -415,7 +415,8 @@ public class CalculationBusiness {
         Map<String, Object> oldData = new HashMap<>();
 
         double quantity = totalAvailableByMap.getOrDefault(key, 0.0);
-        double newAvailable = quantity * (increase ? 1 : -1);;
+        double newAvailable = quantity * (increase ? 1 : -1);
+        ;
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
@@ -554,33 +555,82 @@ public class CalculationBusiness {
     }
 
     public static String buildKeyItemWarehouse(LotMasterDTO dto) {
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
     public static String buildKeyItemWarehouse(LotTransactionDTO dto) {
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
-    public static String buildKeyItemWarehouse(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
-        return StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    public static String buildKeyItemWarehouseSource(LotTransactionDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public static String buildKeyItemWarehouseTarget(
+            LotTransactionDTO dto,
+            LotTransactionTransferDTO transferDTO) {
+
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
+        );
     }
 
     public static String buildKeyLotMaster(LotMasterDTO dto) {
-        return StringUtils.buildMultiKey(dto.getId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getId(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
     public static String buildKeyLotTransaction(LotTransactionDTO dto) {
-        // Map theo lotId + itemId + siteId + warehouseId
-        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
-    public static String buildKeyLotTransaction(LotTransactionDTO dto, LotTransactionTransferDTO transferDTO) {
-        // Map theo lotId + itemId + siteId + warehouseId
-        return StringUtils.buildMultiKey(dto.getLotId(), dto.getItemId(), transferDTO.getSiteId(), transferDTO.getWarehouseId());
+    public static String buildKeyLotTransaction(
+            LotTransactionDTO dto,
+            LotTransactionTransferDTO transferDTO
+    ) {
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                transferDTO.getSiteId(),
+                transferDTO.getWarehouseId(),
+                transferDTO.getLocationId()
+        );
     }
 
     public static ItemSiteKey convertItemKey(String itemSiteKey) {
-
         String[] parts = StringUtils.splitKey(itemSiteKey, 3);
         String unit = parts[0];
         Long itemId = Long.valueOf(parts[1]);

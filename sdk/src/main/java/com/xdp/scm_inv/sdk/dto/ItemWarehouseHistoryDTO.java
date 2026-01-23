@@ -28,6 +28,13 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     String type; // Type tu LOT (available, po, so, etc.)
 
     Long warehouseId;
+    String warehouseCode;
+    String warehouseName;
+
+    Long locationId;
+    String locationCode;
+    String locationType;
+    String locationName;
 
     Long siteId;
 
@@ -60,8 +67,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     Map<String, Object> oldData;
 
-    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, Long siteId, Long itemId,
-                                   Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
+    public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,
+                                   Long locationId, String locationCode, String locationType, String locationName,
+                                   Long siteId, Long itemId, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
                                    Double quantity, Double available, Double onHand, Double allocated,
                                    String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -69,6 +77,12 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.id = id;
         this.itemWarehouseId = itemWarehouseId;
         this.warehouseId = warehouseId;
+        this.warehouseCode = warehouseCode;
+        this.warehouseName = warehouseName;
+        this.locationId = locationId;
+        this.locationCode = locationCode;
+        this.locationType = locationType;
+        this.locationName = locationName;
         this.siteId = siteId;
         this.itemId = itemId;
         this.invHeaderId = invHeaderId;

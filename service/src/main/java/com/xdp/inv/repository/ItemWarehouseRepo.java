@@ -23,12 +23,41 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
 
-    @Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
+    /*@Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
             " FROM ItemWarehouse iw inner join Item i on i.id = iw.itemId " +
             " WHERE iw.companyId = :companyId AND iw.warehouseId = :warehouseId AND iw.itemId = :itemId ")
     Optional<ItemWarehouseResponse> getItemWareHouseBy(@Param("companyId") Long companyId,
                                                        @Param("warehouseId") Long warehouseId,
-                                                       @Param("itemId") Long itemId);
+                                                       @Param("itemId") Long itemId);*/
+
+    @Query(
+            value = """
+                    SELECT
+                        i.id                 AS id,
+                        SUM(iw.available)    AS available,
+                        i.unit               AS unit,
+                        i.code               AS code,
+                        i.name               AS name,
+                        i.pricing_method     AS pricingMethod
+                    FROM {h-schema}item_warehouse iw
+                    INNER JOIN {h-schema}item i ON i.id = iw.item_id
+                    WHERE iw.company_id   = :cid
+                      AND iw.warehouse_id = :warehouseId
+                      AND iw.item_id      = :itemId
+                    GROUP BY
+                        i.id,
+                        i.unit,
+                        i.code,
+                        i.name,
+                        i.pricing_method
+                    """,
+            nativeQuery = true
+    )
+    Optional<ItemWarehouseResponse> getItemWareHouseBy(
+            @Param("cid") Long cid,
+            @Param("warehouseId") Long warehouseId,
+            @Param("itemId") Long itemId
+    );
 
     @Query("""
             SELECT iwh
@@ -48,7 +77,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, iwh.siteId, iwh.itemId, iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
+                    iwh.id, iwh.warehouseId, iwh.locationId, iwh.locationType, iwh.siteId, iwh.itemId,
+                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -68,7 +98,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.id, iwh.warehouseId, wh.code, wh.name,
+                    iwh.locationId, lc.code, lc.type, lc.name,
+                    iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -77,6 +109,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Item it ON it.id = iwh.itemId
                 LEFT JOIN Site st ON st.id = iwh.siteId
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
               AND (iwh.itemId = :itemId)
               AND (-1 = :status OR iwh.status = :status)
@@ -89,7 +122,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
-                    iwh.id, iwh.warehouseId, wh.code, wh.name, iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
+                    iwh.id, iwh.warehouseId, wh.code, wh.name,
+                    iwh.locationId, lc.code, lc.type, lc.name,
+                    iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
@@ -98,6 +133,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 LEFT JOIN Item it ON it.id = iwh.itemId
                 LEFT JOIN Site st ON st.id = iwh.siteId
                 LEFT JOIN Warehouse wh ON wh.id = iwh.warehouseId
+                LEFT JOIN Warehouse lc ON lc.id = iwh.locationId
             WHERE iwh.companyId = :companyId
               AND (iwh.itemId IN :itemIds)
               AND (iwh.status = 1)

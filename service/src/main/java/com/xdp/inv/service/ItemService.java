@@ -13,6 +13,7 @@ import com.xdp.inv.model.Category;
 import com.xdp.inv.model.CodeGenerator;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -22,8 +23,10 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.event.SyncCouchDBEvent;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.service.SyncCouchDB;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
@@ -38,6 +41,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -74,6 +78,8 @@ public class ItemService {
 
     private final ItemClient itemClient;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
+    private final ApplicationEventPublisher publisher;
+    private final SyncCouchDB itemSyncCouchDB;
 
     // =============== CRUD Operations ===============
 
@@ -103,6 +109,7 @@ public class ItemService {
         itemClient.putCache(context, List.of(itemDTO));
         log.info("Created item: {} with code: {}", savedItem.getId(), code);
         sendItemEvent(context, savedItem, ApplicationConstants.CMD_CREATE);
+        publisher.publishEvent(new ItemChangeEvent(this, item));
         return savedItem;
     }
 
@@ -112,25 +119,25 @@ public class ItemService {
     }
 
     @Transactional
-    public Item update(RequestContext context, Long id, ItemRequest request) {
+    public ItemDTO update(RequestContext context, Long id, ItemRequest request) {
         Item existingItem = findById(context, id);
         validate(context, request, existingItem);
         // Update item properties
         existingItem.updateFrom(context, request);
-        Item updatedItem = itemRepo.save(existingItem);
+        itemRepo.save(existingItem);
         // Send event notification
-        sendItemEvent(context, updatedItem, ApplicationConstants.CMD_UPDATE);
+        sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
 
         List<ItemExchange> itemExchanges = null;
         if (request.getExchanges() != null) {
-            itemExchanges = createExchange(context, updatedItem, request.getExchanges());
+            itemExchanges = createExchange(context, existingItem, request.getExchanges());
         }
 
         ItemDTO itemDTO;
         if (itemExchanges != null && !itemExchanges.isEmpty()) {
-            itemDTO = updatedItem.toItemDto(itemExchanges);
+            itemDTO = existingItem.toItemDto(itemExchanges);
         } else {
-            itemDTO = updatedItem.toItemDto();
+            itemDTO = existingItem.toItemDto();
         }
 
         // Gan du lieu cho DTO
@@ -139,7 +146,8 @@ public class ItemService {
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
-        return updatedItem;
+        publisher.publishEvent(new ItemChangeEvent(this, existingItem));
+        return itemDTO;
     }
 
     @Transactional
@@ -152,6 +160,7 @@ public class ItemService {
         log.info("Changed status for item: {} to status: {}", id, status);
         ItemDTO itemDTO = itemClient.getById(context, id).orElse(getExchange(context, updatedItem));
         itemClient.putCache(context, itemDTO);
+        publisher.publishEvent(new ItemChangeEvent(this, updatedItem));
         return updatedItem;
     }
 
@@ -914,7 +923,12 @@ public class ItemService {
     }
 
 
-    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String,Object> params) {
+    public List<ItemDTO> getListBaseItem(RequestContext context, Map<String, Object> params) {
         return itemRepo.getListBaseItem(context.getCompanyId());
+    }
+
+    @Transactional
+    public long syncCouchDB(Long cid){
+        return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid),Item.class.getSimpleName(),100);
     }
 }

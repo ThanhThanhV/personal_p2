@@ -36,6 +36,13 @@ public class LotHistoryDTO extends XDPBaseDTO {
     Long siteId;
 
     Long warehouseId;
+    String warehouseCode;
+    String warehouseName;
+
+    Long locationId;
+    String locationCode;
+    String locationType;
+    String locationName;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
@@ -99,6 +106,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
         historyDTO.setItemId(lotMasterDTO.getItemId());
         historyDTO.setSiteId(lotMasterDTO.getSiteId());
         historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
+        historyDTO.setLocationId(lotMasterDTO.getLocationId());
+        historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
+        historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
 

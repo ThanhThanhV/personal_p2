@@ -5,6 +5,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -40,9 +41,8 @@ import java.util.Map;
         @Index(name = "item_account_idx", columnList = "companyId, accountId"),
         @Index(name = "item_name_idx", columnList = "companyId, name"),
 })
-@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class Item extends PersistableEntity<Long> {
+public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     @Id
     private Long id;
 
@@ -183,26 +183,26 @@ public class Item extends PersistableEntity<Long> {
 
     public ItemDTO toItemDto() {
         return ItemDTO.builder()
-                .id(id)
-                .code(code)
-                .sku(sku)
-                .name(name)
-                .description(description)
-                .unit(unit)
-                .goodsTypeId(goodsTypeId)
-                .goodsOriginId(goodsOriginId)
-                .goodsGroupId(goodsGroupId)
-                .goodsPropertyId(goodsPropertyId)
-                .pricingMethod(pricingMethod)
-                .standardCost(standardCost)
-                .leadTime(leadTime)
-                .safetyStock(safetyStock)
-                .shelfLife(shelfLife)
+                .id(getId())
+                .code(getCode())
+                .sku(getSku())
+                .name(getName())
+                .description(getDescription())
+                .unit(getUnit())
+                .goodsTypeId(getGoodsTypeId())
+                .goodsOriginId(getGoodsOriginId())
+                .goodsGroupId(getGoodsGroupId())
+                .goodsPropertyId(getGoodsPropertyId())
+                .pricingMethod(getPricingMethod())
+                .standardCost(getStandardCost())
+                .leadTime(getLeadTime())
+                .safetyStock(getSafetyStock())
+                .shelfLife(getShelfLife())
                 .stock(getStock())
-                .minOnHand(minOnHand)
-                .maxOnHand(maxOnHand)
-                .accountId(accountId)
-                .attributes(attributes)
+                .minOnHand(getMinOnHand())
+                .maxOnHand(getMaxOnHand())
+                .accountId(getAccountId())
+                .attributes(getAttributes())
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())
@@ -223,4 +223,11 @@ public class Item extends PersistableEntity<Long> {
         itemDto.setExchanges(itemExchangeDTOs);
         return itemDto;
     }
+
+    @Override
+    public String getCouchId() {
+        return id != null ? String.valueOf(id) : null;
+    }
+
+
 }

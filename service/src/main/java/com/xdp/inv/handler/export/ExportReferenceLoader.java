@@ -1,0 +1,208 @@
+package com.xdp.inv.handler.export;
+
+import com.xdp.inv.service.external.ExecuteCrmMdService;
+import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.OrgSharedService;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.crm.VendorDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TaxDTO;
+import com.xdp.scm_inv.sdk.dto.erp.TermDTO;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.user.share.UserService;
+import jakarta.annotation.PreDestroy;
+import lombok.AccessLevel;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+
+@Service
+@Slf4j
+@FieldDefaults(level = AccessLevel.PUBLIC)
+public class ExportReferenceLoader {
+
+    @Autowired
+    ItemClient itemClient;
+
+    @Autowired
+    WarehouseClient warehouseClient;
+
+    @Autowired
+    SiteClient siteClient;
+
+    @Autowired
+    ExecuteCrmMdService executeCrmMdService;
+
+    @Autowired
+    ExecuteErpMdService executeErpMdService;
+
+    @Autowired
+    OrgSharedService orgSharedService;
+
+    @Autowired
+    UnitSharedService unitSharedService;
+
+    @Autowired
+    UserService userService;
+
+    @Autowired
+    @Qualifier("ioPool")
+    ExecutorService IO_POOL;
+
+    @Autowired
+    @Qualifier("cpuPool")
+    ExecutorService CPU_POOL;
+
+    @PreDestroy
+    public void shutdownPools() {
+        log.info("---> Shutting down common thread pools ---> AbstractImportHandler()");
+        IO_POOL.shutdown();
+        CPU_POOL.shutdown();
+    }
+
+    public CompletableFuture<Map<String, UnitInfo>> loadUnitInfoMap(
+            RequestContext context
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> unitSharedService.getUnitByCompany(context.getCompanyId()),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Unit Info", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, ItemDTO>> loadItemMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        Set<Long> itemIds = new HashSet<>(idCollector.getItemIds());
+
+        return CompletableFuture.supplyAsync(
+                () -> itemClient.getMapByIds(context, itemIds),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Item", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, WarehouseDTO>> loadWarehouseMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> warehouseClient.getMapByIds(
+                        context,
+                        idCollector.getWarehouseIds()
+                ),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Warehouse", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, SiteDTO>> loadSiteMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> siteClient.getMapByIds(
+                        context,
+                        idCollector.getSiteIds()
+                ),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Site", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<String, VendorDTO>> loadVendorMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> executeCrmMdService.getVendorByMap(context, idCollector.getSupplierCodes()),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Vendor: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<String, TaxDTO>> loadTaxMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> executeErpMdService.getTaxByMap(context, idCollector.getTaxCodes()),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Tax: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<String, TermDTO>> loadTermMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(
+                () -> executeErpMdService.getTermByMap(context, idCollector.getTermCodes()),
+                IO_POOL
+        ).exceptionally(e -> {
+            log.error("---> Error fetching Term: ", e);
+            return Map.of();
+        });
+    }
+
+    public CompletableFuture<Map<Long, Map<String, Object>>> loadOrgInfoMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return orgSharedService.getOrgInfos(
+                        context.getCompanyId(),
+                        context.getRequester(),
+                        new HashSet<>(idCollector.getOrgIds())
+                );
+            } catch (Exception e) {
+                log.error("---> Error fetching Org: ", e);
+                return Map.of();
+            }
+        }, IO_POOL);
+    }
+
+    public CompletableFuture<Map<String, Map<String, Object>>> loadUserInfoMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return userService.getUserInfo(context.getCompanyId(), idCollector.getUserIds());
+            } catch (Exception e) {
+                log.error("---> Error fetching User Info: ", e);
+                return Map.of();
+            }
+        }, IO_POOL);
+    }
+
+}

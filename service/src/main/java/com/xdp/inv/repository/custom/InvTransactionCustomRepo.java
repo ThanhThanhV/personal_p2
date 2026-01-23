@@ -31,11 +31,11 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(31, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(32, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, inv_header_id, lot_id, item_id, item_code, site_id, warehouse_id, \n");
-        sql.append("credit, debit, coa_id, sob_id, location_id, location_code, ref_id, ref_code, ref_header_code, quantity, \n");
+        sql.append("credit, debit, coa_id, sob_id, location_id, location_code, location_type, ref_id, ref_code, ref_header_code, quantity, \n");
         sql.append("unit, unit_cost, total_amount, adjust_diff_amount, state, description) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
@@ -47,7 +47,7 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.inv_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, lot_id = ?, item_id = ?, item_code = ?, \s
-                site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_id = ?, location_code = ?, \s
+                site_id = ?, warehouse_id = ?, credit = ?, debit = ?, coa_id = ?, sob_id = ?, location_id = ?, location_code = ?, location_type = ?, \s
                 ref_id = ?, ref_code = ?, ref_header_code = ?, quantity = ?, unit = ?, unit_cost = ?,
                 total_amount = ?, adjust_diff_amount = ?, state = ?, description = ? \s
                 WHERE company_id = ? AND id = ? \s
@@ -106,16 +106,17 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getSobId());
         preparedStatement.setObject(20, dto.getLocationId());
         preparedStatement.setObject(21, dto.getLocationCode());
-        preparedStatement.setObject(22, dto.getRefId());
-        preparedStatement.setObject(23, dto.getRefCode());
-        preparedStatement.setObject(24, dto.getRefHeaderCode());
-        preparedStatement.setObject(25, dto.getQuantity());
-        preparedStatement.setObject(26, dto.getUnit());
-        preparedStatement.setObject(27, dto.getUnitCost());
-        preparedStatement.setObject(28, dto.getTotalAmount());
-        preparedStatement.setObject(29, dto.getAdjustDiffAmount());
-        preparedStatement.setObject(30, dto.getState());
-        preparedStatement.setObject(31, dto.getDescription());
+        preparedStatement.setObject(22, dto.getLocationType());
+        preparedStatement.setObject(23, dto.getRefId());
+        preparedStatement.setObject(24, dto.getRefCode());
+        preparedStatement.setObject(25, dto.getRefHeaderCode());
+        preparedStatement.setObject(26, dto.getQuantity());
+        preparedStatement.setObject(27, dto.getUnit());
+        preparedStatement.setObject(28, dto.getUnitCost());
+        preparedStatement.setObject(29, dto.getTotalAmount());
+        preparedStatement.setObject(30, dto.getAdjustDiffAmount());
+        preparedStatement.setObject(31, dto.getState());
+        preparedStatement.setObject(32, dto.getDescription());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
@@ -134,18 +135,19 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(13, dto.getSobId());
         preparedStatement.setObject(14, dto.getLocationId());
         preparedStatement.setObject(15, dto.getLocationCode());
-        preparedStatement.setObject(16, dto.getRefId());
-        preparedStatement.setObject(17, dto.getRefCode());
-        preparedStatement.setObject(18, dto.getRefHeaderCode());
-        preparedStatement.setObject(19, dto.getQuantity());
-        preparedStatement.setObject(20, dto.getUnit());
-        preparedStatement.setObject(21, dto.getUnitCost());
-        preparedStatement.setObject(22, dto.getTotalAmount());
-        preparedStatement.setObject(23, dto.getAdjustDiffAmount());
-        preparedStatement.setObject(24, dto.getState());
-        preparedStatement.setObject(25, dto.getDescription());
-        preparedStatement.setObject(26, context.getCompanyId());
-        preparedStatement.setObject(27, dto.getId());
+        preparedStatement.setObject(16, dto.getLocationType());
+        preparedStatement.setObject(17, dto.getRefId());
+        preparedStatement.setObject(18, dto.getRefCode());
+        preparedStatement.setObject(19, dto.getRefHeaderCode());
+        preparedStatement.setObject(20, dto.getQuantity());
+        preparedStatement.setObject(21, dto.getUnit());
+        preparedStatement.setObject(22, dto.getUnitCost());
+        preparedStatement.setObject(23, dto.getTotalAmount());
+        preparedStatement.setObject(24, dto.getAdjustDiffAmount());
+        preparedStatement.setObject(25, dto.getState());
+        preparedStatement.setObject(26, dto.getDescription());
+        preparedStatement.setObject(27, context.getCompanyId());
+        preparedStatement.setObject(28, dto.getId());
     }
 
     public StringBuilder getUpdateSqlByLot() {

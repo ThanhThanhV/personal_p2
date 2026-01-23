@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import lombok.*;
@@ -19,7 +20,7 @@ import java.util.Map;
 @Data
 // Hang hoa
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
+public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity {
 
     @CacheIndex(name = "code", priority = 10)
     String code;
@@ -93,7 +94,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,
                    Long goodsOriginId, Long goodsGroupId, String goodsGroupCode, Long goodsPropertyId, String itemType,
-                   String pricingMethod, Double standardCost, Double lastCost, Double averageCost,
+                   String pricingMethod, Double standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -112,8 +113,6 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         this.itemType = itemType;
         this.pricingMethod = pricingMethod;
         this.standardCost = standardCost;
-        this.lastCost = lastCost;
-        this.averageCost = averageCost;
         this.leadTime = leadTime;
         this.safetyStock = safetyStock;
         this.stock = stock;
@@ -128,10 +127,15 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long> {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public ItemDTO(Long id,String code,String name,String goodsGroupCode){
+    public ItemDTO(Long id, String code, String name, String goodsGroupCode) {
         this.id = id;
         this.code = code;
         this.name = name;
         this.goodsGroupCode = goodsGroupCode;
+    }
+
+    @Override
+    public String getCouchId() {
+        return id != null ? String.valueOf(id) : null;
     }
 }

@@ -1,8 +1,10 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.lib.models.CouchDbEntity;
+
 import java.util.List;
 
-public interface ItemSuggestResponse {
+public interface ItemSuggestResponse extends CouchDbEntity {
 
     Long getId();
     String getPricingMethod();
@@ -17,6 +19,7 @@ public interface ItemSuggestResponse {
     String getItemType();
     String getGoodsGroupCode();
     List<String> getExchanges();
+    Integer getStatus();
 
 
 

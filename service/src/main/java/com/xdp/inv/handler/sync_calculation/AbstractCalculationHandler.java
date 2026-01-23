@@ -3,7 +3,6 @@ package com.xdp.inv.handler.sync_calculation;
 import com.xdp.inv.handler.ref_usage.RefUsageProcessor;
 import com.xdp.inv.observer.event.WarehouseSummaryEvent;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.*;
 import com.xdp.inv.service.*;
@@ -17,9 +16,7 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_so.sdk.api.SharedRefUsageSoAPI;
 import lombok.AccessLevel;
@@ -93,9 +90,6 @@ public abstract class AbstractCalculationHandler {
     protected InvAccountingCustomRepo invAccountingCustomRepo;
 
     @Autowired
-    protected LotMasterRepo lotMasterRepo;
-
-    @Autowired
     protected LotMasterCustomRepo lotMasterCustomRepo;
 
     @Autowired
@@ -103,6 +97,9 @@ public abstract class AbstractCalculationHandler {
 
     @Autowired
     protected CodeGeneratorService codeGeneratorService;
+
+    @Autowired
+    protected LotService lotService;
 
     @Autowired
     protected ItemSiteService itemSiteService;
@@ -156,67 +153,6 @@ public abstract class AbstractCalculationHandler {
             log.error("---> AbstractCalculationStrategy.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
         return null;
-    }
-
-    protected List<LotMasterDTO> getLotMasterDTOs(
-            RequestContext context,
-            Set<Long> lotIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
-        ).collect(Collectors.toList());
-    }
-
-    protected List<LotMasterDTO> getLotMasterDTOs(
-            RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotIds, itemIds,
-                siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-        ).collect(Collectors.toList());
-    }
-
-    protected Map<String, LotMasterDTO> getLotMasterDTOByMap(
-            RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-                )
-                .collect(Collectors.toMap(
-                        lm -> StringUtils.buildMultiKey(lm.getId(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId()),
-                        lm -> lm
-                ));
-    }
-
-    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
-            RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.ENTITY_ACTIVE
-                )
-                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
-    }
-
-    protected Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
-            RequestContext context,
-            Set<Long> lotIds
-    ) {
-        return lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, ApplicationConstants.ENTITY_ACTIVE
-                )
-                .collect(Collectors.groupingBy(lm -> StringUtils.buildMultiKey(lm.getUnit(), lm.getItemId(), lm.getSiteId(), lm.getWarehouseId())));
     }
 
     protected <T, R> void processRefUsage(

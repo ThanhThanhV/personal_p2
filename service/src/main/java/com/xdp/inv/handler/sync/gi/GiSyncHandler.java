@@ -86,7 +86,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
 
         // Lay du lieu ItemWarehouse (Chi lay khi la luong thu cong)
-        Map<String, ItemWarehouseDTO> itemWarehouseMap = !syncAuto
+        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = !syncAuto
                 ? itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds)
                 : new HashMap<>();
 
@@ -130,7 +130,7 @@ public class GiSyncHandler extends BaseSyncHandler {
 
             // Build du lieu Ton kho
             if (!syncAuto) {
-                itemWarehouseService.updateWarehouseQuantity(context, itemWarehouseMap, transaction, baseUnit, baseQuantity);
+                itemWarehouseService.updateWarehouseQuantity(context, itemWarehouseDTOByMap, transaction, baseQuantity);
             }
         });
 
@@ -139,7 +139,7 @@ public class GiSyncHandler extends BaseSyncHandler {
                 .invTransactions(invTransactionDTOs)
                 .invAccountings(invAccountingDTOs)
                 .lotTransactions(lotTransactionDTOByMap.values().stream().toList())
-                .itemWarehouses(itemWarehouseMap.values().stream().toList())
+                .itemWarehouses(itemWarehouseDTOByMap.values().stream().toList())
                 .build();
 
         // Xu ly giu lieu nghiep vu

@@ -6,11 +6,14 @@ import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -87,7 +90,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
-                
+            
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
                 inner join Category  c on c.id=i.goodsGroupId
@@ -123,14 +126,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                     it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                     it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                    it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                    it.pricingMethod, it.standardCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                     gg.accountId, gg.revenueAccount, gg.cogsAccount,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
                 FROM Item it
-                LEFT JOIN ItemSite s on it.id = s.itemId
                 INNER JOIN Category gg ON gg.id = it.goodsGroupId
                 INNER JOIN Category gt ON gt.id = it.goodsTypeId
                 WHERE it.companyId = :companyId
@@ -169,14 +171,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            LEFT JOIN ItemSite s on it.id = s.itemId
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
             INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
@@ -193,14 +194,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, it.standardCost, s.lastCost, s.averageCost,
+                it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
             FROM Item it
-            LEFT JOIN ItemSite s on it.id = s.itemId
             INNER JOIN Category gg ON gg.id = it.goodsGroupId
             INNER JOIN Category gt ON gt.id = it.goodsTypeId
             WHERE it.companyId = :companyId
@@ -293,9 +293,20 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     AND wh.available > 0
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
-                LEFT JOIN LATERAL(
-                    SELECT SUM(iw.available) AS site, jsonb_object_agg(iw.warehouse_id, iw.available) AS warehouse_availability
-                    FROM {h-schema}item_warehouse iw WHERE iw.item_id = i.id AND iw.available > 0) AS warehouse ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            iw.warehouse_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                        GROUP BY iw.warehouse_id
+                    ) t
+                ) AS warehouse ON TRUE
                 LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE wh.company_id = :companyId
               AND i.status = 1
@@ -360,7 +371,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND i.status = 1
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC
-            """,nativeQuery = true)
+            """, nativeQuery = true)
     Stream<ItemSuggestResponse> getAll(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword
@@ -370,5 +381,78 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             "from Item i " +
             "LEFT JOIN Category c on i.goodsGroupId = c.id " +
             "where i.companyId = :cid")
-    List<ItemDTO> getListBaseItem(@Param("cid")Long cid);
+    List<ItemDTO> getListBaseItem(@Param("cid") Long cid);
+
+    @Transactional(readOnly = true)
+    @QueryHints(value = @QueryHint(name = org.hibernate.jpa.QueryHints.HINT_FETCH_SIZE, value = "1000"))
+    @Query(value = """
+            SELECT 
+                i.id                         AS couchId,
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
+                i.status                     AS status,
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                )                            AS exchanges
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+            WHERE i.company_id = :cid
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
+            ORDER BY i.code DESC
+            """, nativeQuery = true)
+    Stream<ItemSuggestResponse> streamAllByCompanyIdForSyncCouchDB(@Param("cid") Long cid);
+
+    @Query(value = """
+            SELECT 
+                i.id                         AS couchId,
+                i.id                         AS id,
+                i.pricing_method             AS pricingMethod,
+                c.account_id                 AS accountId,
+                c.revenue_account            AS revenueAccount,
+                c.cogs_account               AS cogsAccount,
+                i.code                       AS code,
+                i.name                       AS name,
+                i.unit                       AS unit,
+                ct.item_type                 AS itemType,
+                c.code                       AS goodsGroupCode,
+                i.status                     AS status,
+                ARRAY(
+                    SELECT DISTINCT u
+                    FROM unnest(
+                             COALESCE(
+                                 ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),
+                                 ARRAY[]::varchar[]
+                             )
+                             || ARRAY[i.unit]
+                        ) AS t(u)
+                )                            AS exchanges
+            FROM {h-schema}item i
+            LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id 
+                AND e.item_id = i.id
+            LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
+            LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+            WHERE i.id = :id
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
+            """, nativeQuery = true)
+    Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
+
+    Long id(Long id);
 }

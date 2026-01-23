@@ -46,8 +46,11 @@ public class LotTransactionDTO extends XDPBaseDTO {
     // Kho
     Long warehouseId;
 
-    // Vi tri
+    // ID cua Vi tri trong Kho
     Long locationId;
+
+    // Loai cua Vi tri trong Kho
+    String locationType;
 
     String refCode;
 
@@ -86,7 +89,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
 
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
-                             Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
+                             Long siteId, Long warehouseId, Long locationId, String locationType, String refCode, String refType, String unit,
                              Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -104,6 +107,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.siteId = siteId;
         this.warehouseId = warehouseId;
         this.locationId = locationId;
+        this.locationType = locationType;
         this.refCode = refCode;
         this.refType = refType;
         this.unit = unit;
@@ -121,7 +125,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
     // Co Total Amount de dieu chinh don gia
     public LotTransactionDTO(Long id, Long invHeaderId, Long invTransactionId, Long lotId, String lotCode,
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
-                             Long siteId, Long warehouseId, Long locationId, String refCode, String refType, String unit,
+                             Long siteId, Long warehouseId, Long locationId, String locationType, String refCode, String refType, String unit,
                              Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
                              Date expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
                              Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -139,6 +143,7 @@ public class LotTransactionDTO extends XDPBaseDTO {
         this.siteId = siteId;
         this.warehouseId = warehouseId;
         this.locationId = locationId;
+        this.locationType = locationType;
         this.refCode = refCode;
         this.refType = refType;
         this.unit = unit;
@@ -188,6 +193,8 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .itemId(invTransaction.getItemId())
                 .siteId(invTransaction.getSiteId())
                 .warehouseId(invTransaction.getWarehouseId())
+                .locationId(lotMasterDTO.getLocationId())
+                .locationType(lotMasterDTO.getLocationType())
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
                 .unitCost(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))

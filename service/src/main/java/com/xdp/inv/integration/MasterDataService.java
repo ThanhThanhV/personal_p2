@@ -4,6 +4,7 @@ import com.xdp.inv.dto.md.AccountDto;
 import com.xdp.inv.dto.md.CurrencyDto;
 import com.xdp.inv.dto.md.TransactionTypeDetailDto;
 import com.xdp.inv.dto.md.TransactionTypeDto;
+import com.xdp.scm_inv.sdk.dto.erp.ManagementAccountDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.lib.dto.BaseResponse;
@@ -43,7 +44,8 @@ public class MasterDataService {
         CURRENCY("/unit/list?type=currency&status=1"),
         ACCOUNTING("/erp/account/list?status=1"),
         PERIOD_IS_OPEN("/erp/period/check-period-is-open"),
-        PERIOD_BY_DATE("/erp/period/get-period-by-date");
+        PERIOD_BY_DATE("/erp/period/get-period-by-date"),
+        MANAGEMENT_ACCOUNTING("/erp/management-accounting/list");
 
         final String path;
 
@@ -117,14 +119,23 @@ public class MasterDataService {
         return null;
     }
 
+    public Map<String, ManagementAccountDTO> getManagementAccounting(RequestContext context) {
+        Map<String, ManagementAccountDTO> result = new HashMap<>();
+        Map<Long, Map<String, ManagementAccountDTO>> data = fetch(context, ContextPath.MANAGEMENT_ACCOUNTING.getPath(), "accountCode", ManagementAccountDTO.class);
+        if (data != null) {
+            result.putAll(data.get(context.getCompanyId()));
+        }
+        return result;
+    }
+
 
     private <T> T getByCode(RequestContext context, Map<Long, Map<String, T>> cached, String path, String code, Class<T> clazz) {
         if (!cached.containsKey(context.getCompanyId())) {
-            cached.putAll(Objects.requireNonNull(fetch(context, path, clazz)));
+            cached.putAll(Objects.requireNonNull(fetch(context, path, "code", clazz)));
         }
         Map<String, T> result = cached.get(context.getCompanyId());
         if (result == null || !result.containsKey(code)) {
-            cached.putAll(Objects.requireNonNull(fetch(context, path, clazz)));
+            cached.putAll(Objects.requireNonNull(fetch(context, path, "code", clazz)));
         }
         if (result != null && result.containsKey(code)) {
             return result.get(code);
@@ -133,7 +144,7 @@ public class MasterDataService {
 
     }
 
-    private <T> Map<Long, Map<String, T>> fetch(RequestContext requestContext, String path, Class<T> clazz) {
+    private <T> Map<Long, Map<String, T>> fetch(RequestContext requestContext, String path, String key, Class<T> clazz) {
         try {
             Map<Long, Map<String, T>> results = new ConcurrentHashMap<>();
             String url = this.uri + path;
@@ -146,8 +157,8 @@ public class MasterDataService {
                 if (raws != null && !raws.isEmpty()) {
                     Map<String, T> data = new HashMap<>();
                     raws.forEach(item -> {
-                        if (item.containsKey("code")) {
-                            data.put(item.get("code").toString(), new JsonObject(item).mapTo(clazz));
+                        if (item.containsKey(key)) {
+                            data.put(item.get(key).toString(), new JsonObject(item).mapTo(clazz));
                         }
 
                     });

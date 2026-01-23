@@ -39,6 +39,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
         @Index(name = "lot_master_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "lot_master_idx_item_code", columnList = "companyId, itemCode"),
         @Index(name = "lot_master_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "lot_master_idx_location_id", columnList = "companyId, locationId"),
         @Index(name = "lot_master_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
         @Index(name = "lot_master_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_master_idx_status", columnList = "companyId, status"),
@@ -87,6 +88,9 @@ public class LotMaster extends PersistableEntity<Long> {
 
     // Ma Vi tri trong Kho
     String locationCode;
+
+    // Loai Vi tri trong Kho
+    String locationType;
 
     // Tong so hang nhap ve
     @Builder.Default
@@ -173,6 +177,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .expiredDate(master.getExpiredDate())
                 .locationId(master.getLocationId())
                 .locationCode(master.getLocationCode())
+                .locationType(master.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(unit)
@@ -335,6 +340,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .expiredDate(expiredDate)
                 .locationId(request.getLocationId())
                 .locationCode(request.getLocationCode())
+                .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
@@ -366,6 +372,7 @@ public class LotMaster extends PersistableEntity<Long> {
                 .expiredDate(request.getExpiredDate())
                 .locationId(request.getLocationId())
                 .locationCode(request.getLocationCode())
+                .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
                 .unit(request.getUnit())
@@ -378,6 +385,7 @@ public class LotMaster extends PersistableEntity<Long> {
     public void update(RequestContext context, LotMasterDTO dto) {
         this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
+        this.locationType = dto.getLocationType();
 
         // Audit
         this.setUpdateBy(context.getRequester());
