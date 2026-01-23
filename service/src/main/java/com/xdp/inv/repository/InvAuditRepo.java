@@ -70,7 +70,7 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                                         AND wa.workflowProcessInstanceId = ia.processInstanceId
                                         AND wt.responsibleId = :uid)
                        )
-            
+                        
                 )
                 ORDER BY ia.createDate DESC
             """)
@@ -220,6 +220,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
     @Query("SELECT s FROM InvAudit s " +
             "WHERE s.id = :id AND s.companyId = :companyId")
     Optional<InvAudit> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
+
+    @Query("SELECT s FROM InvAudit s WHERE s.companyId = :cid AND s.code = :code")
+    Optional<InvAudit> getByCode(@Param("cid") Long cid, @Param("code") String code);
 
     @Query("""
             SELECT ia
