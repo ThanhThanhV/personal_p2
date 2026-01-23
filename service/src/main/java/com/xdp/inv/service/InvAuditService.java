@@ -240,6 +240,11 @@ public class InvAuditService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ItemAuditDetail> search(RequestContext context, String auditCode, InvAuditDetailSearch search, Pageable pageable) {
+        return invAuditDetailRepo.search(context.getCompanyId(), auditCode, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemAuditDetail> getByList(RequestContext context, Long auditId, InvAuditDetailSearch search) {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));

@@ -244,6 +244,8 @@ public class AdjustCalculationHandler
 
             if (available > 0 && ObjectUtils.isEmpty(dto.getStatus())) {
                 dto.setStatus(ApplicationConstants.STATUS_ACTIVE);
+            } else if (available == 0) {
+                dto.setStatus(ApplicationConstants.STATUS_INACTIVE);
             } else if (available < 0) {
                 log.error("---> LotAdjustCalculationStrategy().processCalculation() ---> key: {}, available: {}", key, available);
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);

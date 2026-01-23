@@ -332,7 +332,7 @@ public class TransferCalculationHandler
 
     private void adjustLotToZero(LotMasterDTO lot) {
         lot.setAvailable(0D);
-        lot.setQuantity(0D);
+        lot.setStatus(ApplicationConstants.STATUS_INACTIVE);
         lot.setTotalAmount(BigDecimal.ZERO);
     }
 

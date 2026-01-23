@@ -128,7 +128,6 @@ public abstract class AbstractCalculationHandler {
     @Autowired
     protected ApplicationEventPublisher eventPublisher;
 
-
     // ================== COMMON UTILS ==================
 
     protected String generateCode(RequestContext context, Map<String, Object> request) {
