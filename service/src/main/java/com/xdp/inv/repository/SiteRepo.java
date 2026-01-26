@@ -64,12 +64,23 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                 AND (
                     (:isPermission = FALSE
                     OR EXISTS (
-                        SELECT 1 FROM Involve i
+                        SELECT 1
+                        FROM Involve i
                         WHERE i.companyId = :cid
                             AND i.entity = 'Site'
-                            AND i.entityId = s.id
                             AND i.involveId = :uid
-                    ))
+                            AND (
+                                i.involveType = 'admin'
+                                OR (
+                                    i.involveType = 'user'
+                                    AND (
+                                        (s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                                        OR (s.permission = 'READ_GROUP')
+                                    )
+                                )
+                            )
+                        )
+                    )
                 )
             ORDER BY s.name DESC
                 """
@@ -85,7 +96,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
-                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )
@@ -99,7 +110,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
-                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )

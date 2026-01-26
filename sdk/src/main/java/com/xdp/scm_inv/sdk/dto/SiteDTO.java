@@ -1,12 +1,9 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.converter.HashMapConverter;
-import com.xdp.md.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
-import jakarta.persistence.Column;
-import jakarta.persistence.Convert;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -37,12 +34,16 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     String description;
 
+    private Map<String, List<String>> involves;
+
+    @Builder.Default
+    private String permission = ApplicationConstants.Permission.READ_ONLY.name();
+
     @Builder.Default
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
-    private Map<String, List<String>> involves;
-
-    public SiteDTO(Long id, String code, String name, String address, Map<String, Object> config, String description,
+    public SiteDTO(Long id, String code, String name, String address,
+                   Map<String, Object> config, String description, String permission,
                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                    String updateBy, Long version, Integer status
     ) {
@@ -52,6 +53,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
         this.address = address;
         this.config = config;
         this.description = description;
+        this.permission = permission;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
