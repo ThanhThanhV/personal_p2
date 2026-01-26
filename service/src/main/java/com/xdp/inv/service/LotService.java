@@ -1009,7 +1009,8 @@ public class LotService {
         remainQuantity -= deduct;
 
         LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
-                context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lotMasterDTO, deduct
+                context, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(),
+                invTransaction, lotMasterDTO, deduct
         );
         lotTransactionDTO.setUnitBase(baseUnit);
         lotTransactionDTO.setTotalAmount(invTransaction.getTotalAmount()); // Mang di dieu chinh
@@ -1080,7 +1081,10 @@ public class LotService {
 
             remainQuantity -= deduct;
 
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, invHeader.getId(), invHeader.getTransCode(), invTransaction, lot, deduct);
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                    context, invHeader.getId(), invHeader.getTransCode(),
+                    invHeader.getTransaction(), invTransaction, lot, deduct
+            );
             lotTransactionDTO.setUnitBase(baseUnit);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
@@ -1106,7 +1110,10 @@ public class LotService {
             InvHeader invHeader,
             RefTransactionResponse refResponse
     ) {
-        return baseProcessUpdateLot(context, showError, infoMessages, invTransactionDTO, pricingMethod, baseQuantity, invHeader.getId(), invHeader.getTransCode(), refResponse);
+        return baseProcessUpdateLot(
+                context, showError, infoMessages, invTransactionDTO, pricingMethod,
+                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(), refResponse
+        );
     }
 
     public double processUpdateLot(
@@ -1119,7 +1126,10 @@ public class LotService {
             InvHeaderDTO invHeader,
             RefTransactionResponse refResponse
     ) {
-        return baseProcessUpdateLot(context, showError, infoMessages, invTransactionDTO, pricingMethod, baseQuantity, invHeader.getId(), invHeader.getTransCode(), refResponse);
+        return baseProcessUpdateLot(
+                context, showError, infoMessages, invTransactionDTO, pricingMethod,
+                baseQuantity, invHeader.getId(), invHeader.getTransCode(), invHeader.getTransaction(), refResponse
+        );
     }
 
     public double baseProcessUpdateLot(
@@ -1131,6 +1141,7 @@ public class LotService {
             double baseQuantity,
             Long headerId,
             String transCode,
+            String transaction,
             RefTransactionResponse refResponse
     ) {
         double remainQuantity = baseQuantity;
@@ -1179,7 +1190,9 @@ public class LotService {
 
             remainQuantity -= deduct;
 
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(context, headerId, transCode, invTransactionDTO, lot, deduct);
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                    context, headerId, transCode, transaction, invTransactionDTO, lot, deduct
+            );
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
             invTransactionDTO.setLotId(lot.getId());
@@ -1311,7 +1324,7 @@ public class LotService {
             }
 
             LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
-                    context, headerId, transCode,
+                    context, headerId, transCode, transaction,
                     invTransactionDTO, currentDTO, lotMasterDTO.getQuantity()
             );
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
