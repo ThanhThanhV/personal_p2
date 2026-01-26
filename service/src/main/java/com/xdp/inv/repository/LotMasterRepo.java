@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -180,11 +181,19 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
-                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (LOWER(
+                            CONCAT(
+                                COALESCE(lot.item_code, ''),
+                                COALESCE(item.name, '')
+                            )
+                        ) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                      )
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
+                      AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
                       AND (-1 = :status OR lot.status = :status)
-                      AND ( EXISTS (
+                      AND (EXISTS (
                             SELECT 1
                             FROM {h-schema}involve i
                             WHERE i.company_id = :cid
@@ -205,11 +214,19 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
-                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (LOWER(
+                            CONCAT(
+                                COALESCE(lot.item_code, ''),
+                                COALESCE(item.name, '')
+                            )
+                        ) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                      )
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
+                      AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
                       AND (-1 = :status OR lot.status = :status)
-                      AND ( EXISTS (
+                      AND (EXISTS (
                             SELECT 1
                             FROM {h-schema}involve i
                             WHERE i.company_id = :cid
@@ -231,6 +248,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("itemId") Long itemId,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
+            @Param("fromUnitCost") BigDecimal fromUnitCost,
+            @Param("toUnitCost") BigDecimal toUnitCost,
             @Param("status") Integer status,
             Pageable pageable
     );
