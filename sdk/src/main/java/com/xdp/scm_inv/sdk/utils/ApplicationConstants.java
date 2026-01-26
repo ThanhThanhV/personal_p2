@@ -410,6 +410,11 @@ public class ApplicationConstants extends Constants {
         fill, toPdf, topdf
     }
 
+    public enum Permission {
+        READ_ONLY,
+        READ_GROUP
+    }
+
     @Getter
     public enum EntityType {
         inv_header("inv_header"), // Phieu nhap kho

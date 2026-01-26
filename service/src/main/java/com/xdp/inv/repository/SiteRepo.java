@@ -85,7 +85,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
-                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )
@@ -99,7 +99,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.SiteDTO(
-                s.id, s.code, s.name, s.address, s.config, s.description,
+                s.id, s.code, s.name, s.address, s.config, s.description, s.permission,
                 s.companyId, s.createDate, s.createBy, s.modifiedDate,
                 s.updateBy, s.version, s.status
             )
