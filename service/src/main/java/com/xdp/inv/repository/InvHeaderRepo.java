@@ -101,22 +101,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.involveType = 'admin'
+                            		OR (
+                            			i.involveType = 'user'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )
@@ -206,22 +218,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.involveType = 'admin'
+                            		OR (
+                            			i.involveType = 'user'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )
@@ -273,22 +297,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM InvHeader ih
                 WHERE ih.companyId = :cid
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.involveType = 'admin'
+                            		OR (
+                            			i.involveType = 'user'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )

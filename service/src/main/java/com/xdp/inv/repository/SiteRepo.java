@@ -64,12 +64,23 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                 AND (
                     (:isPermission = FALSE
                     OR EXISTS (
-                        SELECT 1 FROM Involve i
+                        SELECT 1
+                        FROM Involve i
                         WHERE i.companyId = :cid
                             AND i.entity = 'Site'
-                            AND i.entityId = s.id
                             AND i.involveId = :uid
-                    ))
+                            AND (
+                                i.involveType = 'admin'
+                                OR (
+                                    i.involveType = 'user'
+                                    AND (
+                                        (s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                                        OR (s.permission = 'READ_GROUP')
+                                    )
+                                )
+                            )
+                        )
+                    )
                 )
             ORDER BY s.name DESC
                 """

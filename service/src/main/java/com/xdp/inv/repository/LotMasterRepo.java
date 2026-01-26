@@ -195,11 +195,24 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :status OR lot.status = :status)
                       AND (EXISTS (
                             SELECT 1
-                            FROM {h-schema}involve i
-                            WHERE i.company_id = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entity_id = lot.site_id)
-                            AND i.involve_id = :uid)
+                             FROM {h-schema}involve i
+                             JOIN {h-schema}site s
+                                 ON s.id = i.entity_id
+                             WHERE i.company_id = :cid
+                               AND i.entity = 'Site'
+                               AND i.involve_id = :uid
+                               AND i.entity_id = lot.site_id
+                               AND (
+                                     i.involve_type = 'admin'
+                                     OR (
+                                         i.involve_type = 'user'
+                                         AND (
+                                            (s.permission = 'READ_ONLY' AND i.involve_id = :uid) 
+                                            OR (s.permission = 'READ_GROUP')
+                                         )
+                                     )
+                                   )
+                            )
                       )
                     ORDER BY lot.create_date DESC
                     """,
@@ -228,11 +241,24 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :status OR lot.status = :status)
                       AND (EXISTS (
                             SELECT 1
-                            FROM {h-schema}involve i
-                            WHERE i.company_id = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entity_id = lot.site_id)
-                            AND i.involve_id = :uid)
+                             FROM {h-schema}involve i
+                             JOIN {h-schema}site s
+                                 ON s.id = i.entity_id
+                             WHERE i.company_id = :cid
+                               AND i.entity = 'Site'
+                               AND i.involve_id = :uid
+                               AND i.entity_id = lot.site_id
+                               AND (
+                                     i.involve_type = 'admin'
+                                     OR (
+                                         i.involve_type = 'user'
+                                         AND (
+                                            (s.permission = 'READ_ONLY' AND i.involve_id = :uid) 
+                                            OR (s.permission = 'READ_GROUP')
+                                         )
+                                     )
+                                   )
+                            )
                       )
                     """,
             nativeQuery = true
