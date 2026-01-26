@@ -4,6 +4,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Set;
 
@@ -63,6 +64,12 @@ public class LotSearch {
 
     @Builder.Default
     Set<String> locationCodes = Set.of("#");
+
+    @Builder.Default
+    BigDecimal fromUnitCost = BigDecimal.valueOf(-1);
+
+    @Builder.Default
+    BigDecimal toUnitCost = BigDecimal.valueOf(-1);
 
     public Long getSiteId() {
         if (siteId == null) {
@@ -149,6 +156,14 @@ public class LotSearch {
 
     public void setStatus(Integer status) {
         this.status = ObjectUtils.isEmpty(status) ? -1 : status;
+    }
+
+    public void setFromUnitCost(BigDecimal fromUnitCost) {
+        this.fromUnitCost = fromUnitCost == null ? BigDecimal.valueOf(-1) : fromUnitCost;
+    }
+
+    public void setToUnitCost(BigDecimal toUnitCost) {
+        this.toUnitCost = toUnitCost == null ? BigDecimal.valueOf(-1) : toUnitCost;
     }
 
 }
