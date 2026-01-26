@@ -173,4 +173,18 @@ public class InvTransactionController {
         }
     }
 
+    @GetMapping("/invoice-no")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByInvoiceNo(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable InvHeaderId") @RequestParam("invoiceNo") String invoiceNo
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invTransactionService.findByInvoiceNo(RequestContext.of(cid, uid), invoiceNo));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }

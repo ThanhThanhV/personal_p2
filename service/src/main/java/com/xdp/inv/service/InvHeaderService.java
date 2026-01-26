@@ -662,4 +662,14 @@ public class InvHeaderService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public InvHeader findByInvoiceNo(RequestContext context, String invoiceNo) {
+        List<InvHeader> invHeaders =
+                repo.findByCompanyIdAndInvoiceNoAndStatus(context.getCompanyId(), invoiceNo, ApplicationConstants.STATUS_ACTIVE).orElse(new ArrayList<>());
+        if (invHeaders.isEmpty()) {
+            return new InvHeader();
+        }
+        return invHeaders.getFirst();
+    }
+
 }

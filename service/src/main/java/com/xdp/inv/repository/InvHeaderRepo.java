@@ -27,6 +27,18 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND ih.invoiceNo = :invoiceNo
+                AND ih.status = :status
+            """)
+    Optional<List<InvHeader>> findByCompanyIdAndInvoiceNoAndStatus(
+            @Param("cid") Long cid,
+            @Param("invoiceNo") String invoiceNo,
+            @Param("status") Integer status
+    );
+
     boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);

@@ -13,9 +13,11 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -269,6 +271,15 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemTransactionResponse> findByInvoiceNo(RequestContext context, String invoiceNo) {
+        InvHeader invHeader = getInvHeaderService().findByInvoiceNo(context, invoiceNo);
+        if (invHeader.getId() == null) {
+            return Collections.emptyList();
+        }
+        return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader.getId()).toList();
     }
 
 }
