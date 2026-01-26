@@ -203,11 +203,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                AND i.involve_id = :uid
                                AND i.entity_id = lot.site_id
                                AND (
-                                     i.involve_type = 'admin'
+                                     i.role = 'admin'
                                      OR (
-                                         i.involve_type = 'user'
+                                         i.role = 'member'
                                          AND (
-                                            (s.permission = 'READ_ONLY' AND i.involve_id = :uid) 
+                                            (s.permission = 'READ_ONLY' AND lot.create_by = :uid) 
                                             OR (s.permission = 'READ_GROUP')
                                          )
                                      )
@@ -249,11 +249,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                AND i.involve_id = :uid
                                AND i.entity_id = lot.site_id
                                AND (
-                                     i.involve_type = 'admin'
+                                     i.role = 'admin'
                                      OR (
-                                         i.involve_type = 'user'
+                                         i.role = 'member'
                                          AND (
-                                            (s.permission = 'READ_ONLY' AND i.involve_id = :uid) 
+                                            (s.permission = 'READ_ONLY' AND lot.create_by = :uid) 
                                             OR (s.permission = 'READ_GROUP')
                                          )
                                      )

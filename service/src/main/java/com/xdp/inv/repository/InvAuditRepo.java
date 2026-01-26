@@ -62,11 +62,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                             	AND (i.entityId = ia.siteId)
                             	AND i.involveId = :uid
                             	AND (
-                            		i.involveType = 'admin'
+                            		i.role = 'admin'
                             		OR (
-                            			i.involveType = 'user'
+                            			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
@@ -207,11 +207,11 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                             	AND (i.entityId = ia.siteId)
                             	AND i.involveId = :uid
                             	AND (
-                            		i.involveType = 'admin'
+                            		i.role = 'admin'
                             		OR (
-                            			i.involveType = 'user'
+                            			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)

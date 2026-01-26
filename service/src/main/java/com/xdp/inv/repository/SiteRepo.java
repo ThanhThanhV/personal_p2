@@ -70,9 +70,9 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                             AND i.entity = 'Site'
                             AND i.involveId = :uid
                             AND (
-                                i.involveType = 'admin'
+                                i.role = 'admin'
                                 OR (
-                                    i.involveType = 'user'
+                                    i.role = 'member'
                                     AND (
                                         (s.permission = 'READ_ONLY' AND i.involveId = :uid)
                                         OR (s.permission = 'READ_GROUP')

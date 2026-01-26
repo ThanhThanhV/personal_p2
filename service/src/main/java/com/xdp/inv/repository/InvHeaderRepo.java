@@ -110,11 +110,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             	AND i.involveId = :uid
                             	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
                             	AND (
-                            		i.involveType = 'admin'
+                            		i.role = 'admin'
                             		OR (
-                            			i.involveType = 'user'
+                            			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
@@ -227,11 +227,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             	AND i.involveId = :uid
                             	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
                             	AND (
-                            		i.involveType = 'admin'
+                            		i.role = 'admin'
                             		OR (
-                            			i.involveType = 'user'
+                            			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
@@ -306,11 +306,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             	AND i.involveId = :uid
                             	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
                             	AND (
-                            		i.involveType = 'admin'
+                            		i.role = 'admin'
                             		OR (
-                            			i.involveType = 'user'
+                            			i.role = 'member'
                             			AND (
-                            				(s.permission = 'READ_ONLY' AND i.involveId = :uid)
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
                             				OR (s.permission = 'READ_GROUP')
                             			)
                             		)
