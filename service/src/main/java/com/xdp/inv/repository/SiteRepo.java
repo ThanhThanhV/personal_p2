@@ -68,6 +68,7 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                         FROM Involve i
                         WHERE i.companyId = :cid
                             AND i.entity = 'Site'
+                            AND i.entityId = s.id
                             AND i.involveId = :uid
                             AND (
                                 i.role = 'admin'
