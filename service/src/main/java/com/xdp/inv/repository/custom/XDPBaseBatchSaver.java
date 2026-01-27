@@ -1,9 +1,9 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -37,7 +37,7 @@ public class XDPBaseBatchSaver {
     ) {
         if (ObjectUtils.isEmpty(records)) {
             log.error("---> {}.processSaveAll() ---> not_found_data_save", label);
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save_with.getMsg(), label);
         }
 
         int batchSize = sqlProvider.getBatchSize();
@@ -77,7 +77,7 @@ public class XDPBaseBatchSaver {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail);
             throw new BusinessException(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), message);
         }
@@ -119,7 +119,7 @@ public class XDPBaseBatchSaver {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
@@ -165,7 +165,7 @@ public class XDPBaseBatchSaver {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.processDeleteAll() ---> Error: {}", label, messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }
