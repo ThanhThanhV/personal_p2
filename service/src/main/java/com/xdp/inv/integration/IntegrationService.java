@@ -4,7 +4,9 @@ package com.xdp.inv.integration;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
+import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.SiteService;
@@ -25,6 +27,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,6 +40,9 @@ public class IntegrationService {
 
     @Autowired
     InvAccountingService invAccountingService;
+
+    @Autowired
+    CoElementService coElementService;
 
     @Autowired
     SiteService siteService;
@@ -73,8 +79,15 @@ public class IntegrationService {
                 return;
             }
 
-            Stream<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader);
-            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream);
+            List<AccountResponse> responseStream = invAccountingService.getInvAccountByHeader(context, invHeader.getId());
+            List<CoElement> elements = new ArrayList<>();
+            List<Long> invAccountIds = new ArrayList<>();
+            if (responseStream != null && !responseStream.isEmpty()) {
+                invAccountIds = responseStream.stream().map(AccountResponse::getId).toList();
+
+            }
+            elements = coElementService.getByInvAccountIds(context, invAccountIds);
+            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);
@@ -87,7 +100,7 @@ public class IntegrationService {
     }
 
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
-    public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
+    public void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
@@ -102,7 +115,7 @@ public class IntegrationService {
                 return;
             }
 
-            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs);
+            GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs, elements);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);

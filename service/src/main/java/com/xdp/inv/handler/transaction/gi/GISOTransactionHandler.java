@@ -84,8 +84,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
                     }
                 });*/
 
-        List<DoTransactionDTO> doTransactions =
-                sharedDoTransactionAPI.getByCodes(context.getCompanyId(), context.getRequester(), refCodes);
+        List<DoTransactionDTO> doTransactions = sharedDoTransactionAPI.getByCodes(context, refCodes);
 
         if (ObjectUtils.isNotEmpty(doTransactions)) {
             for (DoTransactionDTO dto : doTransactions) {

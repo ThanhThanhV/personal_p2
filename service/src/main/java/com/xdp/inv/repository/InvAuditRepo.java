@@ -53,24 +53,36 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                   AND ('#' IN :creators OR ia.createBy IN :creators)
                   AND (-1 = :status OR ia.status = :status)
                   AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ia.siteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND (i.entityId = ia.siteId)
+                            	AND i.involveId = :uid
+                            	AND (
+                            		i.role = 'admin'
+                            		OR (
+                            			i.role = 'member'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ia.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ia.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
-            
+                        
                 )
                 ORDER BY ia.createDate DESC
             """)
@@ -186,22 +198,34 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                 FROM InvAudit ia
                 WHERE ia.companyId = :cid
                    AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ia.siteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND (i.entityId = ia.siteId)
+                            	AND i.involveId = :uid
+                            	AND (
+                            		i.role = 'admin'
+                            		OR (
+                            			i.role = 'member'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND ia.createBy = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ia.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ia.processInstanceId
+                                AND wt.responsibleId = :uid)
                    ))
             """)
     TaskCountResponse countTaskSummary(
@@ -220,6 +244,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
     @Query("SELECT s FROM InvAudit s " +
             "WHERE s.id = :id AND s.companyId = :companyId")
     Optional<InvAudit> findByIdAndCompanyId(@Param("id") Long id, @Param("companyId") Long companyId);
+
+    @Query("SELECT s FROM InvAudit s WHERE s.companyId = :cid AND s.code = :code")
+    Optional<InvAudit> getByCode(@Param("cid") Long cid, @Param("code") String code);
 
     @Query("""
             SELECT ia

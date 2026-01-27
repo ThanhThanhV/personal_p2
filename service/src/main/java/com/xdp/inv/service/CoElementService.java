@@ -141,4 +141,9 @@ public class CoElementService {
             repo.saveAll(elementsToSave);
         }
     }
+
+    @Transactional(readOnly = true)
+    public List<CoElement> getByInvAccountIds(RequestContext context, List<Long> invAccountIds) {
+        return repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), invAccountIds);
+    }
 }

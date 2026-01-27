@@ -27,6 +27,18 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     Optional<InvHeader> findByCompanyIdAndCode(Long cid, String code);
 
+    @Query("""
+            SELECT ih FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND ih.invoiceNo = :invoiceNo
+                AND ih.status = :status
+            """)
+    Optional<List<InvHeader>> findByCompanyIdAndInvoiceNoAndStatus(
+            @Param("cid") Long cid,
+            @Param("invoiceNo") String invoiceNo,
+            @Param("status") Integer status
+    );
+
     boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
@@ -101,22 +113,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkToDate = FALSE OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.role = 'admin'
+                            		OR (
+                            			i.role = 'member'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )
@@ -206,22 +230,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 AND (:checkToDate = false OR ih.documentDate <= :toDocumentDate)
                 AND (-1 IN :statuses OR ih.status IN :statuses)
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.role = 'admin'
+                            		OR (
+                            			i.role = 'member'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )
@@ -273,22 +309,34 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM InvHeader ih
                 WHERE ih.companyId = :cid
                 AND (
-                       ( EXISTS (
+                       (EXISTS (
                             SELECT 1
                             FROM Involve i
+                            JOIN Site s ON s.id = i.entityId
                             WHERE i.companyId = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entityId = ih.siteId or i.entityId = ih.toSiteId)
-                            AND i.involveId = :uid)
+                            	AND i.entity = 'Site'
+                            	AND i.involveId = :uid
+                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND (
+                            		i.role = 'admin'
+                            		OR (
+                            			i.role = 'member'
+                            			AND (
+                            				(s.permission = 'READ_ONLY' AND ih.createBy = :uid)
+                            				OR (s.permission = 'READ_GROUP')
+                            			)
+                            		)
+                            	)
+                            )
                        )
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
-                                    SELECT 1
-                                    FROM WorkflowActivity wa
-                                    JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                                    WHERE wa.companyId = :cid
-                                        AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                        AND wt.responsibleId = :uid)
+                            SELECT 1
+                            FROM WorkflowActivity wa
+                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
+                            WHERE wa.companyId = :cid
+                                AND wa.workflowProcessInstanceId = ih.processInstanceId
+                                AND wt.responsibleId = :uid)
                        )
                         
                 )
@@ -305,6 +353,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.id, ih.code, ih.type, ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status
             )
@@ -319,6 +368,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.id, ih.code, ih.type, ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status
             )

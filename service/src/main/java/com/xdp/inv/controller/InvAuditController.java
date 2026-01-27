@@ -3,16 +3,16 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.request.AuditDetailRequest;
 import com.xdp.inv.dto.request.AuditQuantityRequest;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.inv.dto.response.InvAuditResponse;
 import com.xdp.inv.dto.search.InvAuditDetailSearch;
 import com.xdp.inv.dto.search.InvAuditSearch;
 import com.xdp.inv.service.InvAuditService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
+import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -185,6 +185,21 @@ public class InvAuditController {
             return ResponseUtils.handlerSuccess(invAuditService.getBySearch(
                     RequestContext.of(companyId, requester),
                     auditId, search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/details/by-code/{auditCode}")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> search(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable("auditCode") String auditCode,
+            @Parameter(description = "Payload Search") @RequestBody InvAuditDetailSearch search,
+            Pageable pageable) {
+        try {
+            return ResponseUtils.handlerSuccess(invAuditService.search(RequestContext.of(cid, uid), auditCode, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

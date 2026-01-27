@@ -62,6 +62,47 @@ public interface InvAuditDetailRepo extends JpaRepository<InvAuditDetail, Long> 
     );
 
     @Query("""
+              SELECT detail.id              AS id,
+                     ia.code                AS auditCode,
+                     detail.auditId         AS auditId,
+                     detail.itemId          AS itemId,
+                     item.name              AS itemName,
+                     item.minOnHand         AS minOnHand,
+                     item.maxOnHand         AS maxOnHand,
+                     detail.lotId           AS lotId,
+                     detail.itemCode        AS itemCode,
+                     detail.lotCode         AS lotCode,
+                     detail.auditQuantity   AS auditQuantity,
+                     detail.available       AS available,
+                     detail.discrepancy     AS discrepancy,
+                     detail.reason          AS reason,
+                     detail.state           AS state,
+                     detail.unit            AS unit,
+                     detail.totalAmount     AS totalAmount,
+                     detail.unitCost        AS unitCost,
+                     detail.status          AS status
+                FROM InvAuditDetail detail
+                INNER JOIN InvAudit ia ON ia.id = detail.auditId
+                INNER JOIN Item item ON detail.itemId = item.id
+               WHERE detail.companyId = :cid
+                 AND ia.code = :auditCode
+                 AND (:lotCode = '#' OR detail.lotCode LIKE CONCAT('%', :lotCode, '%'))
+                 AND (:itemCode = '#' OR detail.itemCode LIKE CONCAT('%', :itemCode, '%'))
+                 AND (:state = '#' OR detail.state = :state)
+                 AND (-1 = :status OR detail.status = :status)
+            ORDER BY detail.itemCode
+            """)
+    Page<ItemAuditDetail> search(
+            @Param("cid") Long cid,
+            @Param("auditCode") String auditCode,
+            @Param("lotCode") String lotCode,
+            @Param("itemCode") String itemCode,
+            @Param("state") String state,
+            @Param("status") Integer status,
+            Pageable pageable
+    );
+
+    @Query("""
               SELECT detail.id AS id,
                      detail.auditId AS auditId,
                      detail.itemId AS itemId,

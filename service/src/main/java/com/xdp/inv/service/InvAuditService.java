@@ -151,6 +151,12 @@ public class InvAuditService {
         return InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
     }
 
+    @Transactional(readOnly = true)
+    public InvAudit getByCode(RequestContext context, String code) {
+        return invAuditRepo.getByCode(context.getCompanyId(), code)
+                .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
+    }
+
     /**
      * Tìm kiếm invAudit với phân trang
      */
@@ -237,6 +243,11 @@ public class InvAuditService {
         log.info("Lấy danh sách InvAuditDetail cho auditId: {}", auditId);
         invAuditRepo.findByIdAndCompanyId(auditId, context.getCompanyId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         return invAuditDetailRepo.getBySearch(context.getCompanyId(), auditId, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ItemAuditDetail> search(RequestContext context, String auditCode, InvAuditDetailSearch search, Pageable pageable) {
+        return invAuditDetailRepo.search(context.getCompanyId(), auditCode, search.getLotCode(), search.getItemCode(), search.getState(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)

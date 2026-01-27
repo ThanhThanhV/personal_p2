@@ -7,6 +7,7 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -51,6 +52,9 @@ public class Site extends PersistableEntity<Long> {
     @Column(columnDefinition = "jsonb")
     private Map<String, List<String>> involves;
 
+    @Builder.Default
+    private String permission = ApplicationConstants.Permission.READ_ONLY.name();
+
     public static Site of(RequestContext context, SiteDTO dto) {
         return Site.builder()
                 .id(SnowflakeId.getInstance().nextId())
@@ -60,6 +64,7 @@ public class Site extends PersistableEntity<Long> {
                 .config(dto.getConfig())
                 .description(dto.getDescription())
                 .involves(dto.getInvolves())
+                .permission(dto.getPermission())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -78,6 +83,7 @@ public class Site extends PersistableEntity<Long> {
                 .config(dto.getConfig())
                 .description(dto.getDescription())
                 .involves(dto.getInvolves())
+                .permission(dto.getPermission())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -92,6 +98,7 @@ public class Site extends PersistableEntity<Long> {
         this.setAddress(dto.getAddress());
         this.setConfig(dto.getConfig());
         this.setInvolves(dto.getInvolves());
+        this.setPermission(dto.getPermission());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -102,6 +109,7 @@ public class Site extends PersistableEntity<Long> {
         this.setAddress(Optional.ofNullable(dto.getAddress()).orElse(address));
         this.setConfig(Optional.ofNullable(dto.getConfig()).orElse(config));
         this.setInvolves(Optional.ofNullable(dto.getInvolves()).orElse(involves));
+        this.setPermission(Optional.ofNullable(dto.getPermission()).orElse(permission));
         this.setName(dto.getName());
         this.setDescription(dto.getDescription());
         this.setUpdateBy(context.getRequester());
@@ -124,6 +132,7 @@ public class Site extends PersistableEntity<Long> {
                 .config(config)
                 .description(description)
                 .involves(involves)
+                .permission(permission)
                 .companyId(getCompanyId())
                 .createBy(getCreateBy())
                 .updateBy(getUpdateBy())

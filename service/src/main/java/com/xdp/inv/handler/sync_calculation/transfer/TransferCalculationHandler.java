@@ -49,7 +49,7 @@ public class TransferCalculationHandler
 
         // Lay du lieu LotTransaction
         List<LotTransactionDTO> lotTransactions = lotTransactionCustomRepo.getListBy(
-                context, header.getId(), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
+                context, Set.of(header.getId()), ApplicationConstants.LotAction.TRANSFER.name(), Set.of(-1L)
         );
 
         CalculationResult result = CalculationResult.builder()
@@ -332,7 +332,7 @@ public class TransferCalculationHandler
 
     private void adjustLotToZero(LotMasterDTO lot) {
         lot.setAvailable(0D);
-        lot.setQuantity(0D);
+        lot.setStatus(ApplicationConstants.STATUS_INACTIVE);
         lot.setTotalAmount(BigDecimal.ZERO);
     }
 

@@ -73,8 +73,8 @@ public class InvTransaction extends PersistableEntity<Long> {
     // ID Vi tri trong kho
     Long locationId;
 
-    // Ma Vi tri trong kho
-    String locationCode;
+    // Duong dan Vi tri trong kho
+    String locationPath;
 
     // Loai Vi tri trong kho
     String locationType;
@@ -122,7 +122,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
-                .locationCode(dto.getLocationCode())
+                .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
@@ -157,7 +157,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
-                .locationCode(dto.getLocationCode())
+                .locationPath(dto.getLocationPath())
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
@@ -181,7 +181,6 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
-                .locationCode(lotMaster.getLocationCode())
                 .locationType(lotMaster.getLocationType())
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
@@ -235,7 +234,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.locationId = dto.getLocationId();
-        this.locationCode = dto.getLocationCode();
+        this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();
         this.unit = dto.getUnit();

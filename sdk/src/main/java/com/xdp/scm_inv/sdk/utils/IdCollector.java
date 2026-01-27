@@ -7,6 +7,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,6 +26,8 @@ public class IdCollector {
 
     final Set<Long> siteIds = ConcurrentHashMap.newKeySet();
 
+    final Set<Long> refIds = ConcurrentHashMap.newKeySet();
+
     final Set<String> refCodes = ConcurrentHashMap.newKeySet();
 
     final Set<String> transCodes = ConcurrentHashMap.newKeySet();
@@ -38,6 +41,8 @@ public class IdCollector {
     final Set<String> taxCodes = ConcurrentHashMap.newKeySet();
 
     final Set<String> termCodes = ConcurrentHashMap.newKeySet();
+
+    final Set<String> accountCodes = ConcurrentHashMap.newKeySet();
 
     final Set<String> userIds = ConcurrentHashMap.newKeySet();
 
@@ -63,6 +68,10 @@ public class IdCollector {
 
     public void addSiteId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) siteIds.add(id);
+    }
+
+    public void addRefId(Long refId) {
+        if (ObjectUtils.isNotEmpty(refId)) refIds.add(refId);
     }
 
     public void addRefCode(String refCode) {
@@ -93,8 +102,12 @@ public class IdCollector {
         if (ObjectUtils.isNotEmpty(code)) termCodes.add(code);
     }
 
+    public void addAccountCode(String code) {
+        if (ObjectUtils.isNotEmpty(code)) accountCodes.add(code);
+    }
+
     public void addUserId(String id) {
-        if (ObjectUtils.isNotEmpty(id)) userIds.add(id);
+        if (ObjectUtils.isNotEmpty(id) && !Objects.equals(id, "system")) userIds.add(id);
     }
 
 }

@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @EqualsAndHashCode(callSuper = true)
 @Data
@@ -34,4 +35,5 @@ public class GlTransDetailsDTO extends XDPBaseDTO {
     private Long doHeaderId;
     private Long doDetailId;
     private Integer srcApp;
+    private List<ErpSegments> segments;
 }

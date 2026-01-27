@@ -3,15 +3,13 @@ package com.xdp.inv.handler.sync;
 import com.xdp.inv.handler.sync.gr.GrSyncHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
+import com.xdp.inv.model.CoElement;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.custom.InvAccountingCustomRepo;
 import com.xdp.inv.repository.custom.InvHeaderCustomRepo;
 import com.xdp.inv.repository.custom.InvTransactionCustomRepo;
 import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
-import com.xdp.inv.service.ConfigService;
-import com.xdp.inv.service.InvAccountingService;
-import com.xdp.inv.service.ItemWarehouseService;
-import com.xdp.inv.service.LogSyncDataService;
+import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -84,6 +82,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected SharedGrTransactionAPI sharedGrTransactionAPI;
 
+    @Autowired
+    protected CoElementService coElementService;
+
     protected CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
@@ -99,8 +100,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return null;
     }
 
-    protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs) {
-        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs);
+    protected void syncErpGL(RequestContext context, InvHeaderDTO invHeaderDTO, List<InvAccountingDTO> invAccountingDTOs, List<CoElement> elements) {
+        integrationService.syncErpGL(context, invHeaderDTO, invAccountingDTOs, elements);
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {

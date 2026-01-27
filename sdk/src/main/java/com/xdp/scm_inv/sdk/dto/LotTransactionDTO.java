@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,7 +19,7 @@ import java.util.Optional;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Giao dich cua Lo
-public class LotTransactionDTO extends XDPBaseDTO {
+public class LotTransactionDTO extends BaseTransactionDTO {
 
     Long checkId;
 
@@ -177,9 +178,19 @@ public class LotTransactionDTO extends XDPBaseDTO {
     }
 
     public static LotTransactionDTO create(
-            RequestContext context, Long invHeaderId, String transCode,
+            RequestContext context, Long invHeaderId, String transCode, String transaction,
             InvTransactionDTO invTransaction, LotMasterDTO lotMasterDTO, Double quantity
     ) {
+        boolean isAdjustTransaction =
+                ApplicationConstants.TransactionType.ADJ_IN.getValue().equals(transaction)
+                        || ApplicationConstants.TransactionType.ADJ_OUT.getValue().equals(transaction);
+
+        double unitCost = isAdjustTransaction
+                ? (invTransaction.getUnitCost() != null
+                ? invTransaction.getUnitCost()
+                : lotMasterDTO.getUnitCost())
+                : lotMasterDTO.getUnitCost();
+
         return LotTransactionDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -197,8 +208,8 @@ public class LotTransactionDTO extends XDPBaseDTO {
                 .locationType(lotMasterDTO.getLocationType())
                 .lotId(lotMasterDTO.getId())
                 .unit(lotMasterDTO.getUnit())
-                .unitCost(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))
-                .unitCostAtTime(Optional.ofNullable(invTransaction.getUnitCost()).orElse(lotMasterDTO.getUnitCost()))
+                .unitCost(unitCost)
+                .unitCostAtTime(unitCost)
                 .quantity(quantity)
                 .status(Constants.ENTITY_DRAFT)
                 .isNew(true)

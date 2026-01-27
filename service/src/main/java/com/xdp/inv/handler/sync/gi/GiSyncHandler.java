@@ -1,6 +1,8 @@
 package com.xdp.inv.handler.sync.gi;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.model.CoElement;
+import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemSiteService;
 import com.xdp.inv.service.LotService;
@@ -26,6 +28,7 @@ public class GiSyncHandler extends BaseSyncHandler {
     private final ItemSiteService itemSiteService;
     private final ItemExchangeService itemExchangeService;
     private final LotService lotService;
+    private final CoElementService coElementService;
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
@@ -148,9 +151,15 @@ public class GiSyncHandler extends BaseSyncHandler {
         if ("error".equals(result.get("status"))) {
             return result;
         }
+        List<CoElement> elements = new ArrayList<>();
+        List<Long> invAccountIds = new ArrayList<>();
+        if (!invAccountingDTOs.isEmpty()) {
+            invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();
+        }
+        elements = coElementService.getByInvAccountIds(context, invAccountIds);
 
         // Day du lieu tai khoan sang GL
-        syncErpGL(context, headerDTO, invAccountingDTOs);
+        syncErpGL(context, headerDTO, invAccountingDTOs, elements);
 
         return result;
     }

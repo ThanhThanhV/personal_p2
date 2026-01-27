@@ -1,19 +1,26 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.response.*;
-import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.dto.response.InvTransactionResponse;
+import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.inv.dto.response.PickItem;
+import com.xdp.inv.handler.transaction.TransactionProcessor;
+import com.xdp.inv.model.InvAccounting;
+import com.xdp.inv.model.InvHeader;
+import com.xdp.inv.model.InvTransaction;
+import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.inv.service.support.SupportService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.MessageContext;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
+import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -26,40 +33,29 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.math.MathContext;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.*;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 
 @Service
 @Slf4j
 public class InvTransactionService {
 
-
-    @Autowired
-    private InvHeaderRepo invHeaderRepo;
-
     @Autowired
     private LotTransactionRepo lotTransactionRepo;
 
     @Autowired
-    private GoodsIssueService goodsIssueService;
-
-    @Autowired
-    private WarehouseService warehouseService;
+    private InvTransactionRepo invTransactionRepo;
 
     @Autowired
     private InvAccountingService invAccountingService;
 
     @Autowired
-    private SupportService supportService;
-
-    @Autowired
-    private InvTransactionRepo invTransactionRepo;
+    SiteService siteService;
 
     @Autowired
     private ConfigService configService;
@@ -68,576 +64,47 @@ public class InvTransactionService {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
 
-    private ItemService getItemService() {
-        return StaticContextAccessor.getBean(ItemService.class);
+    private TransactionProcessor getTransactionProcessor() {
+        return StaticContextAccessor.getBean(TransactionProcessor.class);
     }
 
     private LotService getLotService() {
         return StaticContextAccessor.getBean(LotService.class);
     }
 
-    private void valid(RequestContext context, InvTransactionDTO dto) {
-        if (dto.getInvHeaderId() == null) {
-            throw new BusinessException(ValidationCode.item_transaction_inv_header_required);
-        }
-        if (dto.getItemId() == null) {
-            throw new BusinessException(ValidationCode.item_transaction_item_id_required);
-        }
-        if (dto.getQuantity() == null || dto.getQuantity() <= 0) {
-            throw new BusinessException(ValidationCode.item_transaction_quantity_required);
-        }
-        if (StringUtils.isEmpty(dto.getUnit())) {
-            throw new BusinessException(ValidationCode.item_transaction_unit_required);
-        }
-    }
+    public InfoResponse processSave(RequestContext context, Long invHeaderId,
+                                    TransactionRequest<InvTransactionDTO> request
+    ) {
+        InvHeader invHeader = getInvHeaderService().findById(context, invHeaderId);
 
-    @Transactional
-    public Map<Long, Object> validBatch(RequestContext context, List<InvTransactionDTO> DTOs) {
-        if (ObjectUtils.isEmpty(DTOs)) {
-            throw new BusinessException(ValidationCode.item_transaction_list_empty);
-        }
-        Map<Long, Object> errors = new ConcurrentHashMap<>();
-        Map<Long, InvTransactionDTO> idsMapping = new ConcurrentHashMap<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        DTOs.forEach(dto -> {
-            idsMapping.put(dto.getItemId(), dto);
-            warehouseIds.add(dto.getWarehouseId());
-            // warehouseIds.add(request.getToWarehouse());
-        });
-        Map<Long, WarehouseSiteResponse> warehouses = warehouseService.getWareHouseActive(context, warehouseIds);
-        Map<Long, ItemSuggestResponse> activeExistItems = getItemService().getIdActiveByIds(context, idsMapping.keySet());
-        DTOs.forEach(dto -> {
-            Map<String, Object> error = valid(dto, activeExistItems.keySet(), warehouses);
-            if (error != null && !error.isEmpty()) {
-                errors.put(dto.getId(), error);
-            }
-            dto.setItemCode(activeExistItems.get(dto.getItemId()).getCode());
-        });
-        return errors;
-    }
-
-    public Map<String, Object> valid(InvTransactionDTO dto, Set<Long> items, Map<Long, WarehouseSiteResponse> warehouses) {
-        Map<String, Object> error = new ConcurrentHashMap<>();
-        if (dto.getItemId() == null) {
-            error.put("itemId", MessageContext.getMessage(ValidationCode.item_transaction_item_id_required.getMsg()));
-        }
-        if (dto.getQuantity() == null || dto.getQuantity() <= 0) {
-            error.put("quantity", MessageContext.getMessage(ValidationCode.item_transaction_quantity_required.getMsg()));
-        }
-        if (StringUtils.isEmpty(dto.getUnit())) {
-            error.put("unit", MessageContext.getMessage(ValidationCode.item_transaction_unit_required.getMsg()));
-        }
-        if (dto.getUnitCost() == null || dto.getUnitCost() < 0) {
-            error.put("unitCost", MessageContext.getMessage(ValidationCode.item_transaction_unit_cost_required.getMsg()));
-        }
-        if (!items.contains(dto.getItemId())) {
-            error.put("itemId", MessageContext.getMessage(ValidationCode.item_not_found_or_inactive.getMsg()));
-        }
-        error.putAll(validWareHouse("warehouseId", dto.getWarehouseId(), dto.getSiteId(), warehouses));
-        // error.putAll(validWareHouse("toWarehouse", request.getToWarehouse(), request.getToSite(), warehouses));
-        return error;
-    }
-
-    public Map<String, Object> validWareHouse(String errorCode, Long warehouseId, Long siteId, Map<Long, WarehouseSiteResponse> warehouses) {
-        Map<String, Object> error = new ConcurrentHashMap<>();
-        if (warehouseId != null && siteId != null) {
-            if (!warehouses.containsKey(warehouseId)) {
-                error.put(errorCode, MessageContext.getMessage(ValidationCode.warehouse_not_found_or_inactive.getMsg()));
-            } else {
-                if (!siteId.equals(warehouses.get(warehouseId).getSiteId())) {
-                    error.put(errorCode, MessageContext.getMessage(ValidationCode.warehouse_not_in_site.getMsg()));
-                }
-            }
-        }
-        return error;
-    }
-
-    @Transactional
-    public List<InvTransaction> createBatch(RequestContext context, InvHeader invHeader, boolean update, List<InvTransactionDTO> DTOs) {
-        try {
-            List<InvTransaction> itemTransactions = new ArrayList<>();
-            Map<String, InvTransactionDTO> mapCodes = DTOs.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(InvTransactionDTO::getCode, item -> item));
-            invTransactionRepo.getByCodes(context.getCompanyId(), mapCodes.keySet()).forEach(item -> {
-                InvTransactionDTO dto = mapCodes.get(item.getCode());
-                item.update(context, dto);
-                itemTransactions.add(item);
-                DTOs.remove(dto);
-            });
-            DTOs.forEach(dto -> {
-                itemTransactions.add(createItemTransaction(context, invHeader, dto));
-            });
-
-            return itemTransactions;
-        } catch (Exception ex) {
-            throw new BusinessException(ValidationCode.import_error);
-        }
-    }
-
-    public InvTransaction createItemTransaction(RequestContext context, InvHeader invHeader, InvTransactionDTO dto) {
-        if (dto.getCode() == null) {
-            String code = generateCode(context, invHeader);
-            dto.setCode(code);
-        }
-        dto.setInvHeaderId(invHeader.getId());
-        return InvTransaction.of(context, dto);
-    }
-
-    @Transactional
-    public InvTransactionResponse create(RequestContext context, InvTransactionDTO dto) {
-        // Validate InvHeader exists
-        valid(context, dto);
-
-        InvHeader invHeader = getInvHeaderService().findById(context, dto.getInvHeaderId());
-
-        // Tong tien truoc khi them moi
-        Double totalAmount = invTransactionRepo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), -1L);
-
-        if (dto.getCode() == null) {
-            String code = generateCode(context, invHeader);
-            dto.setCode(code);
-        }
-        // Validate Item exists
-        Item item = getItemService().findById(context, dto.getItemId());
-        InvTransaction invTransaction = invTransactionRepo.save(InvTransaction.of(context, dto, item));
-
-        // Xử lý loại giao dịch GI (Goods Issue)
-        if (TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
-            goodsIssueService.processGoodsIssue(context, item, invTransaction);
-        }
-
-        // Cap nhap tong so von hoa
-        Double newTranTotalAmount = Optional.of(invTransaction.getTotalAmount().doubleValue()).orElse(0.0);
-        invHeader.setTotalAmount(totalAmount + newTranTotalAmount);
-        invHeaderRepo.save(invHeader);
-
-        List<InvAccounting> accounts = null;
-        if (ObjectUtils.isNotEmpty(dto.getInvAccountingDTOs())) {
-            accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, dto.getInvAccountingDTOs());
-        }
-        return InvTransactionResponse.of(invTransaction, item, accounts);
-    }
-
-    @Transactional
-    public InvTransactionResponse update(RequestContext context, Long id, InvTransactionDTO dto) {
-        InvTransaction invTransaction = findById(context, id);
-
-        // Validate InvHeader exists
-        valid(context, dto);
-
-        InvHeader invHeader = getInvHeaderService().findById(context, dto.getInvHeaderId());
-        Item item = getItemService().findById(context, dto.getItemId());
-        invTransaction.update(context, dto);
-        invTransaction = invTransactionRepo.save(invTransaction);
-
-        // Xử lý loại giao dịch GI (Goods Issue)
-        if (TransactionType.GI.name().equalsIgnoreCase(invHeader.getTransaction())) {
-            goodsIssueService.processGoodsIssue(context, item, invTransaction);
-        }
-
-        // Cap nhap tong so von hoa
-        Double totalAmount = invTransactionRepo.sumTotalAmount(context.getCompanyId(), invHeader.getId(), invTransaction.getId());
-        Double newTranTotalAmount = Optional.of(dto.getTotalAmount().doubleValue()).orElse(0.0);
-        invHeader.setTotalAmount(totalAmount + newTranTotalAmount);
-        invHeaderRepo.save(invHeader);
-
-        List<InvAccounting> accounts = new ArrayList<>();
-        if (ObjectUtils.isNotEmpty(dto.getInvAccountingDTOs())) {
-            accounts = invAccountingService.createOrUpdateBatch(context, invTransaction, dto.getInvAccountingDTOs());
-        }
-
-        return InvTransactionResponse.of(invTransaction, item, accounts);
-    }
-
-    /**
-     * Luu danh sach Inv Transaction Xuat kho ban hang tu nguon SO
-     */
-    /*@Transactional
-    public InfoResponse processSaveByDO(RequestContext context, Long invHeaderId, boolean showError, List<InvTransactionDoRequest> requests) {
-        if (ObjectUtils.isEmpty(requests)) {
-            throw new BusinessException(ValidationCode.request_required);
-        }
-
-        InfoResponse response = InfoResponse.builder().error(false).build();
-        Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
-
-        InvHeader invHeader = invHeaderRepo
-                .findByCompanyIdAndId(context.getCompanyId(), invHeaderId)
-                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderId));
-
-        // Chi cho phep thao tac voi Tao moi
+        // Chi xoa duoc khi PO Header o trang thai MOI
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
-            throw new BusinessException(ValidationCode.not_support_state);
+            return InfoResponse.builder().build();
+            // throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
         }
 
-        Map<Long, InvTransactionDoRequest> headerRequestByMap = new HashMap<>();
-        Map<Long, InvTransactionDoRequest> transactionRequestByMap = new HashMap<>();
-
-        requests.forEach(request -> {
-            if (ObjectUtils.isEmpty(request.getId())) {
-                throw new BusinessException(ValidationCode.transaction_validate_not_blank_id);
-            }
-            if (ObjectUtils.isEmpty(request.getType())) {
-                throw new BusinessException(ValidationCode.transaction_validate_not_blank_type);
-            }
-
-            if ("HEADER".equalsIgnoreCase(request.getType())) {
-                headerRequestByMap.put(request.getId(), request);
-            } else if ("ITEM".equalsIgnoreCase(request.getType())) {
-                transactionRequestByMap.put(request.getId(), request);
-            }
-        });
-
-        DoRequest soRequest = DoRequest
-                .builder()
-                .headerIds(headerRequestByMap.keySet())
-                .transactionIds(transactionRequestByMap.keySet())
-                .build();
-        DoResponse soResponse = sharedDoTransactionAPI.getListBy(context.getCompanyId(), context.getRequester(), soRequest);
-
-        List<DoTransactionDTO> allDTOs = Stream.of(
-                        soResponse.getListByHeaderIds(),
-                        soResponse.getListByTransactionIds()
-                )
-                .filter(CollectionUtils::isNotEmpty)
-                .flatMap(Collection::stream)
-                .toList();
-
-        // List<ItemWarehouseHistory> itemWarehouseHistories = new ArrayList<>();
-        // List<LotHistory> lotHistories = new ArrayList<>();
-        List<LotTransaction> lotTransactions = new ArrayList<>();
-
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> deleteLotByTranIds = new HashSet<>();
-        Set<String> doCodes = new HashSet<>();
-        Map<String, ItemBaseDTO> itemBaseDTOByMap = new HashMap<>();
-
-        for (DoTransactionDTO dto : allDTOs) {
-            if (ObjectUtils.isNotEmpty(dto.getSiteId())) siteIds.add(dto.getSiteId());
-            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) warehouseIds.add(dto.getWarehouseId());
-            if (ObjectUtils.isNotEmpty(dto.getItemId())) itemIds.add(dto.getItemId());
-            if (ObjectUtils.isNotEmpty(dto.getCode())) doCodes.add(dto.getCode());
-
-            ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
-                    .itemId(dto.getItemId())
-                    .unit(dto.getUnit())
-                    .quantity(dto.getQuantity())
-                    .build();
-            itemBaseDTOByMap.put(dto.getCode(), itemBaseDTO);
+        Long invHeaderSiteId = invHeader.getSiteId();
+        if (ObjectUtils.isEmpty(invHeaderSiteId)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
         }
 
-        // Lay du lieu ItemDTO
-        Map<Long, ItemDTO> itemDTOByMap = itemCacheService.getMapDTOByIds(context, null);
+        // Kiem tra ton tai SiteId
+        siteService.findById(context, invHeaderSiteId);
 
-        // Du lieu hien tai
-        Set<Long> invTransactionIds = new HashSet<>();
-        Map<String, InvTransaction> existTransactionByMap = new HashMap<>();
-        invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), invHeaderId).forEach(transaction -> {
-            Long id = transaction.getId();
-            if (ObjectUtils.isNotEmpty(id)) {
-                invTransactionIds.add(id);
-            }
+        String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 
-            String refCode = transaction.getRefCode();
-            String key = StringUtils.buildMultiKey(invHeaderId, refCode);
-            existTransactionByMap.put(key, transaction);
-        });
+        // Xu ly luu du lieu
+        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(context, transType, invHeader, request);
 
-        Map<String, Double> quantityUsedInDOByMap = new HashMap<>();
-        invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), doCodes, invHeader.getId())
-                .forEach(transaction -> {
-                    String refCode = transaction.getRefCode();
-                    Long itemId = transaction.getItemId();
-
-                    ItemDTO itemDTO = itemDTOByMap.getOrDefault(itemId, new ItemDTO());
-
-                    // Quy doi so luong
-                    Double baseQuantity = transaction.getQuantity();
-                    if (!Objects.equals(itemDTO.getUnit(), transaction.getUnit())) {
-                        Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, transaction.getUnit(), transaction.getQuantity());
-                        baseQuantity = itemExchangeByMap.get(itemDTO.getUnit());
-
-                        // Kiem tra du lieu quy doi
-                        if (baseQuantity == null || baseQuantity == 0) {
-                            handleInfoMessages(
-                                    showError, infoMessages, transaction.getId(), "quantity",
-                                    ValidationCode.transaction_validate_not_found_quantity_exchange
-                            );
-                            return;
-                        }
-                    }
-
-                    if (ObjectUtils.isNotEmpty(refCode)) {
-                        quantityUsedInDOByMap.merge(refCode, baseQuantity, Double::sum);
-                    }
-                });
-
-        // Map du lieu voi Item Warehouse
-        Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseRepo
-                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
-                .collect(Collectors.toMap(
-                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
-                        iw -> iw
-                ));
-
-        // Map du lieu voi Item Site
-        Map<String, ItemSite> itemSiteByMap = itemSiteRepo
-                .getItemSitesBy(context.getCompanyId(), siteIds, itemIds)
-                .collect(Collectors.toMap(
-                        is -> StringUtils.buildMultiKey(is.getUnit(), is.getItemId(), is.getSiteId()),
-                        is -> is
-                ));
-
-        // Lay thong tin Lot (Mac dinh la FIFO)
-        List<LotMasterDTO> lotMasterDTOs = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), Set.of(-1L), itemIds, siteIds, warehouseIds, 1).toList();
-
-        // Lay thong tin So kha dung cua Lot dang Pick
-        Map<Long, Double> lotAvailableByMap = lotTransactionRepo.getPickByTransactionsRaw(context.getCompanyId(), invTransactionIds)
-                .stream()
-                .collect(Collectors.toMap(
-                        row -> (Long) row[0],
-                        row -> (Double) row[1]
-                ));
-
-        // Du lieu cap nhap sang ben Lenh xuat kho
-        Map<String, Double> updateDOByMap = new HashMap<>();
-
-        // Xu ly lay ra nhung thang chua co de them moi
-        for (DoTransactionDTO dto : allDTOs) {
-            Long id = dto.getId();
-            String code = dto.getCode();
-            Long itemId = dto.getItemId();
-            Long siteId = dto.getSiteId();
-            Long warehouseId = dto.getWarehouseId();
-
-            String key = StringUtils.buildMultiKey(invHeaderId, code);
-
-            InvTransactionDoRequest req = headerRequestByMap.getOrDefault(dto.getSoHeaderId(),
-                    transactionRequestByMap.getOrDefault(dto.getId(), new InvTransactionDoRequest()));
-
-            String oldUnit = null;
-            Long oldItemId = null;
-            double oldQuantity = 0D;
-
-            BigDecimal quantity = BigDecimal.valueOf(ObjectUtils.isNotEmpty(req.getQuantity()) ? req.getQuantity() : dto.getQuantity());
-            BigDecimal unitCost = ObjectUtils.isNotEmpty(req.getUnitCost()) ? BigDecimal.valueOf(req.getUnitCost()) : dto.getUnitCost();
-            BigDecimal totalAmount = quantity.multiply(unitCost);
-
-            InvTransaction invTransaction = existTransactionByMap.get(key);
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(itemId, new ItemDTO());
-
-            if (ObjectUtils.isEmpty(itemDTO.getId())) {
-                handleInfoMessages(
-                        showError, infoMessages, id, "item",
-                        ValidationCode.item_not_found_or_inactive
-                );
-            }
-
-            if (ObjectUtils.isEmpty(invTransaction)) {
-                String invCode = generateCode(context, invHeader);
-
-                invTransaction = InvTransaction.build(
-                        context, invHeader, dto, itemDTO.getCode(),
-                        quantity, unitCost, totalAmount, invCode
-                );
-
-                // Validate transaction
-                validateConfirm(showError, infoMessages, invTransaction);
-            } else {
-                if (quantity.doubleValue() == invTransaction.getQuantity()
-                        && unitCost.doubleValue() != invTransaction.getUnitCost()) {
-                    continue;
-                }
-                oldItemId = invTransaction.getItemId();
-                oldUnit = invTransaction.getUnit();
-                oldQuantity = invTransaction.getQuantity();
-                invTransaction.setQuantity(quantity.doubleValue());
-                invTransaction.setUnitCost(unitCost.doubleValue());
-                invTransaction.setTotalAmount(totalAmount);
-
-                // Xoa du lieu Lot Transaction cu neu co
-                deleteLotByTranIds.add(invTransaction.getId());
-            }
-
-            // Cap nhap du lieu giao dich
-            existTransactionByMap.put(key, invTransaction);
-
-            Double baseQuantity = quantity.doubleValue();
-            // String baseUnit = dto.getUnit();
-            if (ObjectUtils.isNotEmpty(dto.getUnit())
-                    && ObjectUtils.isNotEmpty(itemDTO.getUnit())
-                    && !Objects.equals(dto.getUnit(), itemDTO.getUnit())
-            ) {
-                baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), dto.getUnit(), itemDTO.getUnit(), dto.getQuantity());
-                // baseUnit = itemResponse.getUnit();
-
-                if (ObjectUtils.isEmpty(baseQuantity) || baseQuantity <= 0) {
-                    handleInfoMessages(
-                            showError, infoMessages, id, "quantity",
-                            ValidationCode.request_invalid
-                    );
-                }
-            }
-
-            String doUnit = dto.getUnit();
-            double doQuantity = dto.getQuantity();
-            Long doItemId = dto.getItemId();
-
-            // Hang hoa trong lenh nhap
-            ItemDTO doItemDTO = itemDTOByMap.get(doItemId);
-            Map<String, Double> doItemExchangeByMap = UnitConverter.convertAll(doItemDTO, doUnit, doQuantity);
-            double baseDoQuantity = doItemExchangeByMap.getOrDefault(doItemDTO.getUnit(), 0.0);
-
-            // Hang hoa cu
-            double baseOldQuantity = 0.0;
-            ItemDTO oldItemDTO = itemDTOByMap.get(oldItemId);
-            if (oldQuantity > 0 && ObjectUtils.isNotEmpty(oldItemDTO)) {
-                Map<String, Double> oldItemExchangeByMap = UnitConverter.convertAll(oldItemDTO, oldUnit, oldQuantity);
-                baseOldQuantity = oldItemExchangeByMap.getOrDefault(oldItemDTO.getUnit(), 0.0);
-            }
-
-            // Hang hoa moi
-            double baseNewQuantity = 0.0;
-            if (ObjectUtils.isNotEmpty(itemDTO.getId())) {
-                Map<String, Double> newItemExchangeByMap = UnitConverter.convertAll(itemDTO, dto.getUnit(), quantity.doubleValue());
-                baseNewQuantity = newItemExchangeByMap.getOrDefault(itemDTO.getUnit(), 0.0);
-            }
-
-            // Xu ly Update Quantity cho Lenh xuat kho DO
-            ValidateUtils.validateAndUpdateQuantity(
-                    showError,
-                    infoMessages,
-                    id,
-                    code,
-                    baseNewQuantity,
-                    baseOldQuantity,
-                    baseDoQuantity,
-                    quantityUsedInDOByMap,
-                    updateDOByMap,
-                    ValidationCode.transaction_validate_check_value_do_quantity_exceed
-            );
-
-            // Cap nhap so luong kho
-            *//*itemWarehouseService.updateWarehouseQuantity(
-                    context, showError, infoMessages, itemWarehouseByMap, invTransaction.getId(),
-                    baseUnit, dto.getItemId(), dto.getSiteId(), dto.getWarehouseId(),
-                    baseQuantity, oldQuantity,
-                    itemWarehouseHistories
-            );*//*
-
-            // Cap nhap so luong Lot
-            double remainQuantity = lotService.processUpdateLot(
-                    context, showError, infoMessages, invTransaction.getId(), itemId, siteId, warehouseId, itemDTO.getPricingMethod(),
-                    baseQuantity, invHeader, invTransaction, lotMasterDTOs,
-                    lotTransactions, lotAvailableByMap, itemSiteByMap
-            );
-
-            if (remainQuantity > 0) {
-                handleInfoMessages(
-                        showError, infoMessages, id, "remainQuantity",
-                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity
-                );
-            }
-        }
-
+        InfoResponse response = InfoResponse.builder().build();
         if (ObjectUtils.isNotEmpty(infoMessages)) {
             response.setError(true);
             response.setInfoMessages(infoMessages);
-            return response;
-        }
-
-        // Tinh tong
-        BigDecimal invTotalAmount = getTotalAmount(existTransactionByMap.values().stream().toList());
-        invHeader.setTotalAmount(invTotalAmount.doubleValue());
-
-        // Xoa du lieu Lot Transactionn neu co (Danh cho xuat kho)
-        if (ObjectUtils.isNotEmpty(deleteLotByTranIds)) {
-            lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteLotByTranIds);
-        }
-
-        // Save InvHeader
-        invHeaderRepo.save(invHeader);
-        // Save List Lot Master
-        // lotMasterRepo.saveAll(lotMasters);
-        // Save List Lot History
-        *//*if (ObjectUtils.isNotEmpty(lotHistories)) {
-            lotHistoryRepo.saveAll(lotHistories);
-        }*//*
-        // Save List Lot Transaction
-        if (ObjectUtils.isNotEmpty(lotTransactions)) {
-            lotTransactionRepo.saveAll(lotTransactions);
-        }
-        // Save List Item Warehouse
-        itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
-        // Save List Item Warehouse History
-        *//*if (ObjectUtils.isNotEmpty(itemWarehouseHistories)) {
-            itemWarehouseHistoryRepo.saveAll(itemWarehouseHistories);
-        }*//*
-        // Save List Inv Transaction
-        invTransactionRepo.saveAll(existTransactionByMap.values());
-
-        // Cap nhap da xuat trong kho cua lenh DO Transaction
-        if (ObjectUtils.isNotEmpty(updateDOByMap)) {
-            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(updateDOByMap, itemBaseDTOByMap, itemDTOByMap);
-            sharedDoTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
         }
 
         return response;
-    }*/
+    }
 
-    /*@Transactional
-    public void createList(RequestContext context, InvHeader invHeader, List<InvTransactionDTO> transactionRequests) {
-        if (ObjectUtils.isEmpty(invHeader)) {
-            throw new BusinessException(ValidationCode.item_transaction_inv_header_required);
-        }
-        if (ObjectUtils.isEmpty(transactionRequests)) {
-            return;
-        }
-
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-
-        for (InvTransactionDTO request : transactionRequests) {
-            if (ObjectUtils.isNotEmpty(request)) {
-                lotIds.add(request.getLotId());
-            }
-            if (ObjectUtils.isNotEmpty(request)) {
-                itemIds.add(request.getItemId());
-            }
-        }
-        // Xu ly lay du lieu Item
-        Map<Long, LotMaster> lotMasterByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lotMaster -> lotMaster));
-        // Xu ly lay du lieu Item
-        Map<Long, Item> itemByMap = getItemService().findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
-        List<InvTransaction> invTransactions = new ArrayList<>();
-        transactionRequests.forEach(request -> {
-            valid(context, request);
-
-            if (ObjectUtils.isEmpty(request)) {
-                String code = generateCode(context, invHeader);
-                request.setCode(code);
-            }
-
-            if (ObjectUtils.isNotEmpty(request.getLotId())) {
-                LotMaster lotMaster = lotMasterByMap.get(request.getLotId());
-                if (ObjectUtils.isEmpty(lotMaster)) {
-                    throw new BusinessException(ValidationCode.lot_inv_header_not_found);
-                }
-            }
-
-            Item item = itemByMap.get(request.getItemId());
-            if (ObjectUtils.isEmpty(item)) {
-                throw new BusinessException(ValidationCode.item_not_found_or_inactive);
-            }
-
-            invTransactions.add(InvTransaction.of(context, request, item));
-        });
-
-        if (ObjectUtils.isNotEmpty(invTransactions)) {
-            invTransactionRepo.saveAll(invTransactions);
-        }
-    }*/
     @Transactional
     public void saveAll(List<InvTransaction> transactions) {
         invTransactionRepo.saveAll(transactions);
@@ -720,50 +187,24 @@ public class InvTransactionService {
                     .add(BigDecimal.valueOf(inputQuantity)
                             .multiply(BigDecimal.valueOf(adjustFactor)));
 
-            BigDecimal costPerUnit = adjustDiffAmount
-                    .divide(totalAvailable, 10, RoundingMode.HALF_UP);
+            BigDecimal costPerUnit = adjustDiffAmount.divide(totalAvailable, MathContext.DECIMAL128);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
-                            .setScale(2, RoundingMode.HALF_UP);
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+
             dto.setUnitCost(unitCostAfterAdjust);
         } else {
             adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
         }
 
         // Tong gia tri
-        BigDecimal totalAmount = valueAdjustQuantity
-                .add(adjustDiffAmount)
-                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
 
         // Gan vao dto
-        dto.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
+        dto.setAdjustDiffAmount(adjustDiffAmount);
         dto.setTotalAmount(totalAmount);
 
         return dto;
-    }
-
-    @Transactional
-    public InvTransaction disable(RequestContext context, Long id) {
-        return changeStatus(context, id, ENTITY_INACTIVE);
-    }
-
-    @Transactional
-    public InvTransaction changeStatus(RequestContext context, Long id, Integer status) {
-        InvTransaction itemTransaction = findById(context, id);
-        itemTransaction.changeStatus(context, status);
-        return itemTransaction;
-    }
-
-    @Transactional
-    public InvTransaction enable(RequestContext context, Long id) {
-        return changeStatus(context, id, ENTITY_ACTIVE);
-    }
-
-    @Transactional(readOnly = true)
-    public InvTransaction findById(RequestContext context, Long id) {
-        return invTransactionRepo.findByCompanyIdAndId(context.getCompanyId(), id)
-                .orElseThrow(() -> new EntityNotFoundException(InvTransaction.class, id));
     }
 
     @Transactional(readOnly = true)
@@ -774,7 +215,7 @@ public class InvTransactionService {
         List<InvAccounting> accounts = invAccountingService.findByItemTransaction(context, invTransaction);
         InvHeader header = getInvHeaderService().findById(context, invTransaction.getInvHeaderId());
         List<PickItem> transactions = null;
-        if (header.getTransaction().equals("GI")) {
+        if (header.getTransaction().equals(ApplicationConstants.TransactionType.GI.name())) {
             // Cau hinh theo Hang hoa hoac Nha may
             boolean isCompany = configService.isCompany(context);
             // Get pick item if so
@@ -788,130 +229,6 @@ public class InvTransactionService {
         }
 
         return InvTransactionResponse.of(invTransaction, accounts, transactions);
-    }
-
-    /*@Transactional
-    public void deleteBy(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            throw new BusinessException(ValidationCode.request_required);
-        }
-
-        Set<Long> invHeaderIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> deleteLotByTranIds = new HashSet<>();
-        Set<Long> deleteAccByTranIds = new HashSet<>();
-        boolean updateItemWarehouse = false;
-
-        List<InvTransactionDTO> existDTOs = invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids).toList();
-
-        if (ObjectUtils.isEmpty(existDTOs)) {
-            throw new BusinessException(ValidationCode.not_found_data_delete);
-        }
-
-        existDTOs.forEach(dto -> {
-            // Chi cho phep thao tac voi Tao moi
-            if (!Objects.equals(STATUS_NEW, dto.getHeaderStatus())) {
-                throw new BusinessException(ValidationCode.not_support_state);
-            }
-            Optional.ofNullable(dto.getInvHeaderId()).ifPresent(invHeaderIds::add);
-            Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-        });
-
-        // Map du lieu voi Phieu
-        Map<Long, InvHeader> invHeaderByMap = invHeaderRepo
-                .findByCompanyIdAndIdIn(context.getCompanyId(), invHeaderIds)
-                .collect(Collectors.toMap(
-                        InvHeader::getId,
-                        item -> item
-                ));
-
-        // Map du lieu voi Kho
-        Map<String, ItemWarehouse> itemWarehouseByMap = itemWarehouseRepo
-                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
-                .collect(Collectors.toMap(
-                        iw -> StringUtils.buildMultiKey(iw.getUnit(), iw.getItemId(), iw.getSiteId(), iw.getWarehouseId()),
-                        iw -> iw
-                ));
-
-        // Xu ly khoi phuc so luong ton kho Khi xoa du lieu Xuat
-        for (InvTransactionDTO dto : existDTOs) {
-            if (Objects.equals(TransactionType.GI.name(), dto.getTransaction())) {
-                if (!Objects.equals(dto.getUnit(), dto.getUnitBase())) {
-                    Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), dto.getUnit(), dto.getUnitBase(), dto.getQuantity());
-                    dto.setUnit(dto.getUnitBase());
-                    dto.setQuantity(baseQuantity);
-                }
-                String itemWarehouseKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
-                ItemWarehouse itemWarehouse = itemWarehouseByMap.get(itemWarehouseKey);
-                if (ObjectUtils.isEmpty(itemWarehouse)) {
-                    throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
-                }
-
-                // Khoi phuc lai so luong ton kho
-                itemWarehouse.setAllocated(itemWarehouse.getAllocated() - dto.getQuantity());
-                itemWarehouse.setOnHand(itemWarehouse.getOnHand() - dto.getQuantity());
-                itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated() + dto.getQuantity());
-
-                // Cap nhat lai du lieu
-                itemWarehouseByMap.put(itemWarehouseKey, itemWarehouse);
-                updateItemWarehouse = true;
-
-                // Xu ly xoa Lot neu co (Danh cho xuat kho)
-                deleteLotByTranIds.add(dto.getId());
-            }
-            // Xu ly xoa Lot neu co (Danh cho nhap kho)
-            else if (Objects.equals(TransactionType.GR.name(), dto.getTransaction())) {
-                deleteAccByTranIds.add(dto.getId());
-            }
-
-            // Xu ly hoan lai so tien Tong von hoa
-            InvHeader invHeader = invHeaderByMap.get(dto.getInvHeaderId());
-            Double invTotalAmount = Optional.ofNullable(invHeader.getTotalAmount()).orElse(0.0);
-            Double tranOldTotal = Optional.of(dto.getTotalAmount().doubleValue()).orElse(0.0);
-            invHeader.setTotalAmount(invTotalAmount - tranOldTotal);
-            invHeaderByMap.put(invHeader.getId(), invHeader);
-        }
-
-        // Luu du lieu kho
-        if (updateItemWarehouse && !itemWarehouseByMap.isEmpty()) {
-            itemWarehouseRepo.saveAll(itemWarehouseByMap.values());
-        }
-
-        // Xoa du lieu Lot Transactionn neu co (Danh cho xuat kho)
-        if (ObjectUtils.isNotEmpty(deleteLotByTranIds)) {
-            lotTransactionRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteLotByTranIds);
-        }
-
-        // Xoa du lieu Inv Accounting neu co (Danh cho Nhap kho)
-        if (ObjectUtils.isNotEmpty(deleteAccByTranIds)) {
-            invAccountingRepo.deleteByCompanyIdAndInvTransactionIdIn(context.getCompanyId(), deleteAccByTranIds);
-        }
-
-        // Cap nhat lai tong so von hoa
-        if (!invHeaderByMap.isEmpty()) {
-            invHeaderRepo.saveAll(invHeaderByMap.values());
-        }
-
-        // Xoa du lieu Transaction
-        invTransactionRepo.deleteByCompanyIdAndIdIn(context.getCompanyId(), ids);
-    }*/
-
-    @Transactional(readOnly = true)
-    public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Set<Long> ids) {
-        return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
-    }
-
-    @Transactional(readOnly = true)
-    public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Long invHeader, Set<Long> ignoreIds) {
-        return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), invHeader, ignoreIds)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
     }
 
     @Transactional(readOnly = true)
@@ -937,11 +254,6 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<InvTransaction> findByState(RequestContext context, String state) {
-        return invTransactionRepo.findByCompanyIdAndState(context.getCompanyId(), state);
-    }
-
-    @Transactional(readOnly = true)
     public Page<InvTransaction> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return invTransactionRepo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
     }
@@ -957,103 +269,17 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
-    public Page<ItemTransactionResponse> getAllByInvHeaderForView(RequestContext context, Long invHeader, String keyword, Integer status, Pageable pageable) {
-        return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, keyword, status, pageable);
-    }
-
-    @Transactional(readOnly = true)
     public Page<InvTransaction> getAllByItemId(RequestContext context, Long itemId, String keyword, Integer status, Pageable pageable) {
         return invTransactionRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId, keyword, status, pageable);
     }
 
-    private void validate(InvTransactionDTO dto) {
-        validateBase(
-                dto.getInvHeaderId(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId()
-        );
-    }
-
-    private void validateConfirm(
-            boolean showError, Map<Long, List<InfoMessageDTO>> infoMessages,
-            InvTransaction entity
-    ) {
-        Long id = entity.getId();
-
-        if (ObjectUtils.isEmpty(entity.getItemId())) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "item",
-                    ValidationCode.inv_header_validate_required_item_id
-            );
+    @Transactional(readOnly = true)
+    public List<ItemTransactionResponse> findByInvoiceNo(RequestContext context, String invoiceNo) {
+        InvHeader invHeader = getInvHeaderService().findByInvoiceNo(context, invoiceNo);
+        if (invHeader.getId() == null) {
+            return Collections.emptyList();
         }
-        if (ObjectUtils.isEmpty(entity.getSiteId())) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "site",
-                    ValidationCode.inv_header_validate_required_site_id
-            );
-        }
-        if (ObjectUtils.isEmpty(entity.getWarehouseId())) {
-            handleInfoMessages(
-                    showError, infoMessages, id, "warehouse",
-                    ValidationCode.inv_header_validate_required_warehouse_id
-            );
-        }
-    }
-
-    private void validate(InvTransaction entity) {
-        if (ObjectUtils.isEmpty(entity.getItemCode())) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
-        }
-        validateBase(
-                entity.getInvHeaderId(),
-                entity.getItemId(),
-                entity.getSiteId(),
-                entity.getWarehouseId()
-        );
-    }
-
-    private void validateBase(Object invHeaderId, Object itemId, Object siteId, Object warehouseId) {
-        if (ObjectUtils.isEmpty(invHeaderId)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_inv_header_id);
-        }
-        if (ObjectUtils.isEmpty(itemId)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_item_id);
-        }
-        if (ObjectUtils.isEmpty(siteId)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_site_id);
-        }
-        if (ObjectUtils.isEmpty(warehouseId)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
-        }
-    }
-
-    private BigDecimal getTotalAmount(List<InvTransaction> invTransactions) {
-        BigDecimal invTotalAmount = BigDecimal.ZERO;
-        for (InvTransaction item : invTransactions) {
-            if (ObjectUtils.isNotEmpty(item.getTotalAmount())) {
-                invTotalAmount = invTotalAmount.add(item.getTotalAmount());
-            }
-        }
-        return invTotalAmount;
-    }
-
-    private static Comparator<LotMaster> getComparatorBy(String pricingMethod) {
-        if (PricingMethod.FEFO.name().equalsIgnoreCase(pricingMethod)) {
-            return Comparator.comparing(
-                    LotMaster::getExpiredDate,
-                    Comparator.nullsLast(Comparator.naturalOrder())
-            );
-        }
-        return (a, b) -> 0; // comparator "noop" - khong thay doi thu tu
-    }
-
-    public String generateCode(RequestContext context, InvHeader entity) {
-        return supportService.generateCode(
-                context,
-                EntityType.inv_transaction,
-                Map.of("INV_HEADER", entity.getCode())
-        );
+        return invTransactionRepo.getByInvHeader(context.getCompanyId(), invHeader.getId()).toList();
     }
 
 }

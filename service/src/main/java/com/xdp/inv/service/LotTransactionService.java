@@ -138,7 +138,7 @@ public class LotTransactionService {
         }
 
         // Thong tin kiem ke
-        InvAudit invAudit = invAuditService.findByIdEntity(context, Long.parseLong(invHeader.getRefCode()));
+        InvAudit invAudit = invAuditService.getByCode(context, invHeader.getRefCode());
 
         Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
@@ -173,8 +173,28 @@ public class LotTransactionService {
         // Lay va xu lu danh sach Item
         Map<Long, Item> itemByMap = itemService.findByIds(context, itemIds).collect(Collectors.toMap(Item::getId, item -> item));
 
-        // Lay va xu lu danh sach Lot
-        Map<Long, LotMaster> lotByMap = lotService.findByIds(context, -1L, lotIds).collect(Collectors.toMap(LotMaster::getId, lot -> lot));
+        // Lay & xu ly danh sach Lot
+        List<LotMaster> lotMasters = lotService.findByIds(context, -1L, lotIds).toList();
+
+        Map<Long, LotMaster> lotByMap = lotMasters.stream()
+                .collect(Collectors.toMap(
+                        LotMaster::getId,
+                        Function.identity()
+                ));
+
+        // Lay locationIds tu lot + locationId hien tai
+        Set<Long> locationIds = lotMasters.stream()
+                .map(LotMaster::getLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        // Query warehouse
+        Map<Long, Warehouse> warehouseByMap = warehouseService
+                .findByIds(context, locationIds)
+                .collect(Collectors.toMap(
+                        Warehouse::getId,
+                        Function.identity()
+                ));
 
         DTOs.forEach(dto -> {
             dto.setNew(true);
@@ -190,12 +210,25 @@ public class LotTransactionService {
             dto.setQuantity(dto.getDifferentQuantity().doubleValue());
 
             ValidateUtils.checkExists(itemByMap, dto.getItemId(), ValidationCode.item_not_found_or_inactive);
-            ValidateUtils.checkExists(lotByMap, dto.getLotId(), ValidationCode.lot_not_found);
 
             // Lay lai thong tin Unit
-            LotMaster lotMaster = lotByMap.getOrDefault(dto.getLotId(), new LotMaster());
+            LotMaster lotMaster = lotByMap.get(dto.getLotId());
+            if (ObjectUtils.isEmpty(lotMaster)) {
+                throw new BusinessException(ValidationCode.lot_not_found);
+            }
+
             dto.setUnit(Optional.ofNullable(dto.getUnit()).orElse(lotMaster.getUnit()));
             dto.setUnitCost(Optional.ofNullable(dto.getUnitCost()).orElse(lotMaster.getUnitCost()));
+
+            Long locationId = lotMaster.getLocationId();
+            dto.setLocationId(locationId);
+
+            String locationType = lotMaster.getLocationType();
+            if (ObjectUtils.isEmpty(locationType)) {
+                Warehouse location = warehouseByMap.getOrDefault(locationId, new Warehouse());
+                locationType = location.getType();
+            }
+            dto.setLocationType(locationType);
 
             // Gan cac gia tri mac dinh
             LotTransactionDTO existDTO = existingByMap.get(dto.getId());
@@ -561,7 +594,8 @@ public class LotTransactionService {
             throw new BusinessException(ValidationCode.not_support_state);
         }
 
-        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, invHeader.getId(), refType, request.getIds());
+        Set<Long> headerIds = ObjectUtils.isNotEmpty(invHeader.getId()) ? Set.of(invHeader.getId()) : Set.of(-1L);
+        List<LotTransactionDTO> existDTOs = customRepo.getListBy(context, headerIds, refType, request.getIds());
 
         if (ObjectUtils.isEmpty(existDTOs)) {
             throw new BusinessException(ValidationCode.not_found_data_delete);

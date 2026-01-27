@@ -1,6 +1,5 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
@@ -25,9 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
-import java.util.Map;
 
 @Slf4j
 @RestController
@@ -204,22 +200,6 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.importData(RequestContext.of(cid, uid), request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @PostMapping("/import")
-    @Operation(summary = "Import data from list", description = "Import data from list of DTOs using optimized code generation")
-    public ResponseEntity<?> importFromList(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Param Update") @RequestParam(value = "update", defaultValue = "0") boolean update,
-            @Parameter(description = "Payload Batch") @RequestBody List<InvHeaderBatch> raws
-    ) {
-        try {
-            Map<String, Object> result = invHeaderService.importHeaders(RequestContext.of(cid, uid), update, raws);
-            return ResponseUtils.handlerSuccess(result);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

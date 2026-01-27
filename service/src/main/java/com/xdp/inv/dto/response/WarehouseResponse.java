@@ -16,4 +16,8 @@ public interface WarehouseResponse {
 
     Integer getStatus();
 
+    String getPathCode();
+
+    String getPathName();
+
 }

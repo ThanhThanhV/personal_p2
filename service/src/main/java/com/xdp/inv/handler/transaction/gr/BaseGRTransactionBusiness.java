@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -82,12 +83,12 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
                 record.setLocationType(location.getType());
-                if (ObjectUtils.isEmpty(record.getLocationCode())) {
+                if (ObjectUtils.isEmpty(record.getLocationPath())) {
                     String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                    String locationCode = pathCode.isEmpty()
+                    String locationPath = pathCode.isEmpty()
                             ? location.getCode()
                             : pathCode + "||" + location.getCode();
-                    record.setLocationCode(locationCode);
+                    record.setLocationPath(locationPath);
                 }
             }
         }
@@ -128,7 +129,8 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
-        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
+        BigDecimal totalAmount = Optional.ofNullable(transaction.getTotalAmount()).orElse(BigDecimal.ZERO);
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
     }
 
     protected abstract String generateCode(RequestContext context, InvHeader header);

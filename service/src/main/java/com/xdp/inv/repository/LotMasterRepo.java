@@ -15,6 +15,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +44,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lot.siteId AS siteId,
                 lot.transCode AS transCode,
                 lot.locationId AS locationId,
-                lot.locationCode AS locationCode,
                 lot.locationType AS locationType,
                 lot.type AS type,
                 lot.unitCost AS unitCost
@@ -95,7 +95,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 lot.warehouseId AS warehouseId,
                 lot.expiredDate AS expiredDate,
                 lot.locationId AS locationId,
-                lot.locationCode AS locationCode,
                 lot.locationType AS locationType,
                 lot.quantity AS quantity,
                 lot.available AS available,
@@ -142,7 +141,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         lot.warehouse_id AS warehouseId,
                         lot.expired_date AS expiredDate,
                         lot.location_id AS locationId,
-                        lot.location_code AS locationCode,
                         lot.location_type AS locationType,
                         lot.quantity AS quantity,
                         lot.unit AS unit,
@@ -180,17 +178,38 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
-                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (LOWER(
+                            CONCAT(
+                                COALESCE(lot.item_code, ''),
+                                COALESCE(item.name, '')
+                            )
+                        ) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                      )
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
+                      AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
                       AND (-1 = :status OR lot.status = :status)
-                      AND ( EXISTS (
+                      AND (EXISTS (
                             SELECT 1
-                            FROM {h-schema}involve i
-                            WHERE i.company_id = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entity_id = lot.site_id)
-                            AND i.involve_id = :uid)
+                             FROM {h-schema}involve i
+                             JOIN {h-schema}site s
+                                 ON s.id = i.entity_id
+                             WHERE i.company_id = :cid
+                               AND i.entity = 'Site'
+                               AND i.involve_id = :uid
+                               AND i.entity_id = lot.site_id
+                               AND (
+                                     i.role = 'admin'
+                                     OR (
+                                         i.role = 'member'
+                                         AND (
+                                            (s.permission = 'READ_ONLY') 
+                                            OR (s.permission = 'READ_GROUP')
+                                         )
+                                     )
+                                   )
+                            )
                       )
                     ORDER BY lot.create_date DESC
                     """,
@@ -205,17 +224,38 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
-                      AND (LOWER(lot.item_code) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#')
+                      AND (LOWER(
+                            CONCAT(
+                                COALESCE(lot.item_code, ''),
+                                COALESCE(item.name, '')
+                            )
+                        ) LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                      )
                       AND (CAST(:fromExpired AS timestamp) IS NULL OR lot.expired_date >= :fromExpired)
                       AND (CAST(:toExpired AS timestamp) IS NULL OR lot.expired_date <= :toExpired)
+                      AND (:fromUnitCost IS NULL OR :fromUnitCost = -1 OR lot.unit_cost >= :fromUnitCost)
+                      AND (:toUnitCost IS NULL OR :toUnitCost = -1 OR lot.unit_cost <= :toUnitCost)
                       AND (-1 = :status OR lot.status = :status)
-                      AND ( EXISTS (
+                      AND (EXISTS (
                             SELECT 1
-                            FROM {h-schema}involve i
-                            WHERE i.company_id = :cid
-                            AND i.entity = 'Site'
-                            AND (i.entity_id = lot.site_id)
-                            AND i.involve_id = :uid)
+                             FROM {h-schema}involve i
+                             JOIN {h-schema}site s
+                                 ON s.id = i.entity_id
+                             WHERE i.company_id = :cid
+                               AND i.entity = 'Site'
+                               AND i.involve_id = :uid
+                               AND i.entity_id = lot.site_id
+                               AND (
+                                     i.role = 'admin'
+                                     OR (
+                                         i.role = 'member'
+                                         AND (
+                                            (s.permission = 'READ_ONLY') 
+                                            OR (s.permission = 'READ_GROUP')
+                                         )
+                                     )
+                                   )
+                            )
                       )
                     """,
             nativeQuery = true
@@ -231,6 +271,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("itemId") Long itemId,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
+            @Param("fromUnitCost") BigDecimal fromUnitCost,
+            @Param("toUnitCost") BigDecimal toUnitCost,
             @Param("status") Integer status,
             Pageable pageable
     );
@@ -271,7 +313,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     trans.siteId AS siteId,
                     trans.warehouseId AS warehouseId,
                     trans.locationId AS locationId,
-                    trans.locationCode AS locationCode,
+                    trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.unit AS unit,
@@ -404,7 +446,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -432,7 +474,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -453,7 +495,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -474,7 +516,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -495,7 +537,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -520,7 +562,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
                     lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -537,7 +579,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
                     lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationCode, lot.locationType, lot.quantity, lot.available,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -550,7 +592,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LOWER(
                         CONCAT(
                             COALESCE(lot.code, ''),
-                            COALESCE(lot.locationCode, ''),
                             COALESCE(lot.itemCode, '')
                         )
                     )
@@ -562,7 +603,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 AND (-1 IN :warehouseIds OR lot.warehouseId IN :warehouseIds)
                 AND (-1 IN :itemIds OR lot.itemId IN :itemIds)
                 AND (-1 IN :locationIds OR lot.locationId IN :locationIds)
-                AND ('#' IN :locationCodes OR lot.locationCode IN :locationCodes)
                 AND (lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
@@ -575,7 +615,6 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("itemIds") Set<Long> itemIds,
             @Param("locationIds") Set<Long> locationIds,
-            @Param("locationCodes") Set<String> locationCodes,
             @Param("status") Integer status,
             Pageable pageable
     );

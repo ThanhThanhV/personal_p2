@@ -8,6 +8,8 @@ public interface ItemAuditDetail {
 
     Long getAuditId();
 
+    String getAuditCode();
+
     Long getItemId();
 
     String getItemName();

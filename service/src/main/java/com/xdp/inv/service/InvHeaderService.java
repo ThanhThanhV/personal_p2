@@ -43,7 +43,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
@@ -402,44 +401,9 @@ public class InvHeaderService {
         // repo.save(entity);
     }
 
-    protected Stream<InvHeader> getHeaderByCodes(RequestContext context, Set<String> codes) {
-        return repo.getByCodes(context.getCompanyId(), codes);
-    }
-
     @Transactional
     public ImportResult importData(RequestContext context, ImportRequest request) {
         return getImportHandlerFactory().importData(context, request);
-    }
-
-    @Transactional
-    public Map<String, Object> importHeaders(RequestContext context, boolean update, List<InvHeaderBatch> headers) {
-        Map<String, Object> errors = new ConcurrentHashMap<>();
-        Map<Long, Object> error = valid(context, headers);
-        if (error != null && !error.isEmpty()) {
-            errors.put("errors", error);
-            return errors;
-        }
-        List<InvTransaction> itemTransactions = new ArrayList<>();
-        List<InvHeader> invHeaders = new ArrayList<>();
-        Map<String, InvHeaderBatch> codeMapping = headers.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(InvHeaderBatch::getCode, item -> item));
-        if (update) {
-            List<InvHeader> exits = new ArrayList<>();
-            getHeaderByCodes(context, codeMapping.keySet()).forEach(item -> {
-                InvHeaderBatch invHeaderBatch = codeMapping.get(item.getCode());
-                item.update(context, invHeaderBatch.toDTO());
-                exits.add(item);
-                headers.remove(invHeaderBatch);
-            });
-            repo.saveAll(exits);
-        }
-        headers.forEach(header -> {
-            InvHeader invHeader = build(context, header.toDTO());
-            invHeaders.add(invHeader);
-            itemTransactions.addAll(getItemTransactionService().createBatch(context, invHeader, update, header.getGoods()));
-        });
-        repo.saveAll(invHeaders);
-        getItemTransactionService().saveAll(itemTransactions);
-        return null;
     }
 
     public InvHeader build(RequestContext context, InvHeaderDTO dto) {
@@ -526,23 +490,6 @@ public class InvHeaderService {
             }
         }
     }
-
-    public Map<Long, Object> valid(RequestContext context, List<InvHeaderBatch> headers) {
-        Map<Long, Object> error = new ConcurrentHashMap<>();
-        headers.forEach(header -> {
-            InvHeaderDTO dto = header.toDTO();
-            Map<String, Object> headerError = validate(context, dto);
-            if (headerError != null && !headerError.isEmpty()) {
-                error.put(dto.getId(), headerError);
-            }
-            Map<Long, Object> transError = getItemTransactionService().validBatch(context, header.getGoods());
-            if (transError != null && !transError.isEmpty()) {
-                error.putAll(transError);
-            }
-        });
-        return error;
-    }
-
 
     public Map<String, Object> validate(RequestContext context, InvHeaderDTO dto) {
         Map<String, Object> errors = new ConcurrentHashMap<>();
@@ -695,8 +642,8 @@ public class InvHeaderService {
 
                     return qty.multiply(unitCost);
                 })
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2, RoundingMode.HALF_UP);
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        // .setScale(2, RoundingMode.HALF_UP);
     }
 
     public String generateCode(RequestContext context, InvHeaderDTO dto) {
@@ -713,6 +660,16 @@ public class InvHeaderService {
                 ApplicationConstants.EntityType.inv_header,
                 "document_no"
         );
+    }
+
+    @Transactional(readOnly = true)
+    public InvHeader findByInvoiceNo(RequestContext context, String invoiceNo) {
+        List<InvHeader> invHeaders =
+                repo.findByCompanyIdAndInvoiceNoAndStatus(context.getCompanyId(), invoiceNo, ApplicationConstants.STATUS_ACTIVE).orElse(new ArrayList<>());
+        if (invHeaders.isEmpty()) {
+            return new InvHeader();
+        }
+        return invHeaders.getFirst();
     }
 
 }

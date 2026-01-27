@@ -8,6 +8,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.EmployeeSharedService;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -15,6 +16,7 @@ import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.storage.share.dto.*;
 import com.xdp.storage.share.external.AttachmentShareApi;
 import com.xdp.storage.share.external.AttachmentShareV2Api;
+import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -48,6 +50,9 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     @Autowired
     protected AttachmentShareV2Api attachmentShareV2Api;
+
+    @Autowired
+    protected EmployeeSharedService employeeSharedService;
 
     @Override
     public ExportResult process(RequestContext context, ExportRequest request) {
@@ -84,6 +89,15 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             // Bind Business Header
             bindInfoBusinessHeader(context, fillHeader, header, response);
 
+            // Bind Business Site
+            bindInfoBusinessSite(fillHeader, getSiteId(header), response);
+
+            // Bind Business TransDate
+            bindInfoBusinessTransDate(fillHeader, getTransDate(header), response);
+
+            // Bind Business DocumentDate
+            bindInfoBusinessDocumentDate(fillHeader, getDocumentDate(header), response);
+
             // Bind Business Workflow
             bindInfoBusinessWorkflow(context, fillHeader, getProcessInstanceId(header));
 
@@ -103,7 +117,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             }
             fillHeader.put("transactions", fillTransactions);
 
-            // log.info("---> Data Export Header: {}, Payload: {}", header.getCode(), JsonObject.mapFrom(fillHeader));
+            log.info("---> Data Export Header: {}, Payload: {}", header.getCode(), JsonObject.mapFrom(fillHeader));
 
             // Clone File
             AttachmentActionResponse attachmentActionResponse = cloneAttachment(context, attachmentResponse, header.getId());
@@ -260,6 +274,9 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
                         if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
                             idCollector.addRefCode(transaction.getRefCode());
                         }
+                        if (ObjectUtils.isNotEmpty(transaction.getRefId())) {
+                            idCollector.addRefId(transaction.getRefId());
+                        }
 
                         collectAllId(idCollector, transaction);
                     }
@@ -317,6 +334,14 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
                 throw new BusinessException(e.getMessage());
             }
 
+            // Lay du lieu cong ty
+            try {
+                Map<Long, Map<String, Object>> companyInfo = referenceLoader.userService.getCompanies(context.getCompanyId(), Set.of(context.getCompanyId()));
+                response.setCompanyMap(companyInfo);
+            } catch (Exception e) {
+                throw new BusinessException(e.getMessage());
+            }
+
             return response;
         } catch (CompletionException e) {
             throw new BusinessException("---> Failed to load reference data: ", e.getCause());
@@ -330,6 +355,10 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     protected abstract Long getHeaderId(H header);
 
     protected abstract Long getSiteId(H header);
+
+    protected abstract Date getTransDate(H header);
+
+    protected abstract Date getDocumentDate(H header);
 
     protected abstract Long getProcessInstanceId(H header);
 
@@ -352,9 +381,42 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
         // Trang thai
         data.put("statusName", ApplicationConstants.CommonStatus.toText(header.getStatus()));
+
+        // Cong ty
+        Map<String, Object> company = safeGetMap(response.getCompanyMap(), header.getCompanyId());
+        data.put("companyId", header.getCompanyId());
+        data.put("companyName", MapUtils.getString(company, "name", StringUtils.EMPTY));
+
+        // Thong tin nhan vien
+        Map<String, Object> employeeInfo = employeeSharedService.getEmployeeInfo(context.getCompanyId(), header.getCreateBy());
+        data.put("createByOrgName", MapUtils.getString(employeeInfo, "orgName", StringUtils.EMPTY));
     }
 
     protected abstract void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, H header, ExportResponse<H> response);
+
+    protected void bindInfoBusinessSite(Map<String, Object> data, Long siteId, ExportResponse<H> response) {
+        // Lay du lieu Site
+        SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), siteId, SiteDTO::new);
+        data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
+        data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
+        data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);
+    }
+
+    protected void bindInfoBusinessTransDate(Map<String, Object> data, Date transDate, ExportResponse<H> response) {
+        // Ngay nhan hang du kien
+        data.put("transDate", safeFormatDate(transDate));
+        data.put("transDateDay", DateUtils.getDay(transDate));
+        data.put("transDateMonth", DateUtils.getMonth(transDate));
+        data.put("transDateYear", DateUtils.getYear(transDate));
+    }
+
+    protected void bindInfoBusinessDocumentDate(Map<String, Object> data, Date documentDate, ExportResponse<H> response) {
+        // Ngay chung tu
+        data.put("documentDate", safeFormatDate(documentDate));
+        data.put("documentDateDay", DateUtils.getDay(documentDate));
+        data.put("documentDateMonth", DateUtils.getMonth(documentDate));
+        data.put("documentDateYear", DateUtils.getYear(documentDate));
+    }
 
     @SuppressWarnings("unchecked")
     protected void bindInfoBusinessWorkflow(
@@ -491,25 +553,34 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected void bindInfoTransaction(RequestContext context, Map<String, Object> data, H header, T transaction, ExportResponse<H> response) {
         // Lay du lieu hang hoa
-        ItemDTO itemDTO = response.getItemDTOMap().getOrDefault(transaction.getItemId(), new ItemDTO());
-        data.put("itemCode", itemDTO.getCode());
-        data.put("itemName", itemDTO.getName());
+        ItemDTO itemDTO = safeGet(response.getItemDTOMap(), transaction.getItemId(), ItemDTO::new);
+        data.put("itemCode", itemDTO != null ? itemDTO.getCode() : null);
+        data.put("itemName", itemDTO != null ? itemDTO.getName() : null);
 
         // Lay du lieu Kho
         if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().getOrDefault(transaction.getWarehouseId(), new WarehouseDTO());
-            data.put("warehouseCode", warehouseDTO.getCode());
-            data.put("warehouseName", warehouseDTO.getName());
+            WarehouseDTO warehouseDTO = safeGet(response.getWarehouseDTOMap(), transaction.getWarehouseId(), WarehouseDTO::new);
+            data.put("warehouseCode", warehouseDTO != null ? warehouseDTO.getCode() : null);
+            data.put("warehouseName", warehouseDTO != null ? warehouseDTO.getName() : null);
         }
 
         // Lay du lieu Site
         if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-            SiteDTO siteDTO = response.getSiteDTOMap().getOrDefault(transaction.getSiteId(), new SiteDTO());
-            data.put("siteCode", siteDTO.getCode());
-            data.put("siteName", siteDTO.getName());
+            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transaction.getSiteId(), SiteDTO::new);
+            data.put("siteCode", siteDTO != null ? siteDTO.getCode() : null);
+            data.put("siteName", siteDTO != null ? siteDTO.getName() : null);
+            data.put("siteAddress", siteDTO != null ? siteDTO.getAddress() : null);
         }
 
+        // Lay du lieu hang hoa
+        UnitInfo unitInfo = safeGet(response.getUnitInfoMap(), transaction.getUnit(), UnitInfo::new);
+        data.put("unitCode", unitInfo != null ? unitInfo.getCode() : null);
+        data.put("unitName", unitInfo != null ? unitInfo.getName() : null);
+
+        // Tham chieu
         data.put("refHeaderCode", ObjectUtils.isNotEmpty(transaction.getRefHeaderCode()) ? transaction.getRefHeaderCode() : StringUtils.EMPTY);
+
+        // So luong
         data.put("quantity", ObjectUtils.isNotEmpty(transaction.getQuantity()) ? transaction.getQuantity() : StringUtils.EMPTY);
     }
 

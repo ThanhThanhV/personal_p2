@@ -56,7 +56,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.siteId AS siteId,
                     trans.warehouseId AS warehouseId,
                     trans.locationId AS locationId,
-                    trans.locationCode AS locationCode,
+                    trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
@@ -88,7 +88,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                     trans.siteId AS siteId,
                     trans.warehouseId AS warehouseId,
                     trans.locationId AS locationId,
-                    trans.locationCode AS locationCode,
+                    trans.locationPath AS locationPath,
                     trans.quantity AS quantity,
                     trans.totalAmount AS totalAmount,
                     trans.unitCost AS unitCost,
@@ -124,7 +124,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.site_id AS siteId,
                 trans.warehouse_id AS warehouseId,
                 trans.location_id AS locationId,
-                trans.location_code AS locationCode,
+                trans.location_path AS locationPath,
                 trans.location_type AS locationType,
                 trans.lot_id AS lotId,
                 lm.code AS lotCode,
@@ -230,7 +230,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.site_id,
                 trans.warehouse_id,
                 trans.location_id,
-                trans.location_code,
+                trans.location_path,
                 trans.location_type,
                 trans.lot_id,
                 lm.id,
@@ -294,7 +294,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.site_id AS siteId,
                 trans.warehouse_id AS warehouseId,
                 trans.location_id AS locationId,
-                trans.location_code AS locationCode,
+                trans.location_path AS locationPath,
                 trans.location_type AS locationType,
                 trans.lot_id AS lotId,
                 lm.code AS lotCode,
@@ -400,7 +400,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.site_id,
                 trans.warehouse_id,
                 trans.location_id,
-                trans.location_code,
+                trans.location_path,
                 trans.location_type,
                 trans.lot_id,
                 lm.id,
@@ -453,35 +453,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate, 
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationId, trans.locationCode, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, trans.description, header.status,
-                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
-                trans.updateBy, trans.version, trans.status
-            )
-            FROM InvTransaction trans
-                INNER JOIN Item it ON it.id = trans.itemId
-                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
-            WHERE trans.companyId = :cid
-              AND trans.invHeaderId = :invHeaderId
-              AND (-1 IN (:ignoreIds) OR trans.id NOT IN (:ignoreIds))
-            ORDER BY trans.createDate DESC
-            """)
-    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
-            @Param("cid") Long cid,
-            @Param("invHeaderId") Long invHeaderId,
-            @Param("ignoreIds") Set<Long> ignoreIds
-    );
-
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
-                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate, 
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationId, trans.locationCode, trans.locationType, trans.quantity,
+                trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
@@ -505,9 +479,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate, 
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationId, trans.locationCode, trans.locationType, trans.quantity,
+                trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
@@ -529,9 +503,9 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate, 
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
                 trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationId, trans.locationCode, trans.locationType, trans.quantity,
+                trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
                 trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
@@ -551,45 +525,6 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("invHeaderId") Long invHeaderId,
             @Param("stock") Boolean stock
     );
-
-    @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
-                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
-                trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
-                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate, 
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
-                trans.locationId, trans.locationCode, trans.locationType, trans.quantity,
-                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
-                trans.state, trans.description, header.status,
-                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
-                trans.updateBy, trans.version, trans.status
-            )
-            FROM InvTransaction trans
-                JOIN InvHeader header ON header.id = trans.invHeaderId
-                INNER JOIN Item it ON it.id = trans.itemId
-            WHERE trans.companyId = :cid
-              AND (trans.id IN :ids)
-            ORDER BY trans.createDate DESC
-            """)
-    Stream<InvTransactionDTO> getInvTransactionDTOsBy(
-            @Param("cid") Long cid,
-            @Param("ids") Set<Long> ids
-    );
-
-    @Query("""
-            SELECT it
-            FROM InvTransaction it
-            WHERE it.companyId = :companyId
-              AND (it.invHeaderId = :invHeaderId)
-              AND (-1 IN :ignoreIds OR it.id NOT IN :ignoreIds)
-            """)
-    Stream<InvTransaction> getInvTransactionBy(
-            @Param("companyId") Long companyId,
-            @Param("invHeaderId") Long invHeaderId,
-            @Param("ignoreIds") Set<Long> ignoreIds
-    );
-
-    void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     /**
      * Find transactions by warehouse for statistics
@@ -655,7 +590,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.inv.dto.response.WarehouseTransactionStatsDTO(
                     t.id, t.code, t.refId, t.refCode, t.invHeaderId, t.itemId, t.itemCode, t.siteId, t.warehouseId,
-                    t.locationId, t.locationCode, t.locationType, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
+                    t.locationId, t.locationPath, t.locationType, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
                     h.transCode, h.type, h.transDate,
                     t.createDate, t.status, t.companyId, t.createBy, t.updateBy
                 )
@@ -682,7 +617,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     @Query("""
                 SELECT NEW com.xdp.inv.dto.response.WarehouseTransactionStatsDTO(
                     t.id, t.code, t.refId, t.refCode, t.invHeaderId, t.itemId, t.itemCode, t.siteId, t.warehouseId,
-                    t.locationId, t.locationCode, t.locationType, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
+                    t.locationId, t.locationPath, t.locationType, t.quantity, t.unit, t.unitCost, t.totalAmount, t.state, h.period, h.transaction,
                     h.transCode, h.type, h.transDate,
                     t.createDate, t.status, t.companyId, t.createBy, t.updateBy
                 )
@@ -729,32 +664,5 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("period") String period);
-
-    @Query("""
-            SELECT COALESCE(SUM(t.totalAmount), 0)
-            FROM InvTransaction t
-            WHERE t.companyId = :cid
-              AND t.invHeaderId = :invHeaderId
-              AND (-1 = :ignoreId OR t.id <> :ignoreId)
-            """)
-    Double sumTotalAmount(@Param("cid") Long companyId,
-                          @Param("invHeaderId") Long invHeaderId,
-                          @Param("ignoreId") Long ignoreId);
-
-    @Query("""
-                SELECT it.refCode, COALESCE(SUM(it.quantity), 0)
-                FROM InvTransaction it
-                JOIN InvHeader ih ON ih.id = it.invHeaderId
-                WHERE it.companyId = :companyId
-                  AND (it.refCode IN :refCodes)
-                  AND (ih.id <> :ignoreHeaderId)
-                  AND (it.status NOT IN (0, 3, 4))
-                GROUP BY it.refCode
-            """)
-    List<Object[]> sumQuantityByRefCodes(
-            @Param("companyId") Long companyId,
-            @Param("refCodes") Set<String> refCodes,
-            @Param("ignoreHeaderId") Long ignoreHeaderId
-    );
 
 }

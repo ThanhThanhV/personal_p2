@@ -154,7 +154,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
 
         // Cong lai so tien
-        refResponse.setTotalAmount(refResponse.getTotalAmount().add(transaction.getTotalAmount()));
+        BigDecimal totalAmount = Optional.ofNullable(transaction.getTotalAmount()).orElse(BigDecimal.ZERO);
+        refResponse.setTotalAmount(refResponse.getTotalAmount().add(totalAmount));
     }
 
     public static void calculateAmounts(
@@ -230,18 +231,18 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
                     .divide(totalAvailable, 10, RoundingMode.HALF_UP);
 
             BigDecimal unitCostAfterAdjust =
-                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)))
-                            .setScale(2, RoundingMode.HALF_UP);
+                    lotUnitCost.add(costPerUnit.multiply(BigDecimal.valueOf(adjustFactor)));
+
             transaction.setUnitCost(unitCostAfterAdjust.doubleValue());
         } else {
             adjustDiffAmount = newUnitCost.multiply(BigDecimal.valueOf(newQuantity)).abs();
         }
 
         // Tong gia tri
-        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalAmount = valueAdjustQuantity.add(adjustDiffAmount);
 
         // Gan vao transaction
-        transaction.setAdjustDiffAmount(adjustDiffAmount.setScale(2, RoundingMode.HALF_UP));
+        transaction.setAdjustDiffAmount(adjustDiffAmount);
         transaction.setTotalAmount(totalAmount);
     }
 

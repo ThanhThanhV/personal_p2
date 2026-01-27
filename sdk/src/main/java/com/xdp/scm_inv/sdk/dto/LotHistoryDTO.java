@@ -14,6 +14,7 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 
 @Setter
@@ -40,9 +41,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String warehouseName;
 
     Long locationId;
-    String locationCode;
     String locationType;
-    String locationName;
 
     // Ngay giao dich
     @Temporal(TemporalType.TIMESTAMP)
@@ -107,7 +106,6 @@ public class LotHistoryDTO extends XDPBaseDTO {
         historyDTO.setSiteId(lotMasterDTO.getSiteId());
         historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
         historyDTO.setLocationId(lotMasterDTO.getLocationId());
-        historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
         historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());
@@ -124,7 +122,7 @@ public class LotHistoryDTO extends XDPBaseDTO {
                 ApplicationConstants.TransactionType.GI.name()
                         .equalsIgnoreCase(invHeaderDTO.getTransaction());
 
-        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost);
+        double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost).doubleValue();
         historyDTO.setUnitCost(unitCost);
 
         historyDTO.setQuantity(quantity);
@@ -142,23 +140,30 @@ public class LotHistoryDTO extends XDPBaseDTO {
         return historyDTO;
     }
 
-    private static double resolveUnitCost(
+    private static BigDecimal resolveUnitCost(
             LotMasterDTO lotMasterDTO,
             boolean ignoreUnitCost
     ) {
         if (ObjectUtils.isNotEmpty(lotMasterDTO.getUnitCost())) {
-            return lotMasterDTO.getUnitCost();
+            return BigDecimal.valueOf(lotMasterDTO.getUnitCost());
         }
 
-        double unitCost = CommonUtils.round(
+        BigDecimal totalAmount =
                 Optional.ofNullable(lotMasterDTO.getTotalAmount())
-                        .map(BigDecimal::doubleValue)
-                        .orElse(0D)
-                        / Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
+                        .orElse(BigDecimal.ZERO);
+
+        BigDecimal available =
+                BigDecimal.valueOf(
+                        Math.max(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D), 1D)
+                );
+
+        BigDecimal unitCost = totalAmount.divide(
+                available,
+                MathContext.DECIMAL128
         );
 
         if (!ignoreUnitCost) {
-            lotMasterDTO.setUnitCost(unitCost);
+            lotMasterDTO.setUnitCost(unitCost.doubleValue());
         }
 
         return unitCost;

@@ -8,7 +8,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import io.hypersistence.utils.hibernate.type.array.ListArrayType;
 import jakarta.persistence.*;
@@ -19,6 +18,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.hibernate.annotations.Type;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.*;
 
 @Entity
@@ -62,8 +62,6 @@ public class LotHistory extends PersistableEntity<Long> {
     Long warehouseId;
 
     Long locationId;
-
-    String locationCode;
 
     String locationType;
 
@@ -524,7 +522,6 @@ public class LotHistory extends PersistableEntity<Long> {
                 .siteId(lotMaster.getSiteId())
                 .warehouseId(lotMaster.getWarehouseId())
                 .locationId(lotMaster.getLocationId())
-                .locationCode(lotMaster.getLocationCode())
                 .locationType(lotMaster.getLocationType())
                 .parentId(lotMaster.getId())
                 .parentType(LotMaster.class.getSimpleName())
@@ -549,14 +546,18 @@ public class LotHistory extends PersistableEntity<Long> {
                 .build();
 
         if (ObjectUtils.isEmpty(lotMaster.getUnitCost())) {
-            double unitCost = CommonUtils.round(
+            BigDecimal unitCost =
                     Optional.ofNullable(lotMaster.getTotalAmount())
-                            .map(BigDecimal::doubleValue)
-                            .orElse(0D)
-                            / Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
-            );
-            lotMaster.setUnitCost(unitCost);
-            history.setUnitCost(unitCost);
+                            .orElse(BigDecimal.ZERO)
+                            .divide(
+                                    BigDecimal.valueOf(
+                                            Optional.ofNullable(lotMaster.getQuantity()).orElse(1D)
+                                    ),
+                                    MathContext.DECIMAL128
+                            );
+
+            lotMaster.setUnitCost(unitCost.doubleValue());
+            history.setUnitCost(unitCost.doubleValue());
         }
 
         // Quantity: Neu giam thi doi dau
