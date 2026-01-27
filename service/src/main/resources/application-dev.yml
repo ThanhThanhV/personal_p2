@@ -241,17 +241,17 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
-    scm-po:
-      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
-      key: ${API_KEY}
-      URL: ${ROUTE_CONTEXT}/scm-po
-      cache:
-        expires: 5
-        expiresAfter: write
     scm-inv:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/scm-inv
+      cache:
+        expires: 5
+        expiresAfter: write
+    scm-po:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-po
       cache:
         expires: 5
         expiresAfter: write
