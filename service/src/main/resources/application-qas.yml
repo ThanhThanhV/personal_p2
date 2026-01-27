@@ -150,7 +150,7 @@ nspace:
     topic-sync:
       inventory:
         po: 'scm-inv-service-sync-po'
-        so: 'scm-inv-service-sync-so'
+        so: 'scm-inv-service-sync-so-test'
         gl: 'scm-inv-service-sync-gl'
         invoice: 'scm-inv-service-sync-invoice'
 
@@ -241,6 +241,13 @@ nspace:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
       key: ${API_KEY}
       URL: ${ROUTE_CONTEXT}/v2/bpc
+      cache:
+        expires: 5
+        expiresAfter: write
+    scm-inv:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-inv
       cache:
         expires: 5
         expiresAfter: write

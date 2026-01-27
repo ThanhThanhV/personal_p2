@@ -7,6 +7,7 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -83,7 +84,7 @@ public class InvAuditDetailCustomRepo {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> InvAuditDetailCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
         }catch (Exception ex){

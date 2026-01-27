@@ -395,7 +395,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_delete", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> {}.deleteByTransactionIds() ---> Error: {}", getName(), messageDetail);
             throw new BusinessException("1997", messageDetail, e);
         }

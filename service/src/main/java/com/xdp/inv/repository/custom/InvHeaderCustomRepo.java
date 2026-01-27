@@ -91,7 +91,7 @@ public class InvHeaderCustomRepo {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> InvHeaderCustomRepo.processSave() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
         }
@@ -125,7 +125,7 @@ public class InvHeaderCustomRepo {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> InvHeaderCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
         }
@@ -298,7 +298,7 @@ public class InvHeaderCustomRepo {
         String message = Optional.ofNullable(e.getNextException())
                 .map(SQLException::getMessage)
                 .orElse(e.getMessage());
-        String messageDetail = MessageContext.getMessage("common.data.error.when_save", new Object[]{message});
+        String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
         log.error("---> {} ---> Error: {}", source, messageDetail);
         throw new BusinessException("1997", messageDetail, e.getMessage());
     }
