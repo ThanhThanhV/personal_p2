@@ -204,7 +204,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                      OR (
                                          i.role = 'member'
                                          AND (
-                                            (s.permission = 'READ_ONLY') 
+                                            (s.permission = 'READ_ONLY' AND (lot.create_by = :uid OR lot.create_by = 'system'))
                                             OR (s.permission = 'READ_GROUP')
                                          )
                                      )
@@ -250,7 +250,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                      OR (
                                          i.role = 'member'
                                          AND (
-                                            (s.permission = 'READ_ONLY') 
+                                            (s.permission = 'READ_ONLY' AND (lot.create_by = :uid OR lot.create_by = 'system'))
                                             OR (s.permission = 'READ_GROUP')
                                          )
                                      )
