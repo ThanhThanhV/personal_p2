@@ -224,6 +224,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
+        this.setNew(false);
     }
 
 }

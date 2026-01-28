@@ -116,6 +116,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
+                log.info("---> BaseGRTransactionHandler.persistAll() ---> InvTransactionDTO Size: {}", invTransactionDTOs.size());
                 invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
@@ -124,7 +125,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
             connection.commit();
         } catch (Exception e) {
-            log.error("---> {}.persistAll() ---> Catch: {}", GRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
+            log.error("---> {}.persistAll() ---> Catch: {}", BaseGRTransactionHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             // Luu InvHeader
