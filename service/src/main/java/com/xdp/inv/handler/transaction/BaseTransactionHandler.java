@@ -183,7 +183,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             IdCollector idCollector,
             Set<Long> deleteIds
     ) {
-        log.info("loadReferences | recordIds={}, deleteIds={}", idCollector.getRecordIds(), deleteIds);
+        log.info("---> BaseTransactionHandler.loadReferences() | recordIds={}, deleteIds={}", idCollector.getRecordIds(), deleteIds);
 
         try {
             Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
@@ -214,7 +214,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             Map<Long, WarehouseDTO> warehouseMap = warehouseF.join();
             Map<Long, InvTransactionDTO> invTransactionMap = invTransactionF.join();
 
-            log.info("loadReferences result | item={}, warehouse={}, invTransaction={}",
+            log.info("---> BaseTransactionHandler.loadReferences() ---> Result | item={}, warehouse={}, invTransaction={}",
                     itemMap.size(), warehouseMap.size(), invTransactionMap.size());
 
             RefTransactionResponse response = new RefTransactionResponse();
