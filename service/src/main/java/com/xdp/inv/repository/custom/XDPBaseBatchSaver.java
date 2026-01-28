@@ -54,7 +54,7 @@ public class XDPBaseBatchSaver {
         List<T> updates = new ArrayList<>();
 
         for (T record : records) {
-            log.info("---> {} ---> Record: {}", label, JsonObject.mapFrom(record).toString());
+            // log.info("---> {} ---> Record: {}", label, JsonObject.mapFrom(record).toString());
             if (isNewPredicate.test(record)) {
                 inserts.add(record);
             } else {
