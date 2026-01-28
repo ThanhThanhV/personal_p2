@@ -423,7 +423,7 @@ public class ApplicationConstants extends Constants {
         raw_material("raw_material"), // Nguyen vat lieu
         semi_finished("semi_finished"), // Ban thanh pham
         finished_goods("finished_goods"), // Thanh pham
-        tools_equipment("tools_equipment"); // Cong cu dung cu
+        tools_equipment("tools_equipment"); // Cong cu, dung cu
 
         private final String value;
 

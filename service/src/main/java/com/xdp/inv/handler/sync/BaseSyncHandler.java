@@ -26,6 +26,7 @@ import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
@@ -105,6 +106,11 @@ public abstract class BaseSyncHandler implements SyncHandler {
     }
 
     protected void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
+        String uid = header.getCreateBy();
+        if (ObjectUtils.isNotEmpty(uid)) {
+            context.setRequester(uid);
+        }
+
         header.setId(SnowflakeId.getInstance().nextId());
         header.setCode(isKeepCode ? header.getCode() : generateCode(context, header));
         header.setDocumentNo(generateDocumentNo(context));
@@ -114,9 +120,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setVersion(0L);
         header.setApplication(ApplicationConstants.Application.scm_po_service.getValue());
         header.setCreateDate(context.getRequestTime());
-        header.setCreateBy(header.getCreateBy());
+        header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
-        header.setUpdateBy(header.getCreateBy());
+        header.setUpdateBy(uid);
         header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
     }
 
