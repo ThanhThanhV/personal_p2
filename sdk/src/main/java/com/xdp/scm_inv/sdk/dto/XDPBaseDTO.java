@@ -58,6 +58,7 @@ public class XDPBaseDTO {
         this.updateBy = updateBy;
         this.version = version;
         this.status = status;
+        this.isNew = false;
     }
 
 }
