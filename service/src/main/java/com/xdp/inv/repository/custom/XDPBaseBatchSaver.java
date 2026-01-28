@@ -80,7 +80,9 @@ public class XDPBaseBatchSaver {
                     psInsert.executeBatch();
                 }
             }
-            psInsert.executeBatch();
+            if (insertCount > 0) {
+                psInsert.executeBatch();
+            }
 
             // ================= UPDATE =================
             int updateCount = 0;
@@ -93,10 +95,12 @@ public class XDPBaseBatchSaver {
                     psUpdate.executeBatch();
                 }
             }
-            psUpdate.executeBatch();
+            if (updateCount > 0) {
+                psUpdate.executeBatch();
+            }
 
             log.info(
-                    "---> {}.processSaveAll() ---> insert: {}, update: {}",
+                    "---> {}.processSaveAll() ---> Insert: {}, Update: {}",
                     label, insertCount, updateCount
             );
 
