@@ -25,7 +25,7 @@ import java.util.Optional;
 public class InvTransactionCustomRepo extends AbstractSqlProvider {
 
     public String getName() {
-        return LotHistoryCustomRepo.class.getSimpleName();
+        return InvTransactionCustomRepo.class.getSimpleName();
     }
 
     @Override
