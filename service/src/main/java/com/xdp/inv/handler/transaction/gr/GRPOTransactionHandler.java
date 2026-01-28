@@ -1,12 +1,12 @@
 package com.xdp.inv.handler.transaction.gr;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
@@ -59,30 +59,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
             if (ObjectUtils.isNotEmpty(refCode)) {
                 refCodes.add(refCode);
             }
-
-            // ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(transactionDTO.getItemId(), new ItemDTO());
-
-            // Quy doi so luong
-            /*Double baseQuantity = convertAndValidateQuantity(transactionDTO, itemDTO, showError, infoMessages);
-            if (baseQuantity != null && ObjectUtils.isNotEmpty(refCode)) {
-                refResponse.getUpdateQuantityOtherMap().merge(refCode, baseQuantity, Double::sum);
-            }*/
         });
-
-        // Du lieu o noi khac neu la GI
-        /*invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), refCodes, invHeader.getId())
-                .forEach(transactionDTO -> {
-                    String refCode = transactionDTO.getRefCode();
-                    Long itemId = transactionDTO.getItemId();
-
-                    ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
-
-                    // Quy doi so luong
-                    Double baseQuantity = convertAndValidateQuantity(transactionDTO, itemDTO, showError, infoMessages);
-                    if (baseQuantity != null && ObjectUtils.isNotEmpty(refCode)) {
-                        refResponse.getUpdateQuantityOtherMap().merge(refCode, baseQuantity, Double::sum);
-                    }
-                });*/
 
         List<GrTransactionDTO> grTransactions = sharedGrTransactionAPI.getByCodes(context, refCodes);
 
@@ -101,25 +78,13 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
                         .refId(dto.getId())
                         .build();
                 refResponse.getBaseTransactionDTOMap().put(code, baseDT0);
-
-                /*ItemBaseDTO itemBaseDTO = ItemBaseDTO.builder()
-                        .itemId(dto.getItemId())
-                        .unit(dto.getUnit())
-                        .quantity(dto.getQuantity())
-                        .build();
-                refResponse.getItemBaseDTOMap().put(code, itemBaseDTO);*/
             }
         }
     }
 
     @Override
     protected void postPersist(RequestContext context, Connection connection, RefTransactionResponse refResponse) throws Exception {
-        /*if (ObjectUtils.isNotEmpty(response.getUpdateOtherByMap())) {
-            Map<String, Double> convertedMap = UnitConverter.convertToBaseQuantity(
-                    refResponse.getUpdateOtherByMap(), refResponse.getItemBaseDTOMap(), refResponse.getItemDTOMap()
-            );
-            sharedGrTransactionAPI.updateQuantityInv(context.getCompanyId(), context.getRequester(), convertedMap);
-        }*/
+
     }
 
     @Override

@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -109,8 +108,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-
-    boolean update = false;
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
@@ -226,7 +223,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-        this.setUpdate(true);
         this.setNew(false);
     }
 
