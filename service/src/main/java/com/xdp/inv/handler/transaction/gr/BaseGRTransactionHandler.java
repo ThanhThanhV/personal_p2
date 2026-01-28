@@ -1,16 +1,15 @@
 package com.xdp.inv.handler.transaction.gr;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -99,10 +98,12 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             connection = DataSourceUtils.getConnection(dataSource);
             connection.setAutoCommit(false);
 
+            // Xoa du lieu Giao dich
             if (ObjectUtils.isNotEmpty(deleteIds)) {
                 invTransactionCustomRepo.deleteByIds(connection, context, deleteIds);
             }
 
+            // Xoa du lieu Tai khoan
             refResponse.getDeleteTransactionIds().addAll(deleteIds);
             if (ObjectUtils.isNotEmpty(refResponse.getDeleteTransactionIds())) {
                 invAccountingCustomRepo.deleteByTransactionIds(connection, context, refResponse.getDeleteTransactionIds());
@@ -115,18 +116,8 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        InvTransactionDTO.class.getSimpleName(),
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
-                        connection,
-                        context
-                );
+                invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
-
-            // Tinh tong
-//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);
