@@ -134,9 +134,9 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setTransDate(header.getTransDate());
 
         transaction.setCreateDate(context.getRequestTime());
-        transaction.setCreateBy(context.getRequester());
+        transaction.setCreateBy(header.getCreateBy());
         transaction.setModifiedDate(context.getRequestTime());
-        transaction.setUpdateBy(context.getRequester());
+        transaction.setUpdateBy(header.getUpdateBy());
         transaction.setNew(true);
         transaction.setVersion(0L);
 

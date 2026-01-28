@@ -13,11 +13,9 @@ import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
@@ -233,6 +231,9 @@ public class InvTransactionService {
 
     @Transactional(readOnly = true)
     public Map<Long, InvTransactionDTO> getMapDTOByIds(RequestContext context, Set<Long> ids, Set<Long> ignoreIds) {
+        ignoreIds = ObjectUtils.isNotEmpty(ignoreIds) ? ignoreIds : Set.of(-1L);
+
+        log.info("---> InvTransactionService.getMapDTOByIds() | cid=({}), recordIds=({}), deleteIds=({})", context.getCompanyId(), ids, ignoreIds);
         return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids, ignoreIds)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));

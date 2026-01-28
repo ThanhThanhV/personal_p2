@@ -76,32 +76,6 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
         outputDTO.setRefId(baseDTO.getRefId());
         outputDTO.setRefCode(baseDTO.getRefCode());
         outputDTO.setRefHeaderCode(baseDTO.getRefHeaderCode());
-
-        // String grUnit = baseDTO.getUnit();
-        // double grQuantity = baseDTO.getQuantity();
-        // Long grItemId = baseDTO.getItemId();
-
-        // ItemDTO grItemDTO = refResponse.getItemDTOMap().get(grItemId);
-        // double baseGrQuantity = BaseTransactionHandler.convertToBaseQuantity(grItemDTO, grUnit, grQuantity);
-
-        // ItemDTO oldItemDTO = refResponse.getItemDTOMap().get(oldItemId);
-        // double baseOldQuantity = BaseTransactionHandler.convertToBaseQuantity(oldItemDTO, oldUnit, oldQuantity);
-
-        // double baseNewQuantity = BaseTransactionHandler.convertToBaseQuantity(itemDTO, inputDTO.getUnit(), inputDTO.getQuantity());
-
-        // Xu ly Update Quantity cho Lenh nhap kho GR
-        /*ValidateUtils.validateAndUpdateQuantity(
-                showError,
-                infoMessages,
-                inputDTO.getCheckId(),
-                refCode,
-                baseNewQuantity,
-                baseOldQuantity,
-                baseGrQuantity,
-                refResponse.getUpdateQuantityOtherMap(),
-                refResponse.getUpdateOtherByMap(),
-                ApplicationConstants.ValidationCode.transaction_validate_check_value_gr_quantity_exceed
-        );*/
     }
 
     @Override

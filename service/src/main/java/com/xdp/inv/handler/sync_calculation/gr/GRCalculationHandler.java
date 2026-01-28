@@ -11,7 +11,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.GenCodeType;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -162,8 +162,8 @@ public class GRCalculationHandler
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
 
-            String lotCode = generateCode(context, Map.of("ITEM", tranDTO.getItemCode()));
-            LotMasterDTO lotMasterDTO = LotMasterDTO.build(tranDTO, lotCode);
+            String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
+            LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
 
             // Thong tin hang hoa
             ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
