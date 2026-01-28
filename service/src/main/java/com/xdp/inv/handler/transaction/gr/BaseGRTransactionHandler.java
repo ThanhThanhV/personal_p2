@@ -116,6 +116,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
             // Xu ly luu Inv Transaction
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
+                log.info("---> BaseGRTransactionHandler.persistAll() ---> InvTransactionDTO Size: {}", invTransactionDTOs.size());
                 invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
