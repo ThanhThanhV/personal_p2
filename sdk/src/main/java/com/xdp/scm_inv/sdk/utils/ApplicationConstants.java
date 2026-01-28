@@ -341,7 +341,6 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum WarehouseType {
-
         WAREHOUSE("warehouse", "zone"),
         ZONE("zone", "rack"),
         RACK("rack", "cell"),
@@ -536,6 +535,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum GenCodeType {
+        ITEM("ITEM"),
         TRANSTYPE("TRANSTYPE"),
         INV_HEADER("INV_HEADER"),
         AUIDT_HEADER("AUDIT_HEADER");

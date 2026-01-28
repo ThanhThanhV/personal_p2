@@ -227,33 +227,32 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .build();
     }
 
-    public static LotMasterDTO build(InvTransactionDTO dto, String lotCode) {
-        Date expiredDate = DateUtils.addDays(dto.getTransDate(), dto.getShelfLife());
+    public static LotMasterDTO build(InvHeaderDTO headerDTO, InvTransactionDTO transactionDTO, String lotCode) {
+        Date expiredDate = DateUtils.addDays(headerDTO.getTransDate(), transactionDTO.getShelfLife());
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .invHeaderId(dto.getInvHeaderId())
-                .invTransactionId(dto.getId())
+                .invHeaderId(headerDTO.getId())
+                .invTransactionId(transactionDTO.getId())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .index(0L)
                 .code(lotCode)
-                .transCode(dto.getTransCode())
-                .type(dto.getType())
-                .invTransactionId(dto.getId())
-                .itemCode(dto.getItemCode())
-                .itemId(dto.getItemId())
-                .receiverDate(dto.getTransDate())
-                .siteId(dto.getSiteId())
-                .warehouseId(dto.getWarehouseId())
+                .transCode(headerDTO.getTransCode())
+                //.type(dto.getType())
+                .itemCode(transactionDTO.getItemCode())
+                .itemId(transactionDTO.getItemId())
+                .receiverDate(headerDTO.getTransDate())
+                .siteId(transactionDTO.getSiteId())
+                .warehouseId(transactionDTO.getWarehouseId())
                 .expiredDate(expiredDate)
-                .locationId(dto.getLocationId())
-                .locationType(dto.getLocationType())
-                .quantity(dto.getQuantity())
-                .available(dto.getQuantity()) // Ban dau available = quantity
-                .unit(dto.getUnit())
-                .unitCost(dto.getUnitCost())
-                .totalAmount(dto.getTotalAmount())
-                .createBy(dto.getCreateBy())
-                .updateBy(dto.getUpdateBy())
+                .locationId(transactionDTO.getLocationId())
+                .locationType(transactionDTO.getLocationType())
+                .quantity(transactionDTO.getQuantity())
+                .available(transactionDTO.getQuantity()) // Ban dau available = quantity
+                .unit(transactionDTO.getUnit())
+                .unitCost(transactionDTO.getUnitCost())
+                .totalAmount(transactionDTO.getTotalAmount())
+                .createBy(transactionDTO.getCreateBy())
+                .updateBy(transactionDTO.getUpdateBy())
                 .isNew(true)
                 .build();
     }
