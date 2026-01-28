@@ -70,11 +70,14 @@ public class SiteService {
     public Site create(RequestContext context, SiteDTO dto) {
         validate(dto);
         checkExists(context, dto);
-        // Send event notification
+
         Site site = Site.of(context, dto);
         Site saveSite = repo.save(site);
-        sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
+        // Luu du lieu Thanh vien tham gia
         involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
+        // Send event notification
+        sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
+
         return saveSite;
     }
 
@@ -84,9 +87,11 @@ public class SiteService {
         validate(request);
         site.update(context, request);
         Site updatedSite = repo.save(site);
+        // Luu du lieu Thanh vien tham gia
+        involveService.updateInvolves(context, Site.class.getSimpleName(), request);
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
-        involveService.updateInvolves(context, Site.class.getSimpleName(), request);
+
         return updatedSite;
     }
 

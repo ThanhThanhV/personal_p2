@@ -88,7 +88,8 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum AccountType {
-        DEBIT(1), CREDIT(2);
+        DEBIT(1),
+        CREDIT(2);
 
         private final Integer value;
 
@@ -268,8 +269,8 @@ public class ApplicationConstants extends Constants {
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
         GI_RET("GI-RET"),
-        GI_DO("SO-02"),
-        GI_DO_RET("SO-03");
+        SI("SI"), // Xuat kho ban hang
+        SR("SR"); // Nhap hang ban tra lai
 
         private final String value;
 
@@ -692,14 +693,15 @@ public class ApplicationConstants extends Constants {
         not_found_application("1212", "common.validate.not_found.application", "common.validate.not_found.application"),
         not_found_config_generate_code("1213", "common.validate.not_found.config.generate_code", "common.validate.not_found.config.generate_code"),
         not_found_data_save("1214", "common.validate.not_found.data.save", "common.validate.not_found.data.save"),
-        not_found_data_delete("1215", "common.validate.not_found.data.delete", "common.validate.not_found.data.delete"),
-        not_found_data_parent("1216", "common.validate.not_found.data.parent", "common.validate.not_found.data.parent"),
-        not_found_data_transaction_type("1217", "common.validate.not_found.data.transaction_type", "common.validate.not_found.data.transaction_type"),
-        not_found_template("1218", "common.validate.not_found.template", "common.validate.not_found.template"),
-        not_found_file("1219", "common.validate.not_found.file", "common.validate.not_found.file"),
-        not_found_file_clone("1220", "common.validate.not_found.file_clone", "common.validate.not_found.file_clone"),
-        not_found_file_fill("1221", "common.validate.not_found.file_fill", "common.validate.not_found.file_fill"),
-        not_found_file_format("1222", "common.validate.not_found.file_format", "common.validate.not_found.file_format"),
+        not_found_data_save_with("1215", "common.validate.not_found.data.save_with", "common.validate.not_found.data.save_with"),
+        not_found_data_delete("1216", "common.validate.not_found.data.delete", "common.validate.not_found.data.delete"),
+        not_found_data_parent("1217", "common.validate.not_found.data.parent", "common.validate.not_found.data.parent"),
+        not_found_data_transaction_type("1218", "common.validate.not_found.data.transaction_type", "common.validate.not_found.data.transaction_type"),
+        not_found_template("1219", "common.validate.not_found.template", "common.validate.not_found.template"),
+        not_found_file("1220", "common.validate.not_found.file", "common.validate.not_found.file"),
+        not_found_file_clone("1221", "common.validate.not_found.file_clone", "common.validate.not_found.file_clone"),
+        not_found_file_fill("1222", "common.validate.not_found.file_fill", "common.validate.not_found.file_fill"),
+        not_found_file_format("1223", "common.validate.not_found.file_format", "common.validate.not_found.file_format"),
         // Not Support
         not_support_status("1301", "common.validate.not_support.status", "common.validate.not_support.status"),
         not_support_state("1302", "common.validate.not_support.state", "common.validate.not_support.state"),

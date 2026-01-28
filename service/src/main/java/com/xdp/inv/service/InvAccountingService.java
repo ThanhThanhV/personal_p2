@@ -213,7 +213,7 @@ public class InvAccountingService {
         transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
 
         // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
-        int refType = isCredit ? 2 : 1;
+        int refType = isCredit ? AccountType.CREDIT.getValue() : AccountType.DEBIT.getValue();
 
         String accountId = transCoaDTO.getItems()
                 .stream()
@@ -281,9 +281,9 @@ public class InvAccountingService {
         transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
 
         // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
-        int refType = isCredit ? 2 : 1;
+        int refType = isCredit ? AccountType.CREDIT.getValue() : AccountType.DEBIT.getValue();
 
-        String accountId = refType == 2 ? transactionDTO.getCredit() : transactionDTO.getDebit();
+        String accountId = refType == AccountType.CREDIT.getValue() ? transactionDTO.getCredit() : transactionDTO.getDebit();
 
         // Lay danh sach tai khoan
         List<AccountRefDTO> accountRefDTOs = transCoaDTO.getItems()

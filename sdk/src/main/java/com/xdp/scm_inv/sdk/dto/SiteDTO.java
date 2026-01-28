@@ -36,8 +36,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     private Map<String, List<String>> involves;
 
-    @Builder.Default
-    private String permission = ApplicationConstants.Permission.READ_ONLY.name();
+    private String permission;
 
     @Builder.Default
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
