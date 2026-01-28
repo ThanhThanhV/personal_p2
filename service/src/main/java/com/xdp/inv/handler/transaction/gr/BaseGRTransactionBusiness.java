@@ -93,8 +93,6 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             }
         }
 
-        log.info("--- Transaction ID: {}", id);
-
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
