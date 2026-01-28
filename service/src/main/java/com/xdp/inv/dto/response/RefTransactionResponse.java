@@ -1,10 +1,10 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
-import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.erp.CheckPeriodDTO;
+import com.xdp.scm_inv.sdk.dto.erp.PeriodDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -50,9 +50,6 @@ public class RefTransactionResponse {
 
     @Builder.Default
     Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
-
-    @Builder.Default
-    Map<Long, InvTransactionDTO> processInvTransactionDTOMap = new ConcurrentHashMap<>();
 
     @Builder.Default
     Map<Long, LotTransactionDTO> lotTransactionDTOMap = new ConcurrentHashMap<>();

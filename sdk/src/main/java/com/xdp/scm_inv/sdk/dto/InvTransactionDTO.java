@@ -110,7 +110,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
-    boolean isNew;
+    boolean update = false;
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
@@ -226,7 +226,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         // Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
-        this.setNew(false);
+        this.setUpdate(true);
     }
 
 }
