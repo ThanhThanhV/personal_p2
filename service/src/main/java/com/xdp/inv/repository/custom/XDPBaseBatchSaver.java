@@ -4,6 +4,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -53,6 +54,7 @@ public class XDPBaseBatchSaver {
         List<T> updates = new ArrayList<>();
 
         for (T record : records) {
+            log.info("---> {} ---> Record: {}", label, JsonObject.mapFrom(record).toString());
             if (isNewPredicate.test(record)) {
                 inserts.add(record);
             } else {
