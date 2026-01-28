@@ -416,6 +416,35 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ItemType {
+        item("item"), // Hang hoa
+        asset("asset"), // Tai san
+        service("service"), // Dich vu / Chi phi
+        raw_material("raw_material"), // Nguyen vat lieu
+        semi_finished("semi_finished"), // Ban thanh pham
+        finished_goods("finished_goods"), // Thanh pham
+        tools_equipment("tools_equipment"); // Cong cu dung cu
+
+        private final String value;
+
+        ItemType(String value) {
+            this.value = value;
+        }
+
+        public static ItemType fromValue(String value) {
+            if (StringUtils.isBlank(value)) {
+                return null;
+            }
+            for (ItemType itemType : ItemType.values()) {
+                if (itemType.getValue().equalsIgnoreCase(value)) {
+                    return itemType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Item Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum EntityType {
         inv_header("inv_header"), // Phieu nhap kho
         inv_transaction("inv_transaction"), // Giao dich kho

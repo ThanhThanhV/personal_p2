@@ -18,6 +18,7 @@ import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -61,6 +62,12 @@ public class CategoryService {
         }
         if (StringUtils.isEmpty(request.getCode())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_code_required);
+        }
+
+        // Lay itemType
+        ApplicationConstants.ItemType itemType = ApplicationConstants.ItemType.fromValue(request.getItemType());
+        if (ObjectUtils.isNotEmpty(itemType)) {
+            request.setItemType(itemType.getValue());
         }
     }
 
