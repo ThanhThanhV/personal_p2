@@ -88,7 +88,8 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum AccountType {
-        DEBIT(1), CREDIT(2);
+        DEBIT(1),
+        CREDIT(2);
 
         private final Integer value;
 
@@ -268,8 +269,8 @@ public class ApplicationConstants extends Constants {
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
         GI_RET("GI-RET"),
-        GI_DO("SO-02"),
-        GI_DO_RET("SO-03");
+        SI("SI"), // Xuat kho ban hang
+        SR("SR"); // Nhap hang ban tra lai
 
         private final String value;
 

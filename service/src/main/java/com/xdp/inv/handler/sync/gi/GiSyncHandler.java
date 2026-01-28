@@ -32,9 +32,9 @@ public class GiSyncHandler extends BaseSyncHandler {
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
-        // GI_RET xuat tra hang ben PO
-        // GI_DO xuat ban hang ben SO
-        return List.of(TransactionType.GI_RET, TransactionType.GI_DO);
+        // GI_RET: Lenh xuat tra hang ben PO
+        // SI: Xuat kho ban hang ben SO - ODOO
+        return List.of(TransactionType.GI_RET, TransactionType.SI);
     }
 
     @Override
@@ -96,7 +96,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
             case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case GI_DO -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+            case SI -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
             default -> Collections.emptyList();
         };
 

@@ -27,9 +27,9 @@ public class GrSyncHandler extends BaseSyncHandler {
 
     @Override
     public List<ApplicationConstants.TransactionType> getTypes() {
-        // GR_PO nhap hang ben PO
-        // GI_DO_RET tra lai hang nhap kho cua don ban hang
-        return List.of(TransactionType.GR_PO, TransactionType.GI_DO_RET);
+        // GR_PO: Lenh nhap hang ben PO
+        // SR: Nhap hang ban tra lai ben SO - ODOO
+        return List.of(TransactionType.GR_PO, TransactionType.SR);
     }
 
     @Override
