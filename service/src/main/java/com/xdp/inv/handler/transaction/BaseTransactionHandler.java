@@ -183,7 +183,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             IdCollector idCollector,
             Set<Long> deleteIds
     ) {
-        log.info("---> BaseTransactionHandler.loadReferences() | recordIds={}, deleteIds={}", idCollector.getRecordIds(), deleteIds);
+        log.info(
+                "---> BaseTransactionHandler.loadReferences() | recordIds(size={}), deleteIds(size={}), itemIds(size={}), warehouseIds(size={})",
+                idCollector.getRecordIds() != null ? idCollector.getRecordIds().size() : 0,
+                deleteIds != null ? deleteIds.size() : 0,
+                idCollector.getItemIds() != null ? idCollector.getItemIds().size() : 0,
+                idCollector.getWarehouseIds() != null ? idCollector.getWarehouseIds().size() : 0
+        );
 
         try {
             Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
