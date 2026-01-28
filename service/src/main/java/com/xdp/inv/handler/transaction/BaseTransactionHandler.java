@@ -18,7 +18,6 @@ import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
-import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -28,7 +27,10 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -135,9 +137,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
 
         // 3.1, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
-        enrichReferences(context, invHeader, idCollector, refResponse, records);
-
-        // 3.2, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
         // 4, Goi handler nghiep vu tuong ung
@@ -147,10 +146,6 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         if (ObjectUtils.isNotEmpty(deleteIds)) {
             handler.processDelete(context, invHeader, deleteIds, refResponse, infoMessages);
         }
-
-        refResponse.getInvTransactionDTOMap().forEach((key, value) -> {
-            log.info("---> Transaction Key {}, Value: {}", key, JsonObject.mapFrom(value));
-        });
 
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
         handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
@@ -182,64 +177,58 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         return idCollector;
     }
 
-    // Lay du lieu dung chung trong DB song song
-    protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
-        RefTransactionResponse response = new RefTransactionResponse();
+    protected RefTransactionResponse loadReferences(
+            RequestContext context,
+            InvHeader invHeader,
+            IdCollector idCollector,
+            Set<Long> deleteIds
+    ) {
+        log.info("---> BaseTransactionHandler.loadReferences() | recordIds={}, deleteIds={}", idCollector.getRecordIds(), deleteIds);
 
         try {
-            // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
             Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
+
             CompletableFuture<Map<Long, ItemDTO>> itemF =
-                    CompletableFuture.supplyAsync(() -> itemClient.getMapByIds(context, filterItemIds), IO_POOL)
-                            .exceptionally(e -> {
-                                log.error("---> Error fetching Item: " + e.getMessage());
-                                return new HashMap<>();
-                            });
+                    CompletableFuture.supplyAsync(
+                            () -> itemClient.getMapByIds(context, filterItemIds),
+                            IO_POOL
+                    );
 
             CompletableFuture<Map<Long, WarehouseDTO>> warehouseF =
-                    CompletableFuture.supplyAsync(() -> warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds()), IO_POOL)
-                            .exceptionally(e -> {
-                                log.error("---> Error fetching Warehouse: " + e.getMessage());
-                                return new HashMap<>();
-                            });
+                    CompletableFuture.supplyAsync(
+                            () -> warehouseService.getMapDTOByIds(
+                                    context, idCollector.getWarehouseIds()),
+                            IO_POOL
+                    );
 
             CompletableFuture<Map<Long, InvTransactionDTO>> invTransactionF =
-                    CompletableFuture.supplyAsync(() -> invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds), IO_POOL)
-                            .exceptionally(e -> {
-                                log.error("---> Error fetching Inv Transaction : " + e.getMessage());
-                                return new HashMap<>();
-                            });
+                    CompletableFuture.supplyAsync(
+                            () -> invTransactionService.getMapDTOByIds(
+                                    context, idCollector.getRecordIds(), deleteIds),
+                            IO_POOL
+                    );
 
-            CompletableFuture.allOf(itemF, warehouseF, invTransactionF)
-                    .orTimeout(30, TimeUnit.SECONDS)
-                    .exceptionally(e -> {
-                        log.error("---> Timeout loading reference data: {}", e.getMessage());
-                        return null;
-                    })
-                    .join();
+            CompletableFuture.allOf(itemF, warehouseF, invTransactionF).join();
 
-            response.setItemDTOMap(itemF.join());
-            response.setWarehouseDTOMap(warehouseF.join());
-            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionF.join()));
+            Map<Long, ItemDTO> itemMap = itemF.join();
+            Map<Long, WarehouseDTO> warehouseMap = warehouseF.join();
+            Map<Long, InvTransactionDTO> invTransactionMap = invTransactionF.join();
 
-            // Cau hinh theo Hang hoa hoac Nha may
+            log.info("---> BaseTransactionHandler.loadReferences() ---> Result | item={}, warehouse={}, invTransaction={}",
+                    itemMap.size(), warehouseMap.size(), invTransactionMap.size());
+
+            RefTransactionResponse response = new RefTransactionResponse();
+            response.setItemDTOMap(itemMap);
+            response.setWarehouseDTOMap(warehouseMap);
+            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
             response.setCompany(configService.isCompany(context));
 
             return response;
         } catch (CompletionException e) {
-            throw new BusinessException("---> Failed to load reference data: " + e.getCause().getMessage());
+            Throwable root = e.getCause() != null ? e.getCause() : e;
+            log.error("---> BaseTransactionHandler.loadReferences() ---> FAILED: ", root);
+            throw new BusinessException("Load reference data failed: " + root.getMessage());
         }
-    }
-
-    // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
-    protected void enrichReferences(
-            RequestContext context,
-            InvHeader invHeader,
-            IdCollector idCollector,
-            RefTransactionResponse refResponse,
-            List<H> records
-    ) {
-        // Mac dinh trong, child override khi can
     }
 
     // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
