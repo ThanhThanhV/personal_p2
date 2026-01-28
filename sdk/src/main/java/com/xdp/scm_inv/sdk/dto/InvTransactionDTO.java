@@ -110,6 +110,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
+    boolean isNew;
+
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
