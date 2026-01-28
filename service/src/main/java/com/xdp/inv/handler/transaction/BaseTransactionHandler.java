@@ -192,6 +192,44 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         );
 
         try {
+            // Du lieu Hang hoa
+            Map<Long, ItemDTO> itemMap = itemClient.getMapByIds(context, new HashSet<>(idCollector.getItemIds()));
+
+            // Du lieu Kho
+            Map<Long, WarehouseDTO> warehouseMap = warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds());
+
+            // Du lieu Giao dich
+            Map<Long, InvTransactionDTO> invTransactionMap = invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds);
+
+            RefTransactionResponse response = new RefTransactionResponse();
+            response.setItemDTOMap(itemMap);
+            response.setWarehouseDTOMap(warehouseMap);
+            response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
+            response.setCompany(configService.isCompany(context));
+
+            return response;
+        } catch (CompletionException e) {
+            Throwable root = e.getCause() != null ? e.getCause() : e;
+            log.error("---> BaseTransactionHandler.loadReferences() ---> FAILED: ", root);
+            throw new BusinessException("Load reference data failed: " + root.getMessage());
+        }
+    }
+
+    /*protected RefTransactionResponse loadReferences(
+            RequestContext context,
+            InvHeader invHeader,
+            IdCollector idCollector,
+            Set<Long> deleteIds
+    ) {
+        log.info(
+                "---> BaseTransactionHandler.loadReferences() | recordIds(size={}), deleteIds(size={}), itemIds(size={}), warehouseIds(size={})",
+                idCollector.getRecordIds() != null ? idCollector.getRecordIds().size() : 0,
+                deleteIds != null ? deleteIds.size() : 0,
+                idCollector.getItemIds() != null ? idCollector.getItemIds().size() : 0,
+                idCollector.getWarehouseIds() != null ? idCollector.getWarehouseIds().size() : 0
+        );
+
+        try {
             Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());
 
             CompletableFuture<Map<Long, ItemDTO>> itemF =
@@ -235,7 +273,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             log.error("---> BaseTransactionHandler.loadReferences() ---> FAILED: ", root);
             throw new BusinessException("Load reference data failed: " + root.getMessage());
         }
-    }
+    }*/
 
     // Cho phep handler con override them ref (VD: GI can load itemWarehouse, itemSite...)
     protected void enrichReferences(
