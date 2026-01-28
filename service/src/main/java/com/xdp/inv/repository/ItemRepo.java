@@ -246,7 +246,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                   )
               AND i.status = 1
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
-              AND (ct.item_type IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
+              AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
             ORDER BY i.code DESC
             """,
@@ -263,7 +263,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         )
                         AND i.status = 1
                         AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
-                        AND (ct.item_type IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
+                        AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
