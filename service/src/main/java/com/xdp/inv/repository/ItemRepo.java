@@ -235,8 +235,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         ) AS t(u)
                 )                            AS exchanges
             FROM {h-schema}item i
-            INNER JOIN {h-schema}category c on c.id = i.goods_group_id
-            INNER JOIN {h-schema}category ct on ct.id = i.goods_type_id
+            INNER JOIN {h-schema}category c ON c.id = i.goods_group_id
+            INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE i.company_id = :companyId
               AND (
@@ -245,29 +245,32 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     OR :keyword = '#'
                   )
               AND i.status = 1
-              AND (ct.item_type in :itemTypes or '#' in :itemTypes)
+              AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
+              AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item i
-                    Inner join {h-schema}category c on c.id = i.goods_group_id
-                    Inner join {h-schema}category ct on ct.id = i.goods_type_id
+                    INNER JOIN {h-schema}category c ON c.id = i.goods_group_id
+                    INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
                     WHERE i.company_id = :companyId
-                      AND (
+                        AND (
                             LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
                                 LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#'
-                          )
-                      AND i.status = 1
-                      AND (ct.item_type in :itemTypes or '#' in :itemTypes)
+                        )
+                        AND i.status = 1
+                        AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
+                        AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
                     """,
             nativeQuery = true)
     Page<ItemSuggestResponse> getSuggest(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
             @Param("itemTypes") Set<String> itemTypes,
+            @Param("ignoreItemTypes") Set<String> ignoreItemTypes,
             Pageable pageable
     );
 

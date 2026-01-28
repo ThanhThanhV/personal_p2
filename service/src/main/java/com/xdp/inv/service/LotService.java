@@ -18,6 +18,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.GenCodeType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -144,7 +145,7 @@ public class LotService {
      */
     public String generateCode(RequestContext context, LotMasterRequest request) {
         try {
-            return generateCode(context, Map.of("ITEM", request.getItemCode()));
+            return generateCode(context, Map.of(GenCodeType.ITEM.getValue(), request.getItemCode()));
         } catch (Exception e) {
             throw new BusinessException(ValidationCode.code_generator_not_found);
         }
@@ -152,7 +153,7 @@ public class LotService {
 
     public String generateCode(RequestContext context, LotMaster request) {
         try {
-            return generateCode(context, Map.of("ITEM", request.getItemCode()));
+            return generateCode(context, Map.of(GenCodeType.ITEM.getValue(), request.getItemCode()));
         } catch (Exception e) {
             throw new BusinessException(ValidationCode.code_generator_not_found);
         }

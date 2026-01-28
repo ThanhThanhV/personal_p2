@@ -341,7 +341,6 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum WarehouseType {
-
         WAREHOUSE("warehouse", "zone"),
         ZONE("zone", "rack"),
         RACK("rack", "cell"),
@@ -414,6 +413,35 @@ public class ApplicationConstants extends Constants {
     public enum Permission {
         READ_ONLY,
         READ_GROUP
+    }
+
+    @Getter
+    public enum ItemType {
+        item("item"), // Hang hoa
+        asset("asset"), // Tai san
+        service("service"), // Dich vu / Chi phi
+        raw_material("raw_material"), // Nguyen vat lieu
+        semi_finished("semi_finished"), // Ban thanh pham
+        finished_goods("finished_goods"), // Thanh pham
+        tools_equipment("tools_equipment"); // Cong cu, dung cu
+
+        private final String value;
+
+        ItemType(String value) {
+            this.value = value;
+        }
+
+        public static ItemType fromValue(String value) {
+            if (StringUtils.isBlank(value)) {
+                return null;
+            }
+            for (ItemType itemType : ItemType.values()) {
+                if (itemType.getValue().equalsIgnoreCase(value)) {
+                    return itemType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Item Type cho giá trị: " + value);
+        }
     }
 
     @Getter
@@ -536,6 +564,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum GenCodeType {
+        ITEM("ITEM"),
         TRANSTYPE("TRANSTYPE"),
         INV_HEADER("INV_HEADER"),
         AUIDT_HEADER("AUDIT_HEADER");

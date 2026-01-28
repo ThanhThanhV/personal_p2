@@ -2,7 +2,6 @@ package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.service.ItemService;
@@ -12,6 +11,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.vertx.core.json.JsonObject;
@@ -176,11 +176,12 @@ public class ItemController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Payload Filter") @RequestBody ItemSearch search,
-            @Parameter(description = "Pageable") Pageable pageable) {
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.findSearch(RequestContext.of(cid, uid), search, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 
@@ -188,14 +189,15 @@ public class ItemController {
     @Operation(summary = "Get all items with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getSuggest(
-            @RequestHeader("cid") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody BasicSearch search,
-            Pageable pageable) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
         try {
-            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(companyId, requester), search, pageable));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+            return ResponseUtils.handlerSuccess(itemService.getSuggest(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

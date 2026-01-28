@@ -23,7 +23,6 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.event.SyncCouchDBEvent;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.service.SyncCouchDB;
@@ -368,10 +367,9 @@ public class ItemService {
         return itemRepo.getIdActiveByIds(context.getCompanyId(), ids).collect(Collectors.toMap(ItemSuggestResponse::getId, item -> item));
     }
 
-
     @Transactional(readOnly = true)
-    public Page<ItemSuggestResponse> getSuggestions(RequestContext context, String keyword, Set<String> itemTypes, Pageable pageable) {
-        return itemRepo.getSuggest(context.getCompanyId(), keyword, itemTypes, pageable);
+    public Page<ItemSuggestResponse> getSuggestions(RequestContext context, BasicSearch search, Pageable pageable) {
+        return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), pageable);
     }
 
 
@@ -385,7 +383,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<ItemSuggestResponse> getSuggest(RequestContext context, BasicSearch search, Pageable pageable) {
-        return getSuggestions(context, search.getKeyword(), search.getItemTypes(), pageable);
+        return getSuggestions(context, search, pageable);
     }
 
     @Transactional(readOnly = true)
@@ -928,7 +926,7 @@ public class ItemService {
     }
 
     @Transactional
-    public long syncCouchDB(Long cid){
-        return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid),Item.class.getSimpleName(),100);
+    public long syncCouchDB(Long cid) {
+        return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
     }
 }

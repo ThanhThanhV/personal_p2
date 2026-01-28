@@ -71,7 +71,11 @@ public class BasicSearch {
     )
     Date endDate;
 
-    Set<String> itemTypes;
+    @Builder.Default
+    Set<String> itemTypes = DEFAULT_STRING_SET;
+
+    @Builder.Default
+    Set<String> ignoreItemTypes = DEFAULT_STRING_SET;
 
     @Builder.Default
     Set<String> types = DEFAULT_STRING_SET;
@@ -121,6 +125,14 @@ public class BasicSearch {
 
     public void setTypes(Set<String> types) {
         this.types = ObjectUtils.isEmpty(types) ? DEFAULT_STRING_SET : types;
+    }
+
+    public void setItemTypes(Set<String> itemTypes) {
+        this.itemTypes = ObjectUtils.isEmpty(itemTypes) ? DEFAULT_STRING_SET : itemTypes;
+    }
+
+    public void setIgnoreItemTypes(Set<String> ignoreItemTypes) {
+        this.ignoreItemTypes = ObjectUtils.isEmpty(ignoreItemTypes) ? DEFAULT_STRING_SET : ignoreItemTypes;
     }
 
 }

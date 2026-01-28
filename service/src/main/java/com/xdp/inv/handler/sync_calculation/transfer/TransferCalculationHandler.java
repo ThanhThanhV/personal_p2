@@ -11,6 +11,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.GenCodeType;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
@@ -227,7 +228,7 @@ public class TransferCalculationHandler
             if (ObjectUtils.isEmpty(targetDTO)) {
                 // Tao lo dich
                 targetDTO = MapperUtils.copy(sourceDTO, new LotMasterDTO());
-                String code = generateCode(context, Map.of("ITEM", targetDTO.getItemCode()));
+                String code = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), targetDTO.getItemCode()));
                 targetDTO.setCode(code);
                 targetDTO.setTransCode(header.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
