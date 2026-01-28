@@ -61,4 +61,13 @@ public class XDPBaseDTO {
         this.isNew = false;
     }
 
+    public boolean isNew() {
+        return this.isNew;
+    }
+
+    public void setNew(boolean isNew) {
+        System.out.println("---> isNew: " + isNew);
+        this.isNew = isNew;
+    }
+
 }
