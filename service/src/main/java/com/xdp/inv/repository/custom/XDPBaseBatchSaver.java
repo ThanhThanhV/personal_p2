@@ -10,6 +10,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -37,49 +38,83 @@ public class XDPBaseBatchSaver {
     ) {
         if (ObjectUtils.isEmpty(records)) {
             log.error("---> {}.processSaveAll() ---> not_found_data_save", label);
-            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save_with.getMsg(), label);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.not_found_data_save_with.getMsg(),
+                    label
+            );
         }
 
         int batchSize = sqlProvider.getBatchSize();
-        StringBuilder insertSql = sqlProvider.getInsertSql();
-        StringBuilder updateSql = sqlProvider.getUpdateSql();
+
+        String insertSql = sqlProvider.getInsertSql().toString();
+        String updateSql = sqlProvider.getUpdateSql().toString();
+
+        List<T> inserts = new ArrayList<>();
+        List<T> updates = new ArrayList<>();
+
+        for (T record : records) {
+            if (isNewPredicate.test(record)) {
+                inserts.add(record);
+            } else {
+                updates.add(record);
+            }
+        }
 
         try (
-                PreparedStatement psInsert = connection.prepareStatement(insertSql.toString());
-                PreparedStatement psUpdate = connection.prepareStatement(updateSql.toString())
+                PreparedStatement psInsert = connection.prepareStatement(insertSql);
+                PreparedStatement psUpdate = connection.prepareStatement(updateSql)
         ) {
-            int count = 0;
 
-            for (T record : records) {
-                PreparedStatement ps;
-                if (isNewPredicate.test(record)) {
-                    if (ObjectUtils.isNotEmpty(beforeInsert)) beforeInsert.accept(record);
-                    insertSetter.setValues(psInsert, context, record);
-                    ps = psInsert;
-                } else {
-                    updateSetter.setValues(psUpdate, context, record);
-                    ps = psUpdate;
+            // ================= INSERT =================
+            int insertCount = 0;
+            for (T record : inserts) {
+                if (beforeInsert != null) {
+                    beforeInsert.accept(record);
                 }
 
-                ps.addBatch();
-                count++;
+                insertSetter.setValues(psInsert, context, record);
+                psInsert.addBatch();
+                insertCount++;
 
-                if (count % batchSize == 0) {
-                    ps.executeBatch();
+                if (insertCount % batchSize == 0) {
+                    psInsert.executeBatch();
                 }
             }
-
             psInsert.executeBatch();
+
+            // ================= UPDATE =================
+            int updateCount = 0;
+            for (T record : updates) {
+                updateSetter.setValues(psUpdate, context, record);
+                psUpdate.addBatch();
+                updateCount++;
+
+                if (updateCount % batchSize == 0) {
+                    psUpdate.executeBatch();
+                }
+            }
             psUpdate.executeBatch();
 
-            log.info("---> {}.processSaveAll() ---> Count: {}", label, count);
+            log.info(
+                    "---> {}.processSaveAll() ---> insert: {}, update: {}",
+                    label, insertCount, updateCount
+            );
+
         } catch (SQLException e) {
             String message = Optional.ofNullable(e.getNextException())
                     .map(SQLException::getMessage)
                     .orElse(e.getMessage());
-            String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
-            log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail);
-            throw new BusinessException(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), message);
+
+            String messageDetail = MessageContext.getMessage(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(),
+                    new Object[]{message}
+            );
+
+            log.error("---> {}.processSaveAll() ---> Error: {}", label, messageDetail, e);
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(),
+                    message
+            );
         }
     }
 
