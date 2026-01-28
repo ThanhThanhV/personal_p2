@@ -138,11 +138,6 @@ cache:
   expireAfter: write
 
 nspace:
-  calculate:
-    item-cost:
-      - cid: 0
-        use: SITE # COMPANY
-
   sync-handler:
     topic-sync:
       inventory:
@@ -150,7 +145,6 @@ nspace:
         so: 'scm-inv-service-sync-so-test'
         gl: 'scm-inv-service-sync-gl'
         invoice: 'scm-inv-service-sync-invoice'
-
   error:
     prefix: SCM-INV
   zip-expiry:
