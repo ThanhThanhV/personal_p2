@@ -18,6 +18,7 @@ import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.UnitConverter;
+import io.vertx.core.json.JsonObject;
 import jakarta.annotation.PreDestroy;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
@@ -147,6 +148,10 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             handler.processDelete(context, invHeader, deleteIds, refResponse, infoMessages);
         }
 
+        refResponse.getInvTransactionDTOMap().forEach((key, value) -> {
+            log.info("---> Transaction Key {}, Value: {}", key, JsonObject.mapFrom(value));
+        });
+
         // 6, Xu ly nghiep vu (validate, tinh toan, cap nhap refResponse)
         handler.processBusiness(context, invHeader, request, refResponse, infoMessages);
 
@@ -180,13 +185,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     // Lay du lieu dung chung trong DB song song
     protected RefTransactionResponse loadReferences(RequestContext context, InvHeader invHeader, IdCollector idCollector, Set<Long> deleteIds) {
         RefTransactionResponse response = new RefTransactionResponse();
-        /*try {
-            Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, idCollector.getItemIds());
-            response.setItemDTOMap(itemDTOMap);
-        } catch (Exception e) {
-            log.error("---> Error Load Item: {}", e.getMessage(), e);
-            throw new BusinessException(e.getMessage());
-        }*/
+
         try {
             // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
             Set<Long> filterItemIds = new HashSet<>(idCollector.getItemIds());

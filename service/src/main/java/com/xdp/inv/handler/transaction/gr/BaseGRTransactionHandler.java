@@ -88,10 +88,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
 
     @Override
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
-        // Lay invTransactionDTOs map tu refResponse
-        refResponse.getInvTransactionDTOMap().forEach((key, value) -> {
-            log.info("Value ID: {}, new: {}, update: {}", value.getId(), value.isNew(), value.isUpdate());
-        });
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
 
         Connection connection = null;
