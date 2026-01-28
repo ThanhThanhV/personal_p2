@@ -95,18 +95,23 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
+
+        log.info("--- Transaction 1: {}", JsonObject.mapFrom(transaction));
+
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
 
             transaction = InvTransactionDTO.create(context, record);
+            log.info("--- Transaction 2: {}", JsonObject.mapFrom(transaction));
         } else {
             oldItemId = transaction.getItemId();
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
 
             transaction.update(context, record);
+            log.info("--- Transaction 3: {}", JsonObject.mapFrom(transaction));
         }
         transaction.setCheckId(checkId);
 
@@ -126,7 +131,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                 oldQuantity, oldUnit, oldItemId, infoMessages
         );
 
-        log.info("--- Transaction: {}", JsonObject.mapFrom(transaction));
+        log.info("--- Transaction 4: {}", JsonObject.mapFrom(transaction));
 
         // Thuc hien cap nhap vao DB du lieu thay doi, tao moi
         refResponse.getInvTransactionDTOMap().put(transaction.getId(), transaction);
