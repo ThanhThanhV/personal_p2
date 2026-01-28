@@ -1,9 +1,9 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.request.ItemCostRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -76,17 +76,16 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         );
     }
 
-
     private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
         preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, context.getRequester());
+        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
         preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
         preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, context.getRequester());
+        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getType());

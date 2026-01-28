@@ -406,11 +406,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
         preparedStatement.setObject(1, context.getCompanyId());
-        preparedStatement.setObject(2, context.getRequester());
+        preparedStatement.setObject(2, Optional.ofNullable(dto.getCreateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(3, createdAt, Types.TIMESTAMP);
         preparedStatement.setObject(4, updatedAt, Types.TIMESTAMP);
         preparedStatement.setObject(5, Optional.ofNullable(dto.getStatus()).orElse(ApplicationConstants.STATE_ACTIVE));
-        preparedStatement.setObject(6, context.getRequester());
+        preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getInvHeaderId());
