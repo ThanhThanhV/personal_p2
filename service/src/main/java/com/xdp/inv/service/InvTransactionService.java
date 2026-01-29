@@ -14,11 +14,10 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.AdjustTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.response.InfoResponse;
+import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -35,6 +34,7 @@ import java.math.MathContext;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -267,6 +267,56 @@ public class InvTransactionService {
     @Transactional(readOnly = true)
     public List<ItemTransactionResponse> getInvHeaderByList(RequestContext context, Long invHeader, BasicSearch search) {
         return invTransactionRepo.findByCompanyIdAndInvHeader(context.getCompanyId(), invHeader, search.getKeyword(), search.getStatus()).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvTransactionDTO> getListByRefCode(
+            RequestContext context,
+            BasicSearch search
+    ) {
+        try (Stream<InvTransactionDTO> invStream =
+                     invTransactionRepo.getListByRefCode(context.getCompanyId(), search.getRefCodes(), search.getStatus())) {
+
+            List<InvTransactionDTO> transactions = invStream.toList();
+
+            if (transactions.isEmpty()) {
+                return transactions;
+            }
+
+            Set<Long> transactionIds = transactions.stream()
+                    .map(InvTransactionDTO::getId)
+                    .collect(Collectors.toSet());
+
+            // Du lieu Lot Transaction
+            Map<Long, List<LotTransactionDTO>> lotByTransactionId;
+            try (Stream<LotTransactionDTO> lotStream =
+                         lotTransactionRepo.getLotTransactionBy(context.getCompanyId(), transactionIds)) {
+
+                lotByTransactionId = lotStream
+                        .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId, Collectors.toList()));
+            }
+
+            transactions.forEach(tx -> tx.setLotTransactions(lotByTransactionId.getOrDefault(tx.getId(), Collections.emptyList())));
+
+            return transactions;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<QuantitySummaryDTO> getQuantitySummary(
+            RequestContext context,
+            BasicSearch search
+    ) {
+        try (Stream<QuantitySummaryResponse> stream =
+                     invTransactionRepo.getQuantitySummaryBy(
+                             context.getCompanyId(),
+                             search.getStatus(),
+                             search.getTransaction(),
+                             search.getRefCodes()
+                     )) {
+
+            return stream.map(QuantitySummaryDTO::toDTO).toList();
+        }
     }
 
     @Transactional(readOnly = true)

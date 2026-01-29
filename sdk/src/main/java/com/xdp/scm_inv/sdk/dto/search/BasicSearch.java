@@ -37,6 +37,9 @@ public class BasicSearch {
     Long id = DEFAULT_LONG;
 
     @Builder.Default
+    String transaction = DEFAULT_STRING;
+
+    @Builder.Default
     Set<Long> ids = DEFAULT_LONG_SET;
 
     @Temporal(TemporalType.TIMESTAMP)
@@ -80,6 +83,9 @@ public class BasicSearch {
     @Builder.Default
     Set<String> types = DEFAULT_STRING_SET;
 
+    @Builder.Default
+    Set<String> refCodes = DEFAULT_STRING_SET;
+
     boolean isPermission;
 
     public Set<Long> getIds() {
@@ -119,12 +125,20 @@ public class BasicSearch {
         this.id = ObjectUtils.isEmpty(id) ? DEFAULT_INT : id;
     }
 
+    public void setTransaction(String transaction) {
+        this.transaction = ObjectUtils.isEmpty(transaction) ? DEFAULT_STRING : transaction;
+    }
+
     public void setStatus(Integer status) {
         this.status = ObjectUtils.isEmpty(status) ? DEFAULT_INT : status;
     }
 
     public void setTypes(Set<String> types) {
         this.types = ObjectUtils.isEmpty(types) ? DEFAULT_STRING_SET : types;
+    }
+
+    public void setRefCodes(Set<String> refCodes) {
+        this.refCodes = ObjectUtils.isEmpty(refCodes) ? DEFAULT_STRING_SET : refCodes;
     }
 
     public void setItemTypes(Set<String> itemTypes) {
