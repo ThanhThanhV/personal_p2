@@ -34,6 +34,9 @@ public class BasicSearch {
     Integer status = DEFAULT_INT;
 
     @Builder.Default
+    Long siteId = DEFAULT_LONG;
+
+    @Builder.Default
     Long id = DEFAULT_LONG;
 
     @Builder.Default
@@ -119,6 +122,10 @@ public class BasicSearch {
 
     public void setKeyword(String keyword) {
         this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword;
+    }
+
+    public void setSiteId(Long siteId) {
+        this.siteId = ObjectUtils.isEmpty(siteId) ? DEFAULT_INT : siteId;
     }
 
     public void setId(Long id) {
