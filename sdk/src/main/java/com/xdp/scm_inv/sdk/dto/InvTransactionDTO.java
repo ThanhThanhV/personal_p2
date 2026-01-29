@@ -107,6 +107,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     List<InvAccountingDTO> invAccountingDTOs;
 
     @Builder.Default
+    List<LotTransactionDTO> lotTransactions = new ArrayList<>();
+
+    @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,

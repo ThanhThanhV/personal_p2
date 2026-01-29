@@ -34,7 +34,13 @@ public class BasicSearch {
     Integer status = DEFAULT_INT;
 
     @Builder.Default
+    Long siteId = DEFAULT_LONG;
+
+    @Builder.Default
     Long id = DEFAULT_LONG;
+
+    @Builder.Default
+    String transaction = DEFAULT_STRING;
 
     @Builder.Default
     Set<Long> ids = DEFAULT_LONG_SET;
@@ -80,6 +86,9 @@ public class BasicSearch {
     @Builder.Default
     Set<String> types = DEFAULT_STRING_SET;
 
+    @Builder.Default
+    Set<String> refCodes = DEFAULT_STRING_SET;
+
     boolean isPermission;
 
     public Set<Long> getIds() {
@@ -115,8 +124,16 @@ public class BasicSearch {
         this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword;
     }
 
+    public void setSiteId(Long siteId) {
+        this.siteId = ObjectUtils.isEmpty(siteId) ? DEFAULT_INT : siteId;
+    }
+
     public void setId(Long id) {
         this.id = ObjectUtils.isEmpty(id) ? DEFAULT_INT : id;
+    }
+
+    public void setTransaction(String transaction) {
+        this.transaction = ObjectUtils.isEmpty(transaction) ? DEFAULT_STRING : transaction;
     }
 
     public void setStatus(Integer status) {
@@ -125,6 +142,10 @@ public class BasicSearch {
 
     public void setTypes(Set<String> types) {
         this.types = ObjectUtils.isEmpty(types) ? DEFAULT_STRING_SET : types;
+    }
+
+    public void setRefCodes(Set<String> refCodes) {
+        this.refCodes = ObjectUtils.isEmpty(refCodes) ? DEFAULT_STRING_SET : refCodes;
     }
 
     public void setItemTypes(Set<String> itemTypes) {

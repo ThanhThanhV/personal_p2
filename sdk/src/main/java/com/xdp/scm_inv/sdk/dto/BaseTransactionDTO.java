@@ -5,6 +5,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Setter
 @Getter
@@ -21,6 +23,14 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     Long itemId;
 
+    String itemCode;
+
+    String itemName;
+
+    String itemType;
+
+    String unitBase;
+
     Long warehouseId;
 
     Long siteId;
@@ -28,6 +38,10 @@ public class BaseTransactionDTO extends XDPBaseDTO {
     String unit;
 
     Double quantity;
+
+    Double baseQuantity;
+
+    Double rate;
 
     Long headerId;
 
@@ -41,5 +55,8 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     @Builder.Default
     BigDecimal totalAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    List<InfoExchangeDTO> infoExchanges = new ArrayList<>();
 
 }
