@@ -6,7 +6,10 @@ import com.xdp.inv.model.WarehouseSummary;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemWarehouseHistoryRepo;
 import com.xdp.inv.repository.WarehouseSummaryRepo;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.CompareUtil;
+import com.xdp.scm_inv.sdk.dto.response.WarehouseSummaryResponse;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,10 +19,12 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class WarehouseSummaryService {
+
     private final WarehouseSummaryRepo repo;
     private final ItemWarehouseHistoryRepo itemWarehouseHistoryRepo;
     private final InvHeaderRepo invHeaderRepo;
@@ -27,6 +32,22 @@ public class WarehouseSummaryService {
     private static final String INCREASE = "INCREASE";
     private static final String DECREASE = "DECREASE";
     private static final DateTimeFormatter MONTH_FORMAT = DateTimeFormatter.ofPattern("MM-yyyy");
+
+    @Transactional(readOnly = true)
+    public List<WarehouseSummaryResponse> getWarehouseSummary(
+            RequestContext context,
+            BasicSearch search
+    ) {
+        try (Stream<WarehouseSummaryResponse> stream =
+                     repo.getWarehouseSummaryBySiteAndMonth(
+                             context.getCompanyId(),
+                             search.getSiteId(),
+                             search.getFromDate(),
+                             search.getToDate()
+                     )) {
+            return stream.toList();
+        }
+    }
 
     @Transactional
     public void summaryWarehouse(Long companyId, List<Long> historyIds) {
@@ -67,8 +88,8 @@ public class WarehouseSummaryService {
         List<WarehouseSummary> existing = repo.getByIn(companyId, siteIds, warehouseIds, itemIds, months);
 
         Map<String, WarehouseSummary> summaryIndex = existing.stream().collect(Collectors.toMap(
-                        s -> buildKey(s.getSiteId(), s.getWarehouseId(), s.getItemId(), s.getMonth()),
-                        s -> s));
+                s -> buildKey(s.getSiteId(), s.getWarehouseId(), s.getItemId(), s.getMonth()),
+                s -> s));
 
         List<WarehouseSummary> toSave = new ArrayList<>();
 
@@ -78,7 +99,7 @@ public class WarehouseSummaryService {
                 String keyPrefix = entry.getKey();
 
                 List<ItemWarehouseHistory> historiesOfMonth = entry.getValue().stream().filter(h -> CompareUtil.compare(
-                                        headerMonthMap.get(h.getInvHeaderId()), month)).toList();
+                        headerMonthMap.get(h.getInvHeaderId()), month)).toList();
 
                 WarehouseSummary prevSummary = summaryIndex.get(keyPrefix + "-" + prevMonth);
                 WarehouseSummary summary = summaryIndex.get(keyPrefix + "-" + month);

@@ -1,6 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemTransactionResponse;
+import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.inv.dto.response.WarehouseTransactionStatsDTO;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
@@ -435,6 +436,36 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("status") Integer status
     );
 
+    @Query(value = """
+            SELECT
+                it.ref_header_code                 AS refHeaderCode,
+                it.ref_code                        AS refCode,
+                COALESCE(SUM(it.quantity), 0)      AS quantity,
+                it.unit                            AS unit,
+                lt.unit                            AS baseUnit,
+                COALESCE(SUM(lt.quantity), 0)      AS baseQuantity
+            FROM scm_inv_service.inv_transaction it
+            INNER JOIN scm_inv_service.inv_header ih
+                    ON ih.id = it.inv_header_id
+            LEFT JOIN scm_inv_service.lot_transaction lt
+                   ON lt.inv_transaction_id = it.id
+            WHERE it.company_id = :cid
+              AND ih.status = :status
+              AND ih.transaction = :transaction
+              AND it.ref_code IN (:refCodes)
+            GROUP BY
+                it.ref_header_code,
+                it.ref_code,
+                it.unit,
+                lt.unit
+            """, nativeQuery = true)
+    Stream<QuantitySummaryResponse> getQuantitySummaryBy(
+            @Param("cid") Long cid,
+            @Param("status") Integer status,
+            @Param("transaction") String transaction,
+            @Param("refCodes") Set<String> refCodes
+    );
+
     @Query("SELECT i FROM InvTransaction i" +
             "    WHERE i.companyId = :companyId " +
             "       AND i.itemId = :itemId " +
@@ -524,6 +555,32 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invHeaderId") Long invHeaderId,
             @Param("stock") Boolean stock
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvTransactionDTO(
+                trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
+                trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
+                it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
+                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
+                trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
+                trans.state, trans.description, header.status,
+                trans.companyId, trans.createDate, trans.createBy, trans.modifiedDate,
+                trans.updateBy, trans.version, trans.status
+            )
+            FROM InvTransaction trans
+                INNER JOIN Item it ON it.id = trans.itemId
+                INNER JOIN InvHeader header ON header.id = trans.invHeaderId
+            WHERE trans.companyId = :cid
+              AND (trans.refCode IN :refCodes)
+              AND header.status = :status
+            ORDER BY trans.createDate DESC
+            """)
+    Stream<InvTransactionDTO> getListByRefCode(
+            @Param("cid") Long cid,
+            @Param("refCodes") Set<String> refCodes,
+            @Param("status") Integer status
     );
 
     /**
