@@ -21,7 +21,7 @@ public class WarehouseSummaryController {
     private final WarehouseSummaryService service;
 
     @PostMapping("/info")
-    @ActionMapping(action = Permission.UPDATE)
+    @ActionMapping(action = Permission.VIEW)
     public ResponseEntity<?> getWarehouseSummary(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,

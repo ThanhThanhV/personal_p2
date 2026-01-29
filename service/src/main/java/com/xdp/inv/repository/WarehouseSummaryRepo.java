@@ -37,7 +37,7 @@ public interface WarehouseSummaryRepo extends JpaRepository<WarehouseSummary, Lo
 
     @Query(
             value = """
-                    select
+                    SELECT
                         ws.site_id                              AS siteId,
                         s.code                                  AS siteCode,
                         s.name                                  AS siteName,
@@ -58,11 +58,11 @@ public interface WarehouseSummaryRepo extends JpaRepository<WarehouseSummary, Lo
                     WHERE ws.company_id = :cid
                         AND (-1 = :siteId OR ws.site_id = :siteId)
                         AND (
-                              :fromDate IS NULL
+                              CAST(:fromDate AS DATE) IS NULL
                               OR to_date(ws.month, 'MM-YYYY') >= date_trunc('month', CAST(:fromDate AS DATE))
                             )
                         AND (
-                              :toDate IS NULL
+                              CAST(:toDate AS DATE) IS NULL
                               OR to_date(ws.month, 'MM-YYYY') <= date_trunc('month', CAST(:toDate AS DATE))
                             )
                     GROUP BY
