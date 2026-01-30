@@ -75,6 +75,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             return;
         }
         record.setItemCode(itemDTO.getCode());
+        record.setPricingMethod(itemDTO.getPricingMethod());
 
         boolean ignoreUpdateLot = false;
 
@@ -88,13 +89,13 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (ObjectUtils.isEmpty(transaction)) {
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
-            transaction = InvTransactionDTO.create(context, record);
+            transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {
             String oldKey = buildTransactionKey(transaction);
             String newKey = buildTransactionKey(record);
             ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotId(), record.getLotId()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
 
-            transaction.update(context, record);
+            transaction.update(context, header.getTransaction(), record);
         }
 
         transaction.setRefHeaderCode(record.getRefHeaderCode());
