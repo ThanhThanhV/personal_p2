@@ -78,6 +78,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             return;
         }
         record.setItemCode(itemDTO.getCode());
+        record.setPricingMethod(itemDTO.getPricingMethod());
 
         if (ObjectUtils.isNotEmpty(locationId)) {
             WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
@@ -99,13 +100,13 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
 
-            transaction = InvTransactionDTO.create(context, record);
+            transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {
             oldItemId = transaction.getItemId();
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
 
-            transaction.update(context, record);
+            transaction.update(context, header.getTransaction(), record);
         }
         transaction.setCheckId(checkId);
 

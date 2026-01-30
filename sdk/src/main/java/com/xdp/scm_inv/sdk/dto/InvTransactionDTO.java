@@ -4,16 +4,14 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 
 @Setter
 @Getter
@@ -112,6 +110,30 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
+    public static BigDecimal getTotalAmount(String transaction, InvTransactionDTO dto) {
+        BigDecimal quantity =
+                BigDecimal.valueOf(Optional.ofNullable(dto.getQuantity()).orElse(0.0));
+
+        BigDecimal unitCost =
+                BigDecimal.valueOf(Optional.ofNullable(dto.getUnitCost()).orElse(0.0));
+
+        BigDecimal totalAmount =
+                Optional.ofNullable(dto.getTotalAmount()).orElse(BigDecimal.ZERO);
+
+        // GR + NO_COST + unitCost = 0 → giu nguyen
+        if (ApplicationConstants.TransactionType.GR.getValue().equals(transaction)
+                && ApplicationConstants.PricingMethod.NO_COST.getValue().equals(dto.getPricingMethod())
+                && unitCost.compareTo(BigDecimal.ZERO) == 0) {
+            return totalAmount;
+        }
+
+        if (quantity.compareTo(BigDecimal.ZERO) == 0) {
+            return totalAmount;
+        }
+
+        return quantity.multiply(unitCost);
+    }
+
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
@@ -157,13 +179,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public static InvTransactionDTO create(RequestContext context, InvTransactionDTO dto) {
-        double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
-        double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
-        BigDecimal totalAmount = quantity == 0
-                ? dto.getTotalAmount()
-                : BigDecimal.valueOf(quantity * unitCost);
-
+    public static InvTransactionDTO create(RequestContext context, String transaction, InvTransactionDTO dto) {
         Long id = (ObjectUtils.isNotEmpty(dto.getRefCode()) || ObjectUtils.isEmpty(dto.getId()))
                 ? SnowflakeId.getInstance().nextId()
                 : dto.getId();
@@ -196,7 +212,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())
                 .unitCost(dto.getUnitCost())
-                .totalAmount(totalAmount)
+                .totalAmount(getTotalAmount(transaction, dto))
                 .adjustDiffAmount(dto.getAdjustDiffAmount())
                 .state(dto.getState())
                 .description(dto.getDescription())
@@ -204,7 +220,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .build();
     }
 
-    public void update(RequestContext context, InvTransactionDTO dto) {
+    public void update(RequestContext context, String transaction, InvTransactionDTO dto) {
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
@@ -219,7 +235,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.sobId = dto.getSobId();
         this.unit = dto.getUnit();
         this.unitCost = dto.getUnitCost();
-        this.totalAmount = dto.getTotalAmount();
+        this.totalAmount = getTotalAmount(transaction, dto);
         this.adjustDiffAmount = dto.getAdjustDiffAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();

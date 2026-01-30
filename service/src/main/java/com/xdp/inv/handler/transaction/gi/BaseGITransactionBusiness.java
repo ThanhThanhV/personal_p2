@@ -92,6 +92,8 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         record.setItemCode(itemDTO.getCode());
 
         String pricingMethod = itemDTO.getPricingMethod();
+        record.setPricingMethod(pricingMethod);
+
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
         boolean ignoreUpdateLot = false;
 
@@ -106,7 +108,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             // record.setCode(generateCode(context, header));
             record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
-            transaction = InvTransactionDTO.create(context, record);
+            transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {
             String oldKey = buildGITransactionKey(transaction);
             String newKey = buildGITransactionKey(record);
@@ -115,7 +117,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             oldQuantity = transaction.getQuantity();
             oldUnit = transaction.getUnit();
             oldItemId = transaction.getItemId();
-            transaction.update(context, record);
+            transaction.update(context, header.getTransaction(), record);
         }
 
         transaction.setCheckId(checkId);
