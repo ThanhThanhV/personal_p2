@@ -108,16 +108,30 @@ public class ApplicationConstants extends Constants {
 
     }
 
-    /**
-     * AVERAGE
-     * FIFO: First in first out
-     * LIFO: Last in last out
-     * FEFO: First Expired first out
-     * LOT
-     */
-
+    @Getter
     public enum PricingMethod {
-        AVERAGE, FIFO, LIFO, FEFO, LOT, SC
+        NO_COST("NO_COST"), // Khong tinh gia
+        SC("SC"), // Gia tieu chuan
+        LOT("LOT"), // Dich danh
+        AVERAGE("AVERAGE"), // Trung binh, Binh quan gia quyen
+        FIFO("FIFO"), // Nhap truoc xuat truoc
+        LIFO("LIFO"), // Nhap sau xuat truoc
+        FEFO("FEFO"); // Het han truoc xuat truoc
+
+        private final String value;
+
+        PricingMethod(String value) {
+            this.value = value;
+        }
+
+        public static PricingMethod fromValue(String value) {
+            for (PricingMethod pricingMethod : PricingMethod.values()) {
+                if (pricingMethod.getValue().equals(value)) {
+                    return pricingMethod;
+                }
+            }
+            throw new BusinessException("Không tìm thấy Pricing Method cho giá trị: " + value);
+        }
     }
 
     public enum ReaderType {

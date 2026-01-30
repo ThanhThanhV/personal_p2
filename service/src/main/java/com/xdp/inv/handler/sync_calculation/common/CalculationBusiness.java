@@ -7,7 +7,6 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -157,6 +156,12 @@ public class CalculationBusiness {
                 && ApplicationConstants.PricingMethod.SC.name()
                 .equals(pricingMethodByMap.get(itemKey.toKey()))) {
             itemSiteDTO.setStandardCost(standardCost);
+        }
+
+        // Xu ly phuong thuc khong tinh gia
+        if (isNoCost(pricingMethodByMap, itemKey)) {
+            itemSiteDTO.setStandardCost(0.0);
+            itemSiteDTO.setAverageCost(0.0);
         }
 
         // Gan Last cost neu co
@@ -361,7 +366,13 @@ public class CalculationBusiness {
             itemSiteDTO.setStandardCost(standardCost);
         }
 
-        // Gán Last cost nếu có
+        // Xu ly phuong thuc khong tinh gia
+        if (isNoCost(pricingMethodByMap, itemKey)) {
+            itemSiteDTO.setStandardCost(0.0);
+            itemSiteDTO.setAverageCost(0.0);
+        }
+
+        // Gan Last cost neu cc
         if (ObjectUtils.isNotEmpty(lastCost)) {
             itemSiteDTO.setLastCost(lastCost);
         }
@@ -427,7 +438,6 @@ public class CalculationBusiness {
 
         double quantity = totalAvailableByMap.getOrDefault(key, 0.0);
         double newAvailable = quantity * (increase ? 1 : -1);
-        ;
 
         if (ObjectUtils.isEmpty(itemSiteDTO)) {
             ItemSite itemSite = ItemSite.of(context, itemKey.siteId, itemKey.itemId, itemKey.unit);
@@ -447,6 +457,13 @@ public class CalculationBusiness {
 
         histories.add(historyDTO);
         itemSiteDTOByMap.put(key, itemSiteDTO);
+    }
+
+    public static boolean isNoCost(Map<String, String> pricingMethodByMap, ItemSiteKey itemKey) {
+        return Optional.ofNullable(pricingMethodByMap.get(itemKey.toKey()))
+                .map(ApplicationConstants.PricingMethod::fromValue)
+                .filter(ApplicationConstants.PricingMethod.NO_COST::equals)
+                .isPresent();
     }
 
     /*public static void sortLotMasters(List<LotMasterDTO> lotMasterDTOs, String pricingMethod) {

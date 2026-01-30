@@ -1369,26 +1369,32 @@ public class LotService {
                 : getPriceForNormal(lot, itemSite, method);
     }
 
-    private Double getPriceForNormal(LotMasterDTO lot, ItemSiteDTO itemSite, String method) {
-        return switch (method) {
-            case "AVG", "AVERAGE" -> itemSite.getAverageCost();
-            case "FIFO", "LIFO", "FEFO" -> lot.getUnitCost();
-            case "SC" -> itemSite.getStandardCost();
-            default -> {
-                log.warn("Unknown pricing method: {}", method);
-                yield itemSite.getLastCost();
-            }
+    private Double getPriceForNormal(
+            LotMasterDTO lot,
+            ItemSiteDTO itemSite,
+            String method
+    ) {
+        ApplicationConstants.PricingMethod pricingMethod = ApplicationConstants.PricingMethod.fromValue(method);
+
+        return switch (pricingMethod) {
+            case NO_COST -> 0.0;
+            case SC -> itemSite.getStandardCost();
+            case AVERAGE -> itemSite.getAverageCost();
+            case FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
 
-    private Double getPriceForReturn(LotMasterDTO lot, ItemSiteDTO itemSite, String method) {
-        return switch (method) {
-            case "FIFO", "LIFO", "FEFO", "AVG", "AVERAGE" -> lot.getUnitCost();
-            case "SC" -> itemSite.getStandardCost();
-            default -> {
-                log.warn("Unknown pricing method: {}", method);
-                yield itemSite.getLastCost();
-            }
+    private Double getPriceForReturn(
+            LotMasterDTO lot,
+            ItemSiteDTO itemSite,
+            String method
+    ) {
+        ApplicationConstants.PricingMethod pricingMethod = ApplicationConstants.PricingMethod.fromValue(method);
+
+        return switch (pricingMethod) {
+            case NO_COST -> 0.0;
+            case SC -> itemSite.getStandardCost();
+            case AVERAGE, FIFO, LIFO, FEFO, LOT -> lot.getUnitCost();
         };
     }
 
