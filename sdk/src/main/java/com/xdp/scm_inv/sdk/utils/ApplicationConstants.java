@@ -445,6 +445,15 @@ public class ApplicationConstants extends Constants {
             this.value = value;
         }
 
+        public static boolean isStock(String value) {
+            if (value == null) {
+                return false;
+            }
+            return item.value.equalsIgnoreCase(value)
+                    || semi_finished.value.equalsIgnoreCase(value)
+                    || finished_goods.value.equalsIgnoreCase(value);
+        }
+
         public static ItemType fromValue(String value) {
             if (StringUtils.isBlank(value)) {
                 return null;

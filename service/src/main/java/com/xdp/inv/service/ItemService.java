@@ -701,7 +701,7 @@ public class ItemService {
             Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 BaseCategory category = found.get(request.getGoodsTypeId());
-                boolean stock = "item".equalsIgnoreCase(category.getItemType());
+                boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
                 /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
                         : false;*/
