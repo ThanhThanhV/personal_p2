@@ -770,7 +770,7 @@ public class ItemService {
                 .orElse(false);*/
 
         // Khong phai item → luon false
-        boolean stock = "item".equalsIgnoreCase(category.getItemType());
+        boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
 
         try (Stream<Item> stream =
                      itemRepo.findItemByGoodsTypeId(context.getCompanyId(), category.getId())) {
