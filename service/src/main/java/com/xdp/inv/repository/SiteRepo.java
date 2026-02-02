@@ -49,7 +49,8 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
                     s.companyId AS companyId,
                     s.code      AS code,
                     s.name      AS name,
-                    s.status    AS status
+                    s.status    AS status,
+                    s.config    AS config
             FROM Site s
             WHERE s.companyId = :cid
                 AND (

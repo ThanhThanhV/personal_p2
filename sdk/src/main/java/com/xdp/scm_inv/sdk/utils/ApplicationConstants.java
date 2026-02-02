@@ -376,6 +376,27 @@ public class ApplicationConstants extends Constants {
             return childValue != null && childValue.equalsIgnoreCase(childType);
         }
 
+        public boolean allowType(WarehouseType newType) {
+            WarehouseType current = this;
+            while (current != null) {
+                if (current == newType) {
+                    return true;
+                }
+                current = current.getParent();
+            }
+            return false;
+        }
+
+        public WarehouseType getParent() {
+            for (WarehouseType type : WarehouseType.values()) {
+                if (type.childValue != null &&
+                        type.childValue.equalsIgnoreCase(this.value)) {
+                    return type;
+                }
+            }
+            return null;
+        }
+
         public static WarehouseType fromValue(String value) {
             if (value == null || value.isBlank()) {
                 throw new BusinessException(
@@ -881,6 +902,7 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_type("11100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
         warehouse_validate_invalid_child_type("11101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
+        warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

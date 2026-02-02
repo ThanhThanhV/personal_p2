@@ -35,6 +35,7 @@ public class SiteService {
 
     @Autowired
     private SiteRepo repo;
+
     @Autowired
     private InvolveService involveService;
 
@@ -72,6 +73,10 @@ public class SiteService {
         checkExists(context, dto);
 
         Site site = Site.of(context, dto);
+
+        // Xu ly cau hinh kho
+        normalizeWarehouseConfig(site);
+
         Site saveSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
         involveService.saveAll(Involve.of(context, Site.class.getSimpleName(), site.getId(), dto));
@@ -86,6 +91,10 @@ public class SiteService {
         Site site = findById(context, id);
         validate(request);
         site.update(context, request);
+
+        // Xu ly cau hinh kho
+        normalizeWarehouseConfig(site);
+
         Site updatedSite = repo.save(site);
         // Luu du lieu Thanh vien tham gia
         involveService.updateInvolves(context, Site.class.getSimpleName(), request);
@@ -238,6 +247,42 @@ public class SiteService {
 
         // Put vao cache
         siteClient.putCache(context, List.of(site.get().toDTO()));
+    }
+
+    public static Map<String, Object> normalizeWarehouseConfig(Site site) {
+        Map<String, Object> defaultWarehouseConfig = new HashMap<>();
+        defaultWarehouseConfig.put("maxType", ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+
+        return normalizeConfigField(
+                site,
+                "warehouseConfig",
+                defaultWarehouseConfig
+        );
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> normalizeConfigField(
+            Site site,
+            String field,
+            Map<String, Object> defaultValue
+    ) {
+        if (site.getConfig() == null) {
+            site.setConfig(new HashMap<>());
+        }
+
+        Map<String, Object> config = site.getConfig();
+
+        Map<String, Object> fieldConfig = (Map<String, Object>) config.get(field);
+
+        if (fieldConfig == null) {
+            fieldConfig = new HashMap<>(defaultValue);
+            config.put(field, fieldConfig);
+            return fieldConfig;
+        }
+
+        defaultValue.forEach(fieldConfig::putIfAbsent);
+
+        return fieldConfig;
     }
 
     private void sendSiteEvent(RequestContext context, Site site, String action) {
