@@ -441,6 +441,14 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum AttributeDataType {
+        STRING,
+        NUMBER,
+        BOOLEAN,
+        DATE,
+        ENUM
+    }
+
     public enum AttachmentAction {
         fill, toPdf, topdf
     }
