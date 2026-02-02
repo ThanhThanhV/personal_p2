@@ -11,8 +11,10 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import io.swagger.v3.oas.annotations.Parameter;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Pageable;
@@ -201,12 +203,12 @@ public class LotController {
     @PostMapping("/search")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> search(
-            @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
-            @RequestHeader("uid") String requester,
-            @RequestBody LotSearch search,
-            Pageable pageable) {
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @Valid @RequestBody LotSearch search,
+            @Parameter(description = "Pageable") Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(lotService.search(RequestContext.of(companyId, requester), search, pageable));
+            return ResponseUtils.handlerSuccess(lotService.search(RequestContext.of(cid, uid), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

@@ -114,14 +114,16 @@ public class LotService {
      * Tìm kiếm lots theo warehouse theo paging với các bộ lọc tùy chọn
      */
     @Transactional(readOnly = true)
-    public Page<LotMasterResponse> search(RequestContext context,
-                                          LotSearch lotSearch,
-                                          Pageable pageable) {
+    public Page<LotMasterResponse> search(
+            RequestContext context,
+            LotSearch lotSearch,
+            Pageable pageable
+    ) {
         return lotMasterRepo.search(
                 context.getCompanyId(),
                 context.getRequester(),
-                lotSearch.getSiteId(),
-                lotSearch.getWarehouseId(),
+                lotSearch.getSiteIds(),
+                lotSearch.getWarehouseIds(),
                 lotSearch.getLocationId(),
                 lotSearch.getCode(),
                 lotSearch.getItemCode(),

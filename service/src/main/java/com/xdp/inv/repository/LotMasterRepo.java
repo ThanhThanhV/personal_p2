@@ -173,8 +173,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LEFT JOIN {h-schema}item ON item.id = lot.item_id
                     LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
                     WHERE lot.company_id = :cid
-                      AND (-1 = :siteId OR lot.site_id = :siteId)
-                      AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
@@ -219,8 +219,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     LEFT JOIN {h-schema}item ON item.id = lot.item_id
                     LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
                     WHERE lot.company_id = :cid
-                      AND (-1 = :siteId OR lot.site_id = :siteId)
-                      AND (-1 = :warehouseId OR lot.warehouse_id = :warehouseId)
+                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
+                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
@@ -263,8 +263,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Page<LotMasterResponse> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
-            @Param("siteId") Long siteId,
-            @Param("warehouseId") Long warehouseId,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("locationId") Long locationId,
             @Param("code") String code,
             @Param("itemCode") String itemCode,

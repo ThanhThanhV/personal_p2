@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.dto.search.WarehouseSearch;
+import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
 import com.xdp.inv.utils.MapUtils;
@@ -83,8 +84,26 @@ public class WarehouseService {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
         }
 
-        // Check if site exists
-        siteService.findById(context, dto.getSiteId());
+        // Validate Site
+        validateConfigSite(context, dto.getSiteId(), dto.getType());
+    }
+
+    private void validateConfigSite(RequestContext context, Long siteId, String checkType) {
+        Site site = siteService.findById(context, siteId);
+
+        WarehouseType newType = WarehouseType.fromValue(checkType);
+
+        Map<String, Object> warehouseConfig = SiteService.normalizeWarehouseConfig(site);
+
+        WarehouseType maxType = WarehouseType.fromValue(
+                warehouseConfig.get("maxType").toString()
+        );
+
+        if (!maxType.allowType(newType)) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_exceeding_level
+            );
+        }
     }
 
     /*private void validateParentChild(Warehouse parent, WarehouseDTO child) {

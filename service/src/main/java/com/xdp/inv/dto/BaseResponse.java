@@ -1,5 +1,7 @@
 package com.xdp.inv.dto;
 
+import java.util.Map;
+
 public interface BaseResponse {
 
     Long getId();
@@ -11,5 +13,7 @@ public interface BaseResponse {
     String getName();
 
     Integer getStatus();
+
+    Map<String, Object> getConfig();
 
 }
