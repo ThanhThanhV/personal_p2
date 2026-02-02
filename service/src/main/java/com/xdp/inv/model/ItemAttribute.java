@@ -1,47 +1,115 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.inv.dto.AttributeDTO;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.Constants;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
+import org.hibernate.annotations.Type;
 
-import java.util.Date;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Data
 @SuperBuilder
-@AllArgsConstructor
-@NoArgsConstructor
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @EqualsAndHashCode(callSuper = false)
-@Table(indexes = {
-        @Index(name = "attr_item", columnList = "companyId, itemId"),
-        @Index(name = "attr_code", columnList = "companyId, code"),
-        @Index(name = "attr_name", columnList = "companyId, name"),
-        @Index(name = "attr_type", columnList = "companyId, type"),
-        @Index(name = "attr_status", columnList = "companyId, status"),
-})
+@Table(
+        name = "item_attribute",
+        indexes = {
+                @Index(name = "item_attribute_idx", columnList = "companyId, code"),
+        }
+)
+@IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemAttribute extends PersistableEntity<Long> {
+
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
-    private Long id;
-    private Long itemId;
-    private String code;
-    private String name;
-    private String type;
-    private Double numberValue;
-    private Date dateValue;
-    private String stringValue;
-    @Convert(converter = HashMapConverter.class)
+    Long id;
+
+    Long itemId;
+
+    /**
+     * null  -> attribute custom cua item
+     * not null -> ke thua từ Attribute
+     */
+    Long attributeId;
+
+    String code;
+
+    String name;
+
+    @Enumerated(EnumType.STRING)
+    private ApplicationConstants.AttributeDataType dataType;
+
+    @Type(JsonType.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, Object> locale;
+    List<Object> values;
+
+    public static ItemAttribute createFromDefine(
+            RequestContext context,
+            Long itemId,
+            Attribute define
+    ) {
+        return ItemAttribute.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .itemId(itemId)
+                .attributeId(define.getId())
+                .code(define.getCode())
+                .name(define.getName())
+                .dataType(define.getDataType())
+                .values(copy(define.getValues()))
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .updateBy(context.getRequester())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+    }
+
+    public static ItemAttribute createFromDefineDTO(
+            RequestContext context,
+            Long itemId,
+            AttributeDTO dto
+    ) {
+
+        return ItemAttribute.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .itemId(itemId)
+                .code(dto.getCode())
+                .name(dto.getName())
+                .dataType(dto.getDataType())
+                .values(copy(dto.getValues()))
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .updateBy(context.getRequester())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+    }
+
+    public void update(RequestContext context, AttributeDTO dto) {
+        this.setName(dto.getName());
+        this.setDataType(dto.getDataType());
+        this.setValues(copy(dto.getValues()));
+        this.setModifiedDate(context.getRequestTime());
+        this.setStatus(dto.getStatus() == null ? Constants.ENTITY_INACTIVE : dto.getStatus());
+    }
+
+    private static List<Object> copy(List<Object> values) {
+        return values == null ? new ArrayList<>() : new ArrayList<>(values);
+    }
 
 }
