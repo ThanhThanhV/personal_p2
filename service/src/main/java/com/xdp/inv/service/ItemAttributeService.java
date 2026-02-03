@@ -95,6 +95,7 @@ public class ItemAttributeService {
 
     private AttributeDTO toDTO(ItemAttribute e) {
         AttributeDTO dto = new AttributeDTO();
+        dto.setId(e.getId());
         dto.setAttributeId(e.getAttributeId());
         dto.setCode(e.getCode());
         dto.setName(e.getName());
