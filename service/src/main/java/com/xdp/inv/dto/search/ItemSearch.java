@@ -68,6 +68,6 @@ public class ItemSearch extends BasicSearch {
     Set<String> units = Set.of("#");
 
     @Builder.Default
-    List<AttributeConditionDTO> attributeConditions = new ArrayList<>();
+    List<AttributeConditionDTO> conditions = new ArrayList<>();
 
 }

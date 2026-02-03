@@ -86,7 +86,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         params.addValue("cid", context.getCompanyId());
 
         buildBaseCondition(sql, params, search);
-        buildAttributeConditions(sql, params, search.getAttributeConditions());
+        buildAttributeConditions(sql, params, search.getConditions());
 
         sql.append(" ORDER BY it.create_date DESC ");
         sql.append(" LIMIT :limit OFFSET :offset ");
@@ -114,7 +114,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         params.addValue("cid", context.getCompanyId());
 
         buildBaseCondition(sql, params, search);
-        buildAttributeConditions(sql, params, search.getAttributeConditions());
+        buildAttributeConditions(sql, params, search.getConditions());
 
         return jdbcTemplate.queryForObject(sql.toString(), params, Long.class);
     }
