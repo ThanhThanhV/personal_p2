@@ -449,6 +449,18 @@ public class ApplicationConstants extends Constants {
         ENUM
     }
 
+    public enum Operator {
+        EQ,        // =
+        NE,        // !=
+        GT,        // >
+        GTE,       // >=
+        LT,        // <
+        LTE,       // <=
+        IN,        // IN (...)
+        LIKE,      // LIKE %x%
+        BETWEEN    // BETWEEN a AND b
+    }
+
     public enum AttachmentAction {
         fill, toPdf, topdf
     }

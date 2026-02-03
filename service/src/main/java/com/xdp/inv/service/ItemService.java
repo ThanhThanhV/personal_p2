@@ -17,6 +17,7 @@ import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
@@ -76,6 +77,7 @@ public class ItemService {
     private final SupportService supportService;
 
     private final ItemClient itemClient;
+    private final ItemCustomRepo itemCustomRepo;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
     private final ApplicationEventPublisher publisher;
     private final SyncCouchDB itemSyncCouchDB;
@@ -372,6 +374,10 @@ public class ItemService {
         return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), pageable);
     }
 
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> search(RequestContext context, ItemSearch search, Pageable pageable) {
+        return itemCustomRepo.search(context, search, pageable);
+    }
 
     @Transactional(readOnly = true)
     public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
