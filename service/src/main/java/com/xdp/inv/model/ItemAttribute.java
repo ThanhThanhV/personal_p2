@@ -50,35 +50,13 @@ public class ItemAttribute extends PersistableEntity<Long> {
     String name;
 
     @Enumerated(EnumType.STRING)
-    private ApplicationConstants.AttributeDataType dataType;
+    ApplicationConstants.AttributeDataType dataType;
 
     @Type(JsonType.class)
     @Column(columnDefinition = "jsonb")
     List<Object> values;
 
-    public static ItemAttribute createFromDefine(
-            RequestContext context,
-            Long itemId,
-            Attribute define
-    ) {
-        return ItemAttribute.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .itemId(itemId)
-                .attributeId(define.getId())
-                .code(define.getCode())
-                .name(define.getName())
-                .dataType(define.getDataType())
-                .values(copy(define.getValues()))
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .updateBy(context.getRequester())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATUS_ACTIVE)
-                .build();
-    }
-
-    public static ItemAttribute createFromDefineDTO(
+    public static ItemAttribute create(
             RequestContext context,
             Long itemId,
             AttributeDTO dto

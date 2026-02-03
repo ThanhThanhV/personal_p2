@@ -68,7 +68,7 @@ public class ItemAttributeService {
             if (entity != null) {
                 entity.update(context, dto);
             } else {
-                existingMap.put(dto.getCode(), ItemAttribute.createFromDefineDTO(context, itemId, dto));
+                existingMap.put(dto.getCode(), ItemAttribute.create(context, itemId, dto));
             }
         }
 
