@@ -13,7 +13,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -48,29 +47,19 @@ public class ConditionSqlBuilder {
         int idx = 0;
 
         for (ConditionGroupDTO group : tree.getGroups()) {
-
             if (ObjectUtils.isEmpty(group.getConditions())) continue;
 
             List<String> condSql = new ArrayList<>();
-
             for (ConditionLeafDTO leaf : group.getConditions()) {
                 condSql.add(buildLeafCondition(leaf, params, idx++, scope, rootAlias));
             }
 
-            String groupLogic = normalizeLogic(
-                    group.getLogic(),
-                    tree.getLogic()
-            );
-
-            groupSql.add(
-                    "(" + String.join(" " + groupLogic + " ", condSql) + ")"
-            );
+            String groupLogic = normalizeLogic(group.getLogic(), tree.getLogic());
+            groupSql.add("(" + String.join(" " + groupLogic + " ", condSql) + ")");
         }
 
-        String treeLogic = normalizeLogic(tree.getLogic());
-
         sql.append(String.join(
-                " " + treeLogic + " ",
+                " " + normalizeLogic(tree.getLogic()) + " ",
                 groupSql
         ));
 
@@ -84,12 +73,10 @@ public class ConditionSqlBuilder {
             Scope scope,
             String rootAlias
     ) {
-        String alias = "zimji" + idx;
+        String alias = "v" + idx;
         String codeParam = "code_" + idx;
 
         params.addValue(codeParam, leaf.getCode());
-
-        String valueExpr = "jsonb_array_elements_text(" + alias + ".values)";
 
         ConditionDTO dto = ConditionDTO.builder()
                 .code(leaf.getCode())
@@ -97,6 +84,9 @@ public class ConditionSqlBuilder {
                 .defaultValue(leaf.getValues())
                 .dataType(detectDataType(leaf.getValues()))
                 .build();
+
+        // v.val la tung phan tu trong jsonb array
+        String valueExpr = "v.val";
 
         String valueCondition = buildValueCondition(dto, valueExpr, params, idx);
 
@@ -143,14 +133,7 @@ public class ConditionSqlBuilder {
         String base = "(" + valExpr + ")::numeric";
         List<Object> values = c.getDefaultValue();
 
-        // EQ + nhiều value → IN
-        if (op == Operator.EQ && values.size() > 1) {
-            String p = "num_" + idx;
-            params.addValue(p, values);
-            return base + " IN (:" + p + ")";
-        }
-
-        if (op == Operator.IN) {
+        if (op == Operator.IN || (op == Operator.EQ && values.size() > 1)) {
             String p = "num_" + idx;
             params.addValue(p, values);
             return base + " IN (:" + p + ")";
@@ -167,23 +150,17 @@ public class ConditionSqlBuilder {
     ) {
         Operator op = c.getResolvedOperator();
         String expr = "LOWER(" + valExpr + ")";
-        List<Object> values = c.getDefaultValue();
+        List<String> values = c.getDefaultValue()
+                .stream()
+                .map(v -> v.toString().toLowerCase())
+                .toList();
 
         if (op == Operator.IN) {
-            params.addValue(
-                    "str_" + idx,
-                    values.stream().map(v -> v.toString().toLowerCase()).toList()
-            );
+            params.addValue("str_" + idx, values);
             return expr + " IN (:str_" + idx + ")";
         }
 
-        return buildMultiValue(
-                expr,
-                op,
-                values.stream().map(v -> v.toString().toLowerCase()).toList(),
-                "str_" + idx,
-                params
-        );
+        return buildMultiValue(expr, op, values, "str_" + idx, params);
     }
 
     private String buildDate(
@@ -203,14 +180,16 @@ public class ConditionSqlBuilder {
 
             String f = "from_" + idx;
             String t = "to_" + idx;
+
             params.addValue(f, LocalDate.parse(values.get(0).toString()));
             params.addValue(t, LocalDate.parse(values.get(1).toString()));
+
             return base + " BETWEEN :" + f + " AND :" + t;
         }
 
-        List<Object> parsed = Collections.singletonList(values.stream()
+        List<LocalDate> parsed = values.stream()
                 .map(v -> LocalDate.parse(v.toString()))
-                .toList());
+                .toList();
 
         return buildMultiValue(base, op, parsed, "date_" + idx, params);
     }
