@@ -169,8 +169,8 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
     }
 
     @Override
-    protected List<CompletableFuture<?>> loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
-        return List.of();
+    protected void loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
+
     }
 
 }

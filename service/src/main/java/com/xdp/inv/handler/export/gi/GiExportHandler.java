@@ -4,6 +4,7 @@ import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -12,7 +13,6 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
-import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +20,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -29,8 +28,9 @@ import java.util.stream.Collectors;
 public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTransactionDTO> {
 
     final InvHeaderRepo invHeaderRepo;
-
     final InvTransactionRepo invTransactionRepo;
+
+    final ExecuteErpMdService executeErpMdService;
 
     @Override
     public ApplicationConstants.BusinessType getType() {
@@ -147,18 +147,12 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     }
 
     @Override
-    protected List<CompletableFuture<?>> loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
-        // Tai khoan
-        CompletableFuture<Map<String, AccountRefDTO>> accountF = referenceLoader.loadAccountMap(context, idCollector);
+    protected void loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
+        // ACCOUNT
+        response.setAccountDTOMap(executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()));
 
-        // Tham chieu GI-DO
-        CompletableFuture<Map<Long, DoTransactionDTO>> doTransactionF = referenceLoader.loadDoTransactionMap(context, idCollector);
-
-        // Sau khi allOf.join() thi join du lieu tim duoc vao response
-        accountF.thenAccept(response::setAccountDTOMap);
-        doTransactionF.thenAccept(response::setDoTransactionDTOMap);
-
-        return List.of(accountF, doTransactionF);
+        // REF TRANSACTION GI-DO
+        response.setDoTransactionDTOMap(referenceLoader.getDoTransactionMap(context, idCollector));
     }
 
 }
