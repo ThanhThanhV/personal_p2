@@ -209,11 +209,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                 }
 
                 for (int i = 0; i < r.getOperators().size(); i++) {
-                    result.add(buildCondition(
-                            r,
-                            r.getOperators().get(i),
-                            List.of(values.get(i))
-                    ));
+                    result.add(buildCondition(r, r.getOperators().get(i), List.of(values.get(i))));
                 }
             }
 
@@ -226,7 +222,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         result.add(buildCondition(r, op, values));
                     } else if (resolved == Operator.BETWEEN) {
                         if (values.size() < 2) {
-                            log.warn("Skip BETWEEN attribute {}: not enough values", r.getCode());
+                            log.warn("---> Skip BETWEEN attribute {}: not enough values", r.getCode());
                             continue;
                         }
                         result.add(buildCondition(
