@@ -347,4 +347,70 @@ public class ExportReferenceLoader {
         });
     }
 
+    public Map<Long, DoTransactionDTO> getDoTransactionMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        if (ObjectUtils.isEmpty(idCollector.getRefIds())) {
+            return Map.of();
+        }
+
+        return Optional.ofNullable(
+                        sharedDoTransactionAPI.getByIds(
+                                context,
+                                idCollector.getRefIds()
+                        )
+                )
+                .orElseGet(List::of)
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(
+                        DoTransactionDTO::getId,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+    }
+
+    public Map<Long, GrTransactionDTO> getGrTransactionMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        if (ObjectUtils.isEmpty(idCollector.getRefIds())) {
+            return Map.of();
+        }
+
+        return Optional.ofNullable(
+                        sharedGrTransactionAPI.getByIds(
+                                context,
+                                idCollector.getRefIds()
+                        )
+                )
+                .orElseGet(List::of)
+                .stream()
+                .filter(Objects::nonNull)
+                .collect(Collectors.toMap(
+                        GrTransactionDTO::getId,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+    }
+
+    public Map<Long, WarehouseResponse> getWarehousePathMap(
+            RequestContext context,
+            IdCollector idCollector
+    ) {
+        if (ObjectUtils.isEmpty(idCollector.getLocationIds())) {
+            return Map.of();
+        }
+        return warehouseService.findPathNameByIds(
+                        context,
+                        idCollector.getLocationIds()
+                )
+                .collect(Collectors.toMap(
+                        WarehouseResponse::getId,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+    }
+
 }

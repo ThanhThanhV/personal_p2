@@ -17,6 +17,7 @@ import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.custom.ItemCustomRepo;
 import com.xdp.inv.repository.custom.ItemSiteCustomRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.MapUtils;
@@ -30,11 +31,14 @@ import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -74,8 +78,10 @@ public class ItemService {
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
     private final SupportService supportService;
+    private final UnitSharedService unitSharedService;
 
     private final ItemClient itemClient;
+    private final ItemCustomRepo itemCustomRepo;
     private final ItemSiteCustomRepo itemSiteCustomRepo;
     private final ApplicationEventPublisher publisher;
     private final SyncCouchDB itemSyncCouchDB;
@@ -372,6 +378,10 @@ public class ItemService {
         return itemRepo.getSuggest(context.getCompanyId(), search.getKeyword(), search.getItemTypes(), search.getIgnoreItemTypes(), pageable);
     }
 
+    @Transactional(readOnly = true)
+    public Page<ItemDTO> search(RequestContext context, ItemSearch search, Pageable pageable) {
+        return itemCustomRepo.search(context, search, pageable);
+    }
 
     @Transactional(readOnly = true)
     public Page<ItemDTO> findSearch(RequestContext context, ItemSearch search, Pageable pageable) {
@@ -408,7 +418,7 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
-        ItemWarehouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive));
+        ItemWarehouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ValidationCode.item_not_found_or_inactive));
         Double pickQuantity = 0.0;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
@@ -510,10 +520,13 @@ public class ItemService {
                 idRequests.put(item.getId(), item);
             });
             Map<String, Item> existItems = itemRepo.findItemByCodes(context.getCompanyId(), codeRequests.keySet()).collect(Collectors.toMap(Item::getCode, item -> item));
+
+            // Validate du lieu
             Map<Long, Object> errors = validItems(context, update, autoCode, items, existItems.keySet(), categoryMap);
             if (errors != null && !errors.isEmpty()) {
                 return Map.of("errors", errors);
             }
+
             List<Item> updateRequests = new ArrayList<>();
             Set<Long> updated = new HashSet<>();
             existItems.forEach((code, item) -> {
@@ -542,102 +555,125 @@ public class ItemService {
             return Map.of();
         } catch (Exception e) {
             log.error("Failed to import items batch", e);
-            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+            throw new BusinessException(ValidationCode.import_error);
         }
     }
 
-
     public Map<Long, Object> validItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items, Set<String> exitsItems, Map<Long, BaseCategory> categoryMap) {
         try {
+            // Lay du lieu Unit
+            Map<String, UnitInfo> unitInfoMap = unitSharedService.getUnitByCompany(context.getCompanyId());
+
             Map<Long, Object> errors = new ConcurrentHashMap<>();
             items.forEach(item -> {
-                Map<String, Object> error = validItem(context, update, autoCode, item, exitsItems, categoryMap);
+                Map<String, Object> error = validItem(context, update, autoCode, item, exitsItems, categoryMap, unitInfoMap);
                 if (error != null && !error.isEmpty()) {
                     errors.put(item.getId(), error);
                 }
             });
             return errors;
-        } catch (Exception ex) {
-            log.error("Failed to validate items batch", ex);
-            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+        } catch (Exception e) {
+            log.error("Failed to validate items batch", e);
+            throw new BusinessException(ValidationCode.import_error);
         }
     }
 
-    public Map<String, Object> validItem(RequestContext context, boolean update, boolean autoCode, ItemRequest item, Set<String> existItems, Map<Long, BaseCategory> categoryMap) {
-        try {
-            Map<String, Object> error = new ConcurrentHashMap<>();
-            if (!autoCode && (item.getCode() == null || item.getCode().isEmpty())) {
-                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_code.getMsg()));
-            }
-            if (!update && item.getCode() != null && !item.getCode().isEmpty() && existItems.contains(item.getCode())) {
-                error.put("code", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_exists_code.getMsg()));
-            }
-            // Nhom hang hoa
-            if (item.getGoodsGroupId() == null) {
-                error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_group.getMsg()));
-            } else {
-                if (!categoryMap.containsKey(item.getGoodsGroupId())) {
-                    error.put("goodsGroup", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_group.getMsg()));
-                }
-            }
-            // Loai hang hoa
-            if (item.getGoodsTypeId() == null) {
-                error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_type.getMsg()));
-            } else {
-                if (!categoryMap.containsKey(item.getGoodsTypeId())) {
-                    error.put("goodsType", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_type.getMsg()));
-                }
-            }
-            // Nguon goc hang hoa
-            if (item.getGoodsOriginId() == null) {
-                error.put("goodsOrigin", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_origin.getMsg()));
-            } else {
-                if (!categoryMap.containsKey(item.getGoodsOriginId())) {
-                    error.put("goodsOrigin", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_origin.getMsg()));
-                }
-            }
-            // Thuoc tinh hang hoa
-            if (item.getGoodsPropertyId() == null) {
-                error.put("goodsProperty", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_property.getMsg()));
-            } else {
-                if (!categoryMap.containsKey(item.getGoodsPropertyId())) {
-                    error.put("goodsProperty", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_not_found_property.getMsg()));
-                }
-            }
-            if (ObjectUtils.isEmpty(item.getPricingMethod())) {
-                error.put("pricingMethod", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_pricing_method.getMsg()));
-            }
-            if (Objects.equals(item.getPricingMethod(), ApplicationConstants.PricingMethod.SC.name())
-                    && (ObjectUtils.isEmpty(item.getStandardCost()) || item.getStandardCost() < 0)) {
-                error.put("standardCost", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_standard_cost.getMsg()));
-            }
-            if (ObjectUtils.isEmpty(item.getUnit())) {
-                error.put("unit", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_unit.getMsg()));
-            }
-            if (ObjectUtils.isEmpty(item.getName())) {
-                error.put("name", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_name.getMsg()));
-            }
-            /*if (ObjectUtils.isEmpty(item.getMinOnHand()) || item.getMinOnHand() < 0) {
-                error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_min_on_hand.getMsg()));
-            }*/
-            /*if (ObjectUtils.isEmpty(item.getMaxOnHand()) || item.getMaxOnHand() < 0) {
-                error.put("maxOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_max_on_hand.getMsg()));
-            }*/
-            if (ObjectUtils.isNotEmpty(item.getMinOnHand())
-                    && ObjectUtils.isNotEmpty(item.getMaxOnHand())
-                    && item.getMinOnHand() > item.getMaxOnHand()) {
-                error.put("minOnHand", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand.getMsg()));
-            }
-            /*if (ObjectUtils.isEmpty(item.getAccountId())) {
-                error.put("accountId", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_account_id.getMsg()));
-            }*/
-            /*if (ObjectUtils.isEmpty(item.getShelfLife())) {
-                error.put("shelfLife", MessageContext.getMessage(ApplicationConstants.ValidationCode.item_validate_required_shelf_life.getMsg()));
-            }*/
-            return error;
-        } catch (Exception ex) {
-            log.error("Failed to validate items batch", ex);
-            throw new BusinessException(ApplicationConstants.ValidationCode.import_error);
+    public Map<String, Object> validItem(
+            RequestContext context,
+            boolean update,
+            boolean autoCode,
+            ItemRequest item,
+            Set<String> existItems,
+            Map<Long, BaseCategory> categoryMap,
+            Map<String, UnitInfo> unitInfoMap) {
+
+        Map<String, Object> error = new HashMap<>();
+
+        Function<ValidationCode, String> msg = c -> MessageContext.getMessage(c.getMsg());
+
+        String code = StringUtils.trimToNull(item.getCode());
+
+        if (!autoCode && code == null) {
+            error.put("code", msg.apply(ValidationCode.item_validate_required_code));
+        }
+
+        if (!update && code != null && existItems.contains(code)) {
+            error.put("code", msg.apply(ValidationCode.item_validate_exists_code));
+        }
+
+        if (StringUtils.isBlank(item.getName())) {
+            error.put("name", msg.apply(ValidationCode.item_validate_required_name));
+        }
+
+        validateRequiredCategory(error, item.getGoodsGroupId(), "goodsGroup",
+                ValidationCode.item_validate_required_group,
+                ValidationCode.item_validate_not_found_group,
+                categoryMap, msg);
+
+        validateRequiredCategory(error, item.getGoodsTypeId(), "goodsType",
+                ValidationCode.item_validate_required_type,
+                ValidationCode.item_validate_not_found_type,
+                categoryMap, msg);
+
+        validateOptionalCategory(error, item.getGoodsOriginId(),
+                "goodsOrigin", ValidationCode.item_validate_not_found_origin,
+                categoryMap, msg);
+
+        validateOptionalCategory(error, item.getGoodsPropertyId(),
+                "goodsProperty", ValidationCode.item_validate_not_found_property,
+                categoryMap, msg);
+
+        if (item.getPricingMethod() == null) {
+            error.put("pricingMethod", msg.apply(ValidationCode.item_validate_required_pricing_method));
+        }
+
+        if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
+                && (item.getStandardCost() == null || item.getStandardCost() < 0)) {
+            error.put("standardCost", msg.apply(ValidationCode.item_validate_required_standard_cost));
+        }
+
+        String unit = StringUtils.trimToNull(item.getUnit());
+        if (unit == null) {
+            error.put("unit", msg.apply(ValidationCode.item_validate_required_unit));
+        } else if (!unitInfoMap.containsKey(unit)) {
+            error.put("unit", msg.apply(ValidationCode.item_validate_not_found_unit));
+        }
+
+        if (item.getMinOnHand() != null
+                && item.getMaxOnHand() != null
+                && item.getMinOnHand() > item.getMaxOnHand()) {
+            error.put("minOnHand", msg.apply(ValidationCode.item_validate_equals_min_max_on_hand));
+        }
+
+        return error;
+    }
+
+    private void validateRequiredCategory(
+            Map<String, Object> error,
+            Long id,
+            String field,
+            ValidationCode required,
+            ValidationCode notFound,
+            Map<Long, BaseCategory> categoryMap,
+            Function<ValidationCode, String> msg
+    ) {
+        if (id == null) {
+            error.put(field, msg.apply(required));
+        } else if (!categoryMap.containsKey(id)) {
+            error.put(field, msg.apply(notFound));
+        }
+    }
+
+    private void validateOptionalCategory(
+            Map<String, Object> error,
+            Long id,
+            String field,
+            ValidationCode notFound,
+            Map<Long, BaseCategory> categoryMap,
+            Function<ValidationCode, String> msg
+    ) {
+        if (id != null && !categoryMap.containsKey(id)) {
+            error.put(field, msg.apply(notFound));
         }
     }
 
@@ -647,10 +683,10 @@ public class ItemService {
 
         if (ObjectUtils.isNotEmpty(entity)) {
             if (!Objects.equals(entity.getCode(), request.getCode())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_change_code);
+                throw new BusinessException(ValidationCode.item_validate_not_change_code);
             }
             if (!Objects.equals(entity.getUnit(), request.getUnit())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_change_unit);
+                throw new BusinessException(ValidationCode.item_validate_not_change_unit);
             }
         }
     }
@@ -659,10 +695,10 @@ public class ItemService {
         boolean isAsset = Set.of("asset", "service").contains(request.getItemType());
 
         if (StringUtils.isEmpty(request.getName())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_name_required);
+            throw new BusinessException(ValidationCode.item_name_required);
         }
         if (StringUtils.isEmpty(request.getUnit())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.item_unit_required);
+            throw new BusinessException(ValidationCode.item_unit_required);
         }
         /*if (ObjectUtils.isEmpty(request.getAccountId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_required_account_id);
@@ -681,7 +717,7 @@ public class ItemService {
             if (ObjectUtils.isNotEmpty(request.getMinOnHand())
                     && ObjectUtils.isNotEmpty(request.getMaxOnHand())
                     && (request.getMinOnHand() > request.getMaxOnHand())) {
-                throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_equals_min_max_on_hand);
+                throw new BusinessException(ValidationCode.item_validate_equals_min_max_on_hand);
             }
             request.setPricingMethod(Optional.ofNullable(request.getPricingMethod()).orElse(ApplicationConstants.PricingMethod.FIFO.name()));
         }
@@ -701,7 +737,7 @@ public class ItemService {
             Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
                 BaseCategory category = found.get(request.getGoodsTypeId());
-                boolean stock = "item".equalsIgnoreCase(category.getItemType());
+                boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
                 /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
                         : false;*/
@@ -716,7 +752,7 @@ public class ItemService {
 
             if (ObjectUtils.isNotEmpty(categoryIds)) {
                 log.warn("Referenced categories not found: {}", categoryIds);
-                throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
+                throw new BusinessException(ValidationCode.category_type_required);
             }
         }
     }
@@ -741,7 +777,7 @@ public class ItemService {
             categoryIds.removeAll(found.keySet());
             if (!categoryIds.isEmpty()) {
                 log.warn("Referenced categories not found: {}", categoryIds);
-                throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
+                throw new BusinessException(ValidationCode.category_type_required);
             }
         }
     }
@@ -749,7 +785,7 @@ public class ItemService {
     private void checkCodeExists(RequestContext context, ItemRequest request) {
         itemRepo.findByCompanyIdAndCode(context.getCompanyId(), request.getCode())
                 .ifPresent(item -> {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.item_code_exists);
+                    throw new BusinessException(ValidationCode.item_code_exists);
                 });
     }
 
@@ -770,7 +806,7 @@ public class ItemService {
                 .orElse(false);*/
 
         // Khong phai item → luon false
-        boolean stock = "item".equalsIgnoreCase(category.getItemType());
+        boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
 
         try (Stream<Item> stream =
                      itemRepo.findItemByGoodsTypeId(context.getCompanyId(), category.getId())) {

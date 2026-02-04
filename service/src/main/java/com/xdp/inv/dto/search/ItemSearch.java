@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import com.xdp.inv.dto.condition.ConditionTreeDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -8,7 +9,8 @@ import lombok.experimental.SuperBuilder;
 import java.util.Set;
 
 @EqualsAndHashCode(callSuper = true)
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @SuperBuilder
@@ -62,5 +64,7 @@ public class ItemSearch extends BasicSearch {
 
     @Builder.Default
     Set<String> units = Set.of("#");
+
+    ConditionTreeDTO conditions;
 
 }

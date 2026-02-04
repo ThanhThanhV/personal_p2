@@ -376,6 +376,27 @@ public class ApplicationConstants extends Constants {
             return childValue != null && childValue.equalsIgnoreCase(childType);
         }
 
+        public boolean allowType(WarehouseType newType) {
+            WarehouseType current = this;
+            while (current != null) {
+                if (current == newType) {
+                    return true;
+                }
+                current = current.getParent();
+            }
+            return false;
+        }
+
+        public WarehouseType getParent() {
+            for (WarehouseType type : WarehouseType.values()) {
+                if (type.childValue != null &&
+                        type.childValue.equalsIgnoreCase(this.value)) {
+                    return type;
+                }
+            }
+            return null;
+        }
+
         public static WarehouseType fromValue(String value) {
             if (value == null || value.isBlank()) {
                 throw new BusinessException(
@@ -443,6 +464,15 @@ public class ApplicationConstants extends Constants {
 
         ItemType(String value) {
             this.value = value;
+        }
+
+        public static boolean isStock(String value) {
+            if (value == null) {
+                return false;
+            }
+            return item.value.equalsIgnoreCase(value)
+                    || semi_finished.value.equalsIgnoreCase(value)
+                    || finished_goods.value.equalsIgnoreCase(value);
         }
 
         public static ItemType fromValue(String value) {
@@ -813,6 +843,7 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_property("6304", "item.validate.not_found.property", "item.validate.not_found.property"),
         item_validate_not_found_unit_base("6305", "item.validate.not_found.unit_base", "item.validate.not_found.unit_base"),
         item_validate_not_found_pricing_method("6306", "item.validate.not_found.pricing_method", "item.validate.not_found.pricing_method"),
+        item_validate_not_found_unit("6307", "item.validate.not_found.unit", "item.validate.not_found.unit"),
         item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),
@@ -872,6 +903,7 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_type("11100", "warehouse.validate.invalid.type", "warehouse.validate.invalid.type"),
         warehouse_validate_invalid_child_type("11101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
+        warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),
@@ -1020,4 +1052,5 @@ public class ApplicationConstants extends Constants {
             this.msg = msg;
         }
     }
+
 }

@@ -315,10 +315,10 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
                     List.of(unitInfoF, itemF, warehouseF, siteF)
             );
 
-            // Cho class con bo sung
-            futures.addAll(loadAdditionalReferences(context, idCollector, response));
-
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+
+            // Additional
+            loadAdditionalReferences(context, idCollector, response);
 
             // Result
             response.setUnitInfoMap(unitInfoF.join());
@@ -586,7 +586,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, H header, T transaction, ExportResponse<H> response);
 
-    protected abstract List<CompletableFuture<?>> loadAdditionalReferences(
+    protected abstract void loadAdditionalReferences(
             RequestContext context,
             IdCollector idCollector,
             ExportResponse<H> response

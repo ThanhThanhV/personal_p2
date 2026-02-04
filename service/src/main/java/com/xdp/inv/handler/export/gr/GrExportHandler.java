@@ -5,6 +5,7 @@ import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -21,7 +22,6 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -30,8 +30,9 @@ import java.util.stream.Collectors;
 public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTransactionDTO> {
 
     final InvHeaderRepo invHeaderRepo;
-
     final InvTransactionRepo invTransactionRepo;
+
+    final ExecuteErpMdService executeErpMdService;
 
     @Override
     public ApplicationConstants.BusinessType getType() {
@@ -158,22 +159,15 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     }
 
     @Override
-    protected List<CompletableFuture<?>> loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
-        // Tai khoan
-        CompletableFuture<Map<String, AccountRefDTO>> accountF = referenceLoader.loadAccountMap(context, idCollector);
+    protected void loadAdditionalReferences(RequestContext context, IdCollector idCollector, ExportResponse<InvHeaderDTO> response) {
+        // ACCOUNT
+        response.setAccountDTOMap(executeErpMdService.getAccountByMap(context, idCollector.getAccountCodes()));
 
-        // Tai khoan
-        CompletableFuture<Map<Long, WarehouseResponse>> warehousePathF = referenceLoader.loadWarehousePathMap(context, idCollector);
+        // WAREHOUSE
+        response.setWarehousePathMap(referenceLoader.getWarehousePathMap(context, idCollector));
 
-        // Tham chieu GR-PO
-        CompletableFuture<Map<Long, GrTransactionDTO>> grTransactionF = referenceLoader.loadGrTransactionMap(context, idCollector);
-
-        // Sau khi allOf.join() thi join du lieu tim duoc vao response
-        accountF.thenAccept(response::setAccountDTOMap);
-        warehousePathF.thenAccept(response::setWarehousePathMap);
-        grTransactionF.thenAccept(response::setGrTransactionDTOMap);
-
-        return List.of(accountF, warehousePathF, grTransactionF);
+        // REF TRANSACTION GR-PO
+        response.setGrTransactionDTOMap(referenceLoader.getGrTransactionMap(context, idCollector));
     }
 
 }
