@@ -89,7 +89,7 @@ public class ConditionSqlBuilder {
 
         params.addValue(codeParam, leaf.getCode());
 
-        String valueExpr = alias + ".values->>0";
+        String valueExpr = "jsonb_array_elements_text(" + alias + ".values)";
 
         ConditionDTO dto = ConditionDTO.builder()
                 .code(leaf.getCode())
@@ -114,6 +114,7 @@ public class ConditionSqlBuilder {
                 EXISTS (
                     SELECT 1
                     FROM %s.%s %s
+                    JOIN LATERAL jsonb_array_elements_text(%s.values) v(val) ON TRUE
                     WHERE %s.%s = %s.id
                       AND %s.code = :%s
                       AND %s
@@ -121,6 +122,7 @@ public class ConditionSqlBuilder {
                 """.formatted(
                 dbSchema,
                 scope.table,
+                alias,
                 alias,
                 alias,
                 scope.fk,
