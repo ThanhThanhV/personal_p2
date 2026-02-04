@@ -1,6 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.AttributeConditionDTO;
+import com.xdp.inv.dto.request.AttributeConditionRequest;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
@@ -19,7 +20,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
 
 @Service
 @RequiredArgsConstructor
@@ -65,8 +71,8 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         StringBuilder sql = new StringBuilder();
         MapSqlParameterSource params = new MapSqlParameterSource();
 
-        sql.append("""
-                    SELECT
+        sql.append(withSchema("""
+                    SELECT DISTINCT
                         it.id,
                         it.code,
                         it.sku,
@@ -79,13 +85,17 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.standard_cost,
                         it.status,
                         it.create_date
-                    FROM %s.item it
+                    FROM {{schema}}.item it
+                    LEFT JOIN {{schema}}.category cg
+                           ON cg.id = it.goods_group_id
+                          AND cg.type = 'goods-group'
                     WHERE it.company_id = :cid
-                """.formatted(getDBSchema()));
+                """));
 
         params.addValue("cid", context.getCompanyId());
 
         buildBaseCondition(sql, params, search);
+        buildAccountCondition(sql, params, search);
         buildAttributeConditions(sql, params, search.getConditions());
 
         sql.append(" ORDER BY it.create_date DESC ");
@@ -105,15 +115,19 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         StringBuilder sql = new StringBuilder();
         MapSqlParameterSource params = new MapSqlParameterSource();
 
-        sql.append("""
+        sql.append(withSchema("""
                     SELECT COUNT(DISTINCT it.id)
-                    FROM %s.item it
+                    FROM {{schema}}.item it
+                    LEFT JOIN {{schema}}.category cg
+                           ON cg.id = it.goods_group_id
+                          AND cg.type = 'GOODS_GROUP'
                     WHERE it.company_id = :cid
-                """.formatted(getDBSchema()));
+                """));
 
         params.addValue("cid", context.getCompanyId());
 
         buildBaseCondition(sql, params, search);
+        buildAccountCondition(sql, params, search);
         buildAttributeConditions(sql, params, search.getConditions());
 
         return jdbcTemplate.queryForObject(sql.toString(), params, Long.class);
@@ -167,17 +181,110 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         }
     }
 
+    private List<AttributeConditionDTO> normalizeConditions(
+            List<AttributeConditionRequest> raw
+    ) {
+        if (ObjectUtils.isEmpty(raw)) return List.of();
+
+        List<AttributeConditionDTO> result = new ArrayList<>();
+
+        for (AttributeConditionRequest r : raw) {
+            if (ObjectUtils.isEmpty(r.getOperators())) continue;
+
+            List<Object> values = normalizeValues(r.getDefaultValue());
+
+            // Case 1: multi = true =====
+            // operators[i] ↔ values[i]
+            if (Boolean.TRUE.equals(r.getMulti())) {
+                if (values.size() != r.getOperators().size()) {
+                    throw new IllegalArgumentException(
+                            "---> Mismatch operators & values for attribute: " + r.getCode()
+                    );
+                }
+
+                for (int i = 0; i < r.getOperators().size(); i++) {
+                    result.add(buildCondition(r, r.getOperators().get(i), List.of(values.get(i))));
+                }
+            }
+
+            // Case 2: multi = false || null =====
+            else {
+                for (String op : r.getOperators()) {
+                    Operator resolved = Operator.from(op);
+
+                    // IN ---> Lay toan bo value
+                    if (resolved == Operator.IN) {
+                        result.add(buildCondition(r, op, values));
+                    }
+                    // BETWEEN ---> can 2 value
+                    else if (resolved == Operator.BETWEEN) {
+                        if (values.size() < 2) {
+                            throw new IllegalArgumentException(
+                                    "---> BETWEEN requires 2 values for attribute: " + r.getCode()
+                            );
+                        }
+                        result.add(buildCondition(r, op, values.subList(0, 2)));
+                    }
+                    // Cac toan tu thuong → lay value dau tien
+                    else {
+                        result.add(buildCondition(r, op, List.of(values.getFirst())));
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+
+    private void buildAccountCondition(
+            StringBuilder sql,
+            MapSqlParameterSource params,
+            ItemSearch search
+    ) {
+        if (ObjectUtils.isEmpty(search.getAccountIds()) || search.getAccountIds().contains(DEFAULT_STRING)) {
+            return;
+        }
+
+        sql.append("""
+                    AND (
+                        it.account_id IN (:accountIds)
+                        OR it.revenue_account IN (:accountIds)
+                        OR it.cogs_account IN (:accountIds)
+                        OR cg.account_id IN (:accountIds)
+                        OR cg.revenue_account IN (:accountIds)
+                        OR cg.cogs_account IN (:accountIds)
+                    )
+                """);
+
+        params.addValue("accountIds", search.getAccountIds());
+    }
+
     private void buildAttributeConditions(
             StringBuilder sql,
             MapSqlParameterSource params,
-            List<AttributeConditionDTO> conditions
+            List<AttributeConditionRequest> rawConditions
     ) {
+        List<AttributeConditionDTO> conditions = normalizeConditions(rawConditions);
         if (ObjectUtils.isEmpty(conditions)) return;
 
+        Map<String, List<AttributeConditionDTO>> grouped =
+                conditions.stream()
+                        .collect(Collectors.groupingBy(AttributeConditionDTO::getCode));
+
         int idx = 0;
-        for (AttributeConditionDTO cond : conditions) {
-            String expr = buildJsonbCondition(cond, params, idx++);
-            sql.append(" AND ").append(expr);
+
+        for (Map.Entry<String, List<AttributeConditionDTO>> entry : grouped.entrySet()) {
+            sql.append(" AND ( ");
+
+            List<String> orParts = new ArrayList<>();
+
+            for (AttributeConditionDTO c : entry.getValue()) {
+                orParts.add(buildJsonbCondition(c, params, idx++));
+            }
+
+            sql.append(String.join(" OR ", orParts));
+            sql.append(" ) ");
         }
     }
 
@@ -187,20 +294,42 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             MapSqlParameterSource params,
             int idx
     ) {
+        Operator op = c.getResolvedOperator();
+        String baseExpr = "(" + valExpr + ")::numeric";
         String param = "num_" + idx;
-        params.addValue(param, c.getValues().getFirst());
 
-        return switch (c.getOperator()) {
-            case GT -> valExpr + "::numeric > :" + param;
-            case GTE -> valExpr + "::numeric >= :" + param;
-            case LT -> valExpr + "::numeric < :" + param;
-            case LTE -> valExpr + "::numeric <= :" + param;
-            case EQ -> valExpr + "::numeric = :" + param;
-            case IN -> {
-                params.addValue(param, c.getValues());
-                yield valExpr + "::numeric IN (:" + param + ")";
+        return switch (op) {
+            case EQ -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " = :" + param;
             }
-            default -> throw new IllegalArgumentException("NUMBER operator not supported");
+            case NE -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " != :" + param;
+            }
+            case GT -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " > :" + param;
+            }
+            case GTE -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " >= :" + param;
+            }
+            case LT -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " < :" + param;
+            }
+            case LTE -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield baseExpr + " <= :" + param;
+            }
+            case IN -> {
+                params.addValue(param, c.getDefaultValue());
+                yield baseExpr + " IN (:" + param + ")";
+            }
+            default -> throw new IllegalStateException(
+                    "---> Unexpected operator for NUMBER: " + op
+            );
         };
     }
 
@@ -210,22 +339,25 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             MapSqlParameterSource params,
             int idx
     ) {
+        Operator op = c.getResolvedOperator();
         String param = "str_" + idx;
 
-        return switch (c.getOperator()) {
+        return switch (op) {
             case EQ -> {
-                params.addValue(param, c.getValues().getFirst());
+                params.addValue(param, c.getDefaultValue().getFirst());
                 yield valExpr + " = :" + param;
             }
-            case LIKE -> {
-                params.addValue(param, "%" + c.getValues().getFirst() + "%");
-                yield valExpr + " ILIKE :" + param;
+            case NE -> {
+                params.addValue(param, c.getDefaultValue().getFirst());
+                yield valExpr + " != :" + param;
             }
             case IN -> {
-                params.addValue(param, c.getValues());
+                params.addValue(param, c.getDefaultValue());
                 yield valExpr + " IN (:" + param + ")";
             }
-            default -> throw new IllegalArgumentException("STRING operator not supported");
+            default -> throw new IllegalStateException(
+                    "---> Unexpected operator for STRING: " + op
+            );
         };
     }
 
@@ -235,20 +367,36 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             MapSqlParameterSource params,
             int idx
     ) {
-        return switch (c.getOperator()) {
+        Operator op = c.getResolvedOperator();
+        String baseExpr = "(" + valExpr + ")::date";
+
+        return switch (op) {
             case EQ -> {
                 String p = "date_" + idx;
-                params.addValue(p, LocalDate.parse(c.getValues().getFirst().toString()));
-                yield "(" + valExpr + ")::date = :" + p;
+                params.addValue(
+                        p,
+                        LocalDate.parse(c.getDefaultValue().getFirst().toString())
+                );
+                yield baseExpr + " = :" + p;
             }
             case BETWEEN -> {
                 String from = "from_" + idx;
                 String to = "to_" + idx;
-                params.addValue(from, LocalDate.parse(c.getValues().get(0).toString()));
-                params.addValue(to, LocalDate.parse(c.getValues().get(1).toString()));
-                yield "(" + valExpr + ")::date BETWEEN :" + from + " AND :" + to;
+
+                params.addValue(
+                        from,
+                        LocalDate.parse(c.getDefaultValue().get(0).toString())
+                );
+                params.addValue(
+                        to,
+                        LocalDate.parse(c.getDefaultValue().get(1).toString())
+                );
+
+                yield baseExpr + " BETWEEN :" + from + " AND :" + to;
             }
-            default -> throw new IllegalArgumentException("DATE operator not supported");
+            default -> throw new IllegalStateException(
+                    "---> Unexpected operator for DATE: " + op
+            );
         };
     }
 
@@ -262,25 +410,28 @@ public class ItemCustomRepo extends AbstractSqlProvider {
 
         params.addValue(codeParam, c.getCode());
 
+        // NOTE:
+        // values là jsonb array → hiện tại so sánh phần tử đầu
         String valueExpr = alias + ".values->>0";
 
         String valueCondition = switch (c.getDataType()) {
             case NUMBER -> buildNumberValueCondition(c, valueExpr, params, idx);
             case STRING -> buildStringValueCondition(c, valueExpr, params, idx);
-            case BOOLEAN -> null;
             case DATE -> buildDateValueCondition(c, valueExpr, params, idx);
-            case ENUM -> null;
+            default -> throw new IllegalArgumentException(
+                    "---> Unsupported AttributeDataType: " + c.getDataType()
+            );
         };
 
-        return """
-                EXISTS (
-                    SELECT 1
-                    FROM scm_inv_service.item_attribute %s
-                    WHERE %s.item_id = it.id
-                      AND %s.code = :%s
-                      AND %s
-                )
-                """.formatted(alias, alias, alias, codeParam, valueCondition);
+        return withSchema("""
+                    EXISTS (
+                        SELECT 1
+                        FROM {{schema}}.item_attribute %s
+                        WHERE %s.item_id = it.id
+                          AND %s.code = :%s
+                          AND %s
+                    )
+                """.formatted(alias, alias, alias, codeParam, valueCondition));
     }
 
     private RowMapper<ItemDTO> mapRow() {
@@ -306,5 +457,29 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             return dto;
         };
     }
+
+    private List<Object> normalizeValues(Object raw) {
+        if (raw == null) return List.of();
+
+        if (raw instanceof List<?> list) {
+            return new ArrayList<>(list);
+        }
+
+        return List.of(raw);
+    }
+
+    private AttributeConditionDTO buildCondition(
+            AttributeConditionRequest r,
+            String operator,
+            List<Object> values
+    ) {
+        return AttributeConditionDTO.builder()
+                .code(r.getCode())
+                .dataType(r.getDataType())
+                .operator(operator)
+                .defaultValue(values)
+                .build();
+    }
+
 
 }

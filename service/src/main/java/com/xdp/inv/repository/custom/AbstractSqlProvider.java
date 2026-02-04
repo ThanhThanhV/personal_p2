@@ -47,6 +47,10 @@ public abstract class AbstractSqlProvider implements XDPBaseSqlProvider {
         return null;
     }
 
+    protected String withSchema(String sql) {
+        return sql.replace("{{schema}}", getDBSchema());
+    }
+
     public void deleteByIds(RequestContext context, Set<Long> ids) {
         Connection connection = null;
         DataSource dataSource = getDataSource(context);
