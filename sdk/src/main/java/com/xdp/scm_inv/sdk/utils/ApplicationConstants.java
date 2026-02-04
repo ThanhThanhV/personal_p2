@@ -37,33 +37,6 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
-    public static final Map<AttributeDataType, Set<Operator>> OPERATOR_ALLOWED =
-            Map.of(
-                    AttributeDataType.STRING,
-                    Set.of(
-                            Operator.EQ,
-                            Operator.NE,
-                            Operator.IN
-                    ),
-
-                    AttributeDataType.NUMBER,
-                    Set.of(
-                            Operator.EQ,
-                            Operator.NE,
-                            Operator.GT,
-                            Operator.GTE,
-                            Operator.LT,
-                            Operator.LTE,
-                            Operator.IN
-                    ),
-
-                    AttributeDataType.DATE,
-                    Set.of(
-                            Operator.EQ,
-                            Operator.BETWEEN
-                    )
-            );
-
     public enum STATE {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
     }
@@ -465,65 +438,6 @@ public class ApplicationConstants extends Constants {
                 if (s.value.equals(value)) return s;
             }
             throw new IllegalArgumentException("Không tìm thấy Symbol cho giá trị: " + value);
-        }
-    }
-
-    public enum AttributeScope {
-        ITEM("item_attribute", "item_id"),
-        WAREHOUSE("warehouse_attribute", "warehouse_id");
-
-        public final String table;
-        public final String fk;
-
-        AttributeScope(String table, String fk) {
-            this.table = table;
-            this.fk = fk;
-        }
-    }
-
-    public enum AttributeDataType {
-        STRING,
-        NUMBER,
-        DATE,
-        BOOLEAN,
-        ENUM
-    }
-
-    @Getter
-    public enum Operator {
-        EQ("="),
-        NE("!="),
-        GT(">"),
-        LT("<"),
-        GTE(">="),
-        LTE("<="),
-        IN("IN"),
-        BETWEEN("BETWEEN");
-
-        private final String symbol;
-
-        Operator(String symbol) {
-            this.symbol = symbol;
-        }
-
-        public String sql() {
-            return symbol;
-        }
-
-        public static Operator from(String op) {
-            if (op == null) {
-                throw new IllegalArgumentException("Operator is null");
-            }
-
-            return Arrays.stream(values())
-                    .filter(o ->
-                            o.symbol.equalsIgnoreCase(op)
-                                    || o.name().equalsIgnoreCase(op)
-                    )
-                    .findFirst()
-                    .orElseThrow(() ->
-                            new IllegalArgumentException("---> Unsupported operator: " + op)
-                    );
         }
     }
 

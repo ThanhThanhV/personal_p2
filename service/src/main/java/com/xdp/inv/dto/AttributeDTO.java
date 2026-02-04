@@ -1,7 +1,7 @@
 package com.xdp.inv.dto;
 
+import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -22,7 +22,7 @@ public class AttributeDTO extends XDPBaseDTO {
 
     String name;
 
-    ApplicationConstants.AttributeDataType dataType;
+    DataType dataType;
 
     List<Object> values;
 

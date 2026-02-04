@@ -1,7 +1,6 @@
 package com.xdp.inv.dto.condition;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AttributeDataType;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
+import com.xdp.inv.dto.condition.ConditionConstants.Operator;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -9,7 +8,8 @@ import lombok.experimental.SuperBuilder;
 import java.util.List;
 import java.util.Set;
 
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.OPERATOR_ALLOWED;
+import static com.xdp.inv.dto.condition.ConditionConstants.DataType;
+import static com.xdp.inv.dto.condition.ConditionConstants.OPERATOR_ALLOWED;
 
 @Setter
 @Getter
@@ -27,7 +27,7 @@ public class ConditionDTO {
     /**
      * Kieu du lieu cua attribute
      */
-    AttributeDataType dataType;
+    DataType dataType;
 
     /**
      * Toan tu so sanh

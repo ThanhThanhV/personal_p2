@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.AttributeDTO;
+import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -42,7 +43,7 @@ public class Attribute extends PersistableEntity<Long> {
     String name;
 
     @Enumerated(EnumType.STRING)
-    ApplicationConstants.AttributeDataType dataType;
+    DataType dataType;
 
     @Type(JsonType.class)
     @Column(columnDefinition = "jsonb")

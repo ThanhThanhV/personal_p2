@@ -1,8 +1,6 @@
 package com.xdp.inv.dto.condition;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AttributeScope;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
+import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,9 +13,11 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+
+import static com.xdp.inv.dto.condition.ConditionConstants.Operator;
+import static com.xdp.inv.dto.condition.ConditionConstants.Scope;
 
 @Component
 @Slf4j
@@ -36,7 +36,7 @@ public class ConditionSqlBuilder {
             StringBuilder sql,
             MapSqlParameterSource params,
             ConditionTreeDTO tree,
-            ApplicationConstants.AttributeScope scope,
+            Scope scope,
             String rootAlias
     ) {
         if (tree == null || ObjectUtils.isEmpty(tree.getGroups())) return;
@@ -47,29 +47,19 @@ public class ConditionSqlBuilder {
         int idx = 0;
 
         for (ConditionGroupDTO group : tree.getGroups()) {
-
             if (ObjectUtils.isEmpty(group.getConditions())) continue;
 
             List<String> condSql = new ArrayList<>();
-
             for (ConditionLeafDTO leaf : group.getConditions()) {
                 condSql.add(buildLeafCondition(leaf, params, idx++, scope, rootAlias));
             }
 
-            String groupLogic = normalizeLogic(
-                    group.getLogic(),
-                    tree.getLogic()
-            );
-
-            groupSql.add(
-                    "(" + String.join(" " + groupLogic + " ", condSql) + ")"
-            );
+            String groupLogic = normalizeLogic(group.getLogic(), tree.getLogic());
+            groupSql.add("(" + String.join(" " + groupLogic + " ", condSql) + ")");
         }
 
-        String treeLogic = normalizeLogic(tree.getLogic());
-
         sql.append(String.join(
-                " " + treeLogic + " ",
+                " " + normalizeLogic(tree.getLogic()) + " ",
                 groupSql
         ));
 
@@ -80,15 +70,13 @@ public class ConditionSqlBuilder {
             ConditionLeafDTO leaf,
             MapSqlParameterSource params,
             int idx,
-            AttributeScope scope,
+            Scope scope,
             String rootAlias
     ) {
-        String alias = "zimji" + idx;
+        String alias = "v" + idx;
         String codeParam = "code_" + idx;
 
         params.addValue(codeParam, leaf.getCode());
-
-        String valueExpr = alias + ".values->>0";
 
         ConditionDTO dto = ConditionDTO.builder()
                 .code(leaf.getCode())
@@ -97,13 +85,16 @@ public class ConditionSqlBuilder {
                 .dataType(detectDataType(leaf.getValues()))
                 .build();
 
+        // v.val la tung phan tu trong jsonb array
+        String valueExpr = "v.val";
+
         String valueCondition = buildValueCondition(dto, valueExpr, params, idx);
 
         return wrapExists(scope, alias, codeParam, valueCondition, rootAlias);
     }
 
     private String wrapExists(
-            AttributeScope scope,
+            Scope scope,
             String alias,
             String codeParam,
             String valueCondition,
@@ -113,6 +104,7 @@ public class ConditionSqlBuilder {
                 EXISTS (
                     SELECT 1
                     FROM %s.%s %s
+                    JOIN LATERAL jsonb_array_elements_text(%s.values) v(val) ON TRUE
                     WHERE %s.%s = %s.id
                       AND %s.code = :%s
                       AND %s
@@ -120,6 +112,7 @@ public class ConditionSqlBuilder {
                 """.formatted(
                 dbSchema,
                 scope.table,
+                alias,
                 alias,
                 alias,
                 scope.fk,
@@ -140,14 +133,7 @@ public class ConditionSqlBuilder {
         String base = "(" + valExpr + ")::numeric";
         List<Object> values = c.getDefaultValue();
 
-        // EQ + nhiều value → IN
-        if (op == Operator.EQ && values.size() > 1) {
-            String p = "num_" + idx;
-            params.addValue(p, values);
-            return base + " IN (:" + p + ")";
-        }
-
-        if (op == Operator.IN) {
+        if (op == Operator.IN || (op == Operator.EQ && values.size() > 1)) {
             String p = "num_" + idx;
             params.addValue(p, values);
             return base + " IN (:" + p + ")";
@@ -164,23 +150,17 @@ public class ConditionSqlBuilder {
     ) {
         Operator op = c.getResolvedOperator();
         String expr = "LOWER(" + valExpr + ")";
-        List<Object> values = c.getDefaultValue();
+        List<String> values = c.getDefaultValue()
+                .stream()
+                .map(v -> v.toString().toLowerCase())
+                .toList();
 
         if (op == Operator.IN) {
-            params.addValue(
-                    "str_" + idx,
-                    values.stream().map(v -> v.toString().toLowerCase()).toList()
-            );
+            params.addValue("str_" + idx, values);
             return expr + " IN (:str_" + idx + ")";
         }
 
-        return buildMultiValue(
-                expr,
-                op,
-                values.stream().map(v -> v.toString().toLowerCase()).toList(),
-                "str_" + idx,
-                params
-        );
+        return buildMultiValue(expr, op, values, "str_" + idx, params);
     }
 
     private String buildDate(
@@ -200,14 +180,16 @@ public class ConditionSqlBuilder {
 
             String f = "from_" + idx;
             String t = "to_" + idx;
+
             params.addValue(f, LocalDate.parse(values.get(0).toString()));
             params.addValue(t, LocalDate.parse(values.get(1).toString()));
+
             return base + " BETWEEN :" + f + " AND :" + t;
         }
 
-        List<Object> parsed = Collections.singletonList(values.stream()
+        List<LocalDate> parsed = values.stream()
                 .map(v -> LocalDate.parse(v.toString()))
-                .toList());
+                .toList();
 
         return buildMultiValue(base, op, parsed, "date_" + idx, params);
     }
@@ -259,9 +241,9 @@ public class ConditionSqlBuilder {
         };
     }
 
-    private ApplicationConstants.AttributeDataType detectDataType(List<Object> values) {
+    private DataType detectDataType(List<Object> values) {
         if (ObjectUtils.isEmpty(values)) {
-            return ApplicationConstants.AttributeDataType.STRING;
+            return DataType.STRING;
         }
 
         boolean allNumber = true;
@@ -291,9 +273,9 @@ public class ConditionSqlBuilder {
             }
         }
 
-        if (allNumber) return ApplicationConstants.AttributeDataType.NUMBER;
-        if (allDate) return ApplicationConstants.AttributeDataType.DATE;
-        return ApplicationConstants.AttributeDataType.STRING;
+        if (allNumber) return DataType.NUMBER;
+        if (allDate) return DataType.DATE;
+        return DataType.STRING;
     }
 
     private String normalizeLogic(String... candidates) {
