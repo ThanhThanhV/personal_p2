@@ -1,11 +1,15 @@
 package com.xdp.inv.dto;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AttributeDataType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
+import java.util.Set;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.OPERATOR_ALLOWED;
 
 @Setter
 @Getter
@@ -23,12 +27,12 @@ public class AttributeConditionDTO {
     /**
      * Kieu du lieu cua attribute
      */
-    ApplicationConstants.AttributeDataType dataType;
+    AttributeDataType dataType;
 
     /**
      * Toan tu so sanh
      */
-    ApplicationConstants.Operator operator;
+    String operator;
 
     /**
      * Danh sach gia tri
@@ -36,6 +40,20 @@ public class AttributeConditionDTO {
      * - STRING IN: ["red", "blue"]
      * - DATE BETWEEN: ["2024-01-01", "2024-12-31"]
      */
-    List<Object> values;
+    List<Object> defaultValue;
+
+    public Operator getResolvedOperator() {
+        Operator op = Operator.from(operator);
+
+        Set<Operator> allowed = OPERATOR_ALLOWED.get(dataType);
+
+        if (allowed == null || !allowed.contains(op)) {
+            throw new IllegalArgumentException(
+                    "Operator " + operator + " not allowed for dataType " + dataType
+            );
+        }
+
+        return op;
+    }
 
 }

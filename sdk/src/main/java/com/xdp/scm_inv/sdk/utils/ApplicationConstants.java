@@ -37,6 +37,33 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
+    public static final Map<AttributeDataType, Set<Operator>> OPERATOR_ALLOWED =
+            Map.of(
+                    AttributeDataType.STRING,
+                    Set.of(
+                            Operator.EQ,
+                            Operator.NE,
+                            Operator.IN
+                    ),
+
+                    AttributeDataType.NUMBER,
+                    Set.of(
+                            Operator.EQ,
+                            Operator.NE,
+                            Operator.GT,
+                            Operator.GTE,
+                            Operator.LT,
+                            Operator.LTE,
+                            Operator.IN
+                    ),
+
+                    AttributeDataType.DATE,
+                    Set.of(
+                            Operator.EQ,
+                            Operator.BETWEEN
+                    )
+            );
+
     public enum STATE {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
     }
@@ -444,21 +471,36 @@ public class ApplicationConstants extends Constants {
     public enum AttributeDataType {
         STRING,
         NUMBER,
-        BOOLEAN,
         DATE,
+        BOOLEAN,
         ENUM
     }
 
+    @Getter
     public enum Operator {
-        EQ,        // =
-        NE,        // !=
-        GT,        // >
-        GTE,       // >=
-        LT,        // <
-        LTE,       // <=
-        IN,        // IN (...)
-        LIKE,      // LIKE %x%
-        BETWEEN    // BETWEEN a AND b
+        EQ("="),
+        NE("!="),
+        GT(">"),
+        LT("<"),
+        GTE(">="),
+        LTE("<="),
+        IN("IN"),
+        BETWEEN("BETWEEN");
+
+        private final String symbol;
+
+        Operator(String symbol) {
+            this.symbol = symbol;
+        }
+
+        public static Operator from(String op) {
+            return Arrays.stream(values())
+                    .filter(o -> o.symbol.equalsIgnoreCase(op))
+                    .findFirst()
+                    .orElseThrow(() ->
+                            new IllegalArgumentException("---> Unsupported operator: " + op)
+                    );
+        }
     }
 
     public enum AttachmentAction {
@@ -1071,4 +1113,5 @@ public class ApplicationConstants extends Constants {
             this.msg = msg;
         }
     }
+
 }

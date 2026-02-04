@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.search;
 
-import com.xdp.inv.dto.AttributeConditionDTO;
+import com.xdp.inv.dto.request.AttributeConditionRequest;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -68,6 +68,6 @@ public class ItemSearch extends BasicSearch {
     Set<String> units = Set.of("#");
 
     @Builder.Default
-    List<AttributeConditionDTO> conditions = new ArrayList<>();
+    List<AttributeConditionRequest> conditions = new ArrayList<>();
 
 }
