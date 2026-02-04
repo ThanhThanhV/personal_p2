@@ -1,4 +1,4 @@
-package com.xdp.inv.dto;
+package com.xdp.inv.dto.condition;
 
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AttributeDataType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
@@ -17,7 +17,7 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.OPERATOR_ALLOWED;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PROTECTED)
-public class AttributeConditionDTO {
+public class ConditionDTO {
 
     /**
      * code của attribute (age, color_wine, ...)
