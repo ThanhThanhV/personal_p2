@@ -1,8 +1,6 @@
 package com.xdp.inv.dto.condition;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AttributeScope;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.Operator;
+import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +16,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
+
+import static com.xdp.inv.dto.condition.ConditionConstants.Operator;
+import static com.xdp.inv.dto.condition.ConditionConstants.Scope;
 
 @Component
 @Slf4j
@@ -36,7 +37,7 @@ public class ConditionSqlBuilder {
             StringBuilder sql,
             MapSqlParameterSource params,
             ConditionTreeDTO tree,
-            ApplicationConstants.AttributeScope scope,
+            Scope scope,
             String rootAlias
     ) {
         if (tree == null || ObjectUtils.isEmpty(tree.getGroups())) return;
@@ -80,7 +81,7 @@ public class ConditionSqlBuilder {
             ConditionLeafDTO leaf,
             MapSqlParameterSource params,
             int idx,
-            AttributeScope scope,
+            Scope scope,
             String rootAlias
     ) {
         String alias = "zimji" + idx;
@@ -103,7 +104,7 @@ public class ConditionSqlBuilder {
     }
 
     private String wrapExists(
-            AttributeScope scope,
+            Scope scope,
             String alias,
             String codeParam,
             String valueCondition,
@@ -259,9 +260,9 @@ public class ConditionSqlBuilder {
         };
     }
 
-    private ApplicationConstants.AttributeDataType detectDataType(List<Object> values) {
+    private DataType detectDataType(List<Object> values) {
         if (ObjectUtils.isEmpty(values)) {
-            return ApplicationConstants.AttributeDataType.STRING;
+            return DataType.STRING;
         }
 
         boolean allNumber = true;
@@ -291,9 +292,9 @@ public class ConditionSqlBuilder {
             }
         }
 
-        if (allNumber) return ApplicationConstants.AttributeDataType.NUMBER;
-        if (allDate) return ApplicationConstants.AttributeDataType.DATE;
-        return ApplicationConstants.AttributeDataType.STRING;
+        if (allNumber) return DataType.NUMBER;
+        if (allDate) return DataType.DATE;
+        return DataType.STRING;
     }
 
     private String normalizeLogic(String... candidates) {

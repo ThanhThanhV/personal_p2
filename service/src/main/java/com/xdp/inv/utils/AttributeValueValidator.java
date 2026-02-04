@@ -1,7 +1,7 @@
 package com.xdp.inv.utils;
 
+import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,7 +15,7 @@ public final class AttributeValueValidator {
     }
 
     public static void validate(
-            ApplicationConstants.AttributeDataType dataType,
+            DataType dataType,
             List<Object> values,
             String code
     ) {
