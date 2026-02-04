@@ -245,49 +245,45 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     }
 
     private IdCollector collectAllIds(List<H> headers) {
-        IdCollector idCollector = new IdCollector();
+        IdCollector result = new IdCollector();
 
-        List<CompletableFuture<Void>> tasks = headers.stream()
-                .map(header -> CompletableFuture.runAsync(() -> {
-                    if (ObjectUtils.isNotEmpty(getSiteId(header))) {
-                        idCollector.addSiteId(getSiteId(header));
-                    }
-                    if (ObjectUtils.isNotEmpty(header.getCreateBy())) {
-                        idCollector.addUserId(header.getCreateBy());
-                    }
-                    if (ObjectUtils.isNotEmpty(header.getUpdateBy())) {
-                        idCollector.addUserId(header.getUpdateBy());
-                    }
+        // HEADER
+        for (H header : headers) {
+            if (ObjectUtils.isNotEmpty(getSiteId(header))) {
+                result.addSiteId(getSiteId(header));
+            }
+            if (ObjectUtils.isNotEmpty(header.getCreateBy())) {
+                result.addUserId(header.getCreateBy());
+            }
+            if (ObjectUtils.isNotEmpty(header.getUpdateBy())) {
+                result.addUserId(header.getUpdateBy());
+            }
 
-                    collectAllId(idCollector, header);
+            collectAllId(result, header);
 
-                    for (T transaction : getTransactions(header)) {
-                        if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
-                            idCollector.addItemId(transaction.getItemId());
-                        }
-                        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-                            idCollector.addWarehouseId(transaction.getWarehouseId());
-                        }
-                        if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-                            idCollector.addSiteId(transaction.getSiteId());
-                        }
-                        if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
-                            idCollector.addRefCode(transaction.getRefCode());
-                        }
-                        if (ObjectUtils.isNotEmpty(transaction.getRefId())) {
-                            idCollector.addRefId(transaction.getRefId());
-                        }
+            // TRANSACTION
+            for (T transaction : getTransactions(header)) {
+                if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
+                    result.addItemId(transaction.getItemId());
+                }
+                if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
+                    result.addWarehouseId(transaction.getWarehouseId());
+                }
+                if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
+                    result.addSiteId(transaction.getSiteId());
+                }
+                if (ObjectUtils.isNotEmpty(transaction.getRefCode())) {
+                    result.addRefCode(transaction.getRefCode());
+                }
+                if (ObjectUtils.isNotEmpty(transaction.getRefId())) {
+                    result.addRefId(transaction.getRefId());
+                }
 
-                        collectAllId(idCollector, transaction);
-                    }
-                }, referenceLoader.CPU_POOL))
-                .toList();
+                collectAllId(result, transaction);
+            }
+        }
 
-        CompletableFuture.allOf(
-                tasks.toArray(new CompletableFuture[0])
-        ).join();
-
-        return idCollector;
+        return result;
     }
 
     // Lay du lieu dung chung trong DB song song
