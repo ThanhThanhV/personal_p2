@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -189,45 +190,52 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         List<AttributeConditionDTO> result = new ArrayList<>();
 
         for (AttributeConditionRequest r : raw) {
+            // Khong co Default Value ---> Bo qua
+            if (isEmptyDefaultValue(r.getDefaultValue())) {
+                continue;
+            }
+
             if (ObjectUtils.isEmpty(r.getOperators())) continue;
 
             List<Object> values = normalizeValues(r.getDefaultValue());
 
-            // Case 1: multi = true =====
-            // operators[i] ↔ values[i]
+            if (ObjectUtils.isEmpty(values)) continue;
+
+            // Multi = true
             if (Boolean.TRUE.equals(r.getMulti())) {
                 if (values.size() != r.getOperators().size()) {
-                    throw new IllegalArgumentException(
-                            "---> Mismatch operators & values for attribute: " + r.getCode()
-                    );
+                    log.warn("---> Skip attribute {}: operators & values mismatch", r.getCode());
+                    continue;
                 }
 
                 for (int i = 0; i < r.getOperators().size(); i++) {
-                    result.add(buildCondition(r, r.getOperators().get(i), List.of(values.get(i))));
+                    result.add(buildCondition(
+                            r,
+                            r.getOperators().get(i),
+                            List.of(values.get(i))
+                    ));
                 }
             }
 
-            // Case 2: multi = false || null =====
+            // Multi = false
             else {
                 for (String op : r.getOperators()) {
                     Operator resolved = Operator.from(op);
 
-                    // IN ---> Lay toan bo value
                     if (resolved == Operator.IN) {
                         result.add(buildCondition(r, op, values));
-                    }
-                    // BETWEEN ---> can 2 value
-                    else if (resolved == Operator.BETWEEN) {
+                    } else if (resolved == Operator.BETWEEN) {
                         if (values.size() < 2) {
-                            throw new IllegalArgumentException(
-                                    "---> BETWEEN requires 2 values for attribute: " + r.getCode()
-                            );
+                            log.warn("Skip BETWEEN attribute {}: not enough values", r.getCode());
+                            continue;
                         }
-                        result.add(buildCondition(r, op, values.subList(0, 2)));
-                    }
-                    // Cac toan tu thuong → lay value dau tien
-                    else {
-                        result.add(buildCondition(r, op, List.of(values.getFirst())));
+                        result.add(buildCondition(
+                                r, op, values.subList(0, 2)
+                        ));
+                    } else {
+                        result.add(buildCondition(
+                                r, op, List.of(values.getFirst())
+                        ));
                     }
                 }
             }
@@ -235,7 +243,6 @@ public class ItemCustomRepo extends AbstractSqlProvider {
 
         return result;
     }
-
 
     private void buildAccountCondition(
             StringBuilder sql,
@@ -481,5 +488,18 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                 .build();
     }
 
+    private boolean isEmptyDefaultValue(Object value) {
+        if (value == null) return true;
+
+        if (value instanceof String s) {
+            return !StringUtils.hasText(s);
+        }
+
+        if (value instanceof Collection<?> c) {
+            return c.isEmpty();
+        }
+
+        return false;
+    }
 
 }
