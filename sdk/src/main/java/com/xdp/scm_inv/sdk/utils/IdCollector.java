@@ -5,46 +5,41 @@ import lombok.Getter;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.*;
 
 @Getter
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class IdCollector {
 
-    final Set<Long> recordIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> recordIds = new HashSet<>();
 
-    final Set<Long> locationIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> locationIds = new HashSet<>();
 
-    final Set<Long> itemIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> itemIds = new HashSet<>();
 
-    final Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> warehouseIds = new HashSet<>();
 
-    final Set<Long> siteIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> siteIds = new HashSet<>();
 
-    final Set<Long> refIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> refIds = new HashSet<>();
 
-    final Set<String> refCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> refCodes = new HashSet<>();
 
-    final Set<String> transCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> transCodes = new HashSet<>();
 
-    final List<Date> dates = new CopyOnWriteArrayList<>();
+    final List<Date> dates = new ArrayList<>();
 
-    final Set<Long> orgIds = ConcurrentHashMap.newKeySet();
+    final Set<Long> orgIds = new HashSet<>();
 
-    final Set<String> supplierCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> supplierCodes = new HashSet<>();
 
-    final Set<String> taxCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> taxCodes = new HashSet<>();
 
-    final Set<String> termCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> termCodes = new HashSet<>();
 
-    final Set<String> accountCodes = ConcurrentHashMap.newKeySet();
+    final Set<String> accountCodes = new HashSet<>();
 
-    final Set<String> userIds = ConcurrentHashMap.newKeySet();
+    final Set<String> userIds = new HashSet<>();
 
     public void addRecordId(Long id) {
         if (ObjectUtils.isNotEmpty(id)) recordIds.add(id);
