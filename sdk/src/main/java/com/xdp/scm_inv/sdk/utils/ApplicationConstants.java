@@ -468,6 +468,19 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum AttributeScope {
+        ITEM("item_attribute", "item_id"),
+        WAREHOUSE("warehouse_attribute", "warehouse_id");
+
+        public final String table;
+        public final String fk;
+
+        AttributeScope(String table, String fk) {
+            this.table = table;
+            this.fk = fk;
+        }
+    }
+
     public enum AttributeDataType {
         STRING,
         NUMBER,
@@ -493,9 +506,20 @@ public class ApplicationConstants extends Constants {
             this.symbol = symbol;
         }
 
+        public String sql() {
+            return symbol;
+        }
+
         public static Operator from(String op) {
+            if (op == null) {
+                throw new IllegalArgumentException("Operator is null");
+            }
+
             return Arrays.stream(values())
-                    .filter(o -> o.symbol.equalsIgnoreCase(op))
+                    .filter(o ->
+                            o.symbol.equalsIgnoreCase(op)
+                                    || o.name().equalsIgnoreCase(op)
+                    )
                     .findFirst()
                     .orElseThrow(() ->
                             new IllegalArgumentException("---> Unsupported operator: " + op)
