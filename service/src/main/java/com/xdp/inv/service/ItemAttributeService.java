@@ -35,11 +35,8 @@ public class ItemAttributeService {
     final ItemService itemService;
 
     @Transactional(readOnly = true)
-    public List<ItemAttributeResponse> getValuesByCode(RequestContext context, String code) {
-        try (Stream<ItemAttributeResponse> items =
-                     itemAttributeRepo.findByCompanyIdAndCode(
-                             context.getCompanyId(), code)) {
-
+    public List<ItemAttributeResponse> getValues(RequestContext context) {
+        try (Stream<ItemAttributeResponse> items = itemAttributeRepo.findByCompanyId(context.getCompanyId())) {
             return items.toList();
         }
     }
