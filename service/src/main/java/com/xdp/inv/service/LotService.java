@@ -115,22 +115,18 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
-        if (ObjectUtils.isNotEmpty(search.getSiteId())) {
+        if (ObjectUtils.isNotEmpty(search.getSiteId()) && search.getSiteId() != -1L) {
             search.setSiteIds(
-                    Stream.concat(
-                            search.getSiteIds().stream(),
-                            Stream.of(search.getSiteId())
-                    ).collect(Collectors.toSet())
+                    new HashSet<>(search.getSiteIds())
             );
+            search.getSiteIds().add(search.getSiteId());
         }
 
-        if (ObjectUtils.isNotEmpty(search.getWarehouseId())) {
+        if (ObjectUtils.isNotEmpty(search.getWarehouseId()) && search.getWarehouseId() != -1L) {
             search.setWarehouseIds(
-                    Stream.concat(
-                            search.getWarehouseIds().stream(),
-                            Stream.of(search.getWarehouseId())
-                    ).collect(Collectors.toSet())
+                    new HashSet<>(search.getWarehouseIds())
             );
+            search.getWarehouseIds().add(search.getWarehouseId());
         }
 
         return lotMasterRepo.search(
