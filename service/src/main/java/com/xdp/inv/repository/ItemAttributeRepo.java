@@ -20,43 +20,45 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                     SELECT
                         t.code,
                         t.data_type AS dataType,
-                        jsonb_agg(t.val ORDER BY t.sort_val)::json AS values
+                        array_agg(t.val ORDER BY t.sort_val) AS values
                     FROM (
                         SELECT DISTINCT
                             ia.code,
                             ia.data_type,
                             CASE
-                                WHEN ia.data_type = 'NUMBER'
-                                    THEN to_jsonb(
-                                        CASE
-                                            WHEN jsonb_typeof(v.value) = 'number'
-                                                THEN (v.value)::numeric
-                                            ELSE
-                                                (v.value ->> '')::numeric
-                                        END
-                                    )
+                                WHEN ia.data_type = 'NUMBER' THEN
+                                    CASE
+                                        WHEN jsonb_typeof(v.value) = 'number'
+                                            THEN (v.value)::numeric::text
+                                        ELSE
+                                            (v.value ->> '')::numeric::text
+                                    END
+                                        
+                                WHEN ia.data_type = 'DATE' THEN
+                                    (((v.value ->> '')::timestamp)::date)::text   
                                 ELSE
-                                    v.value
+                                    (v.value ->> '')
                             END AS val,
+                                        
                             CASE
-                                WHEN ia.data_type = 'NUMBER'
-                                    THEN (
-                                        CASE
-                                            WHEN jsonb_typeof(v.value) = 'number'
-                                                THEN (v.value)::numeric
-                                            ELSE
-                                                (v.value ->> '')::numeric
-                                        END
-                                    )::text
+                                WHEN ia.data_type = 'NUMBER' THEN
+                                    CASE
+                                        WHEN jsonb_typeof(v.value) = 'number'
+                                            THEN (v.value)::numeric::text
+                                        ELSE
+                                            (v.value ->> '')::numeric::text
+                                    END
+                                WHEN ia.data_type = 'DATE' THEN
+                                    (((v.value ->> '')::timestamp)::date)::text
                                 ELSE
-                                    v.value::text
+                                    (v.value ->> '')
                             END AS sort_val
-                        FROM scm_inv_service.item_attribute ia
+                        FROM {h-schema}item_attribute ia
                         CROSS JOIN LATERAL jsonb_array_elements(ia.values) AS v(value)
                         WHERE ia.company_id = :cid
                             AND v.value IS NOT NULL
                             AND (
-                                ia.data_type <> 'NUMBER'
+                                ia.data_type NOT IN ('NUMBER', 'DATE')
                                 OR (
                                     ia.data_type = 'NUMBER'
                                     AND (
@@ -64,9 +66,13 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                                         OR (v.value ->> '') ~ '^-?\\d+(\\.\\d+)?$'
                                     )
                                 )
+                                OR (
+                                    ia.data_type = 'DATE'
+                                    AND (v.value ->> '') ~ '^\\d{4}-\\d{2}-\\d{2}'
+                                )
                             )
                     ) t
-                    GROUP BY t.code, t.data_type;             
+                    GROUP BY t.code, t.data_type;           
                     """,
             nativeQuery = true
     )
