@@ -1,0 +1,13 @@
+package com.xdp.inv.dto.response;
+
+import java.util.List;
+
+public interface ItemAttributeResponse {
+
+    String getCode();
+
+    String getDataType();
+
+    List<Object> getValues();
+
+}

@@ -23,6 +23,9 @@ public class LotSearch {
     String code = "#";
 
     @Builder.Default
+    String lotCode = "#";
+
+    @Builder.Default
     String itemCode = "#";
 
     @Builder.Default
@@ -108,6 +111,14 @@ public class LotSearch {
 
     public void setKeyword(String keyword) {
         this.keyword = ObjectUtils.isEmpty(keyword) ? "#" : keyword;
+    }
+
+    public void setLotCode(String lotCode) {
+        this.lotCode = ObjectUtils.isEmpty(lotCode) ? "#" : lotCode;
+    }
+
+    public void setItemCode(String itemCode) {
+        this.itemCode = ObjectUtils.isEmpty(itemCode) ? "#" : itemCode;
     }
 
     public void setSiteId(Long siteId) {
