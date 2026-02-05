@@ -2,6 +2,7 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.AttributeDTO;
 import com.xdp.inv.dto.request.AttributeRequest;
+import com.xdp.inv.dto.response.ItemAttributeResponse;
 import com.xdp.inv.model.Attribute;
 import com.xdp.inv.model.ItemAttribute;
 import com.xdp.inv.repository.AttributeRepo;
@@ -32,6 +33,16 @@ public class ItemAttributeService {
     final AttributeRepo attributeRepo;
 
     final ItemService itemService;
+
+    @Transactional(readOnly = true)
+    public List<ItemAttributeResponse> getValuesByCode(RequestContext context, String code) {
+        try (Stream<ItemAttributeResponse> items =
+                     itemAttributeRepo.findByCompanyIdAndCode(
+                             context.getCompanyId(), code)) {
+
+            return items.toList();
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<AttributeDTO> getItemAttributes(RequestContext context, Long categoryId, Long itemId) {

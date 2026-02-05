@@ -444,10 +444,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 it.unit                            AS unit,
                 lt.unit                            AS baseUnit,
                 COALESCE(SUM(lt.quantity), 0)      AS baseQuantity
-            FROM scm_inv_service.inv_transaction it
-            INNER JOIN scm_inv_service.inv_header ih
+            FROM {h-schema}inv_transaction it
+            INNER JOIN {h-schema}inv_header ih
                     ON ih.id = it.inv_header_id
-            LEFT JOIN scm_inv_service.lot_transaction lt
+            LEFT JOIN {h-schema}lot_transaction lt
                    ON lt.inv_transaction_id = it.id
             WHERE it.company_id = :cid
               AND ih.status = :status

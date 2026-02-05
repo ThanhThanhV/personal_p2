@@ -50,10 +50,10 @@ public interface WarehouseSummaryRepo extends JpaRepository<WarehouseSummary, Lo
                         COALESCE(SUM(ws.import_quantity), 0)    AS importQuantity,
                         COALESCE(SUM(ws.export_quantity), 0)    AS exportQuantity,
                         COALESCE(SUM(ws.initial_quantity), 0)   AS initialQuantity
-                    FROM scm_inv_service.warehouse_summary ws
-                    INNER JOIN scm_inv_service.site s
+                    FROM {h-schema}warehouse_summary ws
+                    INNER JOIN {h-schema}site s
                         ON s.id = ws.site_id
-                    INNER JOIN scm_inv_service.item i
+                    INNER JOIN {h-schema}item i
                         ON i.id = ws.item_id
                     WHERE ws.company_id = :cid
                         AND (-1 = :siteId OR ws.site_id = :siteId)
