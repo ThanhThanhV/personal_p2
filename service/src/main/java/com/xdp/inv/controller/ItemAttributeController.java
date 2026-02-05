@@ -25,9 +25,24 @@ public class ItemAttributeController {
 
     final ItemAttributeService service;
 
+    @GetMapping("/get-values/{code}")
+    @Operation(summary = "Get Values By Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getValuesByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getValuesByCode(RequestContext.of(cid, uid), code));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/get-by/{categoryId}/{itemId}")
     @Operation(summary = "Get List By CategoryID & ItemID")
-    @ActionMapping(action = ApplicationPermission.UPDATE)
+    @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getItemAttributes(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
