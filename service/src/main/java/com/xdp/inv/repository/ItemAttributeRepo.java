@@ -31,13 +31,14 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                                         WHEN jsonb_typeof(v.value) = 'number'
                                             THEN (v.value)::numeric::text
                                         ELSE
-                                            (v.value ->> '')::numeric::text
+                                            (v.value #>> '{}')::numeric::text
                                     END
                                         
                                 WHEN ia.data_type = 'DATE' THEN
-                                    (((v.value ->> '')::timestamp)::date)::text   
+                                    (((v.value #>> '{}')::timestamp)::date)::text
+                                        
                                 ELSE
-                                    (v.value ->> '')
+                                    v.value #>> '{}'
                             END AS val,
                                         
                             CASE
@@ -46,13 +47,16 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                                         WHEN jsonb_typeof(v.value) = 'number'
                                             THEN (v.value)::numeric::text
                                         ELSE
-                                            (v.value ->> '')::numeric::text
+                                            (v.value #>> '{}')::numeric::text
                                     END
+                                        
                                 WHEN ia.data_type = 'DATE' THEN
-                                    (((v.value ->> '')::timestamp)::date)::text
+                                    (((v.value #>> '{}')::timestamp)::date)::text
+                                        
                                 ELSE
-                                    (v.value ->> '')
+                                    v.value #>> '{}'
                             END AS sort_val
+                                        
                         FROM {h-schema}item_attribute ia
                         CROSS JOIN LATERAL jsonb_array_elements(ia.values) AS v(value)
                         WHERE ia.company_id = :cid
@@ -63,16 +67,16 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                                     ia.data_type = 'NUMBER'
                                     AND (
                                         jsonb_typeof(v.value) = 'number'
-                                        OR (v.value ->> '') ~ '^-?\\d+(\\.\\d+)?$'
+                                        OR (v.value #>> '{}') ~ '^-?\\d+(\\.\\d+)?$'
                                     )
                                 )
                                 OR (
                                     ia.data_type = 'DATE'
-                                    AND (v.value ->> '') ~ '^\\d{4}-\\d{2}-\\d{2}'
+                                    AND (v.value #>> '{}') ~ '^\\d{4}-\\d{2}-\\d{2}'
                                 )
                             )
                     ) t
-                    GROUP BY t.code, t.data_type;           
+                    GROUP BY t.code, t.data_type;
                     """,
             nativeQuery = true
     )
