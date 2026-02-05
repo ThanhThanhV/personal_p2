@@ -177,7 +177,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
-                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
+                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
                                 COALESCE(lot.item_code, ''),
