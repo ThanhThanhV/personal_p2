@@ -18,7 +18,7 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
     @Query(
             value = """
                     SELECT
-                        t.code,
+                     t.code,
                         t.data_type AS dataType,
                         jsonb_agg(t.val ORDER BY t.sort_val) AS values
                     FROM (
@@ -27,42 +27,47 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                             ia.data_type,
                             CASE
                                 WHEN ia.data_type = 'NUMBER'
-                                    THEN to_jsonb((v.value ->> '')::numeric)
-                                        
-                                WHEN ia.data_type = 'DATE'
-                                    THEN to_jsonb(((v.value ->> '')::timestamp)::date)
-                                        
+                                    THEN to_jsonb(
+                                        CASE
+                                            WHEN jsonb_typeof(v.value) = 'number'
+                                                THEN (v.value)::numeric
+                                            ELSE
+                                                (v.value ->> '')::numeric
+                                        END
+                                    )
                                 ELSE
                                     v.value
                             END AS val,
                             CASE
                                 WHEN ia.data_type = 'NUMBER'
-                                    THEN ((v.value ->> '')::numeric)::text
-                                        
-                                WHEN ia.data_type = 'DATE'
-                                    THEN (((v.value ->> '')::timestamp)::date)::text
-                                        
+                                    THEN (
+                                        CASE
+                                            WHEN jsonb_typeof(v.value) = 'number'
+                                                THEN (v.value)::numeric
+                                            ELSE
+                                                (v.value ->> '')::numeric
+                                        END
+                                    )::text
                                 ELSE
                                     v.value::text
                             END AS sort_val
-                        FROM {h-schema}item_attribute ia
+                        FROM scm_inv_service.item_attribute ia
                         CROSS JOIN LATERAL jsonb_array_elements(ia.values) AS v(value)
                         WHERE ia.company_id = :cid
                             AND ia.code = :code
-                            AND v.value IS NOT null
+                            AND v.value IS NOT NULL
                             AND (
-                                ia.data_type NOT IN ('NUMBER', 'DATE')
+                                ia.data_type <> 'NUMBER'
                                 OR (
                                     ia.data_type = 'NUMBER'
-                                    AND (v.value ->> '') ~ '^-?\\d+(\\.\\d+)?$'
-                                )
-                                OR (
-                                    ia.data_type = 'DATE'
-                                    AND (v.value ->> '') ~ '^\\d{4}-\\d{2}-\\d{2}'
+                                    AND (
+                                        jsonb_typeof(v.value) = 'number'
+                                        OR (v.value ->> '') ~ '^-?\\d+(\\.\\d+)?$'
+                                    )
                                 )
                             )
                     ) t
-                    GROUP BY t.code, t.data_type;
+                    GROUP BY t.code, t.data_type;             
                     """,
             nativeQuery = true
     )
