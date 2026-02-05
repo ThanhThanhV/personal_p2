@@ -114,25 +114,27 @@ public class LotService {
      * Tìm kiếm lots theo warehouse theo paging với các bộ lọc tùy chọn
      */
     @Transactional(readOnly = true)
-    public Page<LotMasterResponse> search(
-            RequestContext context,
-            LotSearch lotSearch,
-            Pageable pageable
-    ) {
+    public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
+        if (ObjectUtils.isNotEmpty(search.getSiteId())) {
+            search.getSiteIds().add(search.getSiteId());
+        }
+        if (ObjectUtils.isNotEmpty(search.getWarehouseId())) {
+            search.getWarehouseIds().add(search.getWarehouseId());
+        }
         return lotMasterRepo.search(
                 context.getCompanyId(),
                 context.getRequester(),
-                lotSearch.getSiteIds(),
-                lotSearch.getWarehouseIds(),
-                lotSearch.getLocationId(),
-                lotSearch.getCode(),
-                lotSearch.getItemCode(),
-                lotSearch.getItemId(),
-                lotSearch.getFromExpired(),
-                lotSearch.getToExpired(),
-                lotSearch.getFromUnitCost(),
-                lotSearch.getToUnitCost(),
-                lotSearch.getStatus(),
+                search.getSiteIds(),
+                search.getWarehouseIds(),
+                search.getLocationId(),
+                search.getLotCode(),
+                search.getItemCode(),
+                search.getItemId(),
+                search.getFromExpired(),
+                search.getToExpired(),
+                search.getFromUnitCost(),
+                search.getToUnitCost(),
+                search.getStatus(),
                 pageable
         );
     }

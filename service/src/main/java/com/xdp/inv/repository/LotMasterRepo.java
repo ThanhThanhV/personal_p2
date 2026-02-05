@@ -223,7 +223,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
                       AND (-1 = :itemId OR lot.item_id = :itemId)
-                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :code = '#')
+                      AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:code), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
                                 COALESCE(lot.item_code, ''),
@@ -266,7 +266,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("locationId") Long locationId,
-            @Param("code") String code,
+            @Param("lotCode") String lotCode,
             @Param("itemCode") String itemCode,
             @Param("itemId") Long itemId,
             @Param("fromExpired") Date fromExpired,
