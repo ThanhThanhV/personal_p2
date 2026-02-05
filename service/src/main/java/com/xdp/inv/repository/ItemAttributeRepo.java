@@ -18,9 +18,9 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
     @Query(
             value = """
                     SELECT
-                     t.code,
+                        t.code,
                         t.data_type AS dataType,
-                        jsonb_agg(t.val ORDER BY t.sort_val) AS values
+                        jsonb_agg(t.val ORDER BY t.sort_val)::json AS values
                     FROM (
                         SELECT DISTINCT
                             ia.code,
