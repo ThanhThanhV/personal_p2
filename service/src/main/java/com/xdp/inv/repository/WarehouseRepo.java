@@ -205,7 +205,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     wh1.code::TEXT AS full_path_code,
                     wh1.name::TEXT AS full_path_name,
                     wh1.id AS root_id
-                FROM scm_inv_service.warehouse wh1
+                FROM {h-schema}warehouse wh1
                 WHERE wh1.company_id = :cid
                   AND wh1.id IN (:ids)
                        
@@ -219,7 +219,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     (wh2.code || '||' || wt.full_path_code) AS full_path_code,
                     (wh2.name || '||' || wt.full_path_name) AS full_path_name,
                     wt.root_id
-                FROM scm_inv_service.warehouse wh2
+                FROM {h-schema}warehouse wh2
                 JOIN warehouse_tree wt ON wt.parent_id = wh2.id
             )
             SELECT DISTINCT ON (root_id)
@@ -240,7 +240,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     wh1.parent_id,
                     wh1.type,
                     wh1.id AS location_id
-                FROM scm_inv_service.warehouse wh1
+                FROM {h-schema}warehouse wh1
                 WHERE wh1.company_id = :cid AND wh1.id in (:ids)
                         
                 UNION ALL
@@ -252,7 +252,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     wh2.parent_id,
                     wh2.type,
                     wp.location_id
-                FROM scm_inv_service.warehouse wh2
+                FROM {h-schema}warehouse wh2
                 INNER JOIN warehouse_path wp ON wh2.id = wp.parent_id
             )
             SELECT *
@@ -271,7 +271,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                              c.name,
                              c.code::text      AS path_code,
                              c.name::text      AS path_name
-                         FROM scm_inv_service.warehouse c
+                         FROM {h-schema}warehouse c
                          WHERE c.id IN (:ids)
                            AND c.company_id = :cid
                      
@@ -284,7 +284,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                              p.name,
                              p.code || ' >> ' || t.path_code AS path_code,
                              p.name || ' >> ' || t.path_name AS path_name
-                         FROM scm_inv_service.warehouse p
+                         FROM {h-schema}warehouse p
                          JOIN tree t
                              ON p.id = t.parent_id
                             AND p.company_id = :cid
