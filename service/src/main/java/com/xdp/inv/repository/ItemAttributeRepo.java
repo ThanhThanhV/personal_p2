@@ -54,7 +54,6 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                         FROM scm_inv_service.item_attribute ia
                         CROSS JOIN LATERAL jsonb_array_elements(ia.values) AS v(value)
                         WHERE ia.company_id = :cid
-                            AND ia.code = :code
                             AND v.value IS NOT NULL
                             AND (
                                 ia.data_type <> 'NUMBER'
@@ -71,6 +70,6 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
                     """,
             nativeQuery = true
     )
-    Stream<ItemAttributeResponse> findByCompanyIdAndCode(@Param("cid") Long cid, @Param("code") String code);
+    Stream<ItemAttributeResponse> findByCompanyId(@Param("cid") Long cid);
 
 }
