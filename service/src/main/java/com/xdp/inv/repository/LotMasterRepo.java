@@ -385,6 +385,31 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                   @Param("warehouseId") Long warehouseId,
                                                                   @Param("status") Integer status);
 
+    @Query("""
+                SELECT
+                    lot.id AS id,
+                    lot.unit AS unit,
+                    lot.unitCost AS unitCost,
+                    lot.code AS code,
+                    lot.available AS available
+                FROM LotMaster lot
+                WHERE lot.companyId = :companyId
+                  AND lot.itemId = :itemId
+                  AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)
+                  AND lot.locationId = :locationId
+                  AND (:unit = '#' OR lot.unit = :unit)
+                  AND lot.status = :status
+                ORDER BY lot.createDate DESC
+            """)
+    Stream<LotBasicResponse> getLotsByTransaction(
+            @Param("companyId") Long companyId,
+            @Param("itemId") Long itemId,
+            @Param("unit") String unit,
+            @Param("warehouseId") Long warehouseId,
+            @Param("locationId") Long locationId,
+            @Param("status") Integer status
+    );
+
     /**
      * Tìm tất cả lot khả dụng cho phân bổ
      */
