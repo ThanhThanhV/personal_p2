@@ -458,6 +458,16 @@ public class ItemService {
         }
     }
 
+    public String generateItemCode(RequestContext context, Item item, Map<Long, BaseCategory> categoryMap) {
+        try {
+            CategoryInfo categoryInfo = categoryInfoService.buildCategoryInfo(item, categoryMap);
+            Map<String, Object> params = categoryInfo.createPatternParams();
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+        } catch (Exception e) {
+            log.error("---> Failed to generate item code for: {}", item.getName(), e);
+            throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);
+        }
+    }
 
     /**
      * Generate codes for batch of items using CategoryInfo for clear handling
@@ -546,15 +556,26 @@ public class ItemService {
             Map<String, Object> globalParams = new HashMap<>();
             List<ItemRequest> newItemRequest = idRequests.values().stream().toList();
             globalParams.put("category", categoryMap);
-            if (autoCode) {
-                generateItemCodes(context, categoryMap, newItemRequest, globalParams);
-            }
 
-            List<Item> itemInserts = newItemRequest.stream().map(item -> Item.of(context, item)).toList();
+            /*if (autoCode) {
+                generateItemCodes(context, categoryMap, newItemRequest, globalParams);
+            }*/
+
+            List<Item> itemInserts = newItemRequest.stream().map(item -> {
+                Item entity = Item.of(context, item);
+                if (autoCode) {
+                    String code = generateItemCode(context, entity, categoryMap);
+                    entity.setCode(code);
+                }
+                return entity;
+            }).toList();
+
             itemRepo.saveAll(itemInserts);
+
             // Send event notification
             itemInserts.forEach(item -> sendItemEvent(context, item, ApplicationConstants.CMD_CREATE));
-//            importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
+            // importService.importFromList(context, ApplicationConstants.CodeGenerateEntity.Item.name(), insertItems, globalParams);
+
             return Map.of();
         } catch (Exception e) {
             log.error("Failed to import items batch", e);
