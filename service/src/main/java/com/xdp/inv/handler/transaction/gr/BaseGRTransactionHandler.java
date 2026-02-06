@@ -60,7 +60,7 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
         Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
 
         // Gan du lieu va Validate
-        records.parallelStream().forEach(dto -> {
+        records.forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
