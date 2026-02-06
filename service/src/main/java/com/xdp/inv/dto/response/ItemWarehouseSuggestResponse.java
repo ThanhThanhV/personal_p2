@@ -31,4 +31,8 @@ public interface ItemWarehouseSuggestResponse {
 
     @JsonRawValue
     String getWarehouses();
+
+    @JsonRawValue
+    String getLocations();
+
 }

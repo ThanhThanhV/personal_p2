@@ -288,7 +288,8 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                i.min_on_hand                                           AS minOnHand,
                ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
                warehouse.site as site, 
-               COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses
+               COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
+               COALESCE(location.location_availability, '{}'::jsonb) AS locations
             FROM {h-schema}item_warehouse wh
                 INNER JOIN {h-schema}item  i ON wh.company_id = i.company_id 
                     AND wh.item_id = i.id
@@ -296,6 +297,20 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     AND wh.available > 0
                 LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
                 LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                    FROM (
+                        SELECT
+                            iw.location_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                        GROUP BY iw.location_id
+                    ) t
+                ) AS location ON TRUE
                 LEFT JOIN LATERAL (
                     SELECT
                         SUM(t.available) AS site,
@@ -311,27 +326,32 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     ) t
                 ) AS warehouse ON TRUE
                 LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
-            WHERE wh.company_id = :companyId
-              AND i.status = 1
-              AND site_id= :siteId
-              AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
-              AND (-1 IN :itemIds OR i.id IN :itemIds)
-            GROUP BY i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, warehouse.warehouse_availability, warehouse.site
+            WHERE wh.company_id = :cid
+                AND i.status = 1
+                AND site_id= :siteId
+                AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                AND (-1 IN :itemIds OR i.id IN :itemIds)
+            GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
+                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
+                        warehouse.site, warehouse.warehouse_availability, location.location_availability
             ORDER BY i.code DESC
             """,
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}item_warehouse wh 
                         INNER JOIN {h-schema}item i ON wh.company_id = i.company_id AND wh.item_id = i.id AND i.status = 1
-                    WHERE wh.company_id = :companyId AND i.status = 1 AND wh.available > 0 AND wh.site_id = :siteId 
-                      AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                                LIKE CONCAT('%', LOWER(:keyword), '%')
+                    WHERE wh.company_id = :cid 
+                        AND i.status = 1
+                        AND wh.available > 0
+                        AND wh.site_id = :siteId 
+                        AND (
+                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%')
                             OR :keyword = '#' 
-                          ) AND (-1 IN :itemIds OR i.id IN :itemIds)
+                        )
+                        AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("itemIds") Set<Long> itemIds,
             @Param("keyword") String keyword,

@@ -819,8 +819,8 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         // Item Warehouse
-        item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
-        item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
+        item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         // Item
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
