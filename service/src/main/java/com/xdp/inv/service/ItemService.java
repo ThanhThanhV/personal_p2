@@ -432,6 +432,27 @@ public class ItemService {
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
 
+    @Transactional(readOnly = true)
+    public Page<CostItemResponse> getCostByLocation(
+            RequestContext context, Long locationId,
+            CostItemSearch search, Pageable pageable
+    ) {
+        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(
+                context.getCompanyId(), -1L, locationId, search.getItemId()
+        ).orElse(null);
+
+        if (ObjectUtils.isEmpty(itemWarehouse)) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0L);
+        }
+        Double pickQuantity = 0.0;
+        if (search.getTransactionId() != null) {
+            pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
+        }
+        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
+        List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
+        return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
+    }
 
     // =============== Code Generation ===============
 
