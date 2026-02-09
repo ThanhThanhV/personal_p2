@@ -66,6 +66,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
+            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         Long id = record.getId();
@@ -116,6 +117,11 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);

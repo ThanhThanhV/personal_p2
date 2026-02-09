@@ -17,6 +17,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
@@ -48,6 +49,7 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
+            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         Long id = record.getId();
@@ -99,6 +101,11 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);

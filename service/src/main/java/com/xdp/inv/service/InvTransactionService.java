@@ -75,10 +75,20 @@ public class InvTransactionService {
     ) {
         InvHeader invHeader = getInvHeaderService().findById(context, invHeaderId);
 
-        // Chi xoa duoc khi PO Header o trang thai MOI
+        // Chi xoa duoc khi Header o trang thai MOI
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
             return InfoResponse.builder().build();
-            // throw new BusinessException(ApplicationConstants.ValidationCode.not_support_state);
+        }
+
+        Set<String> allowTransactions = Set.of(
+                ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.TransactionType.GI.getValue()
+        );
+
+        if (allowTransactions.contains(invHeader.getTransaction())
+                && ObjectUtils.isNotEmpty(invHeader.getRefType())
+                && "DOCUMENT-CANCEL".equalsIgnoreCase(invHeader.getRefType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_action_cancel_document);
         }
 
         Long invHeaderSiteId = invHeader.getSiteId();
@@ -86,8 +96,9 @@ public class InvTransactionService {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
         }
 
-        // Kiem tra ton tai SiteId
-        siteService.findById(context, invHeaderSiteId);
+        // Kiem tra ton tai SiteId va Cau hinh kho
+        String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
+        request.setConfigWarehouse(configWarehouse);
 
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 
@@ -237,6 +248,38 @@ public class InvTransactionService {
         return invTransactionRepo.getInvTransactionDTOsBy(context.getCompanyId(), ids, ignoreIds)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toMap(InvTransactionDTO::getId, Function.identity(), (a, b) -> a));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, List<InvTransactionDTO>> getMapDTOByHeaderIds(
+            RequestContext context,
+            Set<Long> headerIds
+    ) {
+        Map<Long, List<LotTransactionDTO>> lotMap =
+                lotTransactionRepo
+                        .findLotTransactionByHeaderIds(context.getCompanyId(), headerIds)
+                        .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+
+        return invTransactionRepo
+                .getInvTransactionDTOsBy(context.getCompanyId(), headerIds, Set.of(-1L))
+                .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
+                .collect(Collectors.groupingBy(InvTransactionDTO::getHeaderId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvTransactionDTO> getListDTOByHeaderIds(
+            RequestContext context,
+            Set<Long> headerIds
+    ) {
+        Map<Long, List<LotTransactionDTO>> lotMap =
+                lotTransactionRepo
+                        .findLotTransactionByHeaderIds(context.getCompanyId(), headerIds)
+                        .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+
+        return invTransactionRepo
+                .getInvTransactionDTOsBy(context.getCompanyId(), headerIds, Set.of(-1L))
+                .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
+                .toList();
     }
 
     @Transactional(readOnly = true)

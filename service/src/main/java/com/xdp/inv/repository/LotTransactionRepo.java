@@ -12,7 +12,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -115,30 +114,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     LEFT JOIN Item it ON it.id = lt.itemId
                     LEFT JOIN LotMaster lm ON lm.id = lt.lotId
                 WHERE lt.companyId = :cid
-                    AND (lt.invHeaderId = :invHeaderId)
-                    AND (it.stock IS NOT NULL AND it.stock = :stock)
-                ORDER BY lt.createDate DESC
-            """)
-    Stream<LotTransactionDTO> getLotTransactionBy(
-            @Param("cid") Long cid,
-            @Param("invHeaderId") Long invHeaderId,
-            @Param("stock") Boolean stock
-    );
-
-    @Query("""
-                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
-                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
-                    lt.expiredDate, lt.reason, lt.action,
-                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
-                    lt.updateBy, lt.version, lt.status
-                )
-                FROM LotTransaction lt
-                    LEFT JOIN Item it ON it.id = lt.itemId
-                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
-                WHERE lt.companyId = :cid
                     AND (lt.invTransactionId IN :invTransactionIds)
                 ORDER BY lt.createDate DESC
             """)
@@ -160,6 +135,29 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("cid") Long cid,
             @Param("invTransactionIds") Set<Long> invTransactionIds
     );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
+                    lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                    lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
+                    lt.expiredDate, lt.reason, lt.action,
+                    lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                    lt.updateBy, lt.version, lt.status
+                )
+                FROM LotTransaction lt
+                    LEFT JOIN Item it ON it.id = lt.itemId
+                    LEFT JOIN LotMaster lm ON lm.id = lt.lotId
+                WHERE lt.companyId = :cid
+                    AND (lt.invHeaderId IN :headerIds)
+                ORDER BY lt.createDate DESC
+            """)
+    Stream<LotTransactionDTO> findLotTransactionByHeaderIds(
+            @Param("cid") Long cid,
+            @Param("headerIds") Set<Long> headerIds
+    );
+
 
     /**
      * Tìm tất cả LotAction theo invHeaderId và trạng thái PICK
@@ -205,7 +203,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tìm tất cả LotAction theo itemId và warehouseId với trạng thái RESERVED
      */
-    @Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
+    /*@Query("SELECT la.lotId as lotId, lot.code as lotCode,lot.quantity as quantity, " +
             "      la.unit as unit, la.unitCost as unitCost, la.quantity as pick,la.expiredDate as expiredDate" +
             " FROM LotTransaction la inner join LotMaster lot on la.lotId=lot.id " +
             " WHERE la.companyId = :companyId and la.invTransactionId= :invTransactionId AND la.itemId = :itemId " +
@@ -213,8 +211,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     List<PickItem> findReservedByItemAndWarehouse(@Param("companyId") Long companyId,
                                                   @Param("invTransactionId") Long invTransactionId,
                                                   @Param("itemId") Long itemId,
-                                                  @Param("warehouseId") Long warehouseId);
-
+                                                  @Param("warehouseId") Long warehouseId);*/
     @Query("""
                 SELECT
                     la.lotId AS lotId,
@@ -250,23 +247,23 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tính tổng số lượng đã reserve cho lot
      */
-    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
-    Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);
+    /*@Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.lotId = :lotId AND la.status = 5")
+    Double getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotId") Long lotId);*/
 
-    @Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
+    /*@Query("SELECT la.lotId as id,COALESCE(SUM(la.quantity), 0) as quantity FROM LotTransaction la WHERE la.companyId = :companyId AND " +
             "la.lotId in :lotIds AND la.status = 5 group by la.lotId")
-    List<Map<String, Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);
+    List<Map<String, Object>> getTotalReservedQuantity(@Param("companyId") Long companyId, @Param("lotIds") Set<Long> lotIds);*/
 
 
     /**
      * Tính tổng số lượng đã reserve cho item và warehouse
      */
-    @Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
+    /*@Query("SELECT COALESCE(SUM(la.quantity), 0) FROM LotTransaction la WHERE la.companyId = :companyId AND la.itemId = :itemId AND la.warehouseId = :warehouseId AND la.status = 5")
     Double getTotalReservedQuantityByItemAndWarehouse(@Param("companyId") Long companyId,
                                                       @Param("itemId") Long itemId,
-                                                      @Param("warehouseId") Long warehouseId);
+                                                      @Param("warehouseId") Long warehouseId);*/
 
-    void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+    // void deleteByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
 
     void deleteByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
