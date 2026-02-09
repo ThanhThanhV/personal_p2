@@ -10,6 +10,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -80,14 +81,8 @@ public class InvTransactionService {
             return InfoResponse.builder().build();
         }
 
-        Set<String> allowTransactions = Set.of(
-                ApplicationConstants.TransactionType.GR.getValue(),
-                ApplicationConstants.TransactionType.GI.getValue()
-        );
-
-        if (allowTransactions.contains(invHeader.getTransaction())
-                && ObjectUtils.isNotEmpty(invHeader.getRefType())
-                && "DOCUMENT-CANCEL".equalsIgnoreCase(invHeader.getRefType())) {
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(invHeader.getTransaction(), invHeader.getRefType());
+        if (isCancelDocument) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
 

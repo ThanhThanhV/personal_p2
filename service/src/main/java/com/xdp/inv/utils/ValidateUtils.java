@@ -33,6 +33,17 @@ public class ValidateUtils {
         }
     }
 
+    public static boolean isCancelDocument(String transaction, String refType) {
+        Set<String> allowed = Set.of(
+                ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.TransactionType.GI.getValue()
+        );
+
+        return allowed.contains(transaction)
+                && ObjectUtils.isNotEmpty(refType)
+                && "DOCUMENT-CANCEL".equalsIgnoreCase(refType);
+    }
+
     public static void validateAndUpdateQuantity(
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
