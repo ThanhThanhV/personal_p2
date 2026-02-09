@@ -516,48 +516,65 @@ public class InvHeaderService {
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
 
-        Integer prevStatus = headerDTO.getStatus();
         if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
         }
         headerDTO.setStatus(status);
         headerDTO.setModifiedDate(new Date());
+
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            // Xu ly luu log
-            Date start = new Date();
-            String method = "InvHeaderService.finishRequest() ---> Type: " + headerDTO.getTransaction();
-            LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, headerDTO.getTransaction(), ApplicationConstants.LogSyncDataStatus.INIT.name());
-            boolean hasError = false;
-            try {
+            processSync(context, headerDTO);
+        }
+    }
+
+    private void processSync(RequestContext context, InvHeaderDTO headerDTO) {
+        // Trang thai cu
+        Integer prevStatus = headerDTO.getStatus();
+
+        // Xu ly luu log
+        Date start = new Date();
+        String method = "InvHeaderService.finishRequest() ---> Type: " + headerDTO.getTransaction();
+        LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, headerDTO.getTransaction(), ApplicationConstants.LogSyncDataStatus.INIT.name());
+        boolean hasError = false;
+        try {
+            Set<String> allowTransactions = Set.of(
+                    ApplicationConstants.TransactionType.GR.getValue(),
+                    ApplicationConstants.TransactionType.GI.getValue()
+            );
+
+            boolean cancelDocument = allowTransactions.contains(headerDTO.getTransaction())
+                    && ObjectUtils.isNotEmpty(headerDTO.getRefType())
+                    && "DOCUMENT-CANCEL".equalsIgnoreCase(headerDTO.getRefType());
+
+            if (cancelDocument) {
+                throw new BusinessException("Chưa có luồng hủy chứng từ");
+            } else {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
                 // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
                 StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
-            } catch (Exception e) {
-                hasError = true;
-                log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-                log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-                log.setMessageError(e.getMessage());
-                log.setStackTrace(ExceptionUtils.getStackTrace(e));
-            } finally {
-                Date end = new Date();
-                log.setEndDate(end);
-                log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
-                log.setModifiedDate(end);
-                log.setUpdateBy(context.getRequester());
-
-                if (!hasError) {
-                    log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
-                }
-
-                logSyncDataService.saveLog(log);
             }
+        } catch (Exception e) {
+            hasError = true;
+            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            log.setMessageError(e.getMessage());
+            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+        } finally {
+            Date end = new Date();
+            log.setEndDate(end);
+            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            log.setModifiedDate(end);
+            log.setUpdateBy(context.getRequester());
+
+            if (!hasError) {
+                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            }
+
+            logSyncDataService.saveLog(log);
         }
-        // Luu du lieu
-        // invHeader.setStatus(prevStatus);
-        // repo.save(entity);
     }
 
     @Transactional
