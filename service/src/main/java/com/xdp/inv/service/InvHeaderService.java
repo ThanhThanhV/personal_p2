@@ -12,6 +12,7 @@ import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
@@ -26,15 +27,15 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -63,6 +65,9 @@ public class InvHeaderService {
     private LotTransactionRepo lotTransactionRepo;
 
     @Autowired
+    private LotMasterRepo lotMasterRepo;
+
+    @Autowired
     private LogSyncDataService logSyncDataService;
 
     @Autowired
@@ -70,6 +75,9 @@ public class InvHeaderService {
 
     @Autowired
     private SiteService siteService;
+
+    @Autowired
+    private ItemExchangeService itemExchangeService;
 
     @Autowired
     private WorkflowConfigService workflowConfigService;
@@ -85,6 +93,9 @@ public class InvHeaderService {
 
     @Autowired
     private TransactionTypeSharedService transactionTypeSharedService;
+
+    @Autowired
+    private ItemClient itemClient;
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
@@ -181,6 +192,154 @@ public class InvHeaderService {
         lotMaster.setInvTransactionId(transaction.getId());
 
         return header;
+    }
+
+    @Transactional
+    public void createCancelDocument(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
+        if (ObjectUtils.isEmpty(headerDTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found);
+        }
+
+        Set<String> transCodes = headerDTOs.stream().map(InvHeaderDTO::getTransCode).collect(Collectors.toSet());
+
+        // Loai giao dich
+        Map<String, TransactionTypeDTO> transactionTypeDTOMap = supportService.getTransactionTypeMap(context, transCodes);
+
+        List<InvTransactionDTO> invTransactionDTOs = getInvTransactionService().getListDTOByHeaderIds(context, ids);
+
+        if (ObjectUtils.isEmpty(invTransactionDTOs)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
+        }
+
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+
+        // Du lieu giao dich
+        Map<Long, List<InvTransactionDTO>> transactionByMap =
+                invTransactionDTOs.stream()
+                        .peek(transactionDTO -> {
+                            if (ObjectUtils.isNotEmpty(transactionDTO.getItemId())) {
+                                itemIds.add(transactionDTO.getItemId());
+                            }
+                            if (ObjectUtils.isNotEmpty(transactionDTO.getSiteId())) {
+                                siteIds.add(transactionDTO.getSiteId());
+                            }
+                            if (ObjectUtils.isNotEmpty(transactionDTO.getWarehouseId())) {
+                                warehouseIds.add(transactionDTO.getWarehouseId());
+                            }
+                        })
+                        .collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
+
+        // Du lieu Lot
+        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
+                context.getCompanyId(), Set.of(-1L), itemIds, siteIds, warehouseIds,
+                ApplicationConstants.ENTITY_ACTIVE
+        ).collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
+
+        // Du lieu Hang hoa
+        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
+
+        List<InvHeader> headers = new ArrayList<>();
+        List<InvTransaction> invTransactions = new ArrayList<>();
+        List<LotTransaction> lotTransactions = new ArrayList<>();
+
+        for (InvHeaderDTO headerDTO : headerDTOs) {
+            // Kiem tra loai giao dich (Phan he)
+            TransactionTypeDTO transactionTypeDTO = transactionTypeDTOMap.get(headerDTO.getTransCode());
+            Long moduleId = Optional.ofNullable(transactionTypeDTO.getModuleId()).orElse(0L);
+            if (!Objects.equals(ApplicationConstants.MODULE_ID.INV.v(), moduleId)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_action_transaction_only_warehouse);
+            }
+
+            boolean isGR = TransactionType.GR.name().equalsIgnoreCase(headerDTO.getTransaction());
+            boolean isGI = TransactionType.GI.name().equalsIgnoreCase(headerDTO.getTransaction());
+
+            List<InvTransactionDTO> transactionDTOs = transactionByMap.get(headerDTO.getId());
+
+            if (ObjectUtils.isEmpty(transactionDTOs)) {
+                throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
+            }
+
+            // 1. Header
+            InvHeader invHeader = InvHeader.ofDocumentCancel(context, headerDTO);
+            invHeader.setCode(generateCode(context, headerDTO));
+            headers.add(invHeader);
+
+            // 2. InvTransactions + LotTransactions
+            for (InvTransactionDTO transactionDTO : transactionDTOs) {
+                InvTransaction invTransaction = InvTransaction.ofDocumentCancel(context, invHeader, transactionDTO);
+                invTransactions.add(invTransaction);
+
+                // Kiem tra Loai GR (Nhap hang)
+                if (isGR) {
+                    LotMasterDTO lotMasterDTO = lotMasterMap.get(invTransaction.getLotId());
+                    if (ObjectUtils.isEmpty(lotMasterDTO)) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+                    }
+                    Double sourceQuantity = lotMasterDTO.getAvailable();
+
+                    ItemDTO itemDTO = itemDTOMap.getOrDefault(invTransaction.getItemId(), new ItemDTO());
+                    String unitBase = itemDTO.getUnit();
+
+                    if (ObjectUtils.isEmpty(unitBase)) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.item_validate_not_found_unit_base);
+                    }
+
+                    Double baseQuantity = invTransaction.getQuantity();
+                    if (!Objects.equals(unitBase, invTransaction.getUnit())) {
+                        baseQuantity = itemExchangeService.convertQuantity(
+                                context, invTransaction.getItemId(), invTransaction.getUnit(),
+                                unitBase, invTransaction.getQuantity()
+                        );
+                    }
+
+                    if (sourceQuantity - baseQuantity < 0) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+                    }
+                }
+
+                // Check loai GI
+                if (isGI) {
+                    List<LotTransactionDTO> lotTransactionDTOs = transactionDTO.getLotTransactions();
+                    if (ObjectUtils.isEmpty(lotTransactionDTOs)) {
+                        throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_transaction);
+                    }
+
+                    lotTransactionDTOs.stream()
+                            .map(lotDTO -> LotTransaction.ofDocumentCancel(context, invHeader, invTransaction, lotDTO))
+                            .forEach(lotTransaction -> {
+                                LotMasterDTO lotMasterDTO = lotMasterMap.get(invTransaction.getLotId());
+                                if (ObjectUtils.isEmpty(lotMasterDTO)) {
+                                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_not_found);
+                                }
+
+                                Double sourceQuantity = lotMasterDTO.getQuantity();
+                                if (sourceQuantity - lotTransaction.getQuantity() < 0) {
+                                    throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
+                                }
+
+                                lotTransactions.add(lotTransaction);
+                            });
+                }
+            }
+        }
+
+        if (ObjectUtils.isEmpty(headers) && ObjectUtils.isEmpty(invTransactions)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.not_found_data_save);
+        }
+
+        repo.saveAll(headers);
+        invTransactionRepo.saveAll(invTransactions);
+
+        if (ObjectUtils.isNotEmpty(lotTransactions)) {
+            lotTransactionRepo.saveAll(lotTransactions);
+        }
     }
 
     @Transactional
@@ -357,48 +516,68 @@ public class InvHeaderService {
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
 
-        Integer prevStatus = headerDTO.getStatus();
         if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_not_pending);
         }
         headerDTO.setStatus(status);
         headerDTO.setModifiedDate(new Date());
+
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            // Xu ly luu log
-            Date start = new Date();
-            String method = "InvHeaderService.finishRequest() ---> Type: " + headerDTO.getTransaction();
-            LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, headerDTO.getTransaction(), ApplicationConstants.LogSyncDataStatus.INIT.name());
-            boolean hasError = false;
-            try {
+            processSync(context, headerDTO);
+        }
+    }
+
+    private void processSync(RequestContext context, InvHeaderDTO headerDTO) {
+        Integer prevStatus = headerDTO.getStatus();
+        String transaction = headerDTO.getTransaction();
+        String refType = headerDTO.getRefType();
+        String code = headerDTO.getCode();
+        Long id = headerDTO.getId();
+
+        // Xu ly luu log
+        Date start = new Date();
+        String method = "InvHeaderService.finishRequest() ---> Type: " + transaction;
+        LogSyncData log = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
+        boolean hasError = false;
+        try {
+            Set<String> allowTransactions = Set.of(
+                    ApplicationConstants.TransactionType.GR.getValue(),
+                    ApplicationConstants.TransactionType.GI.getValue()
+            );
+
+            boolean cancelDocument = allowTransactions.contains(transaction)
+                    && ObjectUtils.isNotEmpty(refType)
+                    && "DOCUMENT-CANCEL".equalsIgnoreCase(refType);
+
+            if (cancelDocument) {
+                throw new BusinessException("Chưa có luồng hủy chứng từ");
+            } else {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
+                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
                 // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
-            } catch (Exception e) {
-                hasError = true;
-                log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-                log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-                log.setMessageError(e.getMessage());
-                log.setStackTrace(ExceptionUtils.getStackTrace(e));
-            } finally {
-                Date end = new Date();
-                log.setEndDate(end);
-                log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
-                log.setModifiedDate(end);
-                log.setUpdateBy(context.getRequester());
-
-                if (!hasError) {
-                    log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
-                }
-
-                logSyncDataService.saveLog(log);
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
+        } catch (Exception e) {
+            hasError = true;
+            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            log.setMessageError(e.getMessage());
+            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+        } finally {
+            Date end = new Date();
+            log.setEndDate(end);
+            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            log.setModifiedDate(end);
+            log.setUpdateBy(context.getRequester());
+
+            if (!hasError) {
+                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+            }
+
+            logSyncDataService.saveLog(log);
         }
-        // Luu du lieu
-        // invHeader.setStatus(prevStatus);
-        // repo.save(entity);
     }
 
     @Transactional
