@@ -153,7 +153,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     AND (lt.invHeaderId IN :headerIds)
                 ORDER BY lt.createDate DESC
             """)
-    Stream<LotTransactionDTO> findLotTransactionByHeaderIds(
+    Stream<LotTransactionDTO> findByHeaderIds(
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds
     );

@@ -5,6 +5,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -15,6 +16,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Optional;
 
 
@@ -102,7 +104,13 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(columnDefinition = "TEXT")
     String description;
 
-    public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
+    public BigDecimal getTotalAmount() {
+        double quantity = Optional.ofNullable(this.quantity).orElse(0.0);
+        double unitCost = Optional.ofNullable(this.unitCost).orElse(0.0);
+        return BigDecimal.valueOf(quantity * unitCost);
+    }
+
+    /*public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -131,9 +139,9 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .state(dto.getState())
                 .description(dto.getDescription())
                 .build();
-    }
+    }*/
 
-    public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
+    /*public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
         double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
         double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
         Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
@@ -165,7 +173,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .state(dto.getState())
                 .description(dto.getDescription())
                 .build();
-    }
+    }*/
 
     public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
         double quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(0.0);
@@ -196,7 +204,38 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    private static InvTransaction baseBuilder(
+    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeader invHeader, InvTransactionDTO transactionDTO) {
+        return InvTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(invHeader.getId())
+                .lotId(transactionDTO.getLotId())
+                .itemId(transactionDTO.getItemId())
+                .itemCode(transactionDTO.getItemCode())
+                .siteId(transactionDTO.getSiteId())
+                .warehouseId(transactionDTO.getWarehouseId())
+                .credit(transactionDTO.getCredit())
+                .debit(transactionDTO.getDebit())
+                .coaId(transactionDTO.getCoaId())
+                .sobId(transactionDTO.getSobId())
+                .locationId(transactionDTO.getLocationId())
+                .locationPath(transactionDTO.getLocationPath())
+                .quantity(transactionDTO.getQuantity())
+                .unit(transactionDTO.getUnit())
+                .unitCost(transactionDTO.getUnitCost())
+                .totalAmount(transactionDTO.getTotalAmount())
+                .state(transactionDTO.getState())
+                .description(transactionDTO.getDescription())
+                // Info Audit
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
+                .build();
+    }
+
+    /*private static InvTransaction baseBuilder(
             RequestContext context,
             InvHeader invHeader,
             String itemCode,
@@ -221,7 +260,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .version(0L)
                 .isNew(true)
                 .build();
-    }
+    }*/
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();

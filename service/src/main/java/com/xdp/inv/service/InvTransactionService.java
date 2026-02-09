@@ -88,7 +88,7 @@ public class InvTransactionService {
         if (allowTransactions.contains(invHeader.getTransaction())
                 && ObjectUtils.isNotEmpty(invHeader.getRefType())
                 && "DOCUMENT-CANCEL".equalsIgnoreCase(invHeader.getRefType())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_action_cancel_document);
+            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
 
         Long invHeaderSiteId = invHeader.getSiteId();
@@ -257,11 +257,11 @@ public class InvTransactionService {
     ) {
         Map<Long, List<LotTransactionDTO>> lotMap =
                 lotTransactionRepo
-                        .findLotTransactionByHeaderIds(context.getCompanyId(), headerIds)
+                        .findByHeaderIds(context.getCompanyId(), headerIds)
                         .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
         return invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), headerIds, Set.of(-1L))
+                .findByHeaderIds(context.getCompanyId(), headerIds)
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .collect(Collectors.groupingBy(InvTransactionDTO::getHeaderId));
     }
@@ -273,11 +273,11 @@ public class InvTransactionService {
     ) {
         Map<Long, List<LotTransactionDTO>> lotMap =
                 lotTransactionRepo
-                        .findLotTransactionByHeaderIds(context.getCompanyId(), headerIds)
+                        .findByHeaderIds(context.getCompanyId(), headerIds)
                         .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
         return invTransactionRepo
-                .getInvTransactionDTOsBy(context.getCompanyId(), headerIds, Set.of(-1L))
+                .findByHeaderIds(context.getCompanyId(), headerIds)
                 .peek(inv -> inv.setLotTransactions(lotMap.getOrDefault(inv.getId(), List.of())))
                 .toList();
     }

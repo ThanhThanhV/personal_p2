@@ -120,7 +120,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
+    /*public static LotTransaction createReserve(RequestContext context, LotPickRequest request, LotPickItem item) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
@@ -141,7 +141,7 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .expiredDate(request.getPickExpiredDate())
                 .transCode(request.getTransCode())
                 .build();
-    }
+    }*/
 
     public static LotTransaction create(RequestContext context, InvHeader invHeader, LotTransactionDTO dto) {
         return LotTransaction.builder()
@@ -165,6 +165,32 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
+                .build();
+    }
+
+    public static LotTransaction ofDocumentCancel(RequestContext context, InvHeader header, InvTransaction invTransaction, LotTransactionDTO dto) {
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(header.getId())
+                .transCode(header.getTransCode())
+                .action(header.getTransaction())
+                .invTransactionId(invTransaction.getId())
+                .lotId(dto.getLotId())
+                .itemId(dto.getItemId())
+                .siteId(dto.getSiteId())
+                .warehouseId(dto.getWarehouseId())
+                .locationId(dto.getLocationId())
+                .locationType(dto.getLocationType())
+                .unit(dto.getUnit())
+                .quantity(dto.getQuantity())
+                .unitCost(dto.getUnitCost())
+                // Info Audit
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_NEW)
                 .build();
     }
 
