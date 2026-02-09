@@ -264,6 +264,15 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public ItemDTO getByCode(RequestContext context, String code) {
+        List<ItemDTO> items = getByCodes(context, Set.of(code));
+        if (ObjectUtils.isEmpty(items)) {
+            return null;
+        }
+        return items.getFirst();
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
         if (codes == null || codes.isEmpty()) {
