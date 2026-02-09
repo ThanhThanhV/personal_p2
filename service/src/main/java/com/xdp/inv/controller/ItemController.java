@@ -110,7 +110,7 @@ public class ItemController {
         }
     }
 
-    @GetMapping("/{code}")
+    @GetMapping("/by/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByCode(
