@@ -70,12 +70,13 @@ public class ValidateUtils {
             Map<Long, List<InfoMessageDTO>> infoMessages,
             Long id,
             String field,
-            ApplicationConstants.ValidationCode validationCode
+            ApplicationConstants.ValidationCode validationCode,
+            Object... args
     ) {
         if (showError) {
             InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
                     .field(field)
-                    .message(MessageContext.getMessage(validationCode.getMsg()))
+                    .message(MessageContext.getMessage(validationCode.getMsg(), args))
                     .build();
 
             // computeIfAbsent de thread-safe khi tao list
