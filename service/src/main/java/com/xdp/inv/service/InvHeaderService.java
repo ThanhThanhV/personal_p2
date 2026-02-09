@@ -529,13 +529,16 @@ public class InvHeaderService {
     }
 
     private void processSync(RequestContext context, InvHeaderDTO headerDTO) {
-        // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
+        String transaction = headerDTO.getTransaction();
+        String refType = headerDTO.getRefType();
+        String code = headerDTO.getCode();
+        Long id = headerDTO.getId();
 
         // Xu ly luu log
         Date start = new Date();
-        String method = "InvHeaderService.finishRequest() ---> Type: " + headerDTO.getTransaction();
-        LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, headerDTO.getTransaction(), ApplicationConstants.LogSyncDataStatus.INIT.name());
+        String method = "InvHeaderService.finishRequest() ---> Type: " + transaction;
+        LogSyncData log = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
             Set<String> allowTransactions = Set.of(
@@ -543,18 +546,18 @@ public class InvHeaderService {
                     ApplicationConstants.TransactionType.GI.getValue()
             );
 
-            boolean cancelDocument = allowTransactions.contains(headerDTO.getTransaction())
-                    && ObjectUtils.isNotEmpty(headerDTO.getRefType())
-                    && "DOCUMENT-CANCEL".equalsIgnoreCase(headerDTO.getRefType());
+            boolean cancelDocument = allowTransactions.contains(transaction)
+                    && ObjectUtils.isNotEmpty(refType)
+                    && "DOCUMENT-CANCEL".equalsIgnoreCase(refType);
 
             if (cancelDocument) {
                 throw new BusinessException("Chưa có luồng hủy chứng từ");
             } else {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
-                getCalculationHandlerFactory().calculate(context, headerDTO.getTransaction(), prevStatus, headerDTO, true);
+                getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
                 // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, headerDTO.getId());
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
         } catch (Exception e) {
             hasError = true;
