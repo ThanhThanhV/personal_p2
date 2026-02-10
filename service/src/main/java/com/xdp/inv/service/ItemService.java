@@ -273,6 +273,22 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public ItemDTO headerAddRow(RequestContext context, ItemRequest request) {
+        if (ObjectUtils.isEmpty(request)) {
+            return null;
+        }
+
+        Long headerId = request.getHeaderId();
+        String code = request.getCode();
+
+        List<ItemDTO> items = getByCodes(context, Set.of(code));
+        if (ObjectUtils.isEmpty(items)) {
+            return null;
+        }
+        return items.getFirst();
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<ItemDTO> results = new ArrayList<>();
         if (codes == null || codes.isEmpty()) {
