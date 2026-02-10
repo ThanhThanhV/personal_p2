@@ -110,7 +110,7 @@ public class ItemController {
         }
     }
 
-    @GetMapping("/by/{code}")
+    @GetMapping("/integrate/by/{code}")
     @Operation(summary = "Get item by Code")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByCode(
@@ -120,8 +120,23 @@ public class ItemController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
-        } catch (Exception ex) {
-            return ResponseUtils.handlerException(ex);
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/integrate/header/add-row")
+    @Operation(summary = "Get item by Header and Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> headerAddRow(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody ItemRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.headerAddRow(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

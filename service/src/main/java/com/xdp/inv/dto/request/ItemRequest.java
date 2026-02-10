@@ -14,6 +14,9 @@ import java.util.Map;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemRequest implements Serializable {
+
+    private Long headerId;
+
     private Long id;
     private String code;
     private String name;
