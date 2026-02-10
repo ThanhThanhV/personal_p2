@@ -125,21 +125,6 @@ public class ItemController {
         }
     }
 
-    @PostMapping("/integrate/header/add-row")
-    @Operation(summary = "Get item by Header and Code")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> headerAddRow(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Request") @RequestBody ItemRequest request
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.headerAddRow(RequestContext.of(cid, uid), request));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @PostMapping("get-by-ids")
     @Operation(summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
