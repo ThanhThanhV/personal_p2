@@ -27,4 +27,6 @@ public class ScanEventDTO extends XDPBaseDTO {
     @Builder.Default
     String state = ApplicationConstants.STATE.NEW.name();
 
+    Object data;
+
 }
