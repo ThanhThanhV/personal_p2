@@ -66,9 +66,6 @@ public class ScanEventService {
 
         log.info("Scan event created in Redis: {} for header: {}", entity.getId(), entity.getHeaderId());
 
-        // Broadcast real-time toi browser qua WebSocket
-        broadcastNewScanEvent(context.getCompanyId(), entity);
-
         dto = MapperUtils.copy(entity, new ScanEventDTO());
 
         if (Objects.equals(ApplicationConstants.ScanEventType.ADD_ROW_ITEM.getValue(), dto.getEventType())) {
@@ -78,6 +75,9 @@ public class ScanEventService {
                 dto.setData(data);
             }
         }
+
+        // Broadcast real-time toi browser qua WebSocket
+        broadcastNewScanEvent(context.getCompanyId(), dto);
 
         return dto;
     }
@@ -362,13 +362,13 @@ public class ScanEventService {
         }
     }
 
-    private void broadcastNewScanEvent(Long companyId, ScanEvent event) {
+    private void broadcastNewScanEvent(Long companyId, ScanEventDTO dto) {
         try {
-            String topic = String.format("/topic/scan-events/%d/%d", companyId, event.getHeaderId());
-            messagingTemplate.convertAndSend(topic, event);
+            String topic = String.format("/topic/scan-events/%d/%d", companyId, dto.getHeaderId());
+            messagingTemplate.convertAndSend(topic, dto);
             log.info("---> Broadcasted new scan event to: {}", topic);
         } catch (Exception e) {
-            log.error("---> Error broadcasting new scan event: {}", event.getId(), e);
+            log.error("---> Error broadcasting new scan event: {}", dto.getId(), e);
         }
     }
 
