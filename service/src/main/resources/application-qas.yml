@@ -141,6 +141,14 @@ cache:
   expireAfter: write
 
 nspace:
+  websocket:
+    endpoint: /ws-inv
+    allowed-origins:
+      - ${ROUTE_CONTEXT:http://localhost:5173}
+    heartbeat:
+      server: 10000
+      client: 10000
+
   sync-handler:
     topic-sync:
       inventory:
