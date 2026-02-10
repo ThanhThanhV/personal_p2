@@ -131,7 +131,7 @@ public class ItemController {
     public ResponseEntity<?> headerAddRow(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable HeaderID") @RequestBody ItemRequest request
+            @Parameter(description = "Payload Request") @RequestBody ItemRequest request
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.headerAddRow(RequestContext.of(cid, uid), request));
