@@ -38,7 +38,7 @@ public class ApplicationConstants extends Constants {
     );
 
     public enum STATE {
-        INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR
+        INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR, NEW, PROCESSED
     }
 
     @Getter
@@ -626,6 +626,27 @@ public class ApplicationConstants extends Constants {
                 }
             }
             throw new IllegalArgumentException("Không tìm thấy Gen Code Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum ScanEventType {
+        ADD_ROW_ITEM("ADD_ROW_ITEM"),
+        REMOVE_ROW_ITEM("REMOVE_ROW_ITEM");
+
+        private final String value;
+
+        ScanEventType(String value) {
+            this.value = value;
+        }
+
+        public static ScanEventType fromValue(String value) {
+            for (ScanEventType scanEventType : ScanEventType.values()) {
+                if (scanEventType.getValue().equalsIgnoreCase(value)) {
+                    return scanEventType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Scan Event Type cho giá trị: " + value);
         }
     }
 
