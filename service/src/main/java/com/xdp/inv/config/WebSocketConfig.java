@@ -38,7 +38,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint(endpoint)
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(
+                        "http://localhost:8011",
+                        "https://dev.xdp.vn",
+                        "https://qas.xdp.vn",
+                        "https://qas-masterise.xdp.vn",
+                        "https://qas-maruni.xdp.vn"
+                )
                 .withSockJS()
                 .setWebSocketEnabled(true)
                 .setSessionCookieNeeded(false);
