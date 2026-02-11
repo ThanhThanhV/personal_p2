@@ -308,6 +308,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         FROM {h-schema}item_warehouse iw
                         WHERE iw.item_id = i.id
                           AND iw.available > 0
+                          AND iw.location_id IS NOT NULL
                         GROUP BY iw.location_id
                     ) t
                 ) AS location ON TRUE

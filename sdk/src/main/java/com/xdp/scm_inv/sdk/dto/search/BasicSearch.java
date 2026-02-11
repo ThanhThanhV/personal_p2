@@ -46,6 +46,9 @@ public class BasicSearch {
     String unit = DEFAULT_STRING;
 
     @Builder.Default
+    Set<String> units = DEFAULT_STRING_SET;
+
+    @Builder.Default
     Set<Long> ids = DEFAULT_LONG_SET;
 
     @Temporal(TemporalType.TIMESTAMP)
@@ -141,6 +144,10 @@ public class BasicSearch {
 
     public void setUnit(String unit) {
         this.unit = ObjectUtils.isEmpty(unit) ? DEFAULT_STRING : unit;
+    }
+
+    public void setUnits(Set<String> units) {
+        this.units = ObjectUtils.isEmpty(units) ? DEFAULT_STRING_SET : units;
     }
 
     public void setStatus(Integer status) {
