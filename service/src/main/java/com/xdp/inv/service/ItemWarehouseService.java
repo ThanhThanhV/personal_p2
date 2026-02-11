@@ -57,7 +57,7 @@ public class ItemWarehouseService {
     public List<ItemWarehouseResponse> export(RequestContext context, ItemWarehouseSearch search) {
         List<ItemWarehouseResponse> itemWarehouseResponses;
         Set<Long> ids = search.getIds();
-        if (ObjectUtils.isNotEmpty(ids)) {
+        if (ObjectUtils.isNotEmpty(ids) && !ids.contains(-1L)) {
             itemWarehouseResponses = itemWarehouseRepo.findByIds(context.getCompanyId(), ids).toList();
         } else {
             itemWarehouseResponses = itemWarehouseRepo.list(
