@@ -1,15 +1,15 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.dto.response.LotAvailableResponse;
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.inv.dto.response.LotAvailableResponse;
-import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -75,6 +75,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                         .map(LotMasterDTO::getId)
                         .filter(ObjectUtils::isNotEmpty)
                         .forEach(lotIds::add);
+            }
+
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) {
+                warehouseIds.add(dto.getWarehouseId());
             }
 
             Long locationId = dto.getLocationId();
