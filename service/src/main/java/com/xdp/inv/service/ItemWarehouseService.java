@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
@@ -15,6 +16,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +38,41 @@ public class ItemWarehouseService {
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
     private final ItemClient itemClient;
+
+    @Transactional(readOnly = true)
+    public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {
+        return itemWarehouseRepo.search(
+                context.getCompanyId(),
+                search.getKeyword(),
+                search.getWarehouseIds(),
+                search.getLocationIds(),
+                search.getSiteIds(),
+                search.getItemIds(),
+                search.getUnits(),
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseResponse> export(RequestContext context, ItemWarehouseSearch search) {
+        List<ItemWarehouseResponse> itemWarehouseResponses;
+        Set<Long> ids = search.getIds();
+        if (ObjectUtils.isNotEmpty(ids)) {
+            itemWarehouseResponses = itemWarehouseRepo.findByIds(context.getCompanyId(), ids).toList();
+        } else {
+            itemWarehouseResponses = itemWarehouseRepo.list(
+                    context.getCompanyId(),
+                    search.getKeyword(),
+                    search.getWarehouseIds(),
+                    search.getLocationIds(),
+                    search.getSiteIds(),
+                    search.getItemIds(),
+                    search.getUnits()
+            ).toList();
+        }
+
+        return itemWarehouseResponses;
+    }
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {

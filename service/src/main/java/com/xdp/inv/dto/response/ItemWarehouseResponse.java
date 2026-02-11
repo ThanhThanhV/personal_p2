@@ -2,19 +2,41 @@ package com.xdp.inv.dto.response;
 
 
 public interface ItemWarehouseResponse {
+
     Long getId();
-
-    String getPricingMethod();
-
-    Long getWarehouseId();
-
-    Double getUnitCost();
-
-    Double getAvailable();
 
     String getCode();
 
     String getName();
 
+    // Warehouse
+    Long getWarehouseId();
+    String getWarehouseCode();
+    String getWarehouseName();
+
+    // Location
+    Long getLocationId();
+    String getLocationCode();
+    String getLocationName();
+
+    // Site
+    Long getSiteId();
+    String getSiteCode();
+    String getSiteName();
+
+    // Item
+    Long getItemId();
+    String getItemCode();
+    String getItemName();
+    String getPricingMethod();
+
     String getUnit();
+
+    Double getOnHand();
+    Double getAllocated();
+    Double getAvailable();
+
+    Double getLastCost();
+    Double getUnitCost();
+
 }
