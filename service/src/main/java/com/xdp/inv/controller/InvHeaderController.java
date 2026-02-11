@@ -25,6 +25,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Set;
+
 @Slf4j
 @RestController
 @RequestMapping("/inv-header")
@@ -65,6 +67,22 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.update(RequestContext.of(cid, uid), id, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/create/cancel-document")
+    @Operation(summary = "Create Cancel Document")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> createCancelDocument(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            invHeaderService.createCancelDocument(RequestContext.of(cid, uid), ids);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

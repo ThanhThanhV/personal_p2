@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -20,6 +21,9 @@ public class TransactionRequest<H> {
     boolean showError;
 
     boolean restore;
+
+    @Builder.Default
+    String configWarehouse = ApplicationConstants.WarehouseType.WAREHOUSE.getValue();
 
     @Builder.Default
     Set<Long> deleteIds = Set.of(-1L);

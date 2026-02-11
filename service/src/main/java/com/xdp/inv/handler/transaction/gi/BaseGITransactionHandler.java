@@ -1,5 +1,6 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.scm_inv.sdk.utils.CommonUtils;
@@ -38,18 +39,31 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         if (ObjectUtils.isEmpty(records)) return;
-        
+
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
         Set<Long> siteIds = Set.of(invHeader.getSiteId());
         Set<Long> itemIds = idCollector.getItemIds();
-        Set<Long> warehouseIds = idCollector.getWarehouseIds();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
         Set<Long> lotIds = ConcurrentHashMap.newKeySet();
 
+        Set<Long> locationIds = records.parallelStream()
+                .filter(Objects::nonNull)
+                .map(InvTransactionDTO::getLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
+                ? warehouseService
+                .findWarehouseByIds(context, locationIds)
+                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                : new HashMap<>();
+
+        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
+
         // Gan ID, collect lot IDs
-        records.parallelStream().forEach(dto -> {
+        records.forEach(dto -> {
             Long newId = SnowflakeId.getInstance().nextId();
             Long id = Optional.ofNullable(dto.getId()).orElse(newId);
             dto.setCheckId(id);
@@ -61,6 +75,18 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
                         .map(LotMasterDTO::getId)
                         .filter(ObjectUtils::isNotEmpty)
                         .forEach(lotIds::add);
+            }
+
+            Long locationId = dto.getLocationId();
+            if (ObjectUtils.isNotEmpty(locationId)) {
+                warehouseIds.add(locationId);
+            }
+
+            WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+            if (ObjectUtils.isNotEmpty(warehouseResponse)) {
+                Long warehouseId = warehouseResponse.getId();
+                dto.setWarehouseId(warehouseId);
+                warehouseIds.add(warehouseId);
             }
         });
 

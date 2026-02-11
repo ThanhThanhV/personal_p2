@@ -33,6 +33,17 @@ public class ValidateUtils {
         }
     }
 
+    public static boolean isCancelDocument(String transaction, String refType) {
+        Set<String> allowed = Set.of(
+                ApplicationConstants.TransactionType.GR.getValue(),
+                ApplicationConstants.TransactionType.GI.getValue()
+        );
+
+        return allowed.contains(transaction)
+                && ObjectUtils.isNotEmpty(refType)
+                && "DOCUMENT-CANCEL".equalsIgnoreCase(refType);
+    }
+
     public static void validateAndUpdateQuantity(
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
@@ -70,12 +81,13 @@ public class ValidateUtils {
             Map<Long, List<InfoMessageDTO>> infoMessages,
             Long id,
             String field,
-            ApplicationConstants.ValidationCode validationCode
+            ApplicationConstants.ValidationCode validationCode,
+            Object... args
     ) {
         if (showError) {
             InfoMessageDTO infoMessageDTO = InfoMessageDTO.builder()
                     .field(field)
-                    .message(MessageContext.getMessage(validationCode.getMsg()))
+                    .message(MessageContext.getMessage(validationCode.getMsg(), args))
                     .build();
 
             // computeIfAbsent de thread-safe khi tao list

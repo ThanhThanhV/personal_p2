@@ -5,6 +5,7 @@ import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
+import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.GoodsIssueService;
 import com.xdp.inv.service.LotService;
 import com.xdp.inv.utils.ApplicationPermission;
@@ -288,6 +289,19 @@ public class LotController {
         }
     }
 
+    @PostMapping("/by-transaction")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getLotsByTransaction(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody LotTransactionSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.getLotsByTransaction(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     /**
      * Tính toán PICK lot cho đơn mua hàng
