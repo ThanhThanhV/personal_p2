@@ -25,7 +25,7 @@ public interface ScanEventRepo extends BaseRepo<ScanEvent, Long> {
             @Param("state") String state
     );
 
-    // Query tất cả events theo state (để sync cache)
+    // Query tat ca events theo state (de sync cache)
     @Query("SELECT e FROM ScanEvent e WHERE e.companyId = :cid AND e.state = :state")
     List<ScanEvent> findAllByCompanyIdAndState(
             @Param("cid") Long cid,
