@@ -17,6 +17,7 @@ import org.redisson.api.RBucket;
 import org.redisson.api.RKeys;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,9 @@ public class ScanEventService {
 
     @Autowired
     public RedissonClient redissonClient;
+
+    @Autowired
+    public SimpMessagingTemplate messagingTemplate;
 
     @Transactional
     public ScanEventDTO create(RequestContext context, ScanEventDTO dto) {
@@ -361,33 +365,33 @@ public class ScanEventService {
     }
 
     private void broadcastNewScanEvent(RequestContext context, ScanEventDTO dto) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-events/%d/%d", context.getCompanyId(), dto.getHeaderId());
             messagingTemplate.convertAndSend(topic, dto);
             log.info("---> Broadcasted new scan event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting new scan event: {}", dto.getId(), e);
-        }*/
+        }
     }
 
     private void broadcastEventConfirmed(RequestContext context, ScanEvent event) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-confirmed/%d/%d", context.getCompanyId(), event.getHeaderId());
             messagingTemplate.convertAndSend(topic, event);
             log.info("---> Broadcasted confirmed event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting confirmed event: {}", event.getId(), e);
-        }*/
+        }
     }
 
     private void broadcastEventRejected(RequestContext context, ScanEvent event) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-rejected/%d/%d", context.getCompanyId(), event.getHeaderId());
             messagingTemplate.convertAndSend(topic, event);
             log.debug("---> Broadcasted rejected event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting rejected event: {}", event.getId(), e);
-        }*/
+        }
     }
 
     private String buildRedisKey(RequestContext context, Long eventId) {
