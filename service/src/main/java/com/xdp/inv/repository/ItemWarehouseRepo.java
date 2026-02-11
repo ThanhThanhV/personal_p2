@@ -67,6 +67,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                             ))
                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
                         )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
                         AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
                         AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
@@ -95,6 +102,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                             ))
                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
                         )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
                         AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
                         AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
@@ -110,6 +124,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     Page<ItemWarehouseResponse> search(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("locationIds") Set<Long> locationIds,
             @Param("siteIds") Set<Long> siteIds,
@@ -168,6 +183,13 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                             ))
                             LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
                         )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
                         AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
                         AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
@@ -183,6 +205,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     Stream<ItemWarehouseResponse> list(
             @Param("cid") Long cid,
             @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("locationIds") Set<Long> locationIds,
             @Param("siteIds") Set<Long> siteIds,

@@ -17,6 +17,9 @@ import java.util.Set;
 public class ItemWarehouseSearch extends BasicSearch {
 
     @Builder.Default
+    String itemCode = DEFAULT_STRING;
+
+    @Builder.Default
     Set<Long> siteIds = DEFAULT_LONG_SET;
 
     @Builder.Default
@@ -27,6 +30,10 @@ public class ItemWarehouseSearch extends BasicSearch {
 
     @Builder.Default
     Set<Long> itemIds = DEFAULT_LONG_SET;
+
+    public void setItemCode(String itemCode) {
+        this.itemCode = ObjectUtils.isEmpty(itemCode) ? BasicSearch.DEFAULT_STRING : itemCode;
+    }
 
     public void setSiteIds(Set<Long> siteIds) {
         this.siteIds = ObjectUtils.isEmpty(siteIds) ? BasicSearch.DEFAULT_LONG_SET : siteIds;
