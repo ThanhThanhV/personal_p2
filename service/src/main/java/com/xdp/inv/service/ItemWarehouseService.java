@@ -44,6 +44,7 @@ public class ItemWarehouseService {
         return itemWarehouseRepo.search(
                 context.getCompanyId(),
                 search.getKeyword(),
+                search.getItemCode(),
                 search.getWarehouseIds(),
                 search.getLocationIds(),
                 search.getSiteIds(),
@@ -63,6 +64,7 @@ public class ItemWarehouseService {
             itemWarehouseResponses = itemWarehouseRepo.list(
                     context.getCompanyId(),
                     search.getKeyword(),
+                    search.getItemCode(),
                     search.getWarehouseIds(),
                     search.getLocationIds(),
                     search.getSiteIds(),
