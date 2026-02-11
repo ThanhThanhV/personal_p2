@@ -43,6 +43,9 @@ public class BasicSearch {
     String transaction = DEFAULT_STRING;
 
     @Builder.Default
+    String unit = DEFAULT_STRING;
+
+    @Builder.Default
     Set<Long> ids = DEFAULT_LONG_SET;
 
     @Temporal(TemporalType.TIMESTAMP)
@@ -134,6 +137,10 @@ public class BasicSearch {
 
     public void setTransaction(String transaction) {
         this.transaction = ObjectUtils.isEmpty(transaction) ? DEFAULT_STRING : transaction;
+    }
+
+    public void setUnit(String unit) {
+        this.unit = ObjectUtils.isEmpty(unit) ? DEFAULT_STRING : unit;
     }
 
     public void setStatus(Integer status) {

@@ -427,17 +427,41 @@ public class ItemService {
 
     @Transactional(readOnly = true)
     public Page<CostItemResponse> getItemStatistic(RequestContext context, Long warehouseId, CostItemSearch search, Pageable pageable) {
-        ItemWarehouseResponse item = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElseThrow(() -> new BusinessException(ValidationCode.item_not_found_or_inactive));
+        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), warehouseId, search.getItemId()).orElse(null);
+        if (ObjectUtils.isEmpty(itemWarehouse)) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0L);
+        }
         Double pickQuantity = 0.0;
         if (search.getTransactionId() != null) {
             pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
         }
-        Double quantity = item.getAvailable() + pickQuantity;
-        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, item.getId(), quantity, item.getUnit());
-        List<CostItemResponse> items = CostItemResponse.of(item, exchanges);
+        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
+        List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
 
+    @Transactional(readOnly = true)
+    public Page<CostItemResponse> getCostByLocation(
+            RequestContext context, Long locationId,
+            CostItemSearch search, Pageable pageable
+    ) {
+        ItemWarehouseResponse itemWarehouse = itemWarehouseRepo.getItemWareHouseBy(
+                context.getCompanyId(), -1L, locationId, search.getItemId()
+        ).orElse(null);
+
+        if (ObjectUtils.isEmpty(itemWarehouse)) {
+            return new PageImpl<>(Collections.emptyList(), pageable, 0L);
+        }
+        Double pickQuantity = 0.0;
+        if (search.getTransactionId() != null) {
+            pickQuantity = getLotTransactionService().getPickQuantity(context, search.getTransactionId());
+        }
+        Double quantity = itemWarehouse.getAvailable() + pickQuantity;
+        Map<String, Double> exchanges = itemExchangeService.convertToAllUnits(context, itemWarehouse.getId(), quantity, itemWarehouse.getUnit());
+        List<CostItemResponse> items = CostItemResponse.of(itemWarehouse, exchanges);
+        return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
+    }
 
     // =============== Code Generation ===============
 

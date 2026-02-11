@@ -25,7 +25,7 @@ public abstract class AbstractExternalService {
 
     protected static final long CACHE_TTL_MINUTES = 10;
 
-    protected final RedissonClient redissonClient;
+        protected final RedissonClient redissonClient;
     protected final RestTemplate restTemplate = new RestTemplate();
 
     /**

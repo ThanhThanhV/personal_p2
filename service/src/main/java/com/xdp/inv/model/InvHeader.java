@@ -164,6 +164,45 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .build();
     }
 
+    public static InvHeader ofDocumentCancel(RequestContext context, InvHeaderDTO dto) {
+        String transType = dto.getTransType().toUpperCase();
+        String transaction =
+                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                        ? transType
+                        : transType.split("-")[0];
+
+        return InvHeader.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .application(dto.getApplication())
+                .refCode(dto.getCode())
+                .refType("DOCUMENT-CANCEL")
+                .siteId(dto.getSiteId())
+                .toSiteId(dto.getToSiteId())
+                .transCode(dto.getTransCode())
+                .transType(dto.getTransType())
+                .transaction(transaction)
+                .type(dto.getType())
+                .period(dto.getPeriod())
+                .transDate(dto.getTransDate())
+                .currency(dto.getCurrency())
+                .exchangeRate(dto.getExchangeRate())
+                .exchangeEffectDate(dto.getExchangeEffectDate())
+                .expiredDate(dto.getExpiredDate())
+                .invoiceNo(dto.getInvoiceNo())
+                .documentNo(dto.getDocumentNo())
+                .documentDate(dto.getDocumentDate())
+                .totalAmount(dto.getTotalAmount())
+                .description(dto.getDescription())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_NEW)
+                .build();
+    }
+
     public static InvHeader cloneForLot(RequestContext context, LotMaster lotMaster) {
         Long id = SnowflakeId.getInstance().nextId();
         return InvHeader.builder()

@@ -1,12 +1,15 @@
 package com.xdp.inv.service.support;
 
 import com.xdp.inv.integration.MasterDataService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.inv.utils.MapUtils;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.md.sdk.MdServiceShare;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.md.sdk.dto.request.TransactionTypeRequest;
+import com.xdp.md.sdk.shared.TransactionTypeSharedService;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
@@ -15,6 +18,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -29,6 +33,38 @@ public class SupportService {
 
     final MdServiceShare mdServiceShare;
     final MasterDataService masterDataService;
+    final TransactionTypeSharedService transactionTypeSharedService;
+
+    public Map<String, TransactionTypeDTO> getTransactionTypeMap(
+            RequestContext context,
+            Set<String> transCodes
+    ) {
+        if (ObjectUtils.isEmpty(transCodes)) {
+            return Map.of();
+        }
+
+        TransactionTypeRequest request = TransactionTypeRequest.builder()
+                .transactionTypeCodes(transCodes)
+                .build();
+
+        List<TransactionTypeDTO> list = transactionTypeSharedService.getByCodes(
+                context.getCompanyId(),
+                context.getRequester(),
+                request
+        );
+
+        if (ObjectUtils.isEmpty(list)) {
+            return Map.of();
+        }
+
+        return list.stream()
+                .filter(dto -> ObjectUtils.isNotEmpty(dto.getCode()))
+                .collect(Collectors.toMap(
+                        TransactionTypeDTO::getCode,
+                        Function.identity(),
+                        (a, b) -> a
+                ));
+    }
 
     public void checkIsOpenPeriod(RequestContext context, ApplicationConstants.MODULE_ID moduleId, Date checkDate) {
         masterDataService.checkPeriodIsOpen(context, ApplicationConstants.MODULE_ID.ALL.name(), checkDate, true);

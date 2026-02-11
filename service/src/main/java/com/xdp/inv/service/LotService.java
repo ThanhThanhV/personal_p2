@@ -7,6 +7,7 @@ import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
 import com.xdp.inv.dto.search.LotSearch;
+import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotHistoryRepo;
@@ -701,6 +702,23 @@ public class LotService {
                 ApplicationConstants.ENTITY_ACTIVE);
     }
 
+    @Transactional(readOnly = true)
+    public List<LotBasicResponse> getLotsByTransaction(
+            RequestContext context,
+            LotTransactionSearch search
+    ) {
+        try (Stream<LotBasicResponse> stream =
+                     lotMasterRepo.getLotsByTransaction(
+                             context.getCompanyId(),
+                             search.getItemId(),
+                             search.getUnit(),
+                             search.getWarehouseId(),
+                             search.getLocationId(),
+                             ApplicationConstants.ENTITY_ACTIVE
+                     )) {
+            return stream.toList();
+        }
+    }
 
     /**
      * Update ItemWarehouse allocated quantity

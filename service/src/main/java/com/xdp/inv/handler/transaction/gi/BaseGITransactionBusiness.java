@@ -66,11 +66,13 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
+            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
+        Long locationId = record.getLocationId();
         Long warehouseId = record.getWarehouseId();
         Double quantity = record.getQuantity();
 
@@ -97,10 +99,29 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
         boolean ignoreUpdateLot = false;
 
+        if (ObjectUtils.isNotEmpty(locationId)) {
+            WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
+            if (ObjectUtils.isNotEmpty(location)) {
+                record.setLocationType(location.getType());
+                if (ObjectUtils.isEmpty(record.getLocationPath())) {
+                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                    String locationPath = pathCode.isEmpty()
+                            ? location.getCode()
+                            : pathCode + "||" + location.getCode();
+                    record.setLocationPath(locationPath);
+                }
+            }
+        }
+
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);

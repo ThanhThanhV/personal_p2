@@ -138,6 +138,15 @@ cache:
   expireAfter: write
 
 nspace:
+  websocket:
+    endpoint: /ws-inv
+    allowed-origins:
+      - ${ROUTE_CONTEXT:http://localhost:5173}
+      - http://localhost:8090
+    heartbeat:
+      server: 10000
+      client: 10000
+
   sync-handler:
     topic-sync:
       inventory:
@@ -271,7 +280,6 @@ otel:
 springdoc:
   api-docs:
     enabled: ${SPRING_DOC_ENABLE:false}
-
 
 couchdb:
   url: ${COUCHDB_URL:http://dev-couchdb.xdp.vn}

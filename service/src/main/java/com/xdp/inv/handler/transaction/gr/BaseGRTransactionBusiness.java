@@ -17,6 +17,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
@@ -48,12 +49,14 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
+            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long locationId = record.getLocationId();
+        Long warehouseId = record.getWarehouseId();
         Double quantity = record.getQuantity();
 
         if (ObjectUtils.isEmpty(quantity)) {
@@ -94,6 +97,17 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             }
         }
 
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        }
+
+        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
+        }
+
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
@@ -110,12 +124,12 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
         transaction.setCheckId(checkId);
 
-        if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
+        /*if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_code_required
             );
-        }
+        }*/
 
         // Xu ly tai khoan
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
