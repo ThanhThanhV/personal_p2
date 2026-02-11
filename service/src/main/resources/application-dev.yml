@@ -278,7 +278,6 @@ springdoc:
   api-docs:
     enabled: ${SPRING_DOC_ENABLE:false}
 
-
 couchdb:
   url: ${COUCHDB_URL:http://dev-couchdb.xdp.vn}
   username: ${COUCHDB_USERNAME:admin}

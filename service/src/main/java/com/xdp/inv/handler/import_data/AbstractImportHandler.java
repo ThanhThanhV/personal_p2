@@ -17,7 +17,6 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
-import com.xdp.md.sdk.dto.request.TransactionTypeRequest;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -333,7 +332,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             // Lay danh sach du lieu Loai giao dich
             CompletableFuture<Map<String, TransactionTypeDTO>> transactionTypeF =
                     CompletableFuture.supplyAsync(
-                            () -> loadTransactionTypeMap(context, idCollector.getTransCodes()),
+                            () -> supportService.getTransactionTypeMap(context, idCollector.getTransCodes()),
                             IO_POOL
                     ).exceptionally(e -> {
                         log.error("---> Error fetching Transaction Type: ", e);
@@ -403,37 +402,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
             RefTransactionResponse response
     ) {
         // Mac dinh trong, child override khi can
-    }
-
-    protected Map<String, TransactionTypeDTO> loadTransactionTypeMap(
-            RequestContext context,
-            Set<String> transCodes
-    ) {
-        if (ObjectUtils.isEmpty(transCodes)) {
-            return Map.of();
-        }
-
-        TransactionTypeRequest request = TransactionTypeRequest.builder()
-                .transactionTypeCodes(transCodes)
-                .build();
-
-        List<TransactionTypeDTO> list = transactionTypeSharedService.getByCodes(
-                context.getCompanyId(),
-                context.getRequester(),
-                request
-        );
-
-        if (ObjectUtils.isEmpty(list)) {
-            return Map.of();
-        }
-
-        return list.stream()
-                .filter(dto -> ObjectUtils.isNotEmpty(dto.getCode()))
-                .collect(Collectors.toMap(
-                        TransactionTypeDTO::getCode,
-                        Function.identity(),
-                        (a, b) -> a // trùng code → lấy bản ghi đầu
-                ));
     }
 
     private void validateHeader(

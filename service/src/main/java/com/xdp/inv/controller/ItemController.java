@@ -110,6 +110,21 @@ public class ItemController {
         }
     }
 
+    @GetMapping("/integrate/by/{code}")
+    @Operation(summary = "Get item by Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("get-by-ids")
     @Operation(summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -309,6 +324,23 @@ public class ItemController {
             return ResponseUtils.handlerSuccess(itemService.getItemStatistic(RequestContext.of(companyId, requester), warehouseId, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/cost/by-location/{locationId}")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getCostByLocation(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable LocationID") @PathVariable("locationId") Long locationId,
+            @Parameter(description = "Payload Search") @RequestBody CostItemSearch search,
+            @Parameter(description = "Pageable") Pageable pageable
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getCostByLocation(RequestContext.of(cid, uid), locationId, search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

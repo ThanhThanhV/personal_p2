@@ -689,11 +689,6 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    public enum UseType {
-        COMPANY,
-        SITE
-    }
-
     @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
@@ -840,8 +835,8 @@ public class ApplicationConstants extends Constants {
         lot_transaction_validate_not_found_lot_target("4102", "lot_transaction.validate.not_found.lot_target", "lot_transaction.validate.not_found.lot_target"),
         lot_transaction_validate_insufficient_availability("4200", "lot_transaction.validate.insufficient_availability", "lot_transaction.validate.insufficient_availability"),
         // Item Warehouse
-        item_warehouse_validate_not_found("5003", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
-        item_warehouse_validate_not_enough("5003", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
+        item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
         // Item
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
@@ -914,7 +909,9 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
-        inv_header_validate_max_length_invoice_no("8400", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
+        inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
+        inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
+        inv_header_validate_max_length_invoice_no("8500", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         // Inv Audit
@@ -925,6 +922,7 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_child_type("11101", "warehouse.validate.invalid.child_type", "warehouse.validate.invalid.child_type"),
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
+        warehouse_validate_invalid_type_site_used("11104", "warehouse.validate.invalid.type.site_used", "warehouse.validate.invalid.type.site_used"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

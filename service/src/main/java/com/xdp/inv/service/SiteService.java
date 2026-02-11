@@ -207,6 +207,17 @@ public class SiteService {
     }*/
 
     @Transactional(readOnly = true)
+    public String getConfigWarehouse(RequestContext context, Long siteId) {
+        Site site = findById(context, siteId);
+        Map<String, Object> config = site.getConfig();
+        return Optional.ofNullable(config.get("warehouseConfig"))
+                .map(m -> (Map<?, ?>) m)
+                .map(m -> m.get("maxType"))
+                .map(Object::toString)
+                .orElse(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+    }
+
+    @Transactional(readOnly = true)
     public Boolean hasManageQuantity(RequestContext context, Long siteId) {
         Site site = findById(context, siteId);
         return hasManageType(site.getConfig(), ApplicationConstants.ManageType.QUANTITY.key());
