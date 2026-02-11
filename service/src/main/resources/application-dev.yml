@@ -140,9 +140,6 @@ cache:
 nspace:
   websocket:
     endpoint: /ws-inv
-    allowed-origins:
-      - ${ROUTE_CONTEXT:http://localhost:5173}
-      - http://localhost:8090
     heartbeat:
       server: 10000
       client: 10000

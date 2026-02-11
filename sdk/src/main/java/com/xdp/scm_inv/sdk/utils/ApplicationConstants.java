@@ -689,11 +689,6 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    public enum UseType {
-        COMPANY,
-        SITE
-    }
-
     @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
