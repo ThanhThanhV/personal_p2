@@ -22,6 +22,8 @@ public class ScmProperties {
 
     Calculate calculate;
 
+    WebSocket websocket;
+
     @Getter
     @Setter
     @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -57,6 +59,23 @@ public class ScmProperties {
             return "COMPANY".equalsIgnoreCase(input);
         }
 
+    }
+
+    @Getter
+    @Setter
+    @FieldDefaults(level = AccessLevel.PRIVATE)
+    public static class WebSocket {
+        String endpoint = "/ws-inv";
+        List<String> allowedOrigins = List.of("*");
+        Heartbeat heartbeat = new Heartbeat();
+    }
+
+    @Getter
+    @Setter
+    @FieldDefaults(level = AccessLevel.PRIVATE)
+    public static class Heartbeat {
+        long server = 10000;
+        long client = 10000;
     }
 
     @Getter
