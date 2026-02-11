@@ -22,7 +22,7 @@ public class ScmProperties {
 
     Calculate calculate;
 
-    WebSocket websocket;
+    // WebSocket websocket;
 
     @Getter
     @Setter
@@ -61,22 +61,22 @@ public class ScmProperties {
 
     }
 
-    @Getter
+    /*@Getter
     @Setter
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class WebSocket {
         String endpoint = "/ws-inv";
         List<String> allowedOrigins = List.of("*");
         Heartbeat heartbeat = new Heartbeat();
-    }
+    }*/
 
-    @Getter
+    /*@Getter
     @Setter
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class Heartbeat {
         long server = 10000;
         long client = 10000;
-    }
+    }*/
 
     @Getter
     @Setter

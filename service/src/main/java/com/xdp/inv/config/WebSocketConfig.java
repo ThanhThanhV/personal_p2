@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.config;
 
 import lombok.RequiredArgsConstructor;
@@ -34,9 +35,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint(props.getWebsocket().getEndpoint())
                 .setAllowedOriginPatterns(
-                        /*props.getWebsocket()
+                        */
+/*props.getWebsocket()
                                 .getAllowedOrigins()
-                                .toArray(String[]::new)*/
+                                .toArray(String[]::new)*//*
+
                         "*"
                 )
                 .withSockJS()
@@ -54,3 +57,4 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
 }
+*/
