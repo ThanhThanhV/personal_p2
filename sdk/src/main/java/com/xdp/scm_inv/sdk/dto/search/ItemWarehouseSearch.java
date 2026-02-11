@@ -16,11 +16,17 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseSearch extends BasicSearch {
 
-    Set<Long> siteIds;
+    @Builder.Default
+    Set<Long> siteIds = DEFAULT_LONG_SET;
 
-    Set<Long> warehouseIds;
+    @Builder.Default
+    Set<Long> warehouseIds = DEFAULT_LONG_SET;
 
-    Set<Long> itemIds;
+    @Builder.Default
+    Set<Long> locationIds = DEFAULT_LONG_SET;
+
+    @Builder.Default
+    Set<Long> itemIds = DEFAULT_LONG_SET;
 
     public void setSiteIds(Set<Long> siteIds) {
         this.siteIds = ObjectUtils.isEmpty(siteIds) ? BasicSearch.DEFAULT_LONG_SET : siteIds;
@@ -28,6 +34,10 @@ public class ItemWarehouseSearch extends BasicSearch {
 
     public void setWarehouseIds(Set<Long> warehouseIds) {
         this.warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? BasicSearch.DEFAULT_LONG_SET : warehouseIds;
+    }
+
+    public void setLocationIds(Set<Long> locationIds) {
+        this.locationIds = ObjectUtils.isEmpty(locationIds) ? BasicSearch.DEFAULT_LONG_SET : locationIds;
     }
 
     public void setItemIds(Set<Long> itemIds) {
