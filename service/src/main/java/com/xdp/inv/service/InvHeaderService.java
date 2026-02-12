@@ -479,6 +479,9 @@ public class InvHeaderService {
         }
         InvHeaderDTO headerDTO = getById(context, id);
 
+        // Trang thai cu
+        Integer prevStatus = headerDTO.getStatus();
+
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
 
@@ -490,12 +493,11 @@ public class InvHeaderService {
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            processSync(context, headerDTO);
+            processSync(context, headerDTO, prevStatus);
         }
     }
 
-    private void processSync(RequestContext context, InvHeaderDTO headerDTO) {
-        Integer prevStatus = headerDTO.getStatus();
+    private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
         String transaction = headerDTO.getTransaction();
         String refType = headerDTO.getRefType();
         String code = headerDTO.getCode();
@@ -504,7 +506,7 @@ public class InvHeaderService {
         // Xu ly luu log
         Date start = new Date();
         String method = "InvHeaderService.finishRequest() ---> Type: " + transaction;
-        LogSyncData log = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
+        LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
@@ -520,22 +522,23 @@ public class InvHeaderService {
             }
         } catch (Exception e) {
             hasError = true;
-            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            log.setMessageError(e.getMessage());
-            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+            logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
         } finally {
             Date end = new Date();
-            log.setEndDate(end);
-            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
-            log.setModifiedDate(end);
-            log.setUpdateBy(context.getRequester());
+            logSyncData.setEndDate(end);
+            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setModifiedDate(end);
+            logSyncData.setUpdateBy(context.getRequester());
 
             if (!hasError) {
-                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+                logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
             }
 
-            logSyncDataService.saveLog(log);
+            logSyncDataService.saveLog(logSyncData);
         }
     }
 
