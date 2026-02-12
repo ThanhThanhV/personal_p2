@@ -478,4 +478,5 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Long id(Long id);
 
     List<Item> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+    List<Item> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 }

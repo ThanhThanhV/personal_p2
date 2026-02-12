@@ -749,4 +749,39 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
           AND ih.status = 1
         """, nativeQuery = true)
         List<Object[]> loadTransferMerge(@Param("companyId") Long companyId);
+
+    @Query(value = """
+        SELECT
+            lt.item_id AS itemId,
+            ih.code AS maGd,
+            ih.document_no AS soCt,
+            ih.trans_date AS transDate,
+            lt.lot_id AS lotId,
+            lt.site_id AS siteId,
+            lt.warehouse_id AS warehouseId,
+            CASE
+                WHEN ih.transaction='ADJ-IN' THEN lt.quantity
+                WHEN ih.transaction='ADJ-OUT' THEN lt.quantity
+            END AS quantity,
+            lt.unit_cost AS unitCost,
+            CASE
+                WHEN ih.transaction='ADJ-IN' THEN (lt.quantity * lt.unit_cost)
+                WHEN ih.transaction='ADJ-OUT' THEN (lt.quantity * lt.unit_cost)
+            END AS thanhTien,
+            CASE
+                WHEN ih.transaction='ADJ-IN' THEN 'Điều chỉnh tăng'
+                WHEN ih.transaction='ADJ-OUT' THEN 'Điều chỉnh giảm'
+            END AS loaiGd
+        FROM scm_inv_service.inv_header ih
+        INNER JOIN scm_inv_service.inv_audit ia
+            ON ih.ref_code = ia.code
+        INNER JOIN scm_inv_service.lot_transaction lt
+            ON ih.id = lt.inv_header_id
+            AND lt.company_id = :companyId
+        WHERE ih.company_id = :companyId
+          AND ih.status = 1
+          AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
+        """, nativeQuery = true)
+    List<Object[]> loadStockTakeAdjustments(
+            @Param("companyId") Long companyId);
 }
