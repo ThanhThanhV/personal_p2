@@ -643,5 +643,5 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
-
+    List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 }

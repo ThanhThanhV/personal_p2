@@ -301,4 +301,5 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     );
 
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+    List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 }
