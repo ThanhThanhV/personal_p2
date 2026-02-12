@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -123,5 +124,5 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
             """
     )
     Stream<SiteDTO> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
-
+    List<Site> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
 }
