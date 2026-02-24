@@ -11,10 +11,7 @@ import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -70,6 +67,9 @@ public class InvHeaderService {
     private LotMasterRepo lotMasterRepo;
 
     @Autowired
+    private ItemWarehouseRepo itemWarehouseRepo;
+
+    @Autowired
     private LogSyncDataService logSyncDataService;
 
     @Autowired
@@ -119,6 +119,10 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(InvTransactionService.class);
     }
 
+    private ItemWarehouseService getItemWarehouseService() {
+        return StaticContextAccessor.getBean(ItemWarehouseService.class);
+    }
+
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, InvHeaderDTO dto) {
         if (StringUtils.isNotEmpty(dto.getCode())) {
@@ -165,6 +169,10 @@ public class InvHeaderService {
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
+
+        // Cap nhap Site
+        updateSite(context, entity, dto.getSiteId());
+
         entity.update(context, dto);
 
         // Tao ma chung tu neu chua co
@@ -179,6 +187,88 @@ public class InvHeaderService {
         transactionTypeMappingService.processSave(context, entity);
 
         return repo.save(entity);
+    }
+
+    public void updateSite(RequestContext context, InvHeader entity, Long siteId) {
+        if (ObjectUtils.isEmpty(entity) || ObjectUtils.isEmpty(siteId)) {
+            return;
+        }
+        if (!Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
+            return;
+        }
+        if (Objects.equals(entity.getSiteId(), siteId)) {
+            return;
+        }
+
+        // Loai giao dich
+        TransactionType headerTransType = TransactionType.fromValue(entity.getTransType());
+        if (headerTransType == TransactionType.GR_PO || headerTransType == TransactionType.GI_SO) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_not_change_site_id_with_trans_type.getMsg(),
+                    headerTransType.getValue()
+            );
+        }
+
+        // Loai giao dich
+        TransactionType transactionType = TransactionType.fromValue(entity.getTransaction());
+        switch (transactionType) {
+            case GR -> handleGR(context, entity, siteId);
+            case GI -> handleGI(context, entity, siteId);
+            case TRN -> handleTRN(context, entity);
+        }
+    }
+
+    private void handleGR(RequestContext context, InvHeader entity, Long siteId) {
+        List<InvTransaction> invTransactions = getInvTransactionService().findByHeaderId(context, entity.getId());
+
+        if (ObjectUtils.isNotEmpty(invTransactions)) {
+            invTransactions.forEach(tx ->
+                    tx.updateSite(context, entity.getTransaction(), siteId)
+            );
+            invTransactionRepo.saveAll(invTransactions);
+        }
+    }
+
+    private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
+        List<InvTransaction> invTransactions = getInvTransactionService().findByHeaderId(context, entity.getId());
+
+        if (ObjectUtils.isNotEmpty(invTransactions)) {
+            invTransactions.forEach(tx ->
+                    tx.updateSite(context, entity.getTransaction(), siteId)
+            );
+            invTransactionRepo.saveAll(invTransactions);
+        }
+
+        List<LotTransaction> lotTransactions =
+                lotTransactionRepo.getLotTransactionBy(
+                        context.getCompanyId(),
+                        entity.getId(),
+                        Set.of(-1L)
+                ).toList();
+
+        if (ObjectUtils.isNotEmpty(lotTransactions)) {
+            List<ItemWarehouse> itemWarehouses = getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
+            if (ObjectUtils.isNotEmpty(itemWarehouses)) {
+                itemWarehouseRepo.saveAll(itemWarehouses);
+            }
+
+            lotTransactionRepo.deleteAll(lotTransactions);
+        }
+
+        entity.setTotalAmount(0d);
+    }
+
+    private void handleTRN(RequestContext context, InvHeader entity) {
+        List<LotTransaction> lotTransactions =
+                lotTransactionRepo.getLotTransactionBy(
+                        context.getCompanyId(),
+                        entity.getId(),
+                        Set.of(-1L)
+                ).toList();
+
+        if (ObjectUtils.isNotEmpty(lotTransactions)) {
+            lotTransactionRepo.deleteAll(lotTransactions);
+        }
     }
 
     @Transactional

@@ -293,6 +293,13 @@ public class InvTransactionService {
     }
 
     @Transactional(readOnly = true)
+    public List<InvTransaction> findByHeaderId(RequestContext context, Long headerId) {
+        try (Stream<InvTransaction> stream = invTransactionRepo.findByCompanyIdAndInvHeaderId(context.getCompanyId(), headerId)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Page<InvTransaction> getAll(RequestContext context, String keyword, Integer status, Pageable pageable) {
         return invTransactionRepo.findByCompanyId(context.getCompanyId(), keyword, status, pageable);
     }
