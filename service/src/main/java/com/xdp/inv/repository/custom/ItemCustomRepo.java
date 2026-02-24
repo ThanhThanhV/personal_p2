@@ -80,7 +80,10 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.pricing_method,
                         it.standard_cost,
                         it.status,
-                        it.create_date
+                        it.create_date,
+                        it.create_by,
+                        it.update_by,
+                        it.modified_date
                     FROM {{schema}}.item it
                     LEFT JOIN {{schema}}.category cg
                            ON cg.id = it.goods_group_id
@@ -233,6 +236,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
 
             dto.setStatus(rs.getInt("status"));
             dto.setCreateDate(rs.getTimestamp("create_date"));
+            dto.setCreateBy(rs.getString("create_by"));
+            dto.setModifiedDate(rs.getTimestamp("modified_date"));
+            dto.setUpdateBy(rs.getString("update_by"));
 
             return dto;
         };
