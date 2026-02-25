@@ -15,10 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 @Repository
@@ -479,4 +476,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
     Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
 
     Long id(Long id);
+
+    List<Item> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+    List<Item> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 }
