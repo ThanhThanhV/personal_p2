@@ -7,6 +7,7 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -281,6 +282,32 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
+
+        // Audit
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+    }
+
+    public void updateSite(RequestContext context, String transaction, Long siteId) {
+        ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(transaction);
+        if (transactionType == ApplicationConstants.TransactionType.GI) {
+            this.quantity = null;
+            this.totalAmount = null;
+        }
+        if (transactionType == ApplicationConstants.TransactionType.ADJ_IN
+                || transactionType == ApplicationConstants.TransactionType.ADJ_OUT) {
+            this.quantity = null;
+            this.totalAmount = null;
+            this.unitCost = null;
+            this.lotId = null;
+            this.refHeaderCode = null;
+        }
+
+        this.siteId = siteId;
+        this.warehouseId = null;
+        this.locationId = null;
+        this.locationPath = null;
+        this.locationType = null;
 
         // Audit
         this.setUpdateBy(context.getRequester());

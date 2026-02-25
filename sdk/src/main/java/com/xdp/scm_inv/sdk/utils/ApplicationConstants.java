@@ -282,6 +282,7 @@ public class ApplicationConstants extends Constants {
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
         GR_PO("GR-PO"),
+        GI_SO("GI-SO"),
         GI_RET("GI-RET"),
         SI("SI"), // Xuat kho ban hang
         SR("SR"); // Nhap hang ban tra lai
@@ -908,6 +909,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_trans_code("8202", "inv_header.validate.not_change.trans_code", "inv_header.validate.not_change.trans_code"),
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
+        inv_header_validate_not_change_site_id_with_trans_type("8205", "inv_header.validate.not_change.site_id.with.trans_type", "inv_header.validate.not_change.site_id.with.trans_type"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
