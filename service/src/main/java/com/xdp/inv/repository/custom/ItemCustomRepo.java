@@ -79,7 +79,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.goods_origin_id,
                         it.pricing_method,
                         it.standard_cost,
-                        c.account_id,
+                        cgg.account_id,
                         it.status,
                         it.create_by,
                         it.create_date,
