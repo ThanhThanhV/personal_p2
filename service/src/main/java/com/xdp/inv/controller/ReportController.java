@@ -3,6 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.search.InventoryReportFilter;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.report.InventoryInboundOutboundService;
+import com.xdp.inv.service.report.InventoryLedgerService;
 import com.xdp.inv.service.report.WarehouseInventoryService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 public class ReportController {
     final WarehouseInventoryService warehouseInventoryService;
     final InventoryInboundOutboundService inventoryInboundOutboundService;
+    final InventoryLedgerService inventoryLedgerService;
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
     @ActionMapping(action = Permission.VIEW)
@@ -52,6 +54,20 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(inventoryInboundOutboundService.getReport(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+    // Báo cáo tồn kho theo tài khoản
+    @PostMapping("/inventory-ledger")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryLedger(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryLedgerService.getReport(cid, uid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
