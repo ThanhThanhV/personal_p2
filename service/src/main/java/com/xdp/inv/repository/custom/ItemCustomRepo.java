@@ -79,15 +79,15 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.goods_origin_id,
                         it.pricing_method,
                         it.standard_cost,
+                        cgg.account_id,
                         it.status,
-                        it.create_date,
                         it.create_by,
+                        it.create_date,
                         it.update_by,
                         it.modified_date
                     FROM {{schema}}.item it
-                    LEFT JOIN {{schema}}.category cg
-                           ON cg.id = it.goods_group_id
-                          AND cg.type = 'goods-group'
+                    LEFT JOIN {{schema}}.category cgg
+                           ON cgg.id = it.goods_group_id AND cgg.type = 'goods-group'
                     WHERE it.company_id = :cid
                 """));
 
@@ -124,9 +124,8 @@ public class ItemCustomRepo extends AbstractSqlProvider {
         sql.append(withSchema("""
                     SELECT COUNT(DISTINCT it.id)
                     FROM {{schema}}.item it
-                    LEFT JOIN {{schema}}.category cg
-                           ON cg.id = it.goods_group_id
-                          AND cg.type = 'GOODS_GROUP'
+                    LEFT JOIN {{schema}}.category cgg
+                           ON cgg.id = it.goods_group_id AND cgg.type = 'goods-group'
                     WHERE it.company_id = :cid
                 """));
 
@@ -230,15 +229,16 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setGoodsTypeId(rs.getLong("goods_type_id"));
             dto.setGoodsGroupId(rs.getLong("goods_group_id"));
             dto.setGoodsOriginId(rs.getLong("goods_origin_id"));
+            dto.setAccountId(rs.getString("account_id"));
 
             dto.setPricingMethod(rs.getString("pricing_method"));
             dto.setStandardCost(rs.getDouble("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));
-            dto.setCreateDate(rs.getTimestamp("create_date"));
             dto.setCreateBy(rs.getString("create_by"));
-            dto.setModifiedDate(rs.getTimestamp("modified_date"));
+            dto.setCreateDate(rs.getTimestamp("create_date"));
             dto.setUpdateBy(rs.getString("update_by"));
+            dto.setModifiedDate(rs.getTimestamp("modified_date"));
 
             return dto;
         };
