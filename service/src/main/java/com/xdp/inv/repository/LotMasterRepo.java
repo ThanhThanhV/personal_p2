@@ -175,8 +175,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
+                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
-                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -221,8 +221,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
+                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
-                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -268,7 +268,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("locationId") Long locationId,
             @Param("lotCode") String lotCode,
             @Param("itemCode") String itemCode,
-            @Param("itemId") Long itemId,
+            @Param("itemIds") Set<Long> itemIds,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
             @Param("fromUnitCost") BigDecimal fromUnitCost,

@@ -132,7 +132,7 @@ public class LotService {
                 search.getLocationId(),
                 search.getLotCode(),
                 search.getItemCode(),
-                search.getItemId(),
+                search.getItemIds(),
                 search.getFromExpired(),
                 search.getToExpired(),
                 search.getFromUnitCost(),
