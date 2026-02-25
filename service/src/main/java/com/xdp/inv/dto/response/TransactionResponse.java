@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -13,6 +14,8 @@ public class TransactionResponse {
     String itemCode;
     String itemName;
     String unitName;
+    String itemGroup;      // nhóm hàng
+    String itemType;      // loai hàng
 
     Long siteId;
     String siteName;

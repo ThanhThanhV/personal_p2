@@ -3,9 +3,9 @@ package com.xdp.inv.service.report;
 import com.xdp.inv.dto.request.TransactionRequest;
 import com.xdp.inv.dto.response.TransactionResponse;
 import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
-import com.xdp.inv.model.Summary;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -19,8 +19,9 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.YearMonth;
+import java.time.LocalDateTime;
 import java.util.*;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collector;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -35,40 +36,135 @@ public class WarehouseInventoryService {
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
+    private final CategoryRepo categoryRepo;
 
-
-    /**
-     * Lấy báo cáo tồn kho xử lý hoàn toàn bằng Java
-     */
     private static final BigDecimal ZERO = BigDecimal.ZERO;
 
-    /* ===================== MAIN ===================== */
-
-    public List<TransactionResponse> report(Long companyId, InventoryReportFilter search){
+    public List<TransactionResponse> report(Long companyId, InventoryReportFilter search) {
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
         }
+        LocalDate startDate = search.getReportMonth();
+        // 1. Load tất cả giao dịch
         List<TransactionRequest> all = loadAll(companyId);
-        Map<Key, Summary> openingStock =
-                calcOpeningStock(all, search.getReportMonth());
+        // 2. Tách giao dịch trước kỳ và trong kỳ
+        List<TransactionRequest> before = all.stream()
+                .filter(t -> t.getTransDate().toLocalDate().isBefore(startDate))
+                .collect(Collectors.toList());
+        List<TransactionRequest> during = all.stream()
+                .filter(t -> !t.getTransDate().toLocalDate().isBefore(startDate))
+                .collect(Collectors.toList());
 
-        Map<GroupKey, Summary> duringPeriod =
-                calcDuringPeriod(all, search.getReportMonth());
+        log.info("Giao dịch trước kỳ: {}, trong kỳ: {}", before.size(), during.size());
 
-        /* load master */
-        Set<Long> itemIds = duringPeriod.keySet().stream().map(k->k.itemId).collect(Collectors.toSet());
-        Set<Long> siteIds = duringPeriod.keySet().stream().map(k->k.siteId).collect(Collectors.toSet());
-        Set<Long> whIds   = duringPeriod.keySet().stream().map(k->k.warehouseId).collect(Collectors.toSet());
+        // 3. Tính tồn đầu kỳ theo (item, site, warehouse)
+        Map<Key, TonDau> tonDauMap = before.stream()
+                .collect(Collectors.groupingBy(
+                        t -> new Key(t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        TonDau.collector()
+                ));
 
-        MasterData md = loadMaster(itemIds, siteIds, whIds, companyId);
+        // 4. Tính trong kỳ theo (item, site, warehouse, thời điểm giao dịch) - giống SQL group theo trans_date
+        Map<GroupKey, TrongKy> trongKyMap = during.stream()
+                .collect(Collectors.groupingBy(
+                        t -> new GroupKey(
+                                t.getItemId(),
+                                t.getSiteId(),
+                                t.getWarehouseId(),
+                                t.getTransDate() // group theo LocalDateTime (từng giao dịch riêng)
+                        ),
+                        TrongKy.collector()
+                ));
 
-        return buildResult(duringPeriod, openingStock, md);
+        log.info("Số dòng trong kỳ (sau group theo thời điểm giao dịch): {}", trongKyMap.size());
+
+        // 5. Load master data
+        Set<Long> itemIds = trongKyMap.keySet().stream().map(GroupKey::itemId).collect(Collectors.toSet());
+        Set<Long> siteIds = trongKyMap.keySet().stream().map(GroupKey::siteId).collect(Collectors.toSet());
+        Set<Long> warehouseIds = trongKyMap.keySet().stream().map(GroupKey::warehouseId).collect(Collectors.toSet());
+        MasterData md = loadMasterData(companyId, itemIds, siteIds, warehouseIds);
+
+        // 6. Xây dựng danh sách chi tiết (giống bảng trong_ky join với ton_dau)
+        List<TransactionResponse> details = new ArrayList<>();
+        for (Map.Entry<GroupKey, TrongKy> entry : trongKyMap.entrySet()) {
+            GroupKey gk = entry.getKey();
+            TrongKy tk = entry.getValue();
+            TonDau td = tonDauMap.getOrDefault(new Key(gk.itemId(), gk.siteId(), gk.warehouseId()), new TonDau());
+
+            // Tính tồn đầu kỳ theo công thức SQL
+            BigDecimal slTonDau = td.slNhapDk.subtract(td.slXuatDk)
+                    .add(td.slDcTangDk).subtract(td.slDcGiamDk)
+                    .subtract(td.slDcTuDk).add(td.slDcDenDk)
+                    .subtract(td.slTachGiamDk).add(td.slTachTangDk)
+                    .subtract(td.slGopGiamDk).add(td.slGopTangDk);
+
+            // Tính nhập trong kỳ (các giao dịch tăng)
+            BigDecimal slNhapTk = tk.slNhapTk.add(tk.slDcTangTk).add(tk.slDcDenTk)
+                    .add(tk.slTachTangTk).add(tk.slGopTangTk);
+
+            // Tính xuất trong kỳ (các giao dịch giảm)
+            BigDecimal slXuatTk = tk.slXuatTk.add(tk.slDcGiamTk).add(tk.slDcTuTk)
+                    .add(tk.slTachGiamTk).add(tk.slGopGiamTk);
+
+            // Tồn cuối kỳ
+            BigDecimal slTonCuoi = slTonDau.add(slNhapTk).subtract(slXuatTk);
+
+            // Lấy thông tin master
+            Item item = md.items().get(gk.itemId());
+            Site site = md.sites().get(gk.siteId());
+            Warehouse wh = md.warehouses().get(gk.warehouseId());
+            String unitName = item != null ? md.units().get(item.getUnit()) : null;
+            String itemGroup = item != null && item.getGoodsGroupId() != null ? md.categories().get(item.getGoodsGroupId()) : null;
+            String itemType = item != null && item.getGoodsTypeId() != null ? md.categories().get(item.getGoodsTypeId()) : null;
+            // period lấy theo tháng từ ngày giao dịch (giống to_char)
+            String periodMonth = gk.transDateTime().getYear() + "-" + String.format("%02d", gk.transDateTime().getMonthValue());
+
+            details.add(new TransactionResponse(
+                    gk.itemId(),
+                    item != null ? item.getCode() : null,
+                    item != null ? item.getName() : null,
+                    unitName,
+                    itemGroup,
+                    itemType,
+                    gk.siteId(),
+                    site != null ? site.getName() : null,
+                    gk.warehouseId(),
+                    wh != null ? wh.getName() : null,
+                    periodMonth,
+                    slTonDau,
+                    slNhapTk,
+                    slXuatTk,
+                    slTonCuoi
+            ));
+        }
+
+        log.info("Số dòng chi tiết (trước gộp): {}", details.size());
+
+        // 7. Gom nhóm theo item_code, item_name, unit_name, warehouse_name (giống SQL)
+        Map<String, TransactionResponse> grouped = new LinkedHashMap<>();
+        BinaryOperator<TransactionResponse> merge = (old, neu) -> {
+            old.setOpeningStock(old.getOpeningStock().add(neu.getOpeningStock()));
+            old.setInboundDuringPeriod(old.getInboundDuringPeriod().add(neu.getInboundDuringPeriod()));
+            old.setOutboundDuringPeriod(old.getOutboundDuringPeriod().add(neu.getOutboundDuringPeriod()));
+            old.setEndingInventory(old.getEndingInventory().add(neu.getEndingInventory()));
+            return old;
+        };
+
+        for (TransactionResponse d : details) {
+            String key = d.getItemCode() + "|" + d.getItemName() + "|" + d.getUnitName() + "|" + d.getWarehouseName();
+            grouped.merge(key, d, merge);
+        }
+
+        List<TransactionResponse> result = new ArrayList<>(grouped.values());
+        result.sort((a, b) -> b.getOpeningStock().compareTo(a.getOpeningStock()));
+
+        log.info("Số dòng sau gộp: {}", result.size());
+        return result;
     }
 
-    /* ================= LOAD ALL ================= */
+    // ===================== LOAD GIAO DỊCH =====================
 
-    private List<TransactionRequest> loadAll(Long companyId){
-
+    private List<TransactionRequest> loadAll(Long companyId) {
         return Stream.of(
                         invHeaderRepo.loadInbound(companyId),
                         invHeaderRepo.loadOutboundAlert(companyId),
@@ -80,157 +176,220 @@ public class WarehouseInventoryService {
                         invHeaderRepo.loadTransferMerge(companyId)
                 )
                 .flatMap(List::stream)
-                .map(this::map)
-                .toList();
+                .map(this::mapToTransactionRequest)
+                .collect(Collectors.toList());
     }
 
-    private TransactionRequest map(Object[] o){
+    private TransactionRequest mapToTransactionRequest(Object[] o) {
         return TransactionRequest.builder()
-                .itemId(((Number)o[0]).longValue())
-                .maGd((String)o[1])
-                .soCt((String)o[2])
-                .transDate(((Timestamp)o[3]).toLocalDateTime())
-                .lotId(o[4]!=null?((Number)o[4]).longValue():null)
-                .siteId(((Number)o[5]).longValue())
-                .warehouseId(((Number)o[6]).longValue())
-                .quantity(o[7]!=null?new BigDecimal(o[7].toString()):ZERO)
-                .unitCost(o[8]!=null?new BigDecimal(o[8].toString()):ZERO)
-                .amount(o[9]!=null?new BigDecimal(o[9].toString()):ZERO)
-                .transactionType((String)o[10])
+                .itemId(((Number) o[0]).longValue())
+                .maGd((String) o[1])
+                .soCt((String) o[2])
+                .transDate(((Timestamp) o[3]).toLocalDateTime())
+                .lotId(o[4] != null ? ((Number) o[4]).longValue() : null)
+                .siteId(((Number) o[5]).longValue())
+                .warehouseId(((Number) o[6]).longValue())
+                .quantity(o[7] != null ? new BigDecimal(o[7].toString()) : ZERO)
+                .unitCost(o[8] != null ? new BigDecimal(o[8].toString()) : ZERO)
+                .amount(o[9] != null ? new BigDecimal(o[9].toString()) : ZERO)
+                .transactionType((String) o[10])
                 .build();
     }
 
-    /* ================= TON DAU ================= */
+    // ===================== MASTER DATA =====================
 
-    private Map<Key, Summary> calcOpeningStock(List<TransactionRequest> all, LocalDate start){
+    private MasterData loadMasterData(Long companyId,
+                                      Set<Long> itemIds,
+                                      Set<Long> siteIds,
+                                      Set<Long> warehouseIds) {
+        Map<Long, Item> items = itemRepo.findAllByIdInAndCompanyId(itemIds, companyId)
+                .stream().collect(Collectors.toMap(Item::getId, i -> i));
 
-        return all.stream()
-                .filter(x -> x.getTransDate().toLocalDate().isBefore(start))
-                .collect(Collectors.groupingBy(
-                        x -> new Key(x.getItemId(), x.getSiteId(), x.getWarehouseId()),
-                        Collector.of(Summary::new, Summary::add, Summary::merge)
-                ));
+        Map<Long, Site> sites = siteRepo.findAllByIdInAndCompanyId(siteIds, companyId)
+                .stream().collect(Collectors.toMap(Site::getId, s -> s));
+
+        Map<Long, Warehouse> warehouses = warehouseRepo.findAllByIdInAndCompanyId(warehouseIds, companyId)
+                .stream().collect(Collectors.toMap(Warehouse::getId, w -> w));
+
+        List<UnitInfo> unitInfos = unitSharedService.getAllUnitInfoByCompany(companyId, null, 1);
+        Map<String, String> units = unitInfos.stream()
+                .collect(Collectors.toMap(UnitInfo::getCode, UnitInfo::getName));
+
+        // Lấy danh mục nhóm hàng và loại hàng
+        Set<Long> categoryIds = new HashSet<>();
+        items.values().forEach(i -> {
+            if (i.getGoodsGroupId() != null) categoryIds.add(i.getGoodsGroupId());
+            if (i.getGoodsTypeId() != null) categoryIds.add(i.getGoodsTypeId());
+        });
+        Map<Long, String> categories = categoryRepo.findAllByIdInAndCompanyIdAndTypeIn(categoryIds, companyId,
+                        Arrays.asList("goods-group", "goods-type"))
+                .stream().collect(Collectors.toMap(Category::getId, Category::getName));
+
+        return new MasterData(items, sites, warehouses, units, categories);
     }
 
-    /* ================= TRONG KY ================= */
+    // ===================== LỚP DỮ LIỆU TRUNG GIAN =====================
 
-    private Map<GroupKey, Summary> calcDuringPeriod(List<TransactionRequest> all, LocalDate start){
-
-        return all.stream()
-                .filter(x -> !x.getTransDate().toLocalDate().isBefore(start))
-                .collect(Collectors.groupingBy(
-                        x -> new GroupKey(
-                                x.getItemId(),
-                                x.getSiteId(),
-                                x.getWarehouseId(),
-                                YearMonth.from(x.getTransDate())
-                        ),
-                        Collector.of(Summary::new, Summary::add, Summary::merge)
-                ));
+    record Key(Long itemId, Long siteId, Long warehouseId) {
     }
 
-    /* ================= MASTER ================= */
-
-    private MasterData loadMaster(Set<Long> itemIds,
-                                  Set<Long> siteIds,
-                                  Set<Long> warehouseIds,
-                                  Long companyId){
-
-        Map<Long, Item> items =
-                itemRepo.findAllByIdInAndCompanyId(itemIds, companyId)
-                        .stream().collect(Collectors.toMap(Item::getId, x->x));
-
-        Map<Long, Site> sites =
-                siteRepo.findAllByIdInAndCompanyId(siteIds, companyId)
-                        .stream().collect(Collectors.toMap(Site::getId, x->x));
-
-        Map<Long, Warehouse> warehouses =
-                warehouseRepo.findAllByIdInAndCompanyId(warehouseIds, companyId)
-                        .stream().collect(Collectors.toMap(Warehouse::getId, x->x));
-
-        List<UnitInfo> unitInfos =
-                unitSharedService.getAllUnitInfoByCompany(companyId, null, 1);
-
-        Map<String,String> units =
-                unitInfos.stream()
-                        .collect(Collectors.toMap(
-                                UnitInfo::getCode,
-                                UnitInfo::getName
-                        ));
-
-        return new MasterData(items, sites, warehouses, units);
+    record GroupKey(Long itemId, Long siteId, Long warehouseId, LocalDateTime transDateTime) {
     }
 
-    /* ================= BUILD RESULT ================= */
+    static class TonDau {
+        BigDecimal slNhapDk = ZERO;
+        BigDecimal slXuatDk = ZERO;
+        BigDecimal slDcTangDk = ZERO;
+        BigDecimal slDcGiamDk = ZERO;
+        BigDecimal slDcTuDk = ZERO;
+        BigDecimal slDcDenDk = ZERO;
+        BigDecimal slTachGiamDk = ZERO;
+        BigDecimal slTachTangDk = ZERO;
+        BigDecimal slGopGiamDk = ZERO;
+        BigDecimal slGopTangDk = ZERO;
 
-    private List<TransactionResponse> buildResult(
-            Map<GroupKey, Summary> duringPeriod,
-            Map<Key, Summary> openingStock,
-            MasterData md
-    ){
-
-        List<TransactionResponse> list = new ArrayList<>();
-
-        for(var e : duringPeriod.entrySet()){
-
-            GroupKey gk = e.getKey();
-            Summary tk = e.getValue();
-
-            Key key = new Key(gk.itemId, gk.siteId, gk.warehouseId);
-            Summary dau = openingStock.getOrDefault(key,new Summary());
-
-            BigDecimal openingStockSl = dau.ton();
-
-            BigDecimal inboundDuringPeriod =
-                    tk.inbound.add(tk.increase).add(tk.TransferIn).add(tk.LotCreated).add(tk.MergedLotIncreased);
-
-            BigDecimal outboundDuringPeriod =
-                    tk.outbound.add(tk.decrease).add(tk.TransferOut).add(tk.LotReduced).add(tk.MergedLotReduced);
-
-            BigDecimal endingInventory = openingStockSl.add(inboundDuringPeriod).subtract(outboundDuringPeriod);
-
-            Item item = md.items().get(gk.itemId);
-            Site site = md.sites().get(gk.siteId);
-            Warehouse wh = md.warehouses().get(gk.warehouseId);
-
-            String unitName = item!=null
-                    ? md.units().get(item.getUnit())
-                    : null;
-
-            list.add(new TransactionResponse(
-                    gk.itemId,
-                    item!=null?item.getCode():null,
-                    item!=null?item.getName():null,
-                    unitName,
-
-                    gk.siteId,
-                    site!=null?site.getName():null,
-
-                    gk.warehouseId,
-                    wh!=null?wh.getName():null,
-
-                    gk.period.toString(),
-                    openingStockSl,
-                    inboundDuringPeriod,
-                    outboundDuringPeriod,
-                    endingInventory
-            ));
+        void add(TransactionRequest t) {
+            String loai = t.getTransactionType();
+            BigDecimal qty = t.getQuantity();
+            switch (loai) {
+                case "Nhập hàng":
+                    slNhapDk = slNhapDk.add(qty);
+                    break;
+                case "Xuất hàng":
+                    slXuatDk = slXuatDk.add(qty);
+                    break;
+                case "Điều chỉnh tăng":
+                    slDcTangDk = slDcTangDk.add(qty);
+                    break;
+                case "Điều chỉnh giảm":
+                    slDcGiamDk = slDcGiamDk.add(qty);
+                    break;
+                case "Điều chuyển từ":
+                    slDcTuDk = slDcTuDk.add(qty);
+                    break;
+                case "Điều chuyển đến":
+                    slDcDenDk = slDcDenDk.add(qty);
+                    break;
+                case "Tách lô giảm":
+                    slTachGiamDk = slTachGiamDk.add(qty);
+                    break;
+                case "Lô tách mới":
+                    slTachTangDk = slTachTangDk.add(qty);
+                    break;
+                case "Gộp lô giảm":
+                    slGopGiamDk = slGopGiamDk.add(qty);
+                    break;
+                case "Gộp lô tăng":
+                    slGopTangDk = slGopTangDk.add(qty);
+                    break;
+                default:
+                    log.warn("Loại giao dịch không xác định: {}", loai);
+            }
         }
 
-        return list;
+        void merge(TonDau other) {
+            slNhapDk = slNhapDk.add(other.slNhapDk);
+            slXuatDk = slXuatDk.add(other.slXuatDk);
+            slDcTangDk = slDcTangDk.add(other.slDcTangDk);
+            slDcGiamDk = slDcGiamDk.add(other.slDcGiamDk);
+            slDcTuDk = slDcTuDk.add(other.slDcTuDk);
+            slDcDenDk = slDcDenDk.add(other.slDcDenDk);
+            slTachGiamDk = slTachGiamDk.add(other.slTachGiamDk);
+            slTachTangDk = slTachTangDk.add(other.slTachTangDk);
+            slGopGiamDk = slGopGiamDk.add(other.slGopGiamDk);
+            slGopTangDk = slGopTangDk.add(other.slGopTangDk);
+        }
+
+        static Collector<TransactionRequest, ?, TonDau> collector() {
+            return Collector.of(TonDau::new,
+                    TonDau::add,
+                    (a, b) -> {
+                        a.merge(b);
+                        return a;
+                    });
+        }
     }
 
-    /* ================= RECORD ================= */
+    static class TrongKy {
+        BigDecimal slNhapTk = ZERO;
+        BigDecimal slXuatTk = ZERO;
+        BigDecimal slDcTangTk = ZERO;
+        BigDecimal slDcGiamTk = ZERO;
+        BigDecimal slDcTuTk = ZERO;
+        BigDecimal slDcDenTk = ZERO;
+        BigDecimal slTachGiamTk = ZERO;
+        BigDecimal slTachTangTk = ZERO;
+        BigDecimal slGopGiamTk = ZERO;
+        BigDecimal slGopTangTk = ZERO;
 
-    record Key(Long itemId, Long siteId, Long warehouseId){}
-    record GroupKey(Long itemId, Long siteId, Long warehouseId, YearMonth period){}
+        void add(TransactionRequest t) {
+            String loai = t.getTransactionType();
+            BigDecimal qty = t.getQuantity();
+            switch (loai) {
+                case "Nhập hàng":
+                    slNhapTk = slNhapTk.add(qty);
+                    break;
+                case "Xuất hàng":
+                    slXuatTk = slXuatTk.add(qty);
+                    break;
+                case "Điều chỉnh tăng":
+                    slDcTangTk = slDcTangTk.add(qty);
+                    break;
+                case "Điều chỉnh giảm":
+                    slDcGiamTk = slDcGiamTk.add(qty);
+                    break;
+                case "Điều chuyển từ":
+                    slDcTuTk = slDcTuTk.add(qty);
+                    break;
+                case "Điều chuyển đến":
+                    slDcDenTk = slDcDenTk.add(qty);
+                    break;
+                case "Tách lô giảm":
+                    slTachGiamTk = slTachGiamTk.add(qty);
+                    break;
+                case "Lô tách mới":
+                    slTachTangTk = slTachTangTk.add(qty);
+                    break;
+                case "Gộp lô giảm":
+                    slGopGiamTk = slGopGiamTk.add(qty);
+                    break;
+                case "Gộp lô tăng":
+                    slGopTangTk = slGopTangTk.add(qty);
+                    break;
+                default:
+                    log.warn("Loại giao dịch không xác định: {}", loai);
+            }
+        }
+
+        void merge(TrongKy other) {
+            slNhapTk = slNhapTk.add(other.slNhapTk);
+            slXuatTk = slXuatTk.add(other.slXuatTk);
+            slDcTangTk = slDcTangTk.add(other.slDcTangTk);
+            slDcGiamTk = slDcGiamTk.add(other.slDcGiamTk);
+            slDcTuTk = slDcTuTk.add(other.slDcTuTk);
+            slDcDenTk = slDcDenTk.add(other.slDcDenTk);
+            slTachGiamTk = slTachGiamTk.add(other.slTachGiamTk);
+            slTachTangTk = slTachTangTk.add(other.slTachTangTk);
+            slGopGiamTk = slGopGiamTk.add(other.slGopGiamTk);
+            slGopTangTk = slGopTangTk.add(other.slGopTangTk);
+        }
+
+        static Collector<TransactionRequest, ?, TrongKy> collector() {
+            return Collector.of(TrongKy::new,
+                    TrongKy::add,
+                    (a, b) -> {
+                        a.merge(b);
+                        return a;
+                    });
+        }
+    }
+
     record MasterData(
             Map<Long, Item> items,
             Map<Long, Site> sites,
             Map<Long, Warehouse> warehouses,
-            Map<String,String> units
-    ){}
-
-
-
+            Map<String, String> units,
+            Map<Long, String> categories
+    ) {
+    }
 }

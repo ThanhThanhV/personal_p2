@@ -103,4 +103,6 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
     List<Category> findItemsByLevel(@Param("companyId") Long companyId,
                                     @Param("type") String type,
                                     @Param("level") Integer level);
+
+    List<Category> findAllByIdInAndCompanyIdAndTypeIn(Set<Long> ids, Long companyId, List<String> types);
 }
