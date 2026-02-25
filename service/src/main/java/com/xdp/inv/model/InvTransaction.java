@@ -291,8 +291,16 @@ public class InvTransaction extends PersistableEntity<Long> {
     public void updateSite(RequestContext context, String transaction, Long siteId) {
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(transaction);
         if (transactionType == ApplicationConstants.TransactionType.GI) {
-            this.quantity = 0D;
-            this.totalAmount = BigDecimal.ZERO;
+            this.quantity = null;
+            this.totalAmount = null;
+        }
+        if (transactionType == ApplicationConstants.TransactionType.ADJ_IN
+                || transactionType == ApplicationConstants.TransactionType.ADJ_OUT) {
+            this.quantity = null;
+            this.totalAmount = null;
+            this.unitCost = null;
+            this.lotId = null;
+            this.refHeaderCode = null;
         }
 
         this.siteId = siteId;
