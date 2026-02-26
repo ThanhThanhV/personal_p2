@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionRequest {
      Long itemId;
-     String maGd;
-     String soCt;
+     String transactionCode;
+     String documentNumber;
      LocalDateTime transDate;
      Long lotId;
      Long siteId;

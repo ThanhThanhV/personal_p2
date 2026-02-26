@@ -1061,4 +1061,239 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     """, nativeQuery = true)
     List<Object[]> mergeLot(@Param("cid") Long cid);
 
+
+    // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
+    @Query(value = """
+    SELECT
+    it.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    ih.trans_date AS transDate,
+    lt.lot_id AS lotId,
+    lt.site_id AS siteId,
+    lt.warehouse_id AS warehouseId,
+    -lt.quantity AS quantity,
+    lh.average_cost AS unitCost,
+    -(lt.quantity * lh.average_cost) AS thanhTien,
+    'Xuất hàng' AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    JOIN scm_inv_service.inv_transaction it
+    ON ih.id = it.inv_header_id AND it.company_id = :companyId
+    LEFT JOIN scm_inv_service.lot_transaction lt
+    ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+    JOIN scm_inv_service.item i2
+    ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+    LEFT JOIN LATERAL (
+    SELECT ish.average_cost
+    FROM scm_inv_service.item_site_history ish
+    WHERE ish.item_id = it.item_id
+    AND ish.create_date <= ih.trans_date
+    AND ish.company_id = :companyId
+    ORDER BY ish.create_date DESC
+    LIMIT 1
+    ) lh ON true
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction = 'GI'
+    """, nativeQuery = true)
+    List<Object[]> loadOutboundAlertS(@Param("companyId") Long companyId);
+
+    // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
+    @Query(value = """
+    SELECT
+    it.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    ih.trans_date AS transDate,
+    lt.lot_id AS lotId,
+    lt.site_id AS siteId,
+    lt.warehouse_id AS warehouseId,
+    -lt.quantity AS quantity,
+    lh.unit_cost AS unitCost,
+    -(lt.quantity * lh.unit_cost) AS thanhTien,
+    'Xuất hàng' AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    JOIN scm_inv_service.inv_transaction it
+    ON ih.id = it.inv_header_id AND it.company_id = :companyId
+    LEFT JOIN scm_inv_service.lot_transaction lt
+    ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+    JOIN scm_inv_service.item i2
+    ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+    LEFT JOIN LATERAL (
+    SELECT lh1.unit_cost
+    FROM scm_inv_service.lot_history lh1
+    WHERE lh1.lot_master_id = it.lot_id
+    AND lh1.item_id = it.item_id
+    AND lh1.trans_date <= ih.trans_date
+    AND lh1.company_id = :companyId
+    ORDER BY lh1.trans_date DESC
+    LIMIT 1
+    ) lh ON true
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction = 'GI'
+    """, nativeQuery = true)
+    List<Object[]> loadOtherOutboundS(@Param("companyId") Long companyId);
+
+    // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
+    @Query(value = """
+    SELECT
+    it.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    ih.trans_date AS transDate,
+    lt.lot_id AS lotId,
+    lt.site_id AS siteId,
+    lt.warehouse_id AS warehouseId,
+    CASE
+    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+    WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
+    END AS quantity,
+    it.unit_cost AS unitCost,
+    CASE
+    WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
+    WHEN ih.transaction = 'ADJ-OUT' THEN -it.total_amount
+    END AS thanhTien,
+    CASE
+    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+    END AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    JOIN scm_inv_service.inv_transaction it
+    ON ih.id = it.inv_header_id AND it.company_id = :companyId
+    LEFT JOIN scm_inv_service.lot_transaction lt
+    ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
+    """, nativeQuery = true)
+    List<Object[]> loadAdjustmentS(@Param("companyId") Long companyId);
+
+    // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
+    @Query(value = """
+    SELECT
+    lt.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    ih.trans_date AS transDate,
+    lt.lot_id AS lotId,
+    lt.site_id AS siteId,
+    lt.warehouse_id AS warehouseId,
+    lt.quantity AS quantity,
+    lt.unit_cost AS unitCost,
+    (lt.quantity * lt.unit_cost) AS thanhTien,
+    CASE
+    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+    END AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
+    INNER JOIN scm_inv_service.lot_transaction lt
+    ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction IN ('ADJ-IN','ADJ-OUT')
+    """, nativeQuery = true)
+    List<Object[]> loadStockTakeAdjustmentS(@Param("companyId") Long companyId);
+
+    // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
+    @Query(value = """
+    SELECT
+    lt.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    ih.trans_date AS transDate,
+    lt.lot_id AS lotId,
+    lt.site_id AS siteId,
+    lt.warehouse_id AS warehouseId,
+    CASE
+    WHEN lt.ref_type = 'source' THEN -lt.quantity
+    WHEN lt.ref_type = 'target' THEN lt.quantity
+    END AS quantity,
+    lt.unit_cost AS unitCost,
+    CASE
+    WHEN lt.ref_type = 'source' THEN -(lt.quantity * lt.unit_cost)
+    WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
+    END AS thanhTien,
+    CASE
+    WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
+    WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
+    END AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    LEFT JOIN scm_inv_service.lot_transaction lt
+    ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction = 'TRN'
+    """, nativeQuery = true)
+    List<Object[]> loadTransferS(@Param("companyId") Long companyId);
+
+    // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
+    @Query(value = """
+    SELECT
+    lh.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    lh.trans_date AS transDate,
+    lh.lot_master_id AS lotId,
+    lh.site_id AS siteId,
+    lh.warehouse_id AS warehouseId,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN -lh.quantity
+    WHEN lh.command = 'INCREASE' THEN lh.quantity
+    END AS quantity,
+    lh.unit_cost AS unitCost,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+    WHEN lh.command = 'INCREASE' THEN lh.total_amount
+    END AS thanhTien,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
+    WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
+    END AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    INNER JOIN scm_inv_service.lot_master lm
+    ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+    INNER JOIN scm_inv_service.lot_history lh
+    ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id
+    AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    AND ih.transaction = 'GR'
+    """, nativeQuery = true)
+    List<Object[]> loadLotSplitS(@Param("companyId") Long companyId);
+
+    // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
+    @Query(value = """
+    SELECT
+    lh.item_id AS itemId,
+    ih.code AS maGd,
+    ih.document_no AS soCt,
+    lh.trans_date AS transDate,
+    lh.lot_master_id AS lotId,
+    lh.site_id AS siteId,
+    lh.warehouse_id AS warehouseId,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN -lh.quantity
+    WHEN lh.command = 'INCREASE' THEN lh.quantity
+    END AS quantity,
+    lh.unit_cost AS unitCost,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+    WHEN lh.command = 'INCREASE' THEN lh.total_amount
+    END AS thanhTien,
+    CASE
+    WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
+    WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
+    END AS loaiGd
+    FROM scm_inv_service.inv_header ih
+    INNER JOIN scm_inv_service.lot_master lm
+    ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+    INNER JOIN scm_inv_service.lot_history lh
+    ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id
+    AND lh.action = 'MERGE' AND lh.company_id = :companyId
+    WHERE ih.company_id = :companyId
+    AND ih.status = 1
+    """, nativeQuery = true)
+    List<Object[]> loadTransferMergeS(@Param("companyId") Long companyId);
 }
