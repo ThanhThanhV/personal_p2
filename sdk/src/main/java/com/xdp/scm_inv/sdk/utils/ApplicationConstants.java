@@ -358,8 +358,8 @@ public class ApplicationConstants extends Constants {
     public enum WarehouseType {
         WAREHOUSE("warehouse", "zone"),
         ZONE("zone", "rack"),
-        RACK("rack", "cell"),
-        CELL("cell", null);
+        RACK("rack", "row"),
+        ROW("row", null);
 
         private final String value;
         private final String childValue;
