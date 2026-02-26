@@ -1,10 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.search.InventoryReportFilter;
-import com.xdp.inv.service.report.InventoryInboundOutboundService;
-import com.xdp.inv.service.report.InventoryLedgerService;
-import com.xdp.inv.service.report.ItemHistoryReportService;
-import com.xdp.inv.service.report.WarehouseInventoryService;
+import com.xdp.inv.service.report.*;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
@@ -28,6 +25,8 @@ public class ReportController {
     final InventoryInboundOutboundService inventoryInboundOutboundService;
     final InventoryLedgerService inventoryLedgerService;
     final ItemHistoryReportService itemHistoryReportService;
+    final InventoryReportService inventoryReportService;
+
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
     @ActionMapping(action = Permission.VIEW)
@@ -57,6 +56,7 @@ public class ReportController {
             return ResponseUtils.handlerException(e);
         }
     }
+
     // Báo cáo tồn kho theo tài khoản
     @PostMapping("/inventory-ledger")
     @ActionMapping(action = Permission.VIEW)
@@ -81,6 +81,20 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemHistoryReportService.getInventoryReport(cid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/Inventory-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryReportService.report(cid, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
