@@ -211,14 +211,14 @@ public class InvHeaderService {
     }
 
     private void validateNotAllowChangeSite(InvHeader entity) {
-        TransactionType headerTransType = TransactionType.fromValue(entity.getTransType());
+        String transType = entity.getTransType();
 
-        if (headerTransType == TransactionType.GR_PO ||
-                headerTransType == TransactionType.GI_SO) {
+        if (Objects.equals(transType, TransactionType.GR_PO.getValue()) ||
+                Objects.equals(transType, TransactionType.GI_SO.getValue())) {
 
             throw new BusinessException(
                     ValidationCode.inv_header_validate_not_change_site_id_with_trans_type.getMsg(),
-                    headerTransType.getValue()
+                    transType
             );
         }
     }
