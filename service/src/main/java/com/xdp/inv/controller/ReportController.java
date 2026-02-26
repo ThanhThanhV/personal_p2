@@ -1,12 +1,11 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.search.InventoryReportFilter;
-import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.report.InventoryInboundOutboundService;
 import com.xdp.inv.service.report.InventoryLedgerService;
+import com.xdp.inv.service.report.ItemHistoryReportService;
 import com.xdp.inv.service.report.WarehouseInventoryService;
 import com.xdp.lib.annotation.ActionMapping;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -15,7 +14,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,6 +27,7 @@ public class ReportController {
     final WarehouseInventoryService warehouseInventoryService;
     final InventoryInboundOutboundService inventoryInboundOutboundService;
     final InventoryLedgerService inventoryLedgerService;
+    final ItemHistoryReportService itemHistoryReportService;
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
     @ActionMapping(action = Permission.VIEW)
@@ -68,6 +67,20 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(inventoryLedgerService.getReport(cid, uid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo lịch sử hàng hóa
+    @PostMapping("/item-history-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> ItemHistoryReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemHistoryReportService.getInventoryReport(cid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

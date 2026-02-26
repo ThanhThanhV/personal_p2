@@ -126,4 +126,5 @@ public interface SiteRepo extends BaseRepo<Site, Long> {
     Stream<SiteDTO> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
     List<Site> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
     List<Site> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+    List<Site> findByCompanyId(Long companyId);
 }

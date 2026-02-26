@@ -644,4 +644,5 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             Pageable pageable
     );
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+    List<LotMaster> findByCompanyId(Long companyId);
 }

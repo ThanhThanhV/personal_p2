@@ -183,8 +183,8 @@ public class WarehouseInventoryService {
     private TransactionRequest mapToTransactionRequest(Object[] o) {
         return TransactionRequest.builder()
                 .itemId(((Number) o[0]).longValue())
-                .maGd((String) o[1])
-                .soCt((String) o[2])
+                .transactionCode((String) o[1])
+                .documentNumber((String) o[2])
                 .transDate(((Timestamp) o[3]).toLocalDateTime())
                 .lotId(o[4] != null ? ((Number) o[4]).longValue() : null)
                 .siteId(((Number) o[5]).longValue())
