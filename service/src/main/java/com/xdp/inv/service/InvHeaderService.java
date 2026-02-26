@@ -687,10 +687,15 @@ public class InvHeaderService {
 
         // GR, GI ---> Can co invTransaction
         if (isGRorGI) {
-            invTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(
-                            ValidationCode.inv_header_validate_required_transaction));
+            List<InvTransaction> invTransactions = getInvTransactionService().findByHeaderId(context, headerId);
+            if (ObjectUtils.isEmpty(invTransactions)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
+            }
+            invTransactions.forEach(tx -> {
+                if (ObjectUtils.isEmpty(tx.getWarehouseId()) || ObjectUtils.isEmpty(tx.getLocationId())) {
+                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                }
+            });
         }
 
         // TRANSFER ---> Can co lotTransaction
