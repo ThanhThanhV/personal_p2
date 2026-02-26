@@ -171,7 +171,7 @@ public class InvHeaderService {
         validate(context, dto, entity, true);
 
         // Cap nhap Site
-        updateSite(context, entity, dto.getSiteId());
+        updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -189,7 +189,7 @@ public class InvHeaderService {
         return repo.save(entity);
     }
 
-    public void updateSite(RequestContext context, InvHeader entity, Long siteId) {
+    public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
         if (entity == null || siteId == null) return;
 
         if (!ApplicationConstants.STATUS_NEW.equals(entity.getStatus())) return;
@@ -203,7 +203,7 @@ public class InvHeaderService {
         switch (transactionType) {
             case GR -> handleGR(context, entity, siteId);
             case GI -> handleGI(context, entity, siteId);
-            case TRN -> handleTRN(context, entity);
+            case TRN -> handleTRN(context, entity, siteId, toSiteId);
             case ADJ_IN, ADJ_OUT -> handleADJ(context, entity, siteId);
             default -> {
             }
@@ -279,8 +279,10 @@ public class InvHeaderService {
         entity.setTotalAmount(0d);
     }
 
-    private void handleTRN(RequestContext context, InvHeader entity) {
-        deleteLotTransactions(context, entity);
+    private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+        if (!Objects.equals(entity.getSiteId(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
+            deleteLotTransactions(context, entity);
+        }
     }
 
     private void handleADJ(RequestContext context, InvHeader entity, Long siteId) {
@@ -811,12 +813,12 @@ public class InvHeaderService {
             if (!Objects.equals(dto.getTransCode(), entity.getTransCode())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_trans_code);
             }
-            if (!Objects.equals(dto.getSiteId(), entity.getSiteId())) {
+            /*if (!Objects.equals(dto.getSiteId(), entity.getSiteId())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_id);
-            }
-            if (ObjectUtils.isNotEmpty(dto.getToSiteId()) && !Objects.equals(dto.getToSiteId(), entity.getToSiteId())) {
+            }*/
+            /*if (ObjectUtils.isNotEmpty(dto.getToSiteId()) && !Objects.equals(dto.getToSiteId(), entity.getToSiteId())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_to_site_id);
-            }
+            }*/
         }
     }
 
