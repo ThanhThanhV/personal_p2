@@ -7,6 +7,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.InvAccountingService;
+import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.service.InvTransactionService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.lib.dto.RequestContext;
@@ -48,6 +49,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
     protected ItemClient itemClient;
+
+    protected InvHeaderService getInvHeaderService() {
+        return StaticContextAccessor.getBean(InvHeaderService.class);
+    }
 
     protected InvTransactionService getInvTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
@@ -127,7 +132,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     protected abstract DocumentResult processBuildCancel(
             RequestContext context,
-            List<InvHeaderDTO> headers,
+            List<InvHeaderDTO> headerDTOs,
             BasicInfoResponse resp
     );
 

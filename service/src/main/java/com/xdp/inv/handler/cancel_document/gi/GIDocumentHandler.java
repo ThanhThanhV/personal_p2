@@ -33,17 +33,18 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     @Override
     protected DocumentResult processBuildCancel(
             RequestContext context,
-            List<InvHeaderDTO> headers,
+            List<InvHeaderDTO> headerDTOs,
             BasicInfoResponse resp
     ) {
         DocumentResult result = new DocumentResult();
 
-        for (InvHeaderDTO header : headers) {
-            InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, header);
+        for (InvHeaderDTO headerDTO : headerDTOs) {
+            InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, headerDTO);
+            cancelHeader.setCode(getInvHeaderService().generateCode(context, headerDTO));
 
             result.getHeaders().add(cancelHeader);
 
-            List<InvTransactionDTO> transactions = resp.getTransactionByHeader().get(header.getId());
+            List<InvTransactionDTO> transactions = resp.getTransactionByHeader().get(headerDTO.getId());
 
             int count = 1;
 
@@ -52,7 +53,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
 
                 InvTransaction newInvTransaction =
                         InvTransaction.ofDocumentCancel(
-                                context, header, cancelHeader, transaction
+                                context, headerDTO, cancelHeader, transaction
                         );
 
                 result.getTransactions().add(newInvTransaction);
