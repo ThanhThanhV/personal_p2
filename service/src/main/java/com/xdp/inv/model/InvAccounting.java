@@ -2,11 +2,13 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -81,7 +83,6 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .amount(dto.getAmount())
-                .coaId(dto.getCoaId())
                 .description(dto.getDescription())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -89,6 +90,27 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
+                .build();
+    }
+
+    public static InvAccounting ofDocumentCancel(RequestContext context, AccountResponse accountResponse) {
+        return InvAccounting.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invTransactionId(accountResponse.getInvTransactionId())
+                .accounting(accountResponse.getAccounting())
+                .hash(createHash(context, accountResponse))
+                .segmentId(accountResponse.getSegmentId())
+                .type(accountResponse.getType())
+                .coaId(accountResponse.getCoaId())
+                .sobId(accountResponse.getSobId())
+                .amount(accountResponse.getAmount().negate())
+                // Info Audit
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
                 .build();
     }
 
@@ -137,12 +159,36 @@ public class InvAccounting extends PersistableEntity<Long> {
         }
     }
 
-    public static String createHash(Long cid, Long invTransactionId, String type, String accounting, Long segmentId) {
-        return cid + "#" + invTransactionId + "#" + type + "#" + accounting + "#" + segmentId;
+    private static String buildHash(
+            Long companyId,
+            Long invTransactionId,
+            String type,
+            String accounting,
+            String segmentId
+    ) {
+        return String.join("#",
+                String.valueOf(companyId),
+                String.valueOf(invTransactionId),
+                String.valueOf(type),
+                String.valueOf(accounting),
+                segmentId
+        );
     }
 
     public static String createHash(RequestContext context, InvAccountingDTO dto) {
-        return context.getCompanyId() + "#" + dto.getInvTransactionId() + "#" + dto.getType() + "#" + dto.getAccounting() + "#" + dto.getSegmentId();
+        return buildHash(context.getCompanyId(),
+                dto.getInvTransactionId(),
+                dto.getType(),
+                dto.getAccounting(),
+                dto.getSegmentId());
+    }
+
+    public static String createHash(RequestContext context, AccountResponse response) {
+        return buildHash(context.getCompanyId(),
+                response.getInvTransactionId(),
+                response.getType(),
+                response.getAccounting(),
+                response.getSegmentId());
     }
 
 }

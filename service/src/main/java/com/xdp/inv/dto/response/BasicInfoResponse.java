@@ -29,4 +29,7 @@ public class BasicInfoResponse {
     @Builder.Default
     Map<Long, List<InvTransactionDTO>> transactionByHeader = new HashMap<>();
 
+    @Builder.Default
+    Map<Long, List<AccountResponse>> accountGroupMap = new HashMap<>();
+
 }

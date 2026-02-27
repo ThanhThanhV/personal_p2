@@ -1,11 +1,15 @@
 package com.xdp.inv.dto.response;
 
 
+import java.math.BigDecimal;
+
 public interface AccountResponse {
 
     Long getId();
 
     Long getTransactionId();
+
+    Long getInvTransactionId();
 
     String getAccounting();
 
@@ -13,7 +17,7 @@ public interface AccountResponse {
 
     String getType();
 
-    Double getAmount();
+    BigDecimal getAmount();
 
     Long getItemId();
     String getItemName();
@@ -21,4 +25,7 @@ public interface AccountResponse {
     String getItemCode();
 
     Long getSobId();
+
+    String getSegmentId();
+
 }
