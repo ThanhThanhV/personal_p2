@@ -31,6 +31,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -224,14 +225,21 @@ public class InvHeaderService {
 
     private void validateNotAllowChangeSite(InvHeader entity) {
         String transType = entity.getTransType();
+        String refType = entity.getRefType();
 
-        if (Objects.equals(transType, TransactionType.GR_PO.getValue()) ||
-                Objects.equals(transType, TransactionType.GI_SO.getValue())) {
-
+        // Loai giao dich
+        if (Objects.equals(transType, TransactionType.GR_PO.getValue())
+                || Objects.equals(transType, TransactionType.GI_SO.getValue())
+        ) {
             throw new BusinessException(
                     ValidationCode.inv_header_validate_not_change_site_id_with_trans_type.getMsg(),
                     transType
             );
+        }
+
+        // Chung tu huy
+        if (Objects.equals(refType, RefType.DOCUMENT_CANCEL.getValue())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_id_with_cancel_document);
         }
     }
 

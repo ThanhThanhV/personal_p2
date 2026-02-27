@@ -303,6 +303,27 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    @Getter
+    public enum RefType {
+        DOCUMENT_CANCEL("DOCUMENT-CANCEL");
+
+        private final String value;
+
+        RefType(String value) {
+            this.value = value;
+        }
+
+        public static RefType fromValue(String value) {
+            for (RefType refType : RefType.values()) {
+                if (refType.getValue().equalsIgnoreCase(value)) {
+                    return refType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Ref Type cho giá trị: " + value);
+        }
+    }
+
+
     public enum Command {
         INCREASE, DECREASE
     }
@@ -910,6 +931,7 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_change_site_id("8203", "inv_header.validate.not_change.site_id", "inv_header.validate.not_change.site_id"),
         inv_header_validate_not_change_to_site_id("8204", "inv_header.validate.not_change.to_site_id", "inv_header.validate.not_change.to_site_id"),
         inv_header_validate_not_change_site_id_with_trans_type("8205", "inv_header.validate.not_change.site_id.with.trans_type", "inv_header.validate.not_change.site_id.with.trans_type"),
+        inv_header_validate_not_change_site_id_with_cancel_document("8206", "inv_header.validate.not_change.site_id.with.cancel_document", "inv_header.validate.not_change.site_id.with.cancel_document"),
         inv_header_validate_not_equals_transaction("8300", "inv_header.validate.not_equals.transaction", "inv_header.validate.not_equals.transaction"),
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
