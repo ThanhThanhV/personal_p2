@@ -26,6 +26,7 @@ public class ReportController {
     final InventoryLedgerService inventoryLedgerService;
     final ItemHistoryReportService itemHistoryReportService;
     final InventoryReportService inventoryReportService;
+    final InventoryAgeReportService inventoryAgeReportService;
 
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
@@ -85,7 +86,7 @@ public class ReportController {
             return ResponseUtils.handlerException(e);
         }
     }
-
+    // Báo cáo tồn kho
     @PostMapping("/Inventory-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryReport(
@@ -95,6 +96,21 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(inventoryReportService.report(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo tuổi hàng tôn kho
+    @PostMapping("/inventory-age-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> Inventory(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryAgeReportService.getInventoryAgeReport(cid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
