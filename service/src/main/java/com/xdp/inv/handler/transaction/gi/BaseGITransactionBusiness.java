@@ -168,7 +168,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         if (!transaction.isNew() && !ignoreUpdateLot) {
             refResponse.getDeleteTransactionIds().add(transaction.getId());
             // Thuc hien tru vao kho
-            ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+            ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
         // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)

@@ -1,17 +1,25 @@
 package com.xdp.inv.service.external;
 
-import com.xdp.scm_inv.sdk.dto.erp.*;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.inv.dto.md.AccountDto;
+import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.HttpUtils;
+import com.xdp.lib.utils.MapperUtils;
+import com.xdp.scm_inv.sdk.dto.erp.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
+import io.vertx.core.json.JsonObject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -27,6 +35,12 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
     @Value("${nspace.service.md.key:nothing}")
     private String serviceKey;
+
+    @Value("${nspace.service.md.URL}")
+    public String uri;
+    @Value("${nspace.service.md.headers}")
+    public String headersConfig;
+    private static final String ERP_ACCOUNT_PATH = "/erp/account";
 
     public ExecuteErpMdService(RedissonClient redissonClient) {
         super(redissonClient);
@@ -363,4 +377,49 @@ public class ExecuteErpMdService extends AbstractExternalService {
         return result;
     }
 
+    public List<AccountDto> getAllErpAccountByCompany(Long cid, String uid) {
+        try {
+            HttpHeaders headers = this.createHeader(cid, uid);
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Void> requestEntity = new HttpEntity(headers);
+            String url = UriComponentsBuilder.fromHttpUrl(this.uri + ERP_ACCOUNT_PATH).path("/list").toUriString();
+            BaseResponse<List> response = HttpUtils.internalRequest(url, HttpMethod.GET, requestEntity, List.class);
+            if (!response.isSuccess()) {
+                throw new BusinessException("Error get erp account. Code = " + response.getCode());
+            } else {
+                List data = (List) response.getData();
+                if (data != null && !data.isEmpty()) {
+                    List<AccountDto> result = new ArrayList(data.size());
+
+                    for (Object item : data) {
+                        result.add((AccountDto) MapperUtils.map(item, AccountDto.class));
+                    }
+
+                    return result;
+                } else {
+                    return Collections.emptyList();
+                }
+            }
+        } catch (Exception ex) {
+            log.error("Error call getAllErpAccountByCompany cid={}", cid, ex);
+            throw new BusinessException("Error get erp account", ex);
+        }
+    }
+
+    protected HttpHeaders createHeader(Long cid, String userId) {
+        HttpHeaders headers = new HttpHeaders();
+        if (this.headersConfig != null && !this.headersConfig.isBlank()) {
+            try {
+                JsonObject configs = new JsonObject(this.headersConfig);
+                configs.forEach((entry) -> headers.set((String) entry.getKey(), String.valueOf(entry.getValue())));
+            } catch (Exception e) {
+                log.error("Invalid header config JSON: {}", this.headersConfig, e);
+                throw new IllegalArgumentException("Invalid header config");
+            }
+        }
+
+        headers.set("uid", userId != null ? userId : "system");
+        headers.set("cid", String.valueOf(cid));
+        return headers;
+    }
 }

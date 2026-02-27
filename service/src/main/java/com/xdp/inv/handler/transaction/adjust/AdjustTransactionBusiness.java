@@ -127,7 +127,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (!transaction.isNew() && !ignoreUpdateLot) {
             refResponse.getDeleteTransactionIds().add(transaction.getId());
             // Thuc hien tru vao kho
-            ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+            ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
         if (!ignoreUpdateLot) {

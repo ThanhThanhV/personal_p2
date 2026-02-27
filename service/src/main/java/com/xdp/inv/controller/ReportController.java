@@ -1,0 +1,102 @@
+package com.xdp.inv.controller;
+
+import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.service.report.*;
+import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@Slf4j
+@RestController
+@RequestMapping("report")
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+@Tag(name = "ReportController", description = "Report Controller")
+public class ReportController {
+    final WarehouseInventoryService warehouseInventoryService;
+    final InventoryInboundOutboundService inventoryInboundOutboundService;
+    final InventoryLedgerService inventoryLedgerService;
+    final ItemHistoryReportService itemHistoryReportService;
+    final InventoryReportService inventoryReportService;
+
+    // Báo cáo trạng thái tồn theo kho
+    @PostMapping("/inventory-status")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryStatus(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseInventoryService.report(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo nhập xuất theo kho
+    @PostMapping("/inventory-movement")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> inventoryMovement(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryInboundOutboundService.getReport(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo tồn kho theo tài khoản
+    @PostMapping("/inventory-ledger")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryLedger(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryLedgerService.getReport(cid, uid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo lịch sử hàng hóa
+    @PostMapping("/item-history-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> ItemHistoryReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemHistoryReportService.getInventoryReport(cid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/Inventory-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> InventoryReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(inventoryReportService.report(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+}
