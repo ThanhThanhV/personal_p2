@@ -87,7 +87,7 @@ public class ReportController {
         }
     }
     // Báo cáo tồn kho
-    @PostMapping("/Inventory-report")
+    @PostMapping("/inventory-report")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> InventoryReport(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
