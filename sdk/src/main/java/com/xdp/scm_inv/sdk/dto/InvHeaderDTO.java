@@ -114,7 +114,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         return transDate;
     }
 
-    public InvHeaderDTO(Long id, String code, String type, Long siteId, Long toSiteId,
+    public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, Long siteId, Long toSiteId,
                         String transCode, String transType, Date transDate, String transaction, String period,
                         String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
@@ -125,6 +125,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.id = id;
         this.code = code;
         this.type = type;
+        this.refCode = refCode;
+        this.refType = refType;
         this.siteId = siteId;
         this.toSiteId = toSiteId;
         this.transCode = transCode;

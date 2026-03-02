@@ -507,7 +507,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
                 AND (-1L IN :lotIds OR lot.id IN :lotIds)
-                AND (lot.status = :status)
+                AND (-1 = :status OR lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterDTOsBy(

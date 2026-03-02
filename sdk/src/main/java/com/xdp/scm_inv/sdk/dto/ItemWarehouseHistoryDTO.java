@@ -101,8 +101,20 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    private static ItemWarehouseHistoryDTO initHistory(ItemWarehouseDTO source, InvHeaderDTO headerDTO) {
-        ItemWarehouseHistoryDTO history = MapperUtils.copy(source, new ItemWarehouseHistoryDTO());
+    private static ItemWarehouseHistoryDTO initHistory(
+            ItemWarehouseDTO source,
+            InvHeaderDTO headerDTO) {
+
+        return initHistory(source, headerDTO, getCommand(headerDTO.getTransaction()));
+    }
+
+    private static ItemWarehouseHistoryDTO initHistory(
+            ItemWarehouseDTO source,
+            InvHeaderDTO headerDTO,
+            String command
+    ) {
+        ItemWarehouseHistoryDTO history =
+                MapperUtils.copy(source, new ItemWarehouseHistoryDTO());
 
         history.setId(SnowflakeId.getInstance().nextId());
         history.setItemWarehouseId(source.getId());
@@ -112,7 +124,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setInvHeaderId(headerDTO.getId());
         history.setType(headerDTO.getTransType());
         history.setAction(headerDTO.getTransaction());
-        history.setCommand(getCommand(headerDTO.getTransaction()));
+        history.setCommand(command);
         history.setWeek(DateUtils.getWeekCurrent());
 
         return history;
@@ -125,6 +137,14 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setInvTransactionId(lotTransactionDTO.getInvTransactionId());
         history.setLotTransactionId(lotTransactionDTO.getId());
         history.setQuantity(lotTransactionDTO.getQuantity());
+    }
+
+    private static void fillTransaction(
+            ItemWarehouseHistoryDTO history,
+            InvTransactionDTO invTransactionDTO
+    ) {
+        history.setInvTransactionId(invTransactionDTO.getId());
+        history.setQuantity(invTransactionDTO.getBaseQuantity());
     }
 
     private static void fillOldData(
@@ -187,6 +207,30 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
             ItemWarehouseDTO oldDTO
     ) {
         ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO);
+        fillOldData(history, oldDTO);
+        fillTransaction(history, lotTransactionDTO);
+        return history;
+    }
+
+    public static ItemWarehouseHistoryDTO buildHistoryCancelGR(
+            InvHeaderDTO headerDTO,
+            InvTransactionDTO invTransactionDTO,
+            ItemWarehouseDTO newDTO,
+            ItemWarehouseDTO oldDTO
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.DECREASE.name());
+        fillOldData(history, oldDTO);
+        fillTransaction(history, invTransactionDTO);
+        return history;
+    }
+
+    public static ItemWarehouseHistoryDTO buildHistoryCancelGI(
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO lotTransactionDTO,
+            ItemWarehouseDTO newDTO,
+            ItemWarehouseDTO oldDTO
+    ) {
+        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.DECREASE.name());
         fillOldData(history, oldDTO);
         fillTransaction(history, lotTransactionDTO);
         return history;

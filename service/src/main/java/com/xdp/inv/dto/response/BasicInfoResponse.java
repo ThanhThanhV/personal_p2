@@ -1,15 +1,12 @@
 package com.xdp.inv.dto.response;
 
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.md.sdk.dto.TransactionTypeDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Setter
 @Getter
@@ -27,6 +24,30 @@ public class BasicInfoResponse {
     Map<Long, LotMasterDTO> lotMasterMap = new HashMap<>();
 
     @Builder.Default
+    Map<String, ItemWarehouseDTO> itemWarehouseMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
+
+    @Builder.Default
     Map<Long, List<InvTransactionDTO>> transactionByHeader = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, List<AccountResponse>> accountGroupMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, InvHeaderDTO> headerMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, List<InvTransactionDTO>> transactionGroupMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, TransactionTypeDTO> transactionTypeMap = new HashMap<>();
+
+    @Builder.Default
+    Set<Long> headerIds = new HashSet<>();
+
+    @Builder.Default
+    boolean isCompany = true;
 
 }

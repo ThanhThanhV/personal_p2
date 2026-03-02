@@ -390,6 +390,11 @@ public class InvAccountingService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public Stream<AccountResponse> getAccountByTransactionIds(RequestContext requestContext, Set<Long> transactionIds) {
+        return invAccountingRepo.getInvAccountByTransactionIds(requestContext.getCompanyId(), transactionIds);
+    }
+
     /**
      * Validate ItemTransaction tồn tại
      */

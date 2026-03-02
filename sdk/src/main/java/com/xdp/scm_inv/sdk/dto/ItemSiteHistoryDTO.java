@@ -81,6 +81,47 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    public static ItemSiteHistoryDTO buildHistoryCancelGR(
+            InvHeaderDTO headerDTO,
+            ItemSiteDTO itemSiteDTO,
+            ItemSiteDTO oldItemSiteDTO
+    ) {
+        return initHistory(headerDTO, itemSiteDTO, oldItemSiteDTO, ApplicationConstants.Command.DECREASE.name());
+    }
+
+    public static ItemSiteHistoryDTO buildHistoryCancelGI(
+            InvHeaderDTO headerDTO,
+            ItemSiteDTO itemSiteDTO,
+            ItemSiteDTO oldItemSiteDTO
+    ) {
+        return initHistory(headerDTO, itemSiteDTO, oldItemSiteDTO, ApplicationConstants.Command.INCREASE.name());
+    }
+
+    public static ItemSiteHistoryDTO initHistory(
+            InvHeaderDTO headerDTO,
+            ItemSiteDTO itemSiteDTO,
+            ItemSiteDTO oldItemSiteDTO,
+            String command
+    ) {
+        ItemSiteHistoryDTO history = MapperUtils.copy(itemSiteDTO, new ItemSiteHistoryDTO());
+        history.setId(SnowflakeId.getInstance().nextId());
+        history.setItemSiteId(itemSiteDTO.getId());
+        history.setVersion(0L);
+        history.setNew(true);
+
+        if (ObjectUtils.isNotEmpty(oldItemSiteDTO)) {
+            history.setOldData(ItemSiteDTO.buildOldData(oldItemSiteDTO));
+        }
+
+        history.setInvHeaderId(headerDTO.getId());
+        history.setType(headerDTO.getTransType());
+        history.setAction(headerDTO.getTransaction());
+        history.setCommand(command);
+        history.setWeek(DateUtils.getWeekCurrent());
+
+        return history;
+    }
+
     public static ItemSiteHistoryDTO buildHistory(InvHeaderDTO headerDTO,
                                                   ItemSiteDTO itemSiteDTO,
                                                   Map<String, Object> oldData,
