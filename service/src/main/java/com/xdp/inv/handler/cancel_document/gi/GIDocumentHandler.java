@@ -8,21 +8,19 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
-import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
-import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.List;
 import java.util.Optional;
 
 @Component
-@RequiredArgsConstructor
 public class GIDocumentHandler extends AbstractDocumentHandler {
 
     @Override
@@ -31,40 +29,13 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     }
 
     @Override
-    protected DocumentResult processBuildCancel(
-            RequestContext context,
-            List<InvHeaderDTO> headerDTOs,
-            BasicInfoResponse resp
-    ) {
-        DocumentResult result = new DocumentResult();
+    protected void afterBuildTransaction(RequestContext context, InvHeaderDTO headerDTO, InvTransactionDTO transaction, InvHeader cancelHeader, InvTransaction newInvTransaction, BasicInfoResponse resp, DocumentResult result) {
+        buildLotTransactions(context, transaction, cancelHeader, newInvTransaction, result);
+    }
 
-        for (InvHeaderDTO headerDTO : headerDTOs) {
-            InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, headerDTO);
-            cancelHeader.setCode(getInvHeaderService().generateCode(context, headerDTO));
-
-            result.getHeaders().add(cancelHeader);
-
-            List<InvTransactionDTO> transactions = resp.getTransactionByHeader().get(headerDTO.getId());
-
-            int count = 1;
-
-            for (InvTransactionDTO transaction : transactions) {
-                validate(count, transaction, resp);
-
-                InvTransaction newInvTransaction =
-                        InvTransaction.ofDocumentCancel(
-                                context, headerDTO, cancelHeader, transaction
-                        );
-
-                result.getTransactions().add(newInvTransaction);
-
-                buildLotTransactions(context, transaction, cancelHeader, newInvTransaction, result);
-
-                count++;
-            }
-        }
-
-        return result;
+    @Override
+    protected boolean isIncrease() {
+        return true;
     }
 
     @Override
@@ -74,10 +45,10 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     ) {
-        validate(count, transaction, resp);
+        validateTransaction(count, transaction, resp);
     }
 
-    private void validate(int count, InvTransactionDTO transaction, BasicInfoResponse resp) {
+    private void validateTransaction(int count, InvTransactionDTO transaction, BasicInfoResponse resp) {
         List<LotTransactionDTO> lots = transaction.getLotTransactions();
         if (ObjectUtils.isEmpty(lots)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
@@ -118,8 +89,123 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     }
 
     @Override
-    public void approved(RequestContext context, List<InvHeader> headers) {
+    @Transactional
+    public void approved(RequestContext context, List<InvHeaderDTO> headers) {
+        // Validate
+        validateHeaders(headers);
 
+        // Lay thong tin du lieu
+        BasicInfoResponse resp = buildBasicInfoResponse(context, headers);
+
+        // Xu ly phe duyet
+        DocumentResult result = processApproved(context, resp);
+
+        // Xu ly luu
+        saveBatchAll(context, resp.getHeaderIds(), result);
+    }
+
+    private DocumentResult processApproved(
+            RequestContext context,
+            BasicInfoResponse resp
+    ) {
+        DocumentResult result = new DocumentResult();
+
+        resp.getTransactionGroupMap().forEach((headerId, transactions) -> {
+            InvHeaderDTO headerDTO = resp.getHeaderMap().get(headerId);
+
+            for (InvTransactionDTO transaction : transactions) {
+                List<LotTransactionDTO> lotTransactions = transaction.getLotTransactions();
+                for (LotTransactionDTO lotTransaction : lotTransactions) {
+                    processTransaction(context, headerDTO, lotTransaction, resp, result);
+                }
+            }
+        });
+
+        result.setItemSites(resp.getItemSiteMap().values().stream().toList());
+        result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
+
+        return result;
+    }
+
+    private void processTransaction(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO transaction,
+            BasicInfoResponse resp,
+            DocumentResult result
+    ) {
+        double restoreQty = transaction.getQuantity();
+
+        updateLot(headerDTO, transaction, restoreQty, resp, result);
+
+        updateItemWarehouse(headerDTO, transaction, restoreQty, resp, result);
+
+        updateItemSite(headerDTO, transaction, restoreQty, resp, result);
+    }
+
+    private void updateLot(
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO transaction,
+            double qty,
+            BasicInfoResponse resp,
+            DocumentResult result
+    ) {
+        updateLotBase(
+                headerDTO, transaction, qty,
+                resp, result, ApplicationConstants.Command.INCREASE
+        );
+    }
+
+    private void updateItemWarehouse(
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO transaction,
+            double qty,
+            BasicInfoResponse resp,
+            DocumentResult result
+    ) {
+        ItemWarehouseDTO oldItemWarehouseDTO = updateItemWarehouseBase(transaction, qty, resp);
+
+        ItemWarehouseDTO currentItemWarehouse =
+                resp.getItemWarehouseMap()
+                        .get(buildKeyItemWarehouse(transaction));
+
+        result.getItemWarehouseHistories().add(
+                ItemWarehouseHistoryDTO.buildHistoryCancelGI(
+                        headerDTO,
+                        transaction,
+                        currentItemWarehouse,
+                        oldItemWarehouseDTO
+                )
+        );
+    }
+
+    private void updateItemSite(
+            InvHeaderDTO headerDTO,
+            LotTransactionDTO transaction,
+            double qty,
+            BasicInfoResponse resp,
+            DocumentResult result
+    ) {
+        ItemSiteDTO oldItemSiteDTO =
+                updateItemSiteBase(
+                        transaction,
+                        qty,
+                        resp,
+                        t -> t.getTotalAmount()
+                                .multiply(BigDecimal.valueOf(qty), MathContext.DECIMAL128)
+                );
+
+        ItemSiteDTO current =
+                resp.getItemSiteMap()
+                        .get(buildKeyItemSite(resp.isCompany(), transaction));
+
+        result.getItemSiteHistories().add(
+                ItemSiteHistoryDTO.buildHistoryCancelGI(
+                        headerDTO,
+                        current,
+                        oldItemSiteDTO
+                )
+        );
     }
 
 }

@@ -14,6 +14,6 @@ public interface DocumentHandler {
 
     void create(RequestContext context, List<InvHeaderDTO> headers);
 
-    void approved(RequestContext context, List<InvHeader> headers);
+    void approved(RequestContext context, List<InvHeaderDTO> headers);
 
 }

@@ -859,6 +859,10 @@ public class ApplicationConstants extends Constants {
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        // Item Site
+        item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
+        item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),
+        item_site_validate_not_enough_cost("5003", "item_site.validate.not_enough.cost", "item_site.validate.not_enough.cost"),
         // Item
         item_validate_exists_code("6100", "item.validate.exists.code", "item.validate.exists.code"),
         item_validate_required_code("6201", "item.validate.required.code", "item.validate.required.code"),
@@ -936,6 +940,8 @@ public class ApplicationConstants extends Constants {
         inv_header_validate_not_action_transaction_cancel_document("8400", "inv_header.validate.not_action.transaction.cancel_document", "inv_header.validate.not_action.transaction.cancel_document"),
         inv_header_validate_not_action_transaction_only_warehouse("8401", "inv_header.validate.not_action.transaction.only_warehouse", "inv_header.validate.not_action.transaction.only_warehouse"),
         inv_header_validate_max_length_invoice_no("8500", "inv_header.validate.max_length.invoice_no", "inv_header.validate.max_length.invoice_no"),
+        inv_header_validate_exists_code("8600", "inv_header.validate.exists.code", "inv_header.validate.exists.code"),
+        inv_header_validate_exists_ref_code("8601", "inv_header.validate.exists.ref_code", "inv_header.validate.exists.ref_code"),
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),

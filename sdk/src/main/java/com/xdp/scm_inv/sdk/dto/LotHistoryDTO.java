@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
@@ -186,6 +185,22 @@ public class LotHistoryDTO extends XDPBaseDTO {
             String command
     ) {
         LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, lotTransactionDTO.getId(), lotTransactionDTO.getQuantity(), command);
+
+        if (ObjectUtils.isNotEmpty(oldDTO)) {
+            historyDTO.setOldData(buildOldData(oldDTO));
+        }
+
+        return historyDTO;
+    }
+
+    public static <T extends BaseTransactionDTO> LotHistoryDTO buildHistory(
+            LotMasterDTO newDTO,
+            LotMasterDTO oldDTO,
+            InvHeaderDTO invHeaderDTO,
+            T transaction,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, transaction.getId(), transaction.getQuantity(), command);
 
         if (ObjectUtils.isNotEmpty(oldDTO)) {
             historyDTO.setOldData(buildOldData(oldDTO));
