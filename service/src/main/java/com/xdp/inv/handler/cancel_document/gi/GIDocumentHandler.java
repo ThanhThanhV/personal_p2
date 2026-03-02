@@ -191,8 +191,16 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
                         transaction,
                         qty,
                         resp,
-                        t -> t.getTotalAmount()
-                                .multiply(BigDecimal.valueOf(qty), MathContext.DECIMAL128)
+                        t -> {
+                            BigDecimal totalAmount =
+                                    Optional.ofNullable(t.getTotalAmount())
+                                            .orElse(BigDecimal.ZERO);
+
+                            return totalAmount.multiply(
+                                    BigDecimal.valueOf(qty),
+                                    MathContext.DECIMAL128
+                            );
+                        }
                 );
 
         ItemSiteDTO current =
