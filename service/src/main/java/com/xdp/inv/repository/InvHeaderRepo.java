@@ -68,7 +68,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -141,7 +141,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -228,7 +228,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -300,7 +300,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -457,7 +457,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id = :id
             """)
@@ -485,7 +485,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
                 AND cancelDoc.refCode = ih.code
                 AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND cancelDoc.status = 1
+                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id IN :ids
             """)
