@@ -95,15 +95,15 @@ public class InvHeaderBatch implements Serializable {
                 .build();
     }
 
-    public static List<InvHeaderBatch> of(List<InvHeader> headers, Map<Long, List<ItemTransactionResponse>> items) {
-        if (ObjectUtils.isEmpty(headers)) {
+    public static List<InvHeaderBatch> of(List<InvHeaderDTO> headerDTOs, Map<Long, List<ItemTransactionResponse>> items) {
+        if (ObjectUtils.isEmpty(headerDTOs)) {
             return List.of();
         }
         List<InvHeaderBatch> results = new ArrayList<>();
-        headers.forEach(header -> {
-            InvHeaderBatch headerBatch = InvHeaderBatch.of(header);
-            if (items.containsKey(header.getId())) {
-                headerBatch.setGoods(InvHeaderBatch.of(items.get(header.getId())));
+        headerDTOs.forEach(headerDTO -> {
+            InvHeaderBatch headerBatch = InvHeaderBatch.of(headerDTO);
+            if (items.containsKey(headerDTO.getId())) {
+                headerBatch.setGoods(InvHeaderBatch.of(items.get(headerDTO.getId())));
             }
             results.add(headerBatch);
         });
@@ -159,6 +159,26 @@ public class InvHeaderBatch implements Serializable {
                 .documentDate(invHeader.getDocumentDate())
                 .totalAmount(invHeader.getTotalAmount())
                 .description(invHeader.getDescription())
+                .build();
+    }
+
+    public static InvHeaderBatch of(InvHeaderDTO dto) {
+        return InvHeaderBatch.builder()
+                .id(dto.getId())
+                .code(dto.getCode())
+                .transCode(dto.getTransCode())
+                .type(dto.getType())
+                .siteId(dto.getSiteId())
+                .period(dto.getPeriod())
+                .transDate(dto.getTransDate())
+                .currency(dto.getCurrency())
+                .exchangeRate(dto.getExchangeRate())
+                .exchangeEffectDate(dto.getExchangeEffectDate())
+                .invoiceNo(dto.getInvoiceNo())
+                .documentNo(dto.getDocumentNo())
+                .documentDate(dto.getDocumentDate())
+                .totalAmount(dto.getTotalAmount())
+                .description(dto.getDescription())
                 .build();
     }
 
