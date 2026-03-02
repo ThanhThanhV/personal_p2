@@ -16,4 +16,6 @@ public class InventoryReportFilter {
     private String itemName;
     private LocalDate reportMonth; // Tháng báo cáo
     private String siteId;
+    private LocalDate startDate;
+    private LocalDate endDate;
 }

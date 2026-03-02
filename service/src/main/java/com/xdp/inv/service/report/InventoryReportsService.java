@@ -1,0 +1,389 @@
+package com.xdp.inv.service.report;
+
+import com.xdp.inv.dto.request.OpeningBalanceSRequest;
+import com.xdp.inv.dto.request.PeriodTransactionSRequest;
+import com.xdp.inv.dto.request.TransactionSRequest;
+import com.xdp.inv.dto.response.InventoryReportDto;
+import com.xdp.inv.dto.response.LocationResolved;
+import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.model.Item;
+import com.xdp.inv.model.Site;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.ItemRepo;
+import com.xdp.inv.repository.SiteRepo;
+import com.xdp.inv.service.WarehouseService;
+import com.xdp.md.sdk.dto.UnitInfo;
+import com.xdp.md.sdk.shared.UnitSharedService;
+import lombok.RequiredArgsConstructor;
+import lombok.Value;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class InventoryReportsService {
+    final InvHeaderRepo invHeaderRepo;
+    final WarehouseService warehouseService;
+    final ItemRepo itemRepository;
+    final UnitSharedService unitSharedService;
+    final SiteRepo siteRepository;
+
+    public List<InventoryReportDto> generateReport(Long companyId, InventoryReportFilter search) {
+        // Xử lý thời gian mặc định
+        LocalDate startDate = search.getStartDate();
+        LocalDate endDate = search.getEndDate();
+        LocalDate now = LocalDate.now();
+
+        if (startDate == null) {
+            startDate = now.withDayOfYear(1);
+        }
+        if (endDate == null) {
+            endDate = now.withMonth(12).withDayOfMonth(31);
+        }
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("Ngày bắt đầu không thể sau ngày kết thúc");
+        }
+
+        LocalDateTime startDateTime = startDate.atStartOfDay();
+        LocalDateTime endDateTime = endDate.atTime(23, 59, 59);
+        LocalDateTime veryEarly = LocalDateTime.of(1900, 1, 1, 0, 0);
+
+        // 1. Lấy tất cả giao dịch
+        List<TransactionSRequest> allTransactions = loadAllTransactions(companyId, veryEarly, endDateTime);
+        log.info("Tổng số giao dịch load được: {}", allTransactions.size());
+
+        // 2. Build location map (cho tất cả warehouse) - giống wh_resolved
+        Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
+        log.info("Kích thước locationMap: {}", locationMap.size());
+
+        // 3. Tính tồn đầu kỳ (trước startDateTime)
+        Map<ItemLocationKey, OpeningBalanceSRequest> openingMap = calculateOpeningBalances(allTransactions, startDateTime);
+        log.info("Kích thước openingMap: {}", openingMap.size());
+
+        // 4. Tính giao dịch trong kỳ theo tháng
+        Map<ItemLocationPeriodKey, PeriodTransactionSRequest> periodMap = calculatePeriodTransactions(allTransactions, startDateTime, endDateTime);
+        log.info("Kích thước periodMap: {}", periodMap.size());
+
+        // 5. Lấy thông tin danh mục
+        Map<Long, Item> itemMap = itemRepository.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Item::getId, Function.identity()));
+        Map<String, UnitInfo> unitMap = unitSharedService
+                .getAllUnitInfoByCompany(companyId, "all", 1)
+                .stream()
+                .collect(Collectors.toMap(UnitInfo::getCode, Function.identity()));
+        Map<Long, Site> siteMap = siteRepository.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Site::getId, Function.identity()));
+
+        // 6. Tạo báo cáo
+        List<InventoryReportDto> result = new ArrayList<>();
+        Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
+
+        // Set để thống kê location thiếu
+        Set<Long> missingLocationIds = new HashSet<>();
+
+        for (Map.Entry<ItemLocationPeriodKey, PeriodTransactionSRequest> entry : periodMap.entrySet()) {
+            ItemLocationPeriodKey key = entry.getKey();
+            PeriodTransactionSRequest pt = entry.getValue();
+
+            ItemLocationKey ilKey = new ItemLocationKey(key.getItemId(), key.getLocationId());
+            OpeningBalanceSRequest ob = openingMap.getOrDefault(ilKey,
+                    OpeningBalanceSRequest.empty(pt.getItemId(), pt.getSiteId(), pt.getWarehouseId(), pt.getLocationId()));
+
+            Item item = itemMap.get(key.getItemId());
+            if (item == null) {
+                log.debug("Bỏ qua do không tìm thấy item: {}", key.getItemId());
+                continue;
+            }
+
+            // Lấy location resolved - inner join với wh_resolved
+            LocationResolved loc = locationMap.get(key.getLocationId());
+            if (loc == null) {
+                missingLocationIds.add(key.getLocationId());
+                continue; // bỏ qua, giống inner join của SQL
+            }
+
+            UnitInfo unit = unitMap.get(item.getUnit());
+            Site site = siteMap.get(pt.getSiteId());
+
+            // Tính tồn đầu kỳ (số lượng)
+            BigDecimal tonDau = safe.apply(ob.getSlNhapDk())
+                    .subtract(safe.apply(ob.getSlXuatDk()))
+                    .add(safe.apply(ob.getSlDcTangDk())).subtract(safe.apply(ob.getSlDcGiamDk()))
+                    .subtract(safe.apply(ob.getSlDcTuDk())).add(safe.apply(ob.getSlDcDenDk()))
+                    .subtract(safe.apply(ob.getSlTachGiamDk())).add(safe.apply(ob.getSlTachTangDk()))
+                    .subtract(safe.apply(ob.getSlGopGiamDk())).add(safe.apply(ob.getSlGopTangDk()));
+
+            // Tính nhập trong kỳ
+            BigDecimal nhapTk = safe.apply(pt.getSlNhapTk())
+                    .add(safe.apply(pt.getSlDcTangTk()))
+                    .add(safe.apply(pt.getSlDcDenTk()))
+                    .add(safe.apply(pt.getSlTachTangTk()))
+                    .add(safe.apply(pt.getSlGopTangTk()));
+
+            // Tính xuất trong kỳ
+            BigDecimal xuatTk = safe.apply(pt.getSlXuatTk())
+                    .add(safe.apply(pt.getSlDcGiamTk()))
+                    .add(safe.apply(pt.getSlDcTuTk()))
+                    .add(safe.apply(pt.getSlTachGiamTk()))
+                    .add(safe.apply(pt.getSlGopGiamTk()));
+
+            // Tính tồn cuối
+            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk);
+
+            InventoryReportDto dto = new InventoryReportDto();
+            dto.setSiteName(site != null ? site.getName() : "");
+            dto.setWarehouse(loc.getWarehouse());
+            dto.setZone(loc.getZone());
+            dto.setRack(loc.getRack());
+            dto.setCell(loc.getCell());
+            dto.setItemCode(item.getCode());
+            dto.setItemName(item.getName());
+            dto.setUnitName(unit != null ? unit.getName() : "");
+            dto.setPeriod(key.getPeriod());
+            dto.setSlTonDau(tonDau);
+            dto.setSlNhapTk(nhapTk);
+            dto.setSlXuatTk(xuatTk);
+            dto.setSlTonCuoi(tonCuoi);
+
+            result.add(dto);
+        }
+
+        if (!missingLocationIds.isEmpty()) {
+            log.warn("Có {} locationId bị bỏ qua do không có trong bảng warehouse: {}", missingLocationIds.size(), missingLocationIds);
+        }
+
+        // Sắp xếp
+        result.sort(Comparator.comparing(InventoryReportDto::getSiteName)
+                .thenComparing(InventoryReportDto::getWarehouse, Comparator.nullsLast(String::compareTo))
+                .thenComparing(InventoryReportDto::getZone, Comparator.nullsLast(String::compareTo))
+                .thenComparing(InventoryReportDto::getRack, Comparator.nullsLast(String::compareTo))
+                .thenComparing(InventoryReportDto::getCell, Comparator.nullsLast(String::compareTo)));
+
+        log.info("Tổng số dòng báo cáo: {}", result.size());
+        return result;
+    }
+
+    private List<TransactionSRequest> loadAllTransactions(Long companyId, LocalDateTime from, LocalDateTime to) {
+        List<TransactionSRequest> list = new ArrayList<>();
+        for (Object[] row : invHeaderRepo.getGRTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getGIAverageTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getGIOtherTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getAdjTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getAdjAuditTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getTransferTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getSplitTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        for (Object[] row : invHeaderRepo.getMergeTransactions(companyId))
+            list.add(TransactionSRequest.convertDTO(row));
+        return list;
+    }
+
+    private Map<ItemLocationKey, OpeningBalanceSRequest> calculateOpeningBalances(List<TransactionSRequest> all, LocalDateTime startDate) {
+        Map<ItemLocationKey, OpeningBalanceSRequest> map = new HashMap<>();
+        for (TransactionSRequest t : all) {
+            if (t.getTransDate() == null || !t.getTransDate().isBefore(startDate)) continue;
+            ItemLocationKey key = new ItemLocationKey(t.getItemId(), t.getLocationId());
+            OpeningBalanceSRequest ob = map.computeIfAbsent(key,
+                    k -> OpeningBalanceSRequest.empty(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId()));
+
+            BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
+            BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
+
+            switch (t.getTransactionType()) {
+                case "Nhập hàng":
+                    if (ob.getSlNhapDk() == null) ob.setSlNhapDk(BigDecimal.ZERO);
+                    if (ob.getGtNhapDk() == null) ob.setGtNhapDk(BigDecimal.ZERO);
+                    ob.setSlNhapDk(ob.getSlNhapDk().add(qty));
+                    ob.setGtNhapDk(ob.getGtNhapDk().add(amt));
+                    break;
+                case "Xuất hàng":
+                    if (ob.getSlXuatDk() == null) ob.setSlXuatDk(BigDecimal.ZERO);
+                    if (ob.getGtXuatDk() == null) ob.setGtXuatDk(BigDecimal.ZERO);
+                    ob.setSlXuatDk(ob.getSlXuatDk().add(qty));
+                    ob.setGtXuatDk(ob.getGtXuatDk().add(amt));
+                    break;
+                case "Điều chỉnh tăng":
+                    if (ob.getSlDcTangDk() == null) ob.setSlDcTangDk(BigDecimal.ZERO);
+                    if (ob.getGtDcTangDk() == null) ob.setGtDcTangDk(BigDecimal.ZERO);
+                    ob.setSlDcTangDk(ob.getSlDcTangDk().add(qty));
+                    ob.setGtDcTangDk(ob.getGtDcTangDk().add(amt));
+                    break;
+                case "Điều chỉnh giảm":
+                    if (ob.getSlDcGiamDk() == null) ob.setSlDcGiamDk(BigDecimal.ZERO);
+                    if (ob.getGtDcGiamDk() == null) ob.setGtDcGiamDk(BigDecimal.ZERO);
+                    ob.setSlDcGiamDk(ob.getSlDcGiamDk().add(qty));
+                    ob.setGtDcGiamDk(ob.getGtDcGiamDk().add(amt));
+                    break;
+                case "Điều chuyển từ":
+                    if (ob.getSlDcTuDk() == null) ob.setSlDcTuDk(BigDecimal.ZERO);
+                    if (ob.getGtDcTuDk() == null) ob.setGtDcTuDk(BigDecimal.ZERO);
+                    ob.setSlDcTuDk(ob.getSlDcTuDk().add(qty));
+                    ob.setGtDcTuDk(ob.getGtDcTuDk().add(amt));
+                    break;
+                case "Điều chuyển đến":
+                    if (ob.getSlDcDenDk() == null) ob.setSlDcDenDk(BigDecimal.ZERO);
+                    if (ob.getGtDcDenDk() == null) ob.setGtDcDenDk(BigDecimal.ZERO);
+                    ob.setSlDcDenDk(ob.getSlDcDenDk().add(qty));
+                    ob.setGtDcDenDk(ob.getGtDcDenDk().add(amt));
+                    break;
+                case "Tách lô giảm":
+                    if (ob.getSlTachGiamDk() == null) ob.setSlTachGiamDk(BigDecimal.ZERO);
+                    if (ob.getGtTachGiamDk() == null) ob.setGtTachGiamDk(BigDecimal.ZERO);
+                    ob.setSlTachGiamDk(ob.getSlTachGiamDk().add(qty));
+                    ob.setGtTachGiamDk(ob.getGtTachGiamDk().add(amt));
+                    break;
+                case "Lô tách mới":
+                    if (ob.getSlTachTangDk() == null) ob.setSlTachTangDk(BigDecimal.ZERO);
+                    if (ob.getGtTachTangDk() == null) ob.setGtTachTangDk(BigDecimal.ZERO);
+                    ob.setSlTachTangDk(ob.getSlTachTangDk().add(qty));
+                    ob.setGtTachTangDk(ob.getGtTachTangDk().add(amt));
+                    break;
+                case "Gộp lô giảm":
+                    if (ob.getSlGopGiamDk() == null) ob.setSlGopGiamDk(BigDecimal.ZERO);
+                    if (ob.getGtGopGiamDk() == null) ob.setGtGopGiamDk(BigDecimal.ZERO);
+                    ob.setSlGopGiamDk(ob.getSlGopGiamDk().add(qty));
+                    ob.setGtGopGiamDk(ob.getGtGopGiamDk().add(amt));
+                    break;
+                case "Gộp lô tăng":
+                    if (ob.getSlGopTangDk() == null) ob.setSlGopTangDk(BigDecimal.ZERO);
+                    if (ob.getGtGopTangDk() == null) ob.setGtGopTangDk(BigDecimal.ZERO);
+                    ob.setSlGopTangDk(ob.getSlGopTangDk().add(qty));
+                    ob.setGtGopTangDk(ob.getGtGopTangDk().add(amt));
+                    break;
+                default:
+                    // không xử lý
+            }
+        }
+        return map;
+    }
+
+    private Map<ItemLocationPeriodKey, PeriodTransactionSRequest> calculatePeriodTransactions(List<TransactionSRequest> all,
+                                                                                              LocalDateTime startDate,
+                                                                                              LocalDateTime endDate) {
+        Map<ItemLocationPeriodKey, PeriodTransactionSRequest> map = new HashMap<>();
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM");
+        for (TransactionSRequest t : all) {
+            if (t.getTransDate() == null ||
+                    t.getTransDate().isBefore(startDate) ||
+                    t.getTransDate().isAfter(endDate)) continue;
+            String period = t.getTransDate().format(formatter);
+            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemId(), t.getLocationId(), period);
+            PeriodTransactionSRequest pt = map.computeIfAbsent(key,
+                    k -> new PeriodTransactionSRequest(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId(), period));
+
+            BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
+            BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
+
+            switch (t.getTransactionType()) {
+                case "Nhập hàng":
+                    if (pt.getSlNhapTk() == null) pt.setSlNhapTk(BigDecimal.ZERO);
+                    if (pt.getGtNhapTk() == null) pt.setGtNhapTk(BigDecimal.ZERO);
+                    pt.setSlNhapTk(pt.getSlNhapTk().add(qty));
+                    pt.setGtNhapTk(pt.getGtNhapTk().add(amt));
+                    break;
+                case "Xuất hàng":
+                    if (pt.getSlXuatTk() == null) pt.setSlXuatTk(BigDecimal.ZERO);
+                    if (pt.getGtXuatTk() == null) pt.setGtXuatTk(BigDecimal.ZERO);
+                    pt.setSlXuatTk(pt.getSlXuatTk().add(qty));
+                    pt.setGtXuatTk(pt.getGtXuatTk().add(amt));
+                    break;
+                case "Điều chỉnh tăng":
+                    if (pt.getSlDcTangTk() == null) pt.setSlDcTangTk(BigDecimal.ZERO);
+                    if (pt.getGtDcTangTk() == null) pt.setGtDcTangTk(BigDecimal.ZERO);
+                    pt.setSlDcTangTk(pt.getSlDcTangTk().add(qty));
+                    pt.setGtDcTangTk(pt.getGtDcTangTk().add(amt));
+                    break;
+                case "Điều chỉnh giảm":
+                    if (pt.getSlDcGiamTk() == null) pt.setSlDcGiamTk(BigDecimal.ZERO);
+                    if (pt.getGtDcGiamTk() == null) pt.setGtDcGiamTk(BigDecimal.ZERO);
+                    pt.setSlDcGiamTk(pt.getSlDcGiamTk().add(qty));
+                    pt.setGtDcGiamTk(pt.getGtDcGiamTk().add(amt));
+                    break;
+                case "Điều chuyển từ":
+                    if (pt.getSlDcTuTk() == null) pt.setSlDcTuTk(BigDecimal.ZERO);
+                    if (pt.getGtDcTuTk() == null) pt.setGtDcTuTk(BigDecimal.ZERO);
+                    pt.setSlDcTuTk(pt.getSlDcTuTk().add(qty));
+                    pt.setGtDcTuTk(pt.getGtDcTuTk().add(amt));
+                    break;
+                case "Điều chuyển đến":
+                    if (pt.getSlDcDenTk() == null) pt.setSlDcDenTk(BigDecimal.ZERO);
+                    if (pt.getGtDcDenTk() == null) pt.setGtDcDenTk(BigDecimal.ZERO);
+                    pt.setSlDcDenTk(pt.getSlDcDenTk().add(qty));
+                    pt.setGtDcDenTk(pt.getGtDcDenTk().add(amt));
+                    break;
+                case "Tách lô giảm":
+                    if (pt.getSlTachGiamTk() == null) pt.setSlTachGiamTk(BigDecimal.ZERO);
+                    if (pt.getGtTachGiamTk() == null) pt.setGtTachGiamTk(BigDecimal.ZERO);
+                    pt.setSlTachGiamTk(pt.getSlTachGiamTk().add(qty));
+                    pt.setGtTachGiamTk(pt.getGtTachGiamTk().add(amt));
+                    break;
+                case "Lô tách mới":
+                    if (pt.getSlTachTangTk() == null) pt.setSlTachTangTk(BigDecimal.ZERO);
+                    if (pt.getGtTachTangTk() == null) pt.setGtTachTangTk(BigDecimal.ZERO);
+                    pt.setSlTachTangTk(pt.getSlTachTangTk().add(qty));
+                    pt.setGtTachTangTk(pt.getGtTachTangTk().add(amt));
+                    break;
+                case "Gộp lô giảm":
+                    if (pt.getSlGopGiamTk() == null) pt.setSlGopGiamTk(BigDecimal.ZERO);
+                    if (pt.getGtGopGiamTk() == null) pt.setGtGopGiamTk(BigDecimal.ZERO);
+                    pt.setSlGopGiamTk(pt.getSlGopGiamTk().add(qty));
+                    pt.setGtGopGiamTk(pt.getGtGopGiamTk().add(amt));
+                    break;
+                case "Gộp lô tăng":
+                    if (pt.getSlGopTangTk() == null) pt.setSlGopTangTk(BigDecimal.ZERO);
+                    if (pt.getGtGopTangTk() == null) pt.setGtGopTangTk(BigDecimal.ZERO);
+                    pt.setSlGopTangTk(pt.getSlGopTangTk().add(qty));
+                    pt.setGtGopTangTk(pt.getGtGopTangTk().add(amt));
+                    break;
+                default:
+                    // không xử lý
+            }
+        }
+        return map;
+    }
+
+    private static class ItemLocationKey {
+        Long itemId;
+        Long locationId;
+
+        public ItemLocationKey(Long itemId, Long locationId) {
+            this.itemId = itemId;
+            this.locationId = locationId;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (o == null || getClass() != o.getClass()) return false;
+            ItemLocationKey that = (ItemLocationKey) o;
+            return Objects.equals(itemId, that.itemId) && Objects.equals(locationId, that.locationId);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(itemId, locationId);
+        }
+    }
+
+    @Value
+    private static class ItemLocationPeriodKey {
+        Long itemId;
+        Long locationId;
+        String period;
+    }
+}

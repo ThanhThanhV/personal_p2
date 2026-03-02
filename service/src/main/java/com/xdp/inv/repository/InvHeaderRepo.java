@@ -1314,9 +1314,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> loadTransferMergeS(@Param("companyId") Long companyId);
 
-
-    // Lấy danh sách giao dịch NHẬP KHO (GR)
-    @Query(nativeQuery = true, value = """
+        // Nhập kho (GR)
+        @Query(nativeQuery = true, value = """
         SELECT
             it.item_id,
             ih.code AS ma_gd,
@@ -1337,15 +1336,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GR'
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getGRTransactions(@Param("companyId") String companyId,
-                                     @Param("fromDate") LocalDateTime fromDate,
-                                     @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
 
-
-    // Lấy danh sách giao dịch XUẤT KHO theo phương pháp trung bình
-    @Query(nativeQuery = true, value = """
+        // Xuất kho theo phương pháp trung bình (GI - AVERAGE)
+        @Query(nativeQuery = true, value = """
         SELECT
             it.item_id,
             ih.code AS ma_gd,
@@ -1375,15 +1370,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GI'
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getGIAverageTransactions(@Param("companyId") String companyId,
-                                            @Param("fromDate") LocalDateTime fromDate,
-                                            @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
 
-
-    // Lấy danh sách giao dịch XUẤT KHO các phương pháp khác
-    @Query(nativeQuery = true, value = """
+        // Xuất kho các phương pháp khác (GI - không AVERAGE)
+        @Query(nativeQuery = true, value = """
         SELECT
             it.item_id,
             ih.code AS ma_gd,
@@ -1414,14 +1405,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GI'
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getGIOtherTransactions(@Param("companyId") String companyId,
-                                          @Param("fromDate") LocalDateTime fromDate,
-                                          @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
 
-    // Lấy danh sách giao dịch ĐIỀU CHỈNH
-    @Query(nativeQuery = true, value = """
+        // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
+        @Query(nativeQuery = true, value = """
         SELECT
             it.item_id,
             ih.code AS ma_gd,
@@ -1450,14 +1438,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getAdjTransactions(@Param("companyId") String companyId,
-                                      @Param("fromDate") LocalDateTime fromDate,
-                                      @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getAdjTransactions(@Param("companyId") Long companyId);
 
-    //Lấy danh sách giao dịch ĐIỀU CHỈNH KIỂM KÊ
-    @Query(nativeQuery = true, value = """
+        // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
+        @Query(nativeQuery = true, value = """
         SELECT
             lt.item_id,
             ih.code AS ma_gd,
@@ -1489,14 +1474,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getAdjAuditTransactions(@Param("companyId") String companyId,
-                                           @Param("fromDate") LocalDateTime fromDate,
-                                           @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getAdjAuditTransactions(@Param("companyId") Long companyId);
 
-    //Lấy danh sách giao dịch ĐIỀU CHUYỂN KHO
-    @Query(nativeQuery = true, value = """
+        // Điều chuyển kho (TRN)
+        @Query(nativeQuery = true, value = """
         SELECT
             lt.item_id,
             ih.code AS ma_gd,
@@ -1524,14 +1506,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'TRN'
-          AND ih.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getTransferTransactions(@Param("companyId") String companyId,
-                                           @Param("fromDate") LocalDateTime fromDate,
-                                           @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getTransferTransactions(@Param("companyId") Long companyId);
 
-    // Lấy danh sách giao dịch TÁCH LÔ (SPLIT)
-    @Query(nativeQuery = true, value = """
+        // Tách lô (SPLIT)
+        @Query(nativeQuery = true, value = """
         SELECT
             lh.item_id,
             ih.code AS ma_gd,
@@ -1563,14 +1542,11 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GR'
-          AND lh.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getSplitTransactions(@Param("companyId") String companyId,
-                                        @Param("fromDate") LocalDateTime fromDate,
-                                        @Param("toDate") LocalDateTime toDate);
+        List<Object[]> getSplitTransactions(@Param("companyId") Long companyId);
 
-    // Lấy danh sách giao dịch GỘP LÔ (MERGE)
-    @Query(nativeQuery = true, value = """
+        // Gộp lô (MERGE)
+        @Query(nativeQuery = true, value = """
         SELECT
             lh.item_id,
             ih.code AS ma_gd,
@@ -1602,10 +1578,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GR'
-          AND lh.trans_date BETWEEN :fromDate AND :toDate
         """)
-    List<Object[]> getMergeTransactions(@Param("companyId") String companyId,
-                                        @Param("fromDate") LocalDateTime fromDate,
-                                        @Param("toDate") LocalDateTime toDate);
-
+        List<Object[]> getMergeTransactions(@Param("companyId") Long companyId);
 }
