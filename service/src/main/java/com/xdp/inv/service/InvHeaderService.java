@@ -410,7 +410,7 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
+    public Page<InvHeaderDTO> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
@@ -418,15 +418,16 @@ public class InvHeaderService {
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(), pageable
+                    search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                    search.getStatuses(), pageable
             );
         }
         return repo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
-                search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                search.getStatusWork(), pageable
+                search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                search.getStatuses(), search.getStatusWork(), pageable
         );
     }
 
@@ -744,33 +745,34 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         InvHeaderSearch.setDefaultData(search);
-        List<InvHeader> invHeaders;
+        List<InvHeaderDTO> headerDTOs;
         Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
-            invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
+            headerDTOs = repo.getByIds(context.getCompanyId(), search.getIds()).toList();
         } else {
             if (CompareUtil.compare(search.getStatusWork(), -1)) {
-                invHeaders = repo.searchAll(
+                headerDTOs = repo.searchAll(
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+                        search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                        search.getStatuses()
                 );
             } else {
-                invHeaders = repo.searchWithTask(
+                headerDTOs = repo.searchWithTask(
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                        search.getStatusWork()
+                        search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                        search.getStatuses(), search.getStatusWork()
                 );
             }
-            if (invHeaders != null && !invHeaders.isEmpty()) {
-                ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
+            if (ObjectUtils.isNotEmpty(headerDTOs)) {
+                ids = new HashSet<>(headerDTOs.stream().map(InvHeaderDTO::getId).toList());
             }
         }
         Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
-        return InvHeaderBatch.of(invHeaders, items);
+        return InvHeaderBatch.of(headerDTOs, items);
     }
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {

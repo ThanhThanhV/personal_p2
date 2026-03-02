@@ -47,7 +47,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query("""
-            SELECT ih FROM InvHeader ih
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
+            )
+            FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -82,7 +103,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
             ORDER BY ih.createDate DESC
             """)
-    Page<InvHeader> searchWithTask(
+    Page<InvHeaderDTO> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -99,7 +120,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
 
     @Query("""
-            SELECT ih FROM InvHeader ih
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
+            )
+            FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -149,7 +191,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
             ORDER BY ih.createDate DESC
             """)
-    Page<InvHeader> searchAll(
+    Page<InvHeaderDTO> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -165,7 +207,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
 
     @Query("""
-            SELECT ih FROM InvHeader ih
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
+            )
+            FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -200,7 +263,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
             ORDER BY ih.documentDate DESC
             """)
-    List<InvHeader> searchWithTask(
+    List<InvHeaderDTO> searchWithTask(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -216,7 +279,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     );
 
     @Query("""
-            SELECT ih FROM InvHeader ih
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
+            )
+            FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -266,7 +350,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 )
             ORDER BY ih.documentDate DESC
             """)
-    List<InvHeader> searchAll(
+    List<InvHeaderDTO> searchAll(
             @Param("cid") Long cid,
             @Param("uid") String uid,
             @Param("keyword") String keyword,
@@ -353,15 +437,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.siteId, ih.toSiteId,
-                ih.transCode, ih.transType, ih.transDate, ih.transaction, ih.period,
-                ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
             )
             FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id = :id
             """)
@@ -369,15 +465,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
-                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.siteId, ih.toSiteId,
-                ih.transCode, ih.transType, ih.transDate, ih.transaction, ih.period,
-                ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
-                ih.updateBy, ih.version, ih.status
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND cancelDoc.id IS NULL
+                    THEN TRUE
+                    ELSE FALSE
+                END
             )
             FROM InvHeader ih
+            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
+                AND cancelDoc.refCode = ih.code
+                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
+                AND cancelDoc.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id IN :ids
             """)
