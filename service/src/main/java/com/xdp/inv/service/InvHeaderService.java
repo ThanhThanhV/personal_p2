@@ -418,7 +418,7 @@ public class InvHeaderService {
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                    search.isCheckFromDate(), search.isCheckToDate(),
                     search.getStatuses(), pageable
             );
         }
@@ -426,7 +426,7 @@ public class InvHeaderService {
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
-                search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                search.isCheckFromDate(), search.isCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), pageable
         );
     }
@@ -755,7 +755,7 @@ public class InvHeaderService {
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                        search.isCheckFromDate(), search.isCheckToDate(),
                         search.getStatuses()
                 );
             } else {
@@ -763,7 +763,7 @@ public class InvHeaderService {
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.isCanceledDocument(),
+                        search.isCheckFromDate(), search.isCheckToDate(),
                         search.getStatuses(), search.getStatusWork()
                 );
             }
