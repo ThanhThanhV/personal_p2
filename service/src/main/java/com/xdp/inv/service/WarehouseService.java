@@ -386,6 +386,15 @@ public class WarehouseService {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
     }
 
+    @Transactional(readOnly = true)
+    public List<WarehouseResponse> getAllWarehouse(RequestContext context) {
+        try (Stream<WarehouseResponse> response = repo.getAllWarehouse(
+                context.getCompanyId(), Set.of("#"), ApplicationConstants.ENTITY_ACTIVE)
+        ) {
+            return response.toList();
+        }
+    }
+
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
         try {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
