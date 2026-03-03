@@ -48,6 +48,9 @@ public class BasicInfoResponse {
     Set<Long> headerIds = new HashSet<>();
 
     @Builder.Default
+    Set<String> headerCodes = new HashSet<>();
+
+    @Builder.Default
     boolean isCompany = true;
 
 }

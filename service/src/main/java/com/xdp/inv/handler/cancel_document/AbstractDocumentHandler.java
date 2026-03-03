@@ -340,9 +340,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         // Thong tin Lo
         Map<Long, LotMasterDTO> lotMasterMap =
                 lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), Set.of(-1L),
+                        context.getCompanyId(),
                         itemIds, siteIds, warehouseIds,
-                        ApplicationConstants.ENTITY_ACTIVE
+                        -1
                 ).collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
 
         // Thong tin Hang hoa
@@ -371,8 +371,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             List<InvHeaderDTO> headerDTOs
     ) {
         Set<String> transCodes = new HashSet<>();
+        Set<String> headerCodes = new HashSet<>();
         Map<Long, InvHeaderDTO> headerMap = new HashMap<>(headerDTOs.size());
         for (InvHeaderDTO headerDTO : headerDTOs) {
+            headerCodes.add(headerDTO.getCode());
             transCodes.add(headerDTO.getTransCode());
             headerMap.put(headerDTO.getId(), headerDTO);
         }
@@ -410,10 +412,12 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .transactionTypeMap(getTransactionTypeMap(context, transCodes))
                 .isCompany(configService.isCompany(context))
                 .headerIds(headerIds)
+                .headerCodes(headerCodes)
                 .build();
     }
 
     protected <T extends BaseTransactionDTO> void updateLotBase(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
             double qty,
@@ -437,6 +441,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         lotMasterDTO.setAvailable(newAvailable);
 
+        // Cap nhap trang thai
+        lotMasterDTO.setStatus(lotMasterDTO.getAvailable() > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
+        lotMasterDTO.setUpdateBy(context.getRequester());
+
         result.getLotMasters().add(lotMasterDTO);
 
         result.getLotHistories().add(
@@ -449,6 +457,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     }
 
     protected <T extends BaseTransactionDTO> ItemWarehouseDTO updateItemWarehouseBase(
+            RequestContext context,
             T transaction,
             double qty,
             BasicInfoResponse resp
@@ -474,6 +483,8 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 applyMovement(itemWarehouseDTO.getOnHand(), qty)
         );
 
+        itemWarehouseDTO.setUpdateBy(context.getRequester());
+
         // Gan lai du lieu
         resp.getItemWarehouseMap().put(key, itemWarehouseDTO);
 
@@ -481,6 +492,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     }
 
     protected <T extends BaseTransactionDTO> ItemSiteDTO updateItemSiteBase(
+            RequestContext context,
             T transaction,
             double qty,
             BasicInfoResponse resp,
@@ -514,6 +526,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         itemSiteDTO.setAvailable(newAvailable);
         itemSiteDTO.setAverageCost(newAvgCost.doubleValue());
+        itemSiteDTO.setUpdateBy(context.getRequester());
 
         // Gan lai du lieu
         resp.getItemSiteMap().put(key, itemSiteDTO);
@@ -585,7 +598,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     protected void saveBatchAll(
             RequestContext context,
-            Set<Long> headerIds,
+            Set<String> headerCodes,
             DocumentResult result
     ) {
         boolean success = true;
@@ -621,8 +634,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException("1997", e.getMessage());
         } finally {
             if (success) {
-                // Cap nhap trang thai
-                invHeaderRepo.updateStatus(context.getCompanyId(), headerIds, ApplicationConstants.STATUS_APPROVED);
+                getInvHeaderService().cancelDocuments(context, headerCodes, ApplicationConstants.STATUS_APPROVED);
             }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }

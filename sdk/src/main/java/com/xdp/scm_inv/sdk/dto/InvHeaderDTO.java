@@ -101,7 +101,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     String state;
 
+    // Co the huy chung tu
     boolean isCancelable;
+
+    // Da huy chung tu
+    Boolean canceled;
 
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;

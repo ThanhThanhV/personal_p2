@@ -101,7 +101,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
-        saveBatchAll(context, resp.getHeaderIds(), result);
+        saveBatchAll(context, resp.getHeaderCodes(), result);
     }
 
     private DocumentResult processApproved(
@@ -136,14 +136,15 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     ) {
         double restoreQty = transaction.getQuantity();
 
-        updateLot(headerDTO, transaction, restoreQty, resp, result);
+        updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
-        updateItemWarehouse(headerDTO, transaction, restoreQty, resp, result);
+        updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
 
-        updateItemSite(headerDTO, transaction, restoreQty, resp, result);
+        updateItemSite(context, headerDTO, transaction, restoreQty, resp, result);
     }
 
     private void updateLot(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             LotTransactionDTO transaction,
             double qty,
@@ -151,19 +152,20 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             DocumentResult result
     ) {
         updateLotBase(
-                headerDTO, transaction, qty,
+                context, headerDTO, transaction, qty,
                 resp, result, ApplicationConstants.Command.INCREASE
         );
     }
 
     private void updateItemWarehouse(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             LotTransactionDTO transaction,
             double qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        ItemWarehouseDTO oldItemWarehouseDTO = updateItemWarehouseBase(transaction, qty, resp);
+        ItemWarehouseDTO oldItemWarehouseDTO = updateItemWarehouseBase(context, transaction, qty, resp);
 
         ItemWarehouseDTO currentItemWarehouse =
                 resp.getItemWarehouseMap()
@@ -180,6 +182,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     }
 
     private void updateItemSite(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             LotTransactionDTO transaction,
             double qty,
@@ -188,6 +191,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     ) {
         ItemSiteDTO oldItemSiteDTO =
                 updateItemSiteBase(
+                        context,
                         transaction,
                         qty,
                         resp,

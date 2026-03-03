@@ -539,6 +539,31 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            WHERE lot.companyId = :cid
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (-1 = :status OR lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
                     lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
                     lot.locationId, lot.locationType, lot.quantity, lot.available,
@@ -643,7 +668,9 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("status") Integer status,
             Pageable pageable
     );
+
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<LotMaster> findByCompanyId(Long companyId);
 
     @Query(value = """
