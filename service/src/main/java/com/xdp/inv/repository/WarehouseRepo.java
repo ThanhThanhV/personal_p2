@@ -204,13 +204,11 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     INNER JOIN Site s ON w.siteId = s.id
                 WHERE w.companyId = :cid
                     AND ('#' IN (:types) OR w.type IN (:types))
-                    AND s.status = :status
                 ORDER BY w.name, w.createDate DESC
             """)
     Stream<WarehouseResponse> getAllWarehouse(
             @Param("cid") Long cid,
-            @Param("types") Set<String> types,
-            @Param("status") Integer status
+            @Param("types") Set<String> types
     );
 
     @Query(value = """

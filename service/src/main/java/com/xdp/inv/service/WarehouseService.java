@@ -389,9 +389,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseResponse> getAllWarehouse(RequestContext context) {
-        try (Stream<WarehouseResponse> response = repo.getAllWarehouse(
-                context.getCompanyId(), Set.of("#"), ApplicationConstants.ENTITY_ACTIVE)
-        ) {
+        try (Stream<WarehouseResponse> response = repo.getAllWarehouse(context.getCompanyId(), Set.of("#"))) {
             return response.toList();
         }
     }
