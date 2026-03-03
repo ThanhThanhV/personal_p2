@@ -28,6 +28,7 @@ public class ReportController {
     final InventoryReportService inventoryReportService;
     final InventoryAgeReportService inventoryAgeReportService;
     final InventoryWarehouseTypeReportService inventoryWarehouseTypeReportService;
+    final AverageCostByFactoryService averageCostByFactoryService;
 
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
@@ -127,6 +128,21 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(inventoryWarehouseTypeReportService.generateReport(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Giá trung bình của hàng hóa theo nhà máy
+    @PostMapping("/average-cost-by-factory-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> AverageCostByFactoryReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(averageCostByFactoryService.generateReport(cid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
