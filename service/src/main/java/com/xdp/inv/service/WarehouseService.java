@@ -8,6 +8,7 @@ import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.repository.custom.WarehouseCustomRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -45,6 +46,8 @@ import java.util.stream.Stream;
 public class WarehouseService {
 
     final WarehouseRepo repo;
+
+    final WarehouseCustomRepo customRepo;
 
     final WarehouseCacheService warehouseCacheService;
 
@@ -348,7 +351,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
-        return warehouseCacheService.getListBy(context, search);
+        return customRepo.getListBy(context, search);
     }
 
     @Transactional(readOnly = true)

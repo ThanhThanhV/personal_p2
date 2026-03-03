@@ -6,6 +6,8 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @EqualsAndHashCode(callSuper = true)
@@ -18,6 +20,22 @@ import java.util.stream.Collectors;
 public class WarehouseSearch extends BasicSearch {
 
     Long siteId;
+
+    Set<Long> siteIds;
+
+    public Set<Long> resolveSiteIds() {
+        Set<Long> result = new HashSet<>();
+
+        if (ObjectUtils.isNotEmpty(siteIds)) {
+            result.addAll(siteIds);
+        }
+
+        if (ObjectUtils.isNotEmpty(siteId)) {
+            result.add(siteId);
+        }
+
+        return result;
+    }
 
     public String buildKey(Long cid) {
         String typeString = (ObjectUtils.isEmpty(getTypes()))
