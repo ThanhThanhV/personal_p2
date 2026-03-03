@@ -399,6 +399,7 @@ public class InventoryReportService {
 
     private void addToReport(Map<String, InventoryReportResponse> map, FullDataRequest fd,
                              String loaiGd, String loaiSo, BigDecimal giaTri) {
+        // Thêm period vào key để nhóm theo tháng
         String key = String.join("|",
                 loaiGd, loaiSo,
                 fd.getSiteName(),
@@ -407,7 +408,8 @@ public class InventoryReportService {
                 fd.getItemName(),
                 fd.getItemGroup(),
                 fd.getItemType(),
-                fd.getUnitName());
+                fd.getUnitName(),
+                fd.getPeriod());   // Thêm period
 
         InventoryReportResponse dto = map.get(key);
         if (dto == null) {
@@ -421,6 +423,7 @@ public class InventoryReportService {
                     .itemGroup(fd.getItemGroup())
                     .itemType(fd.getItemType())
                     .unitName(fd.getUnitName())
+                    .period(fd.getPeriod())   // Set period
                     .itemTypeTotalValue(BigDecimal.ZERO)
                     .build();
             map.put(key, dto);
