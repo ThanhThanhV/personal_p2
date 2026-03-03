@@ -146,7 +146,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         }
 
         BasicInfoResponse resp = buildBasicInfoResponse(context, List.of(dto), transactionDTOs);
-        validateHeader(dto, resp);
+        validateHeader(dto, resp, false);
 
         int count = 1;
         for (InvTransactionDTO transactionDTO : transactionDTOs) {
@@ -187,7 +187,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         }
     }
 
-    protected void validateHeader(InvHeaderDTO headerDTO, BasicInfoResponse resp) {
+    protected void validateHeader(InvHeaderDTO headerDTO, BasicInfoResponse resp, boolean isCreate) {
         TransactionTypeDTO transactionTypeDTO =
                 Optional.ofNullable(resp.getTransactionTypeMap().get(headerDTO.getTransCode()))
                         .filter(t -> Objects.equals(t.getModuleId(), ApplicationConstants.MODULE_ID.INV.v()))
@@ -197,7 +197,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
         }
 
-        if (ObjectUtils.isNotEmpty(headerDTO.getRefCode())
+        if (isCreate && ObjectUtils.isNotEmpty(headerDTO.getRefCode())
                 && Objects.equals(headerDTO.getRefType(), RefType.DOCUMENT_CANCEL.getValue())) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_canceled);
         }
@@ -229,7 +229,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
         for (InvHeaderDTO headerDTO : headerDTOs) {
             // Validate
-            validateHeader(headerDTO, resp);
+            validateHeader(headerDTO, resp, true);
 
             // Tao Header
             InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, headerDTO);
