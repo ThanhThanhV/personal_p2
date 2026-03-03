@@ -90,8 +90,6 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     String description;
 
-    Integer status;
-
     boolean isNew;
 
     InvHeaderDTO invHeaderDTO;

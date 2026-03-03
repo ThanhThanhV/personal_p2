@@ -58,7 +58,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot
                 ));
 
-        if (Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+        if (ObjectUtils.isEmpty(lot.getStatus())
+                || Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_status, lot.getCode());
         }
 
