@@ -361,6 +361,16 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public void cancelDocuments(RequestContext context, Set<String> headerCodes, Integer status) {
+        // Cap nhap trang thai
+        repo.updateStatus(context.getCompanyId(), headerCodes, status);
+
+        // Danh dau da huy
+        int count = repo.markCanceledByRef(context.getCompanyId(), headerCodes);
+        log.info("---> InvHeaderService.cancelDocuments() ---> Count: {}", count);
+    }
+
+    @Transactional
     public void updateTotalAmount(RequestContext context, InvHeader header) {
         repo.updateTotalAmount(context.getCompanyId(), header.getId());
     }

@@ -54,7 +54,13 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                                        BasicInfoResponse resp
     ) {
         LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(invTransactionDTO.getLotId()))
-                .orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
+                .orElseThrow(() -> new BusinessException(
+                        ValidationCode.inv_transaction_validate_not_found_check_row_lot
+                ));
+
+        if (Objects.equals(lot.getStatus(), ApplicationConstants.STATUS_INACTIVE)) {
+            throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_status, lot.getCode());
+        }
 
         ItemDTO itemDTO = resp.getItemMap().getOrDefault(invTransactionDTO.getItemId(), new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
@@ -93,7 +99,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
-        saveBatchAll(context, resp.getHeaderIds(), result);
+        saveBatchAll(context, resp.getHeaderCodes(), result);
     }
 
     private DocumentResult processApproved(
@@ -127,14 +133,15 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
         double restoreQty = convertToBase(context, transaction, itemDTO);
 
-        updateLot(headerDTO, transaction, restoreQty, resp, result);
+        updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
-        updateItemWarehouse(headerDTO, transaction, restoreQty, resp, result);
+        updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
 
-        updateItemSite(headerDTO, transaction, restoreQty, resp, result);
+        updateItemSite(context, headerDTO, transaction, restoreQty, resp, result);
     }
 
     private void updateLot(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transaction,
             double qty,
@@ -142,19 +149,20 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             DocumentResult result
     ) {
         updateLotBase(
-                headerDTO, transaction, qty,
+                context, headerDTO, transaction, qty,
                 resp, result, ApplicationConstants.Command.DECREASE
         );
     }
 
     private void updateItemWarehouse(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transaction,
             double qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        ItemWarehouseDTO oldItemWarehouseDTO = updateItemWarehouseBase(transaction, qty, resp);
+        ItemWarehouseDTO oldItemWarehouseDTO = updateItemWarehouseBase(context, transaction, qty, resp);
 
         ItemWarehouseDTO currentItemWarehouse =
                 resp.getItemWarehouseMap()
@@ -171,6 +179,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     }
 
     private void updateItemSite(
+            RequestContext context,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transaction,
             double qty,
@@ -179,6 +188,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     ) {
         ItemSiteDTO oldItemSiteDTO =
                 updateItemSiteBase(
+                        context,
                         transaction,
                         qty,
                         resp,

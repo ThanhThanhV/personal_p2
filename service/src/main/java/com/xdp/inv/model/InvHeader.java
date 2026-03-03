@@ -119,6 +119,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     Date expiredDate;
 
+    // Da huy chung tu
+    Boolean canceled;
+
     @Column(columnDefinition = "text")
     String description;
 

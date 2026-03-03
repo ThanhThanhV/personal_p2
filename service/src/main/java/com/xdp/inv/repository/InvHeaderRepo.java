@@ -58,16 +58,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -131,16 +134,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -218,16 +224,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -290,16 +299,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND (
                     LOWER(CONCAT(
@@ -447,16 +459,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id = :id
             """)
@@ -475,16 +490,19 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     WHEN ih.status = 1
                         AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
                         AND ih.transType NOT IN ('GR-PO', 'GI-SO')
-                        AND cancelDoc.id IS NULL
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
                     THEN TRUE
                     ELSE FALSE
                 END
             )
             FROM InvHeader ih
-            LEFT JOIN InvHeader cancelDoc ON cancelDoc.companyId = ih.companyId
-                AND cancelDoc.refCode = ih.code
-                AND cancelDoc.refType = 'DOCUMENT-CANCEL'
-                AND ih.status = 1
             WHERE ih.companyId = :cid
                 AND ih.id IN :ids
             """)
@@ -502,11 +520,30 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             UPDATE InvHeader h
             SET h.status = :status
             WHERE h.companyId = :cid
-              AND h.id IN :headerIds
+              AND h.code IN :headerCodes
             """)
     int updateStatus(@Param("cid") Long cid,
-                     @Param("headerIds") Set<Long> headerIds,
+                     @Param("headerCodes") Set<String> headerCodes,
                      @Param("status") Integer status);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+                UPDATE InvHeader h
+                SET h.canceled = TRUE
+                WHERE h.companyId = :cid
+                  AND h.code IN (
+                        SELECT c.refCode
+                        FROM InvHeader c
+                        WHERE c.companyId = :cid
+                          AND c.code IN :headerCodes
+                          AND c.refType = 'DOCUMENT-CANCEL'
+                  )
+            """)
+    int markCanceledByRef(
+            @Param("cid") Long cid,
+            @Param("headerCodes") Set<String> headerCodes
+    );
 
     @Transactional
     @Modifying
