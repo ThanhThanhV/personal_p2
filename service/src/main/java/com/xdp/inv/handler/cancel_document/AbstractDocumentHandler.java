@@ -19,6 +19,7 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -194,6 +195,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                                 ValidationCode.inv_header_validate_not_action_transaction_only_warehouse));
         if (ObjectUtils.isEmpty(transactionTypeDTO)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
+        }
+
+        if (ObjectUtils.isNotEmpty(headerDTO.getRefCode())
+                && Objects.equals(headerDTO.getRefType(), RefType.DOCUMENT_CANCEL.getValue())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_canceled);
         }
     }
 
