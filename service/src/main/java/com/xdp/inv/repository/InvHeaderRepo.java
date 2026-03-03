@@ -41,7 +41,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
 
     boolean existsAllByCompanyIdAndCode(Long cid, String code);
 
-    boolean existsAllByCompanyIdAndRefCodeIn(Long cid, Set<String> refCode);
+    boolean existsAllByCompanyIdAndRefCodeInAndStatusIn(Long cid, Set<String> refCode, Set<Integer> status);
 
     Stream<InvHeader> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 

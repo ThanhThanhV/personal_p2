@@ -326,7 +326,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     ) {
         // Kiem tra du lieu tham chieu
         Set<String> codes = headerDTOs.stream().map(InvHeaderDTO::getCode).collect(Collectors.toSet());
-        boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeIn(context.getCompanyId(), codes);
+        boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
+                context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
+        );
         if (exists) {
             throw new BusinessException(ValidationCode.inv_header_validate_exists_ref_code);
         }

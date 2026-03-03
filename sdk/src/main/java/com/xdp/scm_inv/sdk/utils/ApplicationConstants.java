@@ -37,6 +37,8 @@ public class ApplicationConstants extends Constants {
             STATUS_RE_OPEN
     );
 
+    public static final Set<Integer> ALLOW_STATUS = Set.of(STATUS_NEW, STATUS_PENDING, STATUS_APPROVED);
+
     public enum STATE {
         INIT, PENDING, CANCELED, REJECTED, APPROVED, ERROR, NEW, PROCESSED
     }
