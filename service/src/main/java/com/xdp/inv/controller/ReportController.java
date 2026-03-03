@@ -27,7 +27,7 @@ public class ReportController {
     final ItemHistoryReportService itemHistoryReportService;
     final InventoryReportService inventoryReportService;
     final InventoryAgeReportService inventoryAgeReportService;
-    final InventoryReportsService inventoryReportsService;
+    final InventoryWarehouseTypeReportService inventoryWarehouseTypeReportService;
 
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
@@ -120,13 +120,13 @@ public class ReportController {
     // Báo cáo tồn theo loại kho
     @PostMapping("/inventory-warehouse-type-report")
     @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> InventoryR(
+    ResponseEntity<?> InventoryWarehouseTypeReport(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(inventoryReportsService.generateReport(cid, search));
+            return ResponseUtils.handlerSuccess(inventoryWarehouseTypeReportService.generateReport(cid, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
