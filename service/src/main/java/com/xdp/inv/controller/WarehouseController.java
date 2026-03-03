@@ -298,12 +298,12 @@ public class WarehouseController {
     @GetMapping("/all/warehouse")
     @Operation(summary = "Get warehouses by type")
     @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getWarehouse(
+    public ResponseEntity<?> getAllWarehouse(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseSite(RequestContext.of(cid, uid)));
+            return ResponseUtils.handlerSuccess(warehouseService.getAllWarehouse(RequestContext.of(cid, uid)));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
