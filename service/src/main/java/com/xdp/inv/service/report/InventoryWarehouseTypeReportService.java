@@ -3,7 +3,7 @@ package com.xdp.inv.service.report;
 import com.xdp.inv.dto.request.OpeningBalanceSRequest;
 import com.xdp.inv.dto.request.PeriodTransactionSRequest;
 import com.xdp.inv.dto.request.TransactionSRequest;
-import com.xdp.inv.dto.response.InventoryReportDto;
+import com.xdp.inv.dto.response.WarehouseTypeReportResponse;
 import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.search.InventoryReportFilter;
 import com.xdp.inv.model.Item;
@@ -30,14 +30,14 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class InventoryReportsService {
+public class InventoryWarehouseTypeReportService {
     final InvHeaderRepo invHeaderRepo;
     final WarehouseService warehouseService;
     final ItemRepo itemRepository;
     final UnitSharedService unitSharedService;
     final SiteRepo siteRepository;
 
-    public List<InventoryReportDto> generateReport(Long companyId, InventoryReportFilter search) {
+    public List<WarehouseTypeReportResponse> generateReport(Long companyId, InventoryReportFilter search) {
         // Xử lý thời gian mặc định
         LocalDate startDate = search.getStartDate();
         LocalDate endDate = search.getEndDate();
@@ -84,7 +84,7 @@ public class InventoryReportsService {
                 .collect(Collectors.toMap(Site::getId, Function.identity()));
 
         // 6. Tạo báo cáo
-        List<InventoryReportDto> result = new ArrayList<>();
+        List<WarehouseTypeReportResponse> result = new ArrayList<>();
         Function<BigDecimal, BigDecimal> safe = val -> val != null ? val : BigDecimal.ZERO;
 
         // Set để thống kê location thiếu
@@ -139,7 +139,7 @@ public class InventoryReportsService {
             // Tính tồn cuối
             BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk);
 
-            InventoryReportDto dto = new InventoryReportDto();
+            WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
             dto.setWarehouse(loc.getWarehouse());
             dto.setZone(loc.getZone());
@@ -149,10 +149,10 @@ public class InventoryReportsService {
             dto.setItemName(item.getName());
             dto.setUnitName(unit != null ? unit.getName() : "");
             dto.setPeriod(key.getPeriod());
-            dto.setSlTonDau(tonDau);
-            dto.setSlNhapTk(nhapTk);
-            dto.setSlXuatTk(xuatTk);
-            dto.setSlTonCuoi(tonCuoi);
+            dto.setOpeningQuantity(tonDau);
+            dto.setPeriodInQuantity(nhapTk);
+            dto.setPeriodOutQuantity(xuatTk);
+            dto.setClosingQuantity(tonCuoi);
 
             result.add(dto);
         }
@@ -162,11 +162,11 @@ public class InventoryReportsService {
         }
 
         // Sắp xếp
-        result.sort(Comparator.comparing(InventoryReportDto::getSiteName)
-                .thenComparing(InventoryReportDto::getWarehouse, Comparator.nullsLast(String::compareTo))
-                .thenComparing(InventoryReportDto::getZone, Comparator.nullsLast(String::compareTo))
-                .thenComparing(InventoryReportDto::getRack, Comparator.nullsLast(String::compareTo))
-                .thenComparing(InventoryReportDto::getCell, Comparator.nullsLast(String::compareTo)));
+        result.sort(Comparator.comparing(WarehouseTypeReportResponse::getSiteName)
+                .thenComparing(WarehouseTypeReportResponse::getWarehouse, Comparator.nullsLast(String::compareTo))
+                .thenComparing(WarehouseTypeReportResponse::getZone, Comparator.nullsLast(String::compareTo))
+                .thenComparing(WarehouseTypeReportResponse::getRack, Comparator.nullsLast(String::compareTo))
+                .thenComparing(WarehouseTypeReportResponse::getCell, Comparator.nullsLast(String::compareTo)));
 
         log.info("Tổng số dòng báo cáo: {}", result.size());
         return result;
