@@ -79,10 +79,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
                         AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
                         AND ('#' IN :units OR iw.unit IN :units)
-                        AND (
-                            iw.location_id IS NULL
-                            OR iw.warehouse_id <> iw.location_id
-                        )
                     """,
             countQuery = """
                     SELECT COUNT(*)
@@ -114,10 +110,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
                         AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
                         AND ('#' IN :units OR iw.unit IN :units)
-                        AND (
-                            iw.location_id IS NULL
-                            OR iw.warehouse_id <> iw.location_id
-                        )
                     """,
             nativeQuery = true
     )
