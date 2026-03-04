@@ -561,10 +561,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             UPDATE InvHeader h
             SET h.status = :status
             WHERE h.companyId = :cid
-              AND h.code IN :headerCodes
+              AND h.id IN :headerIds
             """)
     int updateStatus(@Param("cid") Long cid,
-                     @Param("headerCodes") Set<String> headerCodes,
+                     @Param("headerIds") Set<Long> headerIds,
                      @Param("status") Integer status);
 
     @Transactional
@@ -577,13 +577,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                         SELECT c.refCode
                         FROM InvHeader c
                         WHERE c.companyId = :cid
-                          AND c.code IN :headerCodes
+                          AND c.id IN :headerIds
                           AND c.refType = 'DOCUMENT-CANCEL'
                   )
             """)
     int markCanceledByRef(
             @Param("cid") Long cid,
-            @Param("headerCodes") Set<String> headerCodes
+            @Param("headerIds") Set<Long> headerIds
     );
 
     @Transactional

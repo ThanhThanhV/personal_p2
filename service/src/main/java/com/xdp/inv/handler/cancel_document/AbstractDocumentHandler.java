@@ -595,7 +595,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     protected void saveBatchAll(
             RequestContext context,
-            Set<String> headerCodes,
+            Set<Long> headerIds,
             DocumentResult result
     ) {
         boolean success = true;
@@ -631,7 +631,12 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException("1997", e.getMessage());
         } finally {
             if (success) {
-                getInvHeaderService().cancelDocuments(context, headerCodes, ApplicationConstants.STATUS_APPROVED);
+                // Xu ly cap nhap trang thai, danh dau da huy
+                getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+                // Dong bo du lieu sang ERP-GL
+                headerIds.forEach(headerId -> {
+                    integrationService.syncErpGL(context, headerId);
+                });
             }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
