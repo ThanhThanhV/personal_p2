@@ -1,11 +1,14 @@
 package com.xdp.inv.handler.sync.adjust;
 
 import com.xdp.inv.handler.sync.BaseSyncHandler;
+import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
@@ -16,6 +19,7 @@ import io.vertx.core.json.JsonObject;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -31,6 +36,10 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     final ItemExchangeService itemExchangeService;
     final LotService lotService;
     final CoElementService coElementService;
+
+    public static JsonObject getPeriod(RequestContext context, Date date) throws Exception {
+        return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(context, date);
+    }
 
     @Override
     public List<TransactionType> getTypes() {
@@ -46,6 +55,15 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
         if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
             headerDTO.setTransaction(headerDTO.getTransType());
+        }
+
+        try {
+            JsonObject period = getPeriod(context, headerDTO.getTransDate());
+            String code = period.getString("code");
+            headerDTO.setPeriod(code);
+        } catch (Exception e) {
+            log.error("---> InvoiceAdjustSyncHandler.processSync() ---> Not found period for date: {}, error: {}", headerDTO.getTransDate(), e.getMessage());
+            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_not_found_period);
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
