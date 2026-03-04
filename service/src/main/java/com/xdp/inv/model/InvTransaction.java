@@ -7,6 +7,7 @@ import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -16,7 +17,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Optional;
 
 
@@ -204,10 +204,10 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeader invHeader, InvTransactionDTO transactionDTO) {
+    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader, InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .invHeaderId(invHeader.getId())
+                .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
                 .itemCode(transactionDTO.getItemCode())
@@ -218,6 +218,11 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .coaId(transactionDTO.getCoaId())
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
+                .locationPath(transactionDTO.getLocationPath())
+                .refHeaderCode(oldHeader.getCode())
+                .refCode(transactionDTO.getCode())
+                .refId(transactionDTO.getId())
+                .locationPath(transactionDTO.getLocationPath())
                 .locationPath(transactionDTO.getLocationPath())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
@@ -281,6 +286,32 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.totalAmount = dto.getTotalAmount();
         this.state = dto.getState();
         this.description = dto.getDescription();
+
+        // Audit
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
+    }
+
+    public void updateSite(RequestContext context, String transaction, Long siteId) {
+        ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(transaction);
+        if (transactionType == ApplicationConstants.TransactionType.GI) {
+            this.quantity = null;
+            this.totalAmount = null;
+        }
+        if (transactionType == ApplicationConstants.TransactionType.ADJ_IN
+                || transactionType == ApplicationConstants.TransactionType.ADJ_OUT) {
+            this.quantity = null;
+            this.totalAmount = null;
+            this.unitCost = null;
+            this.lotId = null;
+            this.refHeaderCode = null;
+        }
+
+        this.siteId = siteId;
+        this.warehouseId = null;
+        this.locationId = null;
+        this.locationPath = null;
+        this.locationType = null;
 
         // Audit
         this.setUpdateBy(context.getRequester());

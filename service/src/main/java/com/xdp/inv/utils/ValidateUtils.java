@@ -5,6 +5,8 @@ import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.*;
@@ -35,13 +37,13 @@ public class ValidateUtils {
 
     public static boolean isCancelDocument(String transaction, String refType) {
         Set<String> allowed = Set.of(
-                ApplicationConstants.TransactionType.GR.getValue(),
-                ApplicationConstants.TransactionType.GI.getValue()
+                TransactionType.GR.getValue(),
+                TransactionType.GI.getValue()
         );
 
         return allowed.contains(transaction)
                 && ObjectUtils.isNotEmpty(refType)
-                && "DOCUMENT-CANCEL".equalsIgnoreCase(refType);
+                && RefType.DOCUMENT_CANCEL.getValue().equalsIgnoreCase(refType);
     }
 
     public static void validateAndUpdateQuantity(

@@ -17,6 +17,7 @@ import org.redisson.api.RBucket;
 import org.redisson.api.RKeys;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,11 +42,15 @@ public class ScanEventService {
 
     @Autowired
     public ScanEventRepo repo;
+
     @Autowired
     public ItemService itemService;
 
     @Autowired
     public RedissonClient redissonClient;
+
+    @Autowired
+    public SimpMessagingTemplate messagingTemplate;
 
     @Transactional
     public ScanEventDTO create(RequestContext context, ScanEventDTO dto) {
@@ -57,7 +62,7 @@ public class ScanEventService {
         ScanEvent entity = ScanEvent.create(context, dto);
 
         // Luu vao Redis voi TTL
-        String redisKey = buildRedisKey(context.getCompanyId(), entity.getId());
+        String redisKey = buildRedisKey(context, entity.getId());
         RBucket<ScanEvent> bucket = redissonClient.getBucket(redisKey);
         bucket.set(entity, REDIS_TTL_MINUTES, TimeUnit.MINUTES);
 
@@ -86,7 +91,7 @@ public class ScanEventService {
     @Transactional(readOnly = true)
     public List<ScanEvent> getNewEvents(RequestContext context, Long headerId) {
         // Tim trong Redis truoc
-        List<ScanEvent> eventsFromRedis = getEventsFromRedis(context.getCompanyId(), headerId);
+        List<ScanEvent> eventsFromRedis = getEventsFromRedis(context, headerId);
 
         if (!eventsFromRedis.isEmpty()) {
             log.info("---> Found {} events in Redis for headerId: {}", eventsFromRedis.size(), headerId);
@@ -99,15 +104,15 @@ public class ScanEventService {
 
         // Sync lai vao Redis
         if (ObjectUtils.isNotEmpty(eventsFromDb)) {
-            syncEventsToRedis(context.getCompanyId(), eventsFromDb);
+            syncEventsToRedis(context, eventsFromDb);
             log.info("Synced {} events from DB to Redis for headerId: {}", eventsFromDb.size(), headerId);
         }
 
         return eventsFromDb;
     }
 
-    private List<ScanEvent> getEventsFromRedis(Long companyId, Long headerId) {
-        String pattern = buildRedisKeyPattern(companyId);
+    private List<ScanEvent> getEventsFromRedis(RequestContext context, Long headerId) {
+        String pattern = buildRedisKeyPattern(context);
 
         try {
             RKeys keys = redissonClient.getKeys();
@@ -149,10 +154,10 @@ public class ScanEventService {
     /**
      * Sync events từ DB vào Redis
      */
-    private void syncEventsToRedis(Long companyId, List<ScanEvent> events) {
+    private void syncEventsToRedis(RequestContext context, List<ScanEvent> events) {
         events.forEach(event -> {
             try {
-                String redisKey = buildRedisKey(companyId, event.getId());
+                String redisKey = buildRedisKey(context, event.getId());
                 RBucket<ScanEvent> bucket = redissonClient.getBucket(redisKey);
 
                 // Tinh toan TTL con lai dua vao createDate Tính toán TTL còn lại dựa vào createDate
@@ -195,7 +200,7 @@ public class ScanEventService {
         ScanEvent entity;
 
         // Tim trong Redis truoc
-        String redisKey = buildRedisKey(context.getCompanyId(), id);
+        String redisKey = buildRedisKey(context, id);
         RBucket<ScanEvent> bucket = redissonClient.getBucket(redisKey);
         entity = bucket.get();
 
@@ -227,7 +232,7 @@ public class ScanEventService {
         ScanEvent entity;
 
         // Tim trong Redis truoc
-        String redisKey = buildRedisKey(context.getCompanyId(), id);
+        String redisKey = buildRedisKey(context, id);
         RBucket<ScanEvent> bucket = redissonClient.getBucket(redisKey);
         entity = bucket.get();
 
@@ -275,7 +280,7 @@ public class ScanEventService {
             }
 
             // Sync vao Redis
-            syncEventsToRedis(context.getCompanyId(), allPendingEvents);
+            syncEventsToRedis(context, allPendingEvents);
 
             log.info("---> Synced {} pending events from DB to Redis", allPendingEvents.size());
             return allPendingEvents.size();
@@ -360,41 +365,41 @@ public class ScanEventService {
     }
 
     private void broadcastNewScanEvent(RequestContext context, ScanEventDTO dto) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-events/%d/%d", context.getCompanyId(), dto.getHeaderId());
             messagingTemplate.convertAndSend(topic, dto);
             log.info("---> Broadcasted new scan event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting new scan event: {}", dto.getId(), e);
-        }*/
+        }
     }
 
     private void broadcastEventConfirmed(RequestContext context, ScanEvent event) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-confirmed/%d/%d", context.getCompanyId(), event.getHeaderId());
             messagingTemplate.convertAndSend(topic, event);
             log.info("---> Broadcasted confirmed event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting confirmed event: {}", event.getId(), e);
-        }*/
+        }
     }
 
     private void broadcastEventRejected(RequestContext context, ScanEvent event) {
-        /*try {
+        try {
             String topic = String.format("/topic/scan-rejected/%d/%d", context.getCompanyId(), event.getHeaderId());
             messagingTemplate.convertAndSend(topic, event);
             log.debug("---> Broadcasted rejected event to: {}", topic);
         } catch (Exception e) {
             log.error("---> Error broadcasting rejected event: {}", event.getId(), e);
-        }*/
+        }
     }
 
-    private String buildRedisKey(Long companyId, Long eventId) {
-        return String.format("%s%d:%d", REDIS_KEY_PREFIX, companyId, eventId);
+    private String buildRedisKey(RequestContext context, Long eventId) {
+        return String.format("%s%d:%d", REDIS_KEY_PREFIX, context.getCompanyId(), eventId);
     }
 
-    private String buildRedisKeyPattern(Long companyId) {
-        return String.format("%s%d:*", REDIS_KEY_PREFIX, companyId);
+    private String buildRedisKeyPattern(RequestContext context) {
+        return String.format("%s%d:*", REDIS_KEY_PREFIX, context.getCompanyId());
     }
 
     private boolean isEventExpired(ScanEvent event) {

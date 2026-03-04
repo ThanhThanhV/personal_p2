@@ -1,6 +1,8 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
+import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
@@ -15,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,6 +39,43 @@ public class ItemWarehouseService {
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
     private final ItemClient itemClient;
+
+    @Transactional(readOnly = true)
+    public Page<ItemWarehouseResponse> search(RequestContext context, ItemWarehouseSearch search, Pageable pageable) {
+        return itemWarehouseRepo.search(
+                context.getCompanyId(),
+                search.getKeyword(),
+                search.getItemCode(),
+                search.getWarehouseIds(),
+                search.getLocationIds(),
+                search.getSiteIds(),
+                search.getItemIds(),
+                search.getUnits(),
+                pageable
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseResponse> export(RequestContext context, ItemWarehouseSearch search) {
+        List<ItemWarehouseResponse> itemWarehouseResponses;
+        Set<Long> ids = search.getIds();
+        if (ObjectUtils.isNotEmpty(ids) && !ids.contains(-1L)) {
+            itemWarehouseResponses = itemWarehouseRepo.findByIds(context.getCompanyId(), ids).toList();
+        } else {
+            itemWarehouseResponses = itemWarehouseRepo.list(
+                    context.getCompanyId(),
+                    search.getKeyword(),
+                    search.getItemCode(),
+                    search.getWarehouseIds(),
+                    search.getLocationIds(),
+                    search.getSiteIds(),
+                    search.getItemIds(),
+                    search.getUnits()
+            ).toList();
+        }
+
+        return itemWarehouseResponses;
+    }
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
@@ -184,11 +225,61 @@ public class ItemWarehouseService {
         filterItemWarehouseDTOByMap.forEach(itemWarehouseDTOByMap::putIfAbsent);
 
         // Thuc hien tru vao kho
-        adjustItemWarehouse(itemWarehouseDTOByMap, restoreQuantityByMap);
+        adjustItemWarehouseDTO(itemWarehouseDTOByMap, restoreQuantityByMap);
     }
 
-    public static void adjustItemWarehouse(Map<String, ItemWarehouseDTO> itemWarehouseMap,
+    @Transactional(readOnly = true)
+    public List<ItemWarehouse> restoreItemWarehouse(RequestContext context, List<LotTransaction> lotTransactions) {
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+
+        // Du lieu khoi phuc theo key
+        Map<String, Double> restoreQuantityByMap = new HashMap<>();
+
+        lotTransactions.forEach(tx -> {
+            if (ObjectUtils.isNotEmpty(tx.getSiteId())) {
+                siteIds.add(tx.getSiteId());
+            }
+            if (ObjectUtils.isNotEmpty(tx.getWarehouseId())) {
+                warehouseIds.add(tx.getWarehouseId());
+            }
+            if (ObjectUtils.isNotEmpty(tx.getItemId())) {
+                itemIds.add(tx.getItemId());
+            }
+
+            String itemItemWarehouseKey = buildItemWarehouseKey(tx);
+
+            // Cong don theo key trung
+            restoreQuantityByMap.merge(itemItemWarehouseKey, tx.getQuantity(), Double::sum);
+        });
+
+        // Lay thong tin Ton kho
+        Map<String, ItemWarehouse> itemWarehouseByMap = getItemWarehouseByMap(context, siteIds, warehouseIds, itemIds);
+
+        // Thuc hien tru vao kho
+        adjustItemWarehouse(context, itemWarehouseByMap, restoreQuantityByMap);
+
+        return new ArrayList<>(itemWarehouseByMap.values());
+    }
+
+    public static void adjustItemWarehouse(RequestContext context,
+                                           Map<String, ItemWarehouse> itemWarehouseMap,
                                            Map<String, Double> quantityMap) {
+        if (itemWarehouseMap == null || quantityMap == null) return;
+
+        itemWarehouseMap.forEach((key, itemWarehouse) -> {
+            Double restoreQuantity = quantityMap.getOrDefault(key, 0.0);
+
+            itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
+            itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
+            itemWarehouse.setModifiedDate(new Date());
+            itemWarehouse.setUpdateBy(context.getRequester());
+        });
+    }
+
+    public static void adjustItemWarehouseDTO(Map<String, ItemWarehouseDTO> itemWarehouseMap,
+                                              Map<String, Double> quantityMap) {
         if (itemWarehouseMap == null || quantityMap == null) return;
 
         itemWarehouseMap.forEach((key, itemWarehouseDTO) -> {
@@ -399,6 +490,16 @@ public class ItemWarehouseService {
                 dto.getSiteId(),
                 dto.getWarehouseId(),
                 dto.getLocationId()
+        );
+    }
+
+    public String buildItemWarehouseKey(LotTransaction entity) {
+        return StringUtils.buildKey(
+                entity.getUnit(),
+                entity.getItemId(),
+                entity.getSiteId(),
+                entity.getWarehouseId(),
+                entity.getLocationId()
         );
     }
 

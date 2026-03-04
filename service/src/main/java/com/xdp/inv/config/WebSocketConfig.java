@@ -1,7 +1,7 @@
-/*
 package com.xdp.inv.config;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
@@ -16,15 +16,19 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
-    private final ScmProperties props;
+    @Value("${nspace.websocket.endpoint:/ws-inv}")
+    private String endpoint;
+
+    @Value("${nspace.websocket.heartbeat.server:10000L}")
+    private Long heartbeatServer;
+
+    @Value("${nspace.websocket.heartbeat.client:10000L}")
+    private Long heartbeatClient;
 
     @Override
     public void configureMessageBroker(MessageBrokerRegistry registry) {
         registry.enableSimpleBroker("/topic", "/queue")
-                .setHeartbeatValue(new long[]{
-                        props.getWebsocket().getHeartbeat().getServer(),
-                        props.getWebsocket().getHeartbeat().getClient()
-                })
+                .setHeartbeatValue(new long[]{heartbeatServer, heartbeatClient})
                 .setTaskScheduler(taskScheduler());
 
         registry.setApplicationDestinationPrefixes("/app");
@@ -33,15 +37,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint(props.getWebsocket().getEndpoint())
-                .setAllowedOriginPatterns(
-                        */
-/*props.getWebsocket()
-                                .getAllowedOrigins()
-                                .toArray(String[]::new)*//*
-
-                        "*"
-                )
+        registry.addEndpoint(endpoint)
+                .setAllowedOriginPatterns("*")
                 .withSockJS()
                 .setWebSocketEnabled(true)
                 .setSessionCookieNeeded(false);
@@ -57,4 +54,3 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     }
 
 }
-*/

@@ -110,21 +110,6 @@ public class ItemController {
         }
     }
 
-    @GetMapping("/integrate/by/{code}")
-    @Operation(summary = "Get item by Code")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getByCode(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Code") @PathVariable String code
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @PostMapping("get-by-ids")
     @Operation(summary = "Get item by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -135,6 +120,21 @@ public class ItemController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(itemService.getByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/integrate/by/{code}")
+    @Operation(summary = "Get item by Code")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCode(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Code") @PathVariable String code
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getByCode(RequestContext.of(cid, uid), code));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -403,6 +403,20 @@ public class ItemController {
             return ResponseUtils.handlerSuccess(itemService.syncCouchDB(cid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/warehouse/list")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemWareHouse(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<Long> warehouseIdIn) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findByWarehouseIdIn(RequestContext.of(companyId, requester), warehouseIdIn));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
         }
     }
 }

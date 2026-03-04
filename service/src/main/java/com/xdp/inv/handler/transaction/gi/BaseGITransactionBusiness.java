@@ -119,10 +119,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
 
-        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+        /*if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
-        }
+        }*/
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
@@ -168,7 +168,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         if (!transaction.isNew() && !ignoreUpdateLot) {
             refResponse.getDeleteTransactionIds().add(transaction.getId());
             // Thuc hien tru vao kho
-            ItemWarehouseService.adjustItemWarehouse(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+            ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
         // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)

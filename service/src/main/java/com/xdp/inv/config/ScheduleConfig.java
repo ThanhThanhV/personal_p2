@@ -1,3 +1,4 @@
+
 package com.xdp.inv.config;
 
 import org.springframework.context.annotation.Configuration;

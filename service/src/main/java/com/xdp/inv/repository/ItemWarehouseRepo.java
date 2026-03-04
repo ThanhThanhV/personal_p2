@@ -4,16 +4,255 @@ import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
+
+    @Query(
+            value = """
+                    SELECT 
+                        iw.id               AS id,
+                        -- Warehouse
+                        iw.warehouse_id     AS warehouseId,
+                        w.code              AS warehouseCode,
+                        w.name              AS warehouseName,
+                        -- Location
+                        iw.location_id      AS locationId,
+                        l.code              AS locationCode,
+                        l.name              AS locationName,
+                        -- Site
+                        iw.site_id          AS siteId,
+                        s.code              AS siteCode,
+                        s.name              AS siteName,
+                        -- Item
+                        iw.item_id          AS itemId,
+                        i.code              AS itemCode,
+                        i.name              AS itemName,
+                        i.pricing_method    AS pricingMethod,
+
+                        iw.unit             AS unit,
+                        iw.on_hand          AS onHand,
+                        iw.allocated        AS allocated,
+                        iw.available        AS available,
+
+                        isite.last_cost     AS lastCost
+                    FROM {h-schema}item_warehouse iw
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse l 
+                        ON l.id = iw.location_id
+                        AND l.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}item_site isite 
+                        ON isite.item_id = iw.item_id 
+                        AND isite.site_id = iw.site_id
+                    WHERE iw.company_id = :cid
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(w.code, ''), 
+                                COALESCE(w.name, ''),
+                                COALESCE(s.code, ''),
+                                COALESCE(s.name, ''),
+                                COALESCE(i.code, ''),
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                        )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
+                        AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
+                        AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
+                        AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
+                        AND ('#' IN :units OR iw.unit IN :units)
+                    """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM {h-schema}item_warehouse iw
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    WHERE iw.company_id = :cid
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(w.code, ''), 
+                                COALESCE(w.name, ''),
+                                COALESCE(s.code, ''),
+                                COALESCE(s.name, ''),
+                                COALESCE(i.code, ''),
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                        )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
+                        AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
+                        AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
+                        AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
+                        AND ('#' IN :units OR iw.unit IN :units)
+                    """,
+            nativeQuery = true
+    )
+    Page<ItemWarehouseResponse> search(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("units") Set<String> units,
+            Pageable pageable
+    );
+
+    @Query(
+            value = """
+                    SELECT 
+                        iw.id               AS id,
+                        -- Warehouse
+                        iw.warehouse_id     AS warehouseId,
+                        w.code              AS warehouseCode,
+                        w.name              AS warehouseName,
+                        -- Location
+                        iw.location_id      AS locationId,
+                        l.code              AS locationCode,
+                        l.name              AS locationName,
+                        -- Site
+                        iw.site_id          AS siteId,
+                        s.code              AS siteCode,
+                        s.name              AS siteName,
+                        -- Item
+                        iw.item_id          AS itemId,
+                        i.code              AS itemCode,
+                        i.name              AS itemName,
+                        i.pricing_method    AS pricingMethod,
+
+                        iw.unit             AS unit,
+                        iw.on_hand          AS onHand,
+                        iw.allocated        AS allocated,
+                        iw.available        AS available,
+
+                        isite.last_cost     AS lastCost
+                    FROM {h-schema}item_warehouse iw
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse l 
+                        ON l.id = iw.location_id
+                        AND l.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}item_site isite 
+                        ON isite.item_id = iw.item_id 
+                        AND isite.site_id = iw.site_id
+                    WHERE iw.company_id = :cid
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(w.code, ''), 
+                                COALESCE(w.name, ''),
+                                COALESCE(s.code, ''),
+                                COALESCE(s.name, ''),
+                                COALESCE(i.code, ''),
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#'
+                        )
+                        AND (
+                            LOWER(CONCAT(
+                                COALESCE(i.code, ''), 
+                                COALESCE(i.name, '')
+                            ))
+                            LIKE CONCAT('%', LOWER(:itemCode), '%') OR :itemCode = '#'
+                        )
+                        AND (-1 IN :warehouseIds OR iw.warehouse_id IN (:warehouseIds))
+                        AND (-1 IN :siteIds OR iw.site_id IN (:siteIds))
+                        AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
+                        AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
+                        AND ('#' IN :units OR iw.unit IN :units)
+                        AND (
+                            iw.location_id IS NULL
+                            OR iw.warehouse_id <> iw.location_id
+                        )
+                    """,
+            nativeQuery = true
+    )
+    Stream<ItemWarehouseResponse> list(
+            @Param("cid") Long cid,
+            @Param("keyword") String keyword,
+            @Param("itemCode") String itemCode,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("units") Set<String> units
+    );
+
+    @Query(
+            value = """
+                    SELECT 
+                        iw.id               AS id,
+                        -- Warehouse
+                        iw.warehouse_id     AS warehouseId,
+                        w.code              AS warehouseCode,
+                        w.name              AS warehouseName,
+                        -- Location
+                        iw.location_id      AS locationId,
+                        l.code              AS locationCode,
+                        l.name              AS locationName,
+                        -- Site
+                        iw.site_id          AS siteId,
+                        s.code              AS siteCode,
+                        s.name              AS siteName,
+                        -- Item
+                        iw.item_id          AS itemId,
+                        i.code              AS itemCode,
+                        i.name              AS itemName,
+                        i.pricing_method    AS pricingMethod,
+
+                        iw.unit             AS unit,
+                        iw.on_hand          AS onHand,
+                        iw.allocated        AS allocated,
+                        iw.available        AS available,
+
+                        isite.last_cost     AS lastCost
+                    FROM {h-schema}item_warehouse iw
+                    JOIN {h-schema}item i ON i.id = iw.item_id
+                    JOIN {h-schema}site s ON s.id = iw.site_id
+                    JOIN {h-schema}warehouse w ON w.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}warehouse l 
+                        ON l.id = iw.location_id
+                        AND l.id = iw.warehouse_id
+                    LEFT JOIN {h-schema}item_site isite 
+                        ON isite.item_id = iw.item_id 
+                        AND isite.site_id = iw.site_id
+                    WHERE iw.company_id = :cid
+                        AND (iw.id IN (:ids))
+                    """,
+            nativeQuery = true
+    )
+    Stream<ItemWarehouseResponse> findByIds(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids
+    );
 
     @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
             "iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
@@ -174,4 +413,15 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("itemIds") Set<Long> itemIds
     );
 
+    @Query("""
+            SELECT iwh
+            FROM ItemWarehouse iwh
+            WHERE iwh.companyId   = :companyId
+              AND (iwh.warehouseId IN :warehouseIds)
+              AND (iwh.status = 1)
+            """)
+    List<ItemWarehouse> getItemWareHouse(
+            @Param("companyId") Long companyId,
+            @Param("warehouseIds") Set<Long> warehouseIds
+    );
 }

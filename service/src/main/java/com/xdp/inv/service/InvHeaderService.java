@@ -1,20 +1,18 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
-import com.xdp.inv.dto.response.BasicInfoResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
+import com.xdp.inv.handler.cancel_document.DocumentHandler;
+import com.xdp.inv.handler.cancel_document.DocumentHandlerFactory;
 import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.inv.repository.LotMasterRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.repository.*;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -29,9 +27,11 @@ import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -48,7 +48,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -64,10 +63,16 @@ public class InvHeaderService {
     private InvTransactionRepo invTransactionRepo;
 
     @Autowired
+    private InvAccountingRepo invAccountingRepo;
+
+    @Autowired
     private LotTransactionRepo lotTransactionRepo;
 
     @Autowired
     private LotMasterRepo lotMasterRepo;
+
+    @Autowired
+    private ItemWarehouseRepo itemWarehouseRepo;
 
     @Autowired
     private LogSyncDataService logSyncDataService;
@@ -103,6 +108,10 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
     }
 
+    private DocumentHandlerFactory getDocumentHandlerFactory() {
+        return StaticContextAccessor.getBean(DocumentHandlerFactory.class);
+    }
+
     private CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
@@ -111,12 +120,20 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(InvTransactionService.class);
     }
 
+    private InvAccountingService getInvAccountingService() {
+        return StaticContextAccessor.getBean(InvAccountingService.class);
+    }
+
     private LotTransactionService getLotTransactionService() {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 
     private InvTransactionService getItemTransactionService() {
         return StaticContextAccessor.getBean(InvTransactionService.class);
+    }
+
+    private ItemWarehouseService getItemWarehouseService() {
+        return StaticContextAccessor.getBean(ItemWarehouseService.class);
     }
 
     @Transactional(readOnly = true)
@@ -165,6 +182,10 @@ public class InvHeaderService {
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
+
+        // Cap nhap Site
+        updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+
         entity.update(context, dto);
 
         // Tao ma chung tu neu chua co
@@ -179,6 +200,119 @@ public class InvHeaderService {
         transactionTypeMappingService.processSave(context, entity);
 
         return repo.save(entity);
+    }
+
+    public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+        if (entity == null || siteId == null) return;
+
+        if (!ApplicationConstants.STATUS_NEW.equals(entity.getStatus())) return;
+
+        if (Objects.equals(entity.getSiteId(), siteId)) return;
+
+        validateNotAllowChangeSite(entity);
+
+        TransactionType transactionType = TransactionType.fromValue(entity.getTransaction());
+
+        switch (transactionType) {
+            case GR -> handleGR(context, entity, siteId);
+            case GI -> handleGI(context, entity, siteId);
+            case TRN -> handleTRN(context, entity, siteId, toSiteId);
+            case ADJ_IN, ADJ_OUT -> handleADJ(context, entity, siteId);
+            default -> {
+            }
+        }
+    }
+
+    private void validateNotAllowChangeSite(InvHeader entity) {
+        String transType = entity.getTransType();
+        String refType = entity.getRefType();
+
+        // Loai giao dich
+        if (Objects.equals(transType, TransactionType.GR_PO.getValue())
+                || Objects.equals(transType, TransactionType.GI_SO.getValue())
+        ) {
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_not_change_site_id_with_trans_type.getMsg(),
+                    transType
+            );
+        }
+
+        // Chung tu huy
+        if (Objects.equals(refType, RefType.DOCUMENT_CANCEL.getValue())) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_id_with_cancel_document);
+        }
+    }
+
+    private void updateInvTransactions(RequestContext context, InvHeader entity, Long siteId) {
+        List<InvTransaction> invTransactions =
+                getInvTransactionService().findByHeaderId(context, entity.getId());
+
+        if (invTransactions.isEmpty()) return;
+
+        invTransactions.forEach(tx ->
+                tx.updateSite(context, entity.getTransaction(), siteId)
+        );
+
+        invTransactionRepo.saveAll(invTransactions);
+    }
+
+    private List<LotTransaction> getLotTransactions(RequestContext context, InvHeader entity) {
+        return lotTransactionRepo.getLotTransactionBy(
+                context.getCompanyId(),
+                entity.getId(),
+                Set.of(-1L)
+        ).toList();
+    }
+
+    private void deleteLotTransactions(RequestContext context, InvHeader entity) {
+        List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
+
+        if (lotTransactions.isEmpty()) return;
+
+        lotTransactionRepo.deleteAll(lotTransactions);
+    }
+
+    private void restoreAndDeleteLotTransactions(RequestContext context, InvHeader entity) {
+        List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
+
+        if (lotTransactions.isEmpty()) return;
+
+        List<ItemWarehouse> itemWarehouses =
+                getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
+
+        if (!itemWarehouses.isEmpty()) {
+            itemWarehouseRepo.saveAll(itemWarehouses);
+        }
+
+        lotTransactionRepo.deleteAll(lotTransactions);
+    }
+
+    private void handleGR(RequestContext context, InvHeader entity, Long siteId) {
+        updateInvTransactions(context, entity, siteId);
+    }
+
+    private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
+        updateInvTransactions(context, entity, siteId);
+
+        restoreAndDeleteLotTransactions(context, entity);
+
+        entity.setTotalAmount(0d);
+    }
+
+    private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+        if (!Objects.equals(entity.getSiteId(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
+            deleteLotTransactions(context, entity);
+        }
+    }
+
+    private void handleADJ(RequestContext context, InvHeader entity, Long siteId) {
+        ApplicationConstants.AdjustType adjustType =
+                ApplicationConstants.AdjustType.fromValue(entity.getType());
+
+        if (adjustType != ApplicationConstants.AdjustType.DIRECT) return;
+
+        updateInvTransactions(context, entity, siteId);
+        deleteLotTransactions(context, entity);
     }
 
     @Transactional
@@ -198,111 +332,42 @@ public class InvHeaderService {
 
     @Transactional
     public void createCancelDocument(RequestContext context, Set<Long> ids) {
-        if (ObjectUtils.isEmpty(ids)) {
-            throw new BusinessException(ValidationCode.request_required);
-        }
-
         List<InvHeaderDTO> headerDTOs = getByIds(context, ids).toList();
+
         if (ObjectUtils.isEmpty(headerDTOs)) {
-            throw new BusinessException(ValidationCode.not_found);
+            throw new BusinessException(ValidationCode.not_found_data);
         }
 
-        Set<String> transCodes = headerDTOs.stream().map(InvHeaderDTO::getTransCode).collect(Collectors.toSet());
+        // Group theo transaction type
+        Map<String, List<InvHeaderDTO>> groupByType =
+                headerDTOs.stream()
+                        .collect(Collectors.groupingBy(InvHeaderDTO::getTransaction));
 
-        // Loai giao dich
-        Map<String, TransactionTypeDTO> transactionTypeMap = supportService.getTransactionTypeMap(context, transCodes);
-
-        List<InvTransactionDTO> invTransactionDTOs = getInvTransactionService().getListDTOByHeaderIds(context, ids);
-
-        if (ObjectUtils.isEmpty(invTransactionDTOs)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
-        }
-
-        BasicInfoResponse resp = buildBasicInfoResponse(context, invTransactionDTOs);
-
-        List<InvHeader> headers = new ArrayList<>();
-        List<InvTransaction> invTransactions = new ArrayList<>();
-        List<LotTransaction> lotTransactions = new ArrayList<>();
-
-        for (InvHeaderDTO headerDTO : headerDTOs) {
-            // Kiem tra loai giao dich (Phan he)
-            TransactionTypeDTO typeDTO = transactionTypeMap.get(headerDTO.getTransCode());
-            Long moduleId = Optional.ofNullable(typeDTO).map(TransactionTypeDTO::getModuleId).orElse(0L);
-            if (!Objects.equals(ApplicationConstants.MODULE_ID.INV.v(), moduleId)) {
-                throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_only_warehouse);
-            }
-
-            boolean isGR = TransactionType.GR.name().equalsIgnoreCase(headerDTO.getTransaction());
-            boolean isGI = TransactionType.GI.name().equalsIgnoreCase(headerDTO.getTransaction());
-
-            List<InvTransactionDTO> txDTOs = resp.getTransactionByHeader().get(headerDTO.getId());
-
-            if (ObjectUtils.isEmpty(txDTOs)) {
-                throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
-            }
-
-            InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, headerDTO);
-            cancelHeader.setCode(generateCode(context, headerDTO));
-            headers.add(cancelHeader);
-
-            // InvTransactions + LotTransactions
-            for (InvTransactionDTO transactionDTO : txDTOs) {
-                // Validate
-                if (isGR) validateGR(context, transactionDTO, resp);
-                if (isGI) validateGI(transactionDTO, resp);
-
-                // Build InvTransaction cancel
-                InvTransaction invTx = InvTransaction.ofDocumentCancel(context, cancelHeader, transactionDTO);
-                invTransactions.add(invTx);
-
-                // Build LotTransaction (chi GI)
-                if (isGI) {
-                    transactionDTO.getLotTransactions().stream()
-                            .map(lotDTO -> LotTransaction.ofDocumentCancel(context, cancelHeader, invTx, lotDTO))
-                            .forEach(lotTransactions::add);
-                }
-            }
-        }
-
-        if (ObjectUtils.isEmpty(headers) && ObjectUtils.isEmpty(invTransactions)) {
-            throw new BusinessException(ValidationCode.not_found_data_save);
-        }
-
-        repo.saveAll(headers);
-        invTransactionRepo.saveAll(invTransactions);
-
-        if (ObjectUtils.isNotEmpty(lotTransactions)) {
-            lotTransactionRepo.saveAll(lotTransactions);
+        for (Map.Entry<String, List<InvHeaderDTO>> entry : groupByType.entrySet()) {
+            String type = entry.getKey();
+            DocumentHandler handler = getDocumentHandlerFactory().get(type);
+            handler.create(context, entry.getValue());
         }
     }
 
     private void checkCancelDocument(RequestContext context, InvHeader header) {
-        if (ObjectUtils.isEmpty(header)) {
+        if (ObjectUtils.isEmpty(header) ||
+                !ValidateUtils.isCancelDocument(header.getTransaction(), header.getRefType())) {
             return;
         }
 
-        if (ObjectUtils.isEmpty(header) || !ValidateUtils.isCancelDocument(header.getTransaction(), header.getRefType())) {
-            return;
-        }
+        DocumentHandler handler = getDocumentHandlerFactory().get(header.getTransaction());
+        handler.checkValidate(context, header);
+    }
 
-        Long id = Optional.ofNullable(header.getId()).orElse(0L);
+    @Transactional
+    public void cancelDocuments(RequestContext context, Set<String> headerCodes, Integer status) {
+        // Cap nhap trang thai
+        repo.updateStatus(context.getCompanyId(), headerCodes, status);
 
-        List<InvTransactionDTO> txs = getInvTransactionService().getListDTOByHeaderIds(context, Set.of(id));
-
-        if (ObjectUtils.isEmpty(txs)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
-        }
-
-        BasicInfoResponse resp = buildBasicInfoResponse(context, txs);
-
-        boolean isGR = TransactionType.GR.name().equalsIgnoreCase(header.getTransaction());
-
-        boolean isGI = TransactionType.GI.name().equalsIgnoreCase(header.getTransaction());
-
-        for (InvTransactionDTO tx : txs) {
-            if (isGR) validateGR(context, tx, resp);
-            if (isGI) validateGI(tx, resp);
-        }
+        // Danh dau da huy
+        int count = repo.markCanceledByRef(context.getCompanyId(), headerCodes);
+        log.info("---> InvHeaderService.cancelDocuments() ---> Count: {}", count);
     }
 
     @Transactional
@@ -355,7 +420,7 @@ public class InvHeaderService {
     }
 
     @Transactional(readOnly = true)
-    public Page<InvHeader> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
+    public Page<InvHeaderDTO> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
         InvHeaderSearch.setDefaultData(search);
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
@@ -363,15 +428,16 @@ public class InvHeaderService {
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(), pageable
+                    search.isCheckFromDate(), search.isCheckToDate(),
+                    search.getStatuses(), pageable
             );
         }
         return repo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
-                search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                search.getStatusWork(), pageable
+                search.isCheckFromDate(), search.isCheckToDate(),
+                search.getStatuses(), search.getStatusWork(), pageable
         );
     }
 
@@ -448,15 +514,24 @@ public class InvHeaderService {
                 .findByCompanyIdAndId(context.getCompanyId(), rootId)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, rootId));
 
+        // Trang thai truoc do
+        Integer prevStatus = entity.getStatus();
+
         List<InvTransaction> invTransactions = invTransactionRepo
                 .findByCompanyIdAndInvHeaderId(context.getCompanyId(), entity.getId())
                 .toList();
 
-        Set<Integer> validStatus = Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING);
-        if (validStatus.contains(entity.getStatus()) && ObjectUtils.isNotEmpty(invTransactions)) {
-            // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
+        if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
-            getCalculationHandlerFactory().cancel(context, headerDTO.getTransaction(), headerDTO.getStatus(), headerDTO, true);
+
+            // Huy nghiep vu: Nhap, Xuat, Dieu chuyen, Dieu chinh
+            getCalculationHandlerFactory().cancel(
+                    context,
+                    headerDTO.getTransaction(),
+                    headerDTO.getStatus(),
+                    headerDTO,
+                    true
+            );
         }
 
         if (Objects.equals(entity.getStatus(), ApplicationConstants.STATUS_NEW)) {
@@ -472,12 +547,34 @@ public class InvHeaderService {
         return result;
     }
 
+    private boolean shouldProcessBusinessCancel(
+            InvHeader entity,
+            Integer currentStatus,
+            List<InvTransaction> transactions
+    ) {
+        if (!Set.of(ApplicationConstants.STATUS_NEW, ApplicationConstants.STATUS_PENDING)
+                .contains(currentStatus)) {
+            return false;
+        }
+
+        if (ObjectUtils.isEmpty(transactions)) {
+            return false;
+        }
+
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(entity.getTransaction(), entity.getRefType());
+
+        return !isCancelDocument;
+    }
+
     public void finishRequest(RequestContext context, Integer status, WorkflowRequest request) {
         Long id = Optional.ofNullable(request.getRootId()).orElse(0L);
         if (CompareUtil.compare(id, 0L)) {
             throw new BusinessException(ValidationCode.invalid_request);
         }
         InvHeaderDTO headerDTO = getById(context, id);
+
+        // Trang thai cu
+        Integer prevStatus = headerDTO.getStatus();
 
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
@@ -490,12 +587,11 @@ public class InvHeaderService {
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
-            processSync(context, headerDTO);
+            processSync(context, headerDTO, prevStatus);
         }
     }
 
-    private void processSync(RequestContext context, InvHeaderDTO headerDTO) {
-        Integer prevStatus = headerDTO.getStatus();
+    private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
         String transaction = headerDTO.getTransaction();
         String refType = headerDTO.getRefType();
         String code = headerDTO.getCode();
@@ -504,38 +600,40 @@ public class InvHeaderService {
         // Xu ly luu log
         Date start = new Date();
         String method = "InvHeaderService.finishRequest() ---> Type: " + transaction;
-        LogSyncData log = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
+        LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
 
             if (isCancelDocument) {
-                throw new BusinessException("Chưa có luồng hủy chứng từ");
+                DocumentHandler handler = getDocumentHandlerFactory().get(transaction);
+                handler.approved(context, List.of(headerDTO));
             } else {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
-                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
+            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
+            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
         } catch (Exception e) {
             hasError = true;
-            log.setStatus(ApplicationConstants.STATUS_INACTIVE);
-            log.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
-            log.setMessageError(e.getMessage());
-            log.setStackTrace(ExceptionUtils.getStackTrace(e));
+            logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
+            logSyncData.setState(ApplicationConstants.LogSyncDataStatus.ERROR.name());
+            logSyncData.setMessageError(e.getMessage());
+            logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
+            log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
         } finally {
             Date end = new Date();
-            log.setEndDate(end);
-            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
-            log.setModifiedDate(end);
-            log.setUpdateBy(context.getRequester());
+            logSyncData.setEndDate(end);
+            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setModifiedDate(end);
+            logSyncData.setUpdateBy(context.getRequester());
 
             if (!hasError) {
-                log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
+                logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
             }
 
-            logSyncDataService.saveLog(log);
+            logSyncDataService.saveLog(logSyncData);
         }
     }
 
@@ -572,10 +670,15 @@ public class InvHeaderService {
 
         // GR, GI ---> Can co invTransaction
         if (isGRorGI) {
-            invTransactionRepo.findByCompanyIdAndInvHeaderId(cid, headerId)
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(
-                            ValidationCode.inv_header_validate_required_transaction));
+            List<InvTransaction> invTransactions = getInvTransactionService().findByHeaderId(context, headerId);
+            if (ObjectUtils.isEmpty(invTransactions)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
+            }
+            invTransactions.forEach(tx -> {
+                if (ObjectUtils.isEmpty(tx.getWarehouseId()) || ObjectUtils.isEmpty(tx.getLocationId())) {
+                    throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
+                }
+            });
         }
 
         // TRANSFER ---> Can co lotTransaction
@@ -652,33 +755,34 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
         InvHeaderSearch.setDefaultData(search);
-        List<InvHeader> invHeaders;
+        List<InvHeaderDTO> headerDTOs;
         Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
-            invHeaders = repo.findByCompanyIdAndIdIn(context.getCompanyId(), search.getIds()).toList();
+            headerDTOs = repo.getByIds(context.getCompanyId(), search.getIds()).toList();
         } else {
             if (CompareUtil.compare(search.getStatusWork(), -1)) {
-                invHeaders = repo.searchAll(
+                headerDTOs = repo.searchAll(
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses()
+                        search.isCheckFromDate(), search.isCheckToDate(),
+                        search.getStatuses()
                 );
             } else {
-                invHeaders = repo.searchWithTask(
+                headerDTOs = repo.searchWithTask(
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(), search.getStatuses(),
-                        search.getStatusWork()
+                        search.isCheckFromDate(), search.isCheckToDate(),
+                        search.getStatuses(), search.getStatusWork()
                 );
             }
-            if (invHeaders != null && !invHeaders.isEmpty()) {
-                ids = new HashSet<>(invHeaders.stream().map(InvHeader::getId).toList());
+            if (ObjectUtils.isNotEmpty(headerDTOs)) {
+                ids = new HashSet<>(headerDTOs.stream().map(InvHeaderDTO::getId).toList());
             }
         }
         Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
-        return InvHeaderBatch.of(invHeaders, items);
+        return InvHeaderBatch.of(headerDTOs, items);
     }
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
@@ -691,12 +795,12 @@ public class InvHeaderService {
             if (!Objects.equals(dto.getTransCode(), entity.getTransCode())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_trans_code);
             }
-            if (!Objects.equals(dto.getSiteId(), entity.getSiteId())) {
+            /*if (!Objects.equals(dto.getSiteId(), entity.getSiteId())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_site_id);
-            }
-            if (ObjectUtils.isNotEmpty(dto.getToSiteId()) && !Objects.equals(dto.getToSiteId(), entity.getToSiteId())) {
+            }*/
+            /*if (ObjectUtils.isNotEmpty(dto.getToSiteId()) && !Objects.equals(dto.getToSiteId(), entity.getToSiteId())) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_change_to_site_id);
-            }
+            }*/
         }
     }
 
@@ -808,90 +912,6 @@ public class InvHeaderService {
             return new InvHeader();
         }
         return invHeaders.getFirst();
-    }
-
-    private BasicInfoResponse buildBasicInfoResponse(
-            RequestContext context,
-            Collection<InvTransactionDTO> transactions
-    ) {
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-
-        transactions.forEach(transaction -> {
-            Optional.ofNullable(transaction.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(transaction.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(transaction.getWarehouseId()).ifPresent(warehouseIds::add);
-        });
-
-        // Thong tin Lo
-        Map<Long, LotMasterDTO> lotMasterMap =
-                lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), Set.of(-1L),
-                        itemIds, siteIds, warehouseIds,
-                        ApplicationConstants.ENTITY_ACTIVE
-                ).collect(Collectors.toMap(LotMasterDTO::getId, Function.identity()));
-
-        // Thong tin Hang hoa
-        Map<Long, ItemDTO> itemMap = itemClient.getMapByIds(context, itemIds);
-
-        // Thong tin giao dich
-        Map<Long, List<InvTransactionDTO>> transactionByHeader =
-                transactions.stream().collect(Collectors.groupingBy(InvTransactionDTO::getInvHeaderId));
-
-        return BasicInfoResponse.builder()
-                .transactionByHeader(transactionByHeader)
-                .lotMasterMap(lotMasterMap)
-                .itemMap(itemMap)
-                .build();
-    }
-
-    private void validateGR(
-            RequestContext context,
-            InvTransactionDTO transaction,
-            BasicInfoResponse resp
-    ) {
-        LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(transaction.getLotId()))
-                .orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
-
-        ItemDTO item = resp.getItemMap().getOrDefault(transaction.getItemId(), new ItemDTO());
-
-        if (ObjectUtils.isEmpty(item.getUnit())) {
-            throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
-        }
-
-        double baseQty = Objects.equals(item.getUnit(), transaction.getUnit())
-                ? transaction.getQuantity()
-                : itemExchangeService.convertQuantity(
-                context,
-                transaction.getItemId(),
-                transaction.getUnit(),
-                item.getUnit(),
-                transaction.getQuantity()
-        );
-
-        if (lot.getAvailable() < baseQty) {
-            throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
-        }
-    }
-
-    private void validateGI(
-            InvTransactionDTO transaction,
-            BasicInfoResponse resp
-    ) {
-        List<LotTransactionDTO> lots = transaction.getLotTransactions();
-        if (ObjectUtils.isEmpty(lots)) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
-        }
-
-        for (LotTransactionDTO lotTx : lots) {
-            LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(lotTx.getLotId()))
-                    .orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
-
-            if (lot.getQuantity() < lotTx.getQuantity()) {
-                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
-            }
-        }
     }
 
 }

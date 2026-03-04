@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.cache.WarehouseCacheService;
+import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
@@ -8,6 +9,7 @@ import com.xdp.inv.dto.search.WarehouseSearch;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.repository.custom.WarehouseCustomRepo;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
@@ -45,6 +47,8 @@ import java.util.stream.Stream;
 public class WarehouseService {
 
     final WarehouseRepo repo;
+
+    final WarehouseCustomRepo customRepo;
 
     final WarehouseCacheService warehouseCacheService;
 
@@ -348,7 +352,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
-        return warehouseCacheService.getListBy(context, search);
+        return customRepo.getListBy(context, search);
     }
 
     @Transactional(readOnly = true)
@@ -381,6 +385,13 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseResponse> getAllWarehouse(RequestContext context) {
+        try (Stream<WarehouseResponse> response = repo.getAllWarehouse(context.getCompanyId(), Set.of("#"))) {
+            return response.toList();
+        }
     }
 
     private void sendWareHouseEvent(RequestContext context, Warehouse warehouse, String action) {
@@ -457,4 +468,35 @@ public class WarehouseService {
         }
     }
 
+    public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
+        List<Warehouse> all = repo.findByCompanyId(companyId);
+        Map<Long, Warehouse> warehouseMap = all.stream()
+                .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+
+        Map<Long, LocationResolved> result = new HashMap<>();
+        for (Warehouse w : all) {
+            // Xây dựng cho tất cả các warehouse, không chỉ cell
+            LocationResolved resolved = new LocationResolved();
+            resolved.setLocationId(w.getId());
+
+            Warehouse current = w;
+            while (current != null) {
+                switch (current.getType()) {
+                    case "warehouse": resolved.setWarehouse(current.getName()); break;
+                    case "zone":      resolved.setZone(current.getName());      break;
+                    case "rack":      resolved.setRack(current.getName());      break;
+                    case "cell":      resolved.setCell(current.getName());      break;
+                    // Nếu có type khác, có thể bỏ qua
+                }
+                current = warehouseMap.get(current.getParentId());
+            }
+            result.put(w.getId(), resolved);
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Warehouse> findBySiteIdIn(RequestContext context, List<Long> siteId, Integer status) {
+        return repo.findByCompanyIdAndSiteIdInAndStatus(context.getCompanyId(), siteId, status).toList();
+    }
 }

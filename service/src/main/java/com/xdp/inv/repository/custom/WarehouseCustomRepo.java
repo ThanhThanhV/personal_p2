@@ -1,14 +1,15 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.inv.dto.search.WarehouseSearch;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -16,7 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.List;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -31,6 +32,8 @@ public class WarehouseCustomRepo {
 
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         try {
+            Set<Long> siteIds = search.resolveSiteIds();
+
             String sql = ("""
                       WITH RECURSIVE WarehouseTree AS
                           (SELECT x.id,
@@ -57,7 +60,7 @@ public class WarehouseCustomRepo {
                              AND (x.status = :status OR :status = -1)
                              AND (x.id = :id OR '-1' = :id)
                              AND ('#' IN (:types) OR x.type IN (:types))
-                             AND (x.site_id = :siteId)
+                             AND (-1 IN (:siteIds) OR x.site_id IN (:siteIds))
                            UNION ALL
                            SELECT xx.id,
                                   xx.status,
@@ -92,7 +95,7 @@ public class WarehouseCustomRepo {
             MapSqlParameterSource parameters = new MapSqlParameterSource();
             parameters.addValue("cid", context.getCompanyId());
             parameters.addValue("keyword", search.getKeyword());
-            parameters.addValue("siteId", search.getSiteId());
+            parameters.addValue("siteIds", siteIds);
             parameters.addValue("id", search.getId());
             parameters.addValue("types", search.getTypes());
             parameters.addValue("status", search.getStatus());

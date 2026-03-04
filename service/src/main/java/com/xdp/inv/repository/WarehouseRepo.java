@@ -12,10 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 @Repository
@@ -195,6 +192,25 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status
     );
 
+    @Query("""
+                SELECT
+                    w.name      AS name,
+                    w.code      AS code,
+                    w.id        AS id,
+                    w.parentId  AS parentId,
+                    w.siteId    AS siteId,
+                    s.name      AS siteName
+                FROM Warehouse w
+                    INNER JOIN Site s ON w.siteId = s.id
+                WHERE w.companyId = :cid
+                    AND ('#' IN (:types) OR w.type IN (:types))
+                ORDER BY w.name, w.createDate DESC
+            """)
+    Stream<WarehouseResponse> getAllWarehouse(
+            @Param("cid") Long cid,
+            @Param("types") Set<String> types
+    );
+
     @Query(value = """
              WITH RECURSIVE warehouse_tree AS (
                 -- Bắt đầu từ các node con được truyền vào
@@ -303,4 +319,23 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("ids") Set<Long> ids
     );
 
+    List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+
+    List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    List<Warehouse> findByCompanyId(Long companyId);
+
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND (w.siteId in :siteId)
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.name, w.createDate DESC
+            """)
+    Stream<Warehouse> findByCompanyIdAndSiteIdInAndStatus(
+            @Param("companyId") Long companyId,
+            @Param("siteId") List<Long> siteId,
+            @Param("status") Integer status
+    );
 }

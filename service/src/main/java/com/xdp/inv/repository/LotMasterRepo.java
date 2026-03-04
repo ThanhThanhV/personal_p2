@@ -175,8 +175,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
+                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
-                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -221,8 +221,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     WHERE lot.company_id = :cid
                       AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
                       AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
+                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
                       AND (-1 = :locationId OR lot.location_id = :locationId)
-                      AND (-1 = :itemId OR lot.item_id = :itemId)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -268,7 +268,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("locationId") Long locationId,
             @Param("lotCode") String lotCode,
             @Param("itemCode") String itemCode,
-            @Param("itemId") Long itemId,
+            @Param("itemIds") Set<Long> itemIds,
             @Param("fromExpired") Date fromExpired,
             @Param("toExpired") Date toExpired,
             @Param("fromUnitCost") BigDecimal fromUnitCost,
@@ -507,7 +507,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
                 AND (-1L IN :lotIds OR lot.id IN :lotIds)
-                AND (lot.status = :status)
+                AND (-1 = :status OR lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterDTOsBy(
@@ -535,6 +535,31 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Stream<LotMasterDTO> getLotMasterDTOsBy(
             @Param("cid") Long cid,
             @Param("invTransactionIds") Set<Long> invTransactionIds
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
+                    lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
+                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
+                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.unit, lot.unitCost, lot.totalAmount, lot.description,
+                    lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
+                    lot.updateBy, lot.version, lot.status
+                )
+            FROM LotMaster lot
+            WHERE lot.companyId = :cid
+                AND (lot.itemId IN :itemIds)
+                AND (lot.warehouseId IN :warehouseIds)
+                AND (lot.siteId IN :siteIds)
+                AND (-1 = :status OR lot.status = :status)
+            ORDER BY lot.expiredDate ASC
+            """)
+    Stream<LotMasterDTO> getLotMasterDTOsBy(
+            @Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("status") Integer status
     );
 
     @Query("""
@@ -644,4 +669,38 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             Pageable pageable
     );
 
+    List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
+    List<LotMaster> findByCompanyId(Long companyId);
+
+    @Query(value = """
+        SELECT 
+            lm.site_id AS siteId,
+            s.name AS siteName,
+            lm.warehouse_id AS warehouseId,
+            w.name AS warehouseName,
+            lm.item_code AS itemCode,
+            i.name AS itemName,
+            CASE 
+                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 30 THEN 'Tồn 1 – 30'
+                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 60 THEN 'Tồn 31 – 60'
+                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 90 THEN 'Tồn 61 – 90'
+                ELSE 'Tồn > 90'
+            END AS inventoryAgeGroup,
+            SUM(lm.available) AS totalAvailable
+        FROM scm_inv_service.lot_master lm
+        INNER JOIN scm_inv_service.site s 
+            ON s.id = lm.site_id AND s.company_id = :companyId
+        INNER JOIN scm_inv_service.warehouse w 
+            ON w.id = lm.warehouse_id AND w.company_id = :companyId
+        INNER JOIN scm_inv_service.item i 
+            ON i.id = lm.item_id AND i.company_id = :companyId
+        WHERE lm.company_id = :companyId
+        GROUP BY 
+            lm.site_id, s.name,
+            lm.warehouse_id, w.name,
+            lm.item_code, i.name,
+            inventoryAgeGroup
+        """, nativeQuery = true)
+    List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
 }
