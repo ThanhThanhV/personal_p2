@@ -495,4 +495,8 @@ public class WarehouseService {
         return result;
     }
 
+    @Transactional(readOnly = true)
+    public List<Warehouse> findBySiteIdIn(RequestContext context, List<Long> siteId, Integer status) {
+        return repo.findByCompanyIdAndSiteIdInAndStatus(context.getCompanyId(), siteId, status).toList();
+    }
 }

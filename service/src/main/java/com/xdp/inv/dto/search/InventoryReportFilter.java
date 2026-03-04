@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Date;
 
 @Data
@@ -18,4 +19,6 @@ public class InventoryReportFilter {
     private String siteId;
     private LocalDate startDate;
     private LocalDate endDate;
+    private LocalDateTime fromDate;
+    private LocalDateTime toDate;
 }
