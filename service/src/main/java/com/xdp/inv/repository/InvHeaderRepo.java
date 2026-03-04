@@ -509,6 +509,47 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     Stream<InvHeaderDTO> getByIds(Long cid, Set<Long> ids);
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
+                ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
+                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
+                ih.processInstanceId, ih.state,
+                ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
+                ih.updateBy, ih.version, ih.status,
+                CASE
+                    WHEN ih.status = 1
+                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
+                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
+                        AND NOT EXISTS (
+                            SELECT 1
+                            FROM InvHeader c
+                            WHERE c.companyId = ih.companyId
+                                AND c.refCode = ih.code
+                                AND c.refType = 'DOCUMENT-CANCEL'
+                        )
+                    THEN TRUE
+                    ELSE FALSE
+                END
+            )
+            FROM InvHeader ih
+            WHERE ih.companyId = :cid
+                AND ih.id IN (
+                        SELECT h2.id
+                        FROM InvHeader h2
+                        WHERE h2.companyId = :cid
+                          AND h2.code IN (
+                                SELECT h1.refCode
+                                FROM InvHeader h1
+                                WHERE h1.companyId = :cid
+                                  AND h1.id IN :ids
+                          )
+                 )
+            """)
+    Stream<InvHeaderDTO> getRefByIds(Long cid, Set<Long> ids);
+
     @Query("SELECT i FROM InvHeader i WHERE i.companyId = :cid AND i.code IN :codes")
     Stream<InvHeader> getByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
 
