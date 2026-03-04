@@ -8,6 +8,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -16,9 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Component
 public class GIDocumentHandler extends AbstractDocumentHandler {
@@ -31,6 +31,11 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     @Override
     protected void afterBuildTransaction(RequestContext context, InvHeaderDTO headerDTO, InvTransactionDTO transaction, InvHeader cancelHeader, InvTransaction newInvTransaction, BasicInfoResponse resp, DocumentResult result) {
         buildLotTransactions(context, transaction, cancelHeader, newInvTransaction, result);
+    }
+
+    @Override
+    protected void buildBasicInfoResponse(RequestContext context, BasicInfoResponse resp) {
+
     }
 
     @Override
@@ -121,6 +126,9 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
             }
         });
 
+        // Xu ly tinh toan ItemSite
+        recalculateItemSite(context, resp, result);
+
         result.setItemSites(resp.getItemSiteMap().values().stream().toList());
         result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
 
@@ -139,8 +147,6 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
         updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
-
-        updateItemSite(context, headerDTO, transaction, restoreQty, resp, result);
     }
 
     private void updateLot(
@@ -181,43 +187,69 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         );
     }
 
-    private void updateItemSite(
+    protected void recalculateItemSite(
             RequestContext context,
-            InvHeaderDTO headerDTO,
-            LotTransactionDTO transaction,
-            double qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        ItemSiteDTO oldItemSiteDTO =
-                updateItemSiteBase(
-                        context,
-                        transaction,
-                        qty,
-                        resp,
-                        t -> {
-                            BigDecimal totalAmount =
-                                    Optional.ofNullable(t.getTotalAmount())
-                                            .orElse(BigDecimal.ZERO);
+        Map<Long, List<LotTransactionDTO>> lotMap = resp.getLotTransactionGroupHeaderMap();
+        if (ObjectUtils.isEmpty(lotMap)) {
+            return;
+        }
 
-                            return totalAmount.multiply(
-                                    BigDecimal.valueOf(qty),
-                                    MathContext.DECIMAL128
-                            );
-                        }
-                );
+        for (Map.Entry<Long, List<LotTransactionDTO>> headerEntry : lotMap.entrySet()) {
+            Long headerId = headerEntry.getKey();
+            InvHeaderDTO headerDTO = resp.getHeaderMap().get(headerId);
 
-        ItemSiteDTO current =
-                resp.getItemSiteMap()
-                        .get(buildKeyItemSite(resp.isCompany(), transaction));
+            if (ObjectUtils.isEmpty(headerDTO)) {
+                throw new BusinessException(ValidationCode.inv_header_validate_not_found);
+            }
 
-        result.getItemSiteHistories().add(
-                ItemSiteHistoryDTO.buildHistoryCancelGI(
-                        headerDTO,
-                        current,
-                        oldItemSiteDTO
-                )
-        );
+            Map<String, List<LotTransactionDTO>> lotGroup =
+                    headerEntry.getValue().stream()
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.groupingBy(
+                                    lot -> buildKeyItemSite(resp.isCompany(), lot)
+                            ));
+
+            for (Map.Entry<String, List<LotTransactionDTO>> entry : lotGroup.entrySet()) {
+                String key = entry.getKey();
+                List<LotTransactionDTO> lotTxs = entry.getValue();
+
+                BigDecimal quantity = BigDecimal.ZERO;
+                List<Long> transactionIds = new ArrayList<>();
+
+                for (LotTransactionDTO tx : lotTxs) {
+                    quantity = quantity.add(BigDecimal.valueOf(tx.getQuantity()));
+
+                    if (ObjectUtils.isNotEmpty(tx.getInvTransactionId())) {
+                        transactionIds.add(tx.getInvTransactionId());
+                    }
+                }
+
+                ItemSiteDTO current = resp.getItemSiteMap().get(key);
+                if (current == null) continue;
+
+                ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
+
+                BigDecimal currentAvailable = BigDecimal.valueOf(current.getAvailable());
+
+                BigDecimal newAvailable = currentAvailable.add(quantity);
+
+                current.setAvailable(newAvailable.doubleValue());
+                current.setUpdateBy(context.getRequester());
+
+                result.getItemSites().add(current);
+
+                ItemSiteHistoryDTO history =
+                        ItemSiteHistoryDTO.buildHistoryCancelGI(headerDTO, current, old);
+
+                history.setTransactionIds(transactionIds);
+                history.setQuantity(quantity.doubleValue());
+
+                result.getItemSiteHistories().add(history);
+            }
+        }
     }
 
 }

@@ -73,6 +73,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected ItemSiteRepo itemSiteRepo;
 
     @Autowired
+    protected ItemSiteHistoryRepo itemSiteHistoryRepo;
+
+    @Autowired
     protected ItemSiteCustomRepo itemSiteCustomRepo;
 
     @Autowired
@@ -391,25 +394,41 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         List<InvTransactionDTO> transactions = getInvTransactionService().getListDTOByHeaderIds(context, headerIds);
 
         Map<Long, List<InvTransactionDTO>> transactionGroupMap = new HashMap<>();
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupHeaderMap = new HashMap<>();
         Set<Long> lotIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
 
-        for (InvTransactionDTO t : transactions) {
+        boolean isCompany = configService.isCompany(context);
+
+        for (InvTransactionDTO transaction : transactions) {
             // Group by header
-            transactionGroupMap.computeIfAbsent(t.getInvHeaderId(), k -> new ArrayList<>()).add(t);
+            transactionGroupMap
+                    .computeIfAbsent(transaction.getInvHeaderId(), k -> new ArrayList<>())
+                    .add(transaction);
+
+            List<LotTransactionDTO> lotTransactions = transaction.getLotTransactions();
+            if (ObjectUtils.isNotEmpty(lotTransactions)) {
+                lotTransactions.forEach(lotTransaction -> {
+                    // Group by Key Site
+                    lotTransactionGroupHeaderMap
+                            .computeIfAbsent(lotTransaction.getInvHeaderId(), k -> new ArrayList<>())
+                            .add(lotTransaction);
+                });
+            }
 
             // Collect ids
-            if (ObjectUtils.isNotEmpty(t.getLotId())) lotIds.add(t.getLotId());
-            if (ObjectUtils.isNotEmpty(t.getItemId())) itemIds.add(t.getItemId());
-            if (ObjectUtils.isNotEmpty(t.getWarehouseId())) warehouseIds.add(t.getWarehouseId());
-            if (ObjectUtils.isNotEmpty(t.getSiteId())) siteIds.add(t.getSiteId());
+            if (ObjectUtils.isNotEmpty(transaction.getLotId())) lotIds.add(transaction.getLotId());
+            if (ObjectUtils.isNotEmpty(transaction.getItemId())) itemIds.add(transaction.getItemId());
+            if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) warehouseIds.add(transaction.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) siteIds.add(transaction.getSiteId());
         }
 
-        return BasicInfoResponse.builder()
+        BasicInfoResponse resp = BasicInfoResponse.builder()
                 .headerMap(headerMap)
                 .transactionGroupMap(transactionGroupMap)
+                .lotTransactionGroupHeaderMap(lotTransactionGroupHeaderMap)
                 .itemMap(itemClient.getMapByIds(context, itemIds))
                 .lotMasterMap(lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, -1)
                         .collect(Collectors.toMap(LotMasterDTO::getId, Function.identity())))
@@ -421,8 +440,21 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .isCompany(configService.isCompany(context))
                 .headerIds(headerIds)
                 .headerCodes(headerCodes)
+                .siteIds(siteIds)
+                .warehouseIds(warehouseIds)
+                .itemIds(itemIds)
                 .build();
+
+        // Load them thong tin can thiet
+        buildBasicInfoResponse(context, resp);
+
+        return resp;
     }
+
+    protected abstract void buildBasicInfoResponse(
+            RequestContext context,
+            BasicInfoResponse resp
+    );
 
     protected <T extends BaseTransactionDTO> void updateLotBase(
             RequestContext context,
@@ -499,12 +531,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         return oldItemWarehouseDTO;
     }
 
-    protected <T extends BaseTransactionDTO> ItemSiteDTO updateItemSiteBase(
+    /*protected <T extends BaseTransactionDTO> ItemSiteDTO updateItemSiteBase(
             RequestContext context,
             T transaction,
             double qty,
-            BasicInfoResponse resp,
-            Function<T, BigDecimal> restoreAmountCalculator
+            BasicInfoResponse resp
     ) {
         String key = buildKeyItemSite(resp.isCompany(), transaction);
 
@@ -520,27 +551,16 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.item_site_validate_not_enough_quantity);
         }
 
-        BigDecimal restoreAmount = restoreAmountCalculator.apply(transaction);
-
-        BigDecimal newAvgCost =
-                BigDecimal.valueOf(itemSiteDTO.getAverageCost())
-                        .subtract(restoreAmount);
-
-        if (newAvgCost.compareTo(BigDecimal.ZERO) < 0) {
-            throw new BusinessException(ValidationCode.item_site_validate_not_enough_cost);
-        }
-
         ItemSiteDTO oldItemSiteDTO = MapperUtils.copy(itemSiteDTO, new ItemSiteDTO());
 
         itemSiteDTO.setAvailable(newAvailable);
-        itemSiteDTO.setAverageCost(newAvgCost.doubleValue());
         itemSiteDTO.setUpdateBy(context.getRequester());
 
         // Gan lai du lieu
         resp.getItemSiteMap().put(key, itemSiteDTO);
 
         return oldItemSiteDTO;
-    }
+    }*/
 
     protected double applyMovement(
             double current,
@@ -572,6 +592,35 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 unitBase,
                 transaction.getQuantity()
         );
+    }
+
+    protected BigDecimal getBaseQuantity(
+            RequestContext context,
+            BasicInfoResponse resp,
+            InvTransactionDTO tx
+    ) {
+        ItemDTO itemDTO = resp.getItemMap().get(tx.getItemId());
+
+        if (ObjectUtils.isEmpty(itemDTO)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found);
+        }
+
+        String unitBase = itemDTO.getUnit();
+        if (ObjectUtils.isEmpty(unitBase)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
+        }
+
+        double baseQty = Objects.equals(unitBase, tx.getUnit())
+                ? tx.getQuantity()
+                : getItemExchangeService().convertQuantity(
+                context,
+                tx.getItemId(),
+                tx.getUnit(),
+                unitBase,
+                tx.getQuantity()
+        );
+
+        return BigDecimal.valueOf(baseQty);
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
@@ -646,6 +695,16 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
+    }
+
+    public static String buildKeyItemSite(
+            boolean isCompany,
+            ItemSiteHistoryDTO dto
+    ) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
     public static <T extends BaseTransactionDTO> String buildKeyItemSite(

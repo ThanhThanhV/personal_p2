@@ -7,6 +7,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -16,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Component
 public class GRDocumentHandler extends AbstractDocumentHandler {
@@ -44,7 +45,14 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     }
 
     @Override
-    protected void afterBuildTransaction(RequestContext context, InvHeaderDTO headerDTO, InvTransactionDTO transaction, InvHeader cancelHeader, InvTransaction newInvTransaction, BasicInfoResponse resp, DocumentResult result) {
+    protected void afterBuildTransaction(RequestContext context,
+                                         InvHeaderDTO headerDTO,
+                                         InvTransactionDTO transaction,
+                                         InvHeader cancelHeader,
+                                         InvTransaction newInvTransaction,
+                                         BasicInfoResponse resp,
+                                         DocumentResult result
+    ) {
 
     }
 
@@ -96,11 +104,62 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         // Lay thong tin du lieu
         BasicInfoResponse resp = buildBasicInfoResponse(context, headers);
 
+        // Load them thong tin
+        buildBasicInfoResponse(context, resp);
+
         // Xu ly phe duyet
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
         saveBatchAll(context, resp.getHeaderCodes(), result);
+    }
+
+    @Override
+    protected void buildBasicInfoResponse(
+            RequestContext context,
+            BasicInfoResponse resp
+    ) {
+        boolean isCompany = resp.isCompany();
+        Set<Long> siteIds = isCompany ? Set.of(-1L) : resp.getSiteIds();
+
+        // Phieu tham chieu Ref
+        Map<Long, InvHeaderDTO> headerRefMap = invHeaderRepo
+                .getRefByIds(context.getCompanyId(), resp.getHeaderIds())
+                .collect(Collectors.toMap(
+                        InvHeaderDTO::getId,
+                        Function.identity()
+                ));
+
+        // 1Load history theo item + site
+        Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap =
+                itemSiteHistoryRepo
+                        .getItemSiteHistoryDTOsBy(
+                                context.getCompanyId(),
+                                siteIds,
+                                resp.getItemIds()
+                        )
+                        .collect(Collectors.groupingBy(
+                                h -> buildKeyItemSite(isCompany, h)
+                        ));
+
+        // Extract headerIds thuc te tu history
+        Set<Long> historyHeaderIds =
+                itemSiteHistoryGroupMap.values().stream()
+                        .flatMap(List::stream)
+                        .map(ItemSiteHistoryDTO::getInvHeaderId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+
+        // Chi query khi thuc su co du lieu
+        List<InvTransactionDTO> refTransactions = ObjectUtils.isNotEmpty(historyHeaderIds)
+                ? invTransactionRepo
+                .findByHeaderIds(context.getCompanyId(), historyHeaderIds)
+                .toList()
+                : Collections.emptyList();
+
+        resp.setHeaderRefMap(headerRefMap);
+        resp.setRefTransactions(refTransactions);
+        resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
     }
 
     private DocumentResult processApproved(
@@ -116,6 +175,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 processTransaction(context, headerDTO, transaction, resp, result);
             }
         });
+
+        // Xu ly tinh toan ItemSite
+        recalculateItemSite(context, resp, result);
 
         result.setItemSites(resp.getItemSiteMap().values().stream().toList());
         result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
@@ -137,8 +199,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
         updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
-
-        updateItemSite(context, headerDTO, transaction, restoreQty, resp, result);
     }
 
     private void updateLot(
@@ -179,35 +239,89 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         );
     }
 
-    private void updateItemSite(
+    protected void recalculateItemSite(
             RequestContext context,
-            InvHeaderDTO headerDTO,
-            InvTransactionDTO transaction,
-            double qty,
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        ItemSiteDTO oldItemSiteDTO =
-                updateItemSiteBase(
-                        context,
-                        transaction,
-                        qty,
-                        resp,
-                        t -> t.getTotalAmount()
-                                .divide(BigDecimal.valueOf(qty), MathContext.DECIMAL128)
-                );
+        List<InvHeaderDTO> headerDTOs = resp.getHeaderMap().values()
+                .stream()
+                .sorted(Comparator.comparing(InvHeaderDTO::getCreateDate))
+                .toList();
 
-        ItemSiteDTO current =
-                resp.getItemSiteMap()
-                        .get(buildKeyItemSite(resp.isCompany(), transaction));
+        if (ObjectUtils.isEmpty(headerDTOs)) {
+            return;
+        }
 
-        result.getItemSiteHistories().add(
-                ItemSiteHistoryDTO.buildHistoryCancelGR(
-                        headerDTO,
-                        current,
-                        oldItemSiteDTO
-                )
-        );
+        // Group 1 lan duy nhat
+        Map<String, List<InvTransactionDTO>> txGroup =
+                resp.getRefTransactions().stream()
+                        .collect(Collectors.groupingBy(
+                                tx -> buildKeyItemSite(resp.isCompany(), tx)
+                        ));
+
+        for (InvHeaderDTO cancelHeader : headerDTOs) {
+            for (Map.Entry<String, List<InvTransactionDTO>> entry : txGroup.entrySet()) {
+                String key = entry.getKey();
+                List<InvTransactionDTO> transactions = entry.getValue();
+
+                BigDecimal quantity = BigDecimal.ZERO;
+                BigDecimal available = BigDecimal.ZERO;
+                BigDecimal totalAmount = BigDecimal.ZERO;
+                List<Long> transactionIds = new ArrayList<>();
+
+                for (InvTransactionDTO tx : transactions) {
+                    // Neu la la header reference ---> xu ly rieng
+                    if (resp.getHeaderRefMap().containsKey(tx.getInvHeaderId())) {
+                        List<InvTransactionDTO> transactionDTOs =
+                                resp.getTransactionGroupMap()
+                                        .getOrDefault(cancelHeader.getId(), Collections.emptyList());
+
+                        for (InvTransactionDTO refTx : transactionDTOs) {
+                            transactionIds.add(refTx.getId());
+
+                            BigDecimal baseQty = getBaseQuantity(context, resp, refTx);
+                            quantity = quantity.add(baseQty);
+                        }
+
+                        continue;
+                    }
+
+                    BigDecimal baseQty = getBaseQuantity(context, resp, tx);
+                    BigDecimal unitCost = BigDecimal.valueOf(
+                            Optional.ofNullable(tx.getUnitCost()).orElse(0D)
+                    );
+
+                    available = available.add(baseQty);
+                    totalAmount = totalAmount.add(unitCost.multiply(baseQty));
+                }
+
+                BigDecimal avgCost = BigDecimal.ZERO;
+                if (available.compareTo(BigDecimal.ZERO) > 0) {
+                    avgCost = totalAmount.divide(available, MathContext.DECIMAL128);
+                }
+
+                ItemSiteDTO current = resp.getItemSiteMap().get(key);
+                if (current == null) continue;
+
+                ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
+
+                current.setAvailable(available.doubleValue());
+                current.setAverageCost(avgCost.doubleValue());
+                current.setStandardCost(avgCost.doubleValue());
+                current.setUpdateBy(context.getRequester());
+
+                result.getItemSites().add(current);
+
+                ItemSiteHistoryDTO history =
+                        ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
+
+                history.setTransactionIds(transactionIds);
+                history.setQuantity(quantity.doubleValue());
+
+                result.getItemSiteHistories().add(history);
+            }
+        }
     }
 
 }
