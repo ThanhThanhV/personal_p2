@@ -29,6 +29,7 @@ public class ReportController {
     final InventoryAgeReportService inventoryAgeReportService;
     final InventoryWarehouseTypeReportService inventoryWarehouseTypeReportService;
     final AverageCostByFactoryService averageCostByFactoryService;
+    final ShiftHandoverReportService shiftHandoverReportService;
 
     // Báo cáo trạng thái tồn theo kho
     @PostMapping("/inventory-status")
@@ -143,6 +144,21 @@ public class ReportController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(averageCostByFactoryService.generateReport(cid));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    // Báo cáo bàn giao ca
+    @PostMapping("/shift-handover-report")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> ShiftHandoverReport(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(shiftHandoverReportService.generateReport(cid, search, uid));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

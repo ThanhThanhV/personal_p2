@@ -9,10 +9,7 @@ import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.*;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
-import com.xdp.inv.model.Category;
-import com.xdp.inv.model.CodeGenerator;
-import com.xdp.inv.model.Item;
-import com.xdp.inv.model.ItemExchange;
+import com.xdp.inv.model.*;
 import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemExchangeRepo;
 import com.xdp.inv.repository.ItemRepo;
@@ -1018,5 +1015,15 @@ public class ItemService {
     @Transactional
     public long syncCouchDB(Long cid) {
         return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
+    }
+
+    public List<Item> findByWarehouseIdIn(RequestContext context, List<Long> warehouseIds) {
+        List<ItemWarehouse> itemWarehouses = itemWarehouseRepo.getItemWareHouse(context.getCompanyId(), new HashSet<>(warehouseIds));
+        if (itemWarehouses.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<Long> itemIds = itemWarehouses.stream().map(ItemWarehouse::getItemId).collect(Collectors.toSet());
+
+        return itemRepo.findAllByCompanyIdAndIdIn(context.getCompanyId(), itemIds);
     }
 }
