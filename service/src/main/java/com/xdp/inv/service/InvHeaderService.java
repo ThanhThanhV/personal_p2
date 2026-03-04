@@ -361,12 +361,12 @@ public class InvHeaderService {
     }
 
     @Transactional
-    public void cancelDocuments(RequestContext context, Set<String> headerCodes, Integer status) {
+    public void cancelDocuments(RequestContext context, Set<Long> headerIds, Integer status) {
         // Cap nhap trang thai
-        repo.updateStatus(context.getCompanyId(), headerCodes, status);
+        repo.updateStatus(context.getCompanyId(), headerIds, status);
 
         // Danh dau da huy
-        int count = repo.markCanceledByRef(context.getCompanyId(), headerCodes);
+        int count = repo.markCanceledByRef(context.getCompanyId(), headerIds);
         log.info("---> InvHeaderService.cancelDocuments() ---> Count: {}", count);
     }
 
