@@ -30,6 +30,9 @@ public class BasicInfoResponse {
     Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
 
     @Builder.Default
+    Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap = new HashMap<>();
+
+    @Builder.Default
     Map<Long, List<InvTransactionDTO>> transactionByHeader = new HashMap<>();
 
     @Builder.Default
@@ -39,16 +42,34 @@ public class BasicInfoResponse {
     Map<Long, InvHeaderDTO> headerMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, InvHeaderDTO> headerRefMap = new HashMap<>();
+
+    @Builder.Default
     Map<Long, List<InvTransactionDTO>> transactionGroupMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, List<LotTransactionDTO>> lotTransactionGroupHeaderMap = new HashMap<>();
+
+    @Builder.Default
     Map<String, TransactionTypeDTO> transactionTypeMap = new HashMap<>();
+
+    @Builder.Default
+    List<InvTransactionDTO> refTransactions = new ArrayList<>();
 
     @Builder.Default
     Set<Long> headerIds = new HashSet<>();
 
     @Builder.Default
     Set<String> headerCodes = new HashSet<>();
+
+    @Builder.Default
+    Set<Long> siteIds = new HashSet<>();
+
+    @Builder.Default
+    Set<Long> warehouseIds = new HashSet<>();
+
+    @Builder.Default
+    Set<Long> itemIds = new HashSet<>();
 
     @Builder.Default
     boolean isCompany = true;
