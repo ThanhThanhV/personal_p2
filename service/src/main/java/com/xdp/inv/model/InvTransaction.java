@@ -17,7 +17,6 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.Optional;
 
 
@@ -205,10 +204,10 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeader invHeader, InvTransactionDTO transactionDTO) {
+    public static InvTransaction ofDocumentCancel(RequestContext context, InvHeaderDTO oldHeader, InvHeader cancelHeader, InvTransactionDTO transactionDTO) {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .invHeaderId(invHeader.getId())
+                .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
                 .itemId(transactionDTO.getItemId())
                 .itemCode(transactionDTO.getItemCode())
@@ -219,6 +218,11 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .coaId(transactionDTO.getCoaId())
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
+                .locationPath(transactionDTO.getLocationPath())
+                .refHeaderCode(oldHeader.getCode())
+                .refCode(transactionDTO.getCode())
+                .refId(transactionDTO.getId())
+                .locationPath(transactionDTO.getLocationPath())
                 .locationPath(transactionDTO.getLocationPath())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())

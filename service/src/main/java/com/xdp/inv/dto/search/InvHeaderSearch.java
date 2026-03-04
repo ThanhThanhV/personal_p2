@@ -69,6 +69,8 @@ public class InvHeaderSearch {
 
     boolean checkToDate;
 
+    boolean isCanceledDocument;
+
     public void setKeyword(String keyword) {
         this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword.toLowerCase();
     }

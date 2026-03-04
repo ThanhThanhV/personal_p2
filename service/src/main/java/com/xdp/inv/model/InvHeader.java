@@ -7,6 +7,8 @@ import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.*;
@@ -117,6 +119,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
     Date expiredDate;
 
+    // Da huy chung tu
+    Boolean canceled;
+
     @Column(columnDefinition = "text")
     String description;
 
@@ -127,8 +132,8 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                (transType.equals(TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(TransactionType.ADJ_OUT.getValue()))
                         ? transType
                         : transType.split("-")[0];
 
@@ -167,8 +172,8 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     public static InvHeader ofDocumentCancel(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                (transType.equals(TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(TransactionType.ADJ_OUT.getValue()))
                         ? transType
                         : transType.split("-")[0];
 
@@ -176,7 +181,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .id(SnowflakeId.getInstance().nextId())
                 .application(dto.getApplication())
                 .refCode(dto.getCode())
-                .refType("DOCUMENT-CANCEL")
+                .refType(RefType.DOCUMENT_CANCEL.getValue())
                 .siteId(dto.getSiteId())
                 .toSiteId(dto.getToSiteId())
                 .transCode(dto.getTransCode())
@@ -230,8 +235,8 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     public void update(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
-                (transType.equals(ApplicationConstants.TransactionType.ADJ_IN.getValue()) ||
-                        transType.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue()))
+                (transType.equals(TransactionType.ADJ_IN.getValue()) ||
+                        transType.equals(TransactionType.ADJ_OUT.getValue()))
                         ? transType
                         : transType.split("-")[0];
 

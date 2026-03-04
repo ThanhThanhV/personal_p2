@@ -405,4 +405,18 @@ public class ItemController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @PostMapping("/warehouse/list")
+    @Operation(summary = "Get all items with paging and status filter")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemWareHouse(
+            @RequestHeader("cid") Long companyId,
+            @RequestHeader("uid") String requester,
+            @RequestBody List<Long> warehouseIdIn) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.findByWarehouseIdIn(RequestContext.of(companyId, requester), warehouseIdIn));
+        } catch (Exception ex) {
+            return ResponseUtils.handlerException(ex);
+        }
+    }
 }

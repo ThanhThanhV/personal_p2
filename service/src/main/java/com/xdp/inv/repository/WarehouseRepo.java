@@ -324,4 +324,18 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     List<Warehouse> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
 
     List<Warehouse> findByCompanyId(Long companyId);
+
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND (w.siteId in :siteId)
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.name, w.createDate DESC
+            """)
+    Stream<Warehouse> findByCompanyIdAndSiteIdInAndStatus(
+            @Param("companyId") Long companyId,
+            @Param("siteId") List<Long> siteId,
+            @Param("status") Integer status
+    );
 }

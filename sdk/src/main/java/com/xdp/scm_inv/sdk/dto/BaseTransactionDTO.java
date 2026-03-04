@@ -33,6 +33,10 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     Long warehouseId;
 
+    Long locationId;
+
+    Long lotId;
+
     Long siteId;
 
     String unit;

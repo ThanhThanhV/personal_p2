@@ -101,6 +101,12 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     String state;
 
+    // Co the huy chung tu
+    boolean isCancelable;
+
+    // Da huy chung tu
+    Boolean canceled;
+
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;
 
@@ -114,17 +120,20 @@ public class InvHeaderDTO extends XDPBaseDTO {
         return transDate;
     }
 
-    public InvHeaderDTO(Long id, String code, String type, Long siteId, Long toSiteId,
-                        String transCode, String transType, Date transDate, String transaction, String period,
+    public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
+                        Long siteId, Long toSiteId, String transCode, String transType, Date transDate, String transaction, String period,
                         String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
                         Long processInstanceId, String state,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
-                        String updateBy, Long version, Integer status
+                        String updateBy, Long version, Integer status, boolean isCancelable
     ) {
         this.id = id;
         this.code = code;
         this.type = type;
+        this.refCode = refCode;
+        this.refType = refType;
+        this.application = application;
         this.siteId = siteId;
         this.toSiteId = toSiteId;
         this.transCode = transCode;
@@ -143,6 +152,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.processInstanceId = processInstanceId;
         this.state = state;
+        this.isCancelable = isCancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

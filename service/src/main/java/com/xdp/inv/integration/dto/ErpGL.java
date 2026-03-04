@@ -154,8 +154,8 @@ public class ErpGL extends GlTransHeaderDTO {
 
         }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(BigDecimal.valueOf(accountResponse.getAmount())).referenceItemId(accountResponse.getItemId()).segments(segments).
-                transactionAmount(BigDecimal.valueOf(accountResponse.getAmount())).build();
+                localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).
+                transactionAmount(accountResponse.getAmount()).build();
     }
 
     public static AccountDto getAccountDto(RequestContext requestContext, String code) {
