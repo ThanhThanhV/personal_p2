@@ -13,6 +13,7 @@ import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.sys.share.SysService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
@@ -37,6 +38,7 @@ public class InventoryReportService {
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
+    private final SysService sysService;
 
     private record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
     }
@@ -88,20 +90,39 @@ public class InventoryReportService {
     }
 
     private List<TransactionRequest> loadAllTransactions(Long companyId) {
-        List<TransactionRequest> list = Collections.synchronizedList(new ArrayList<>());
 
-        List<Runnable> tasks = Arrays.asList(
-                () -> invHeaderRepo.loadInbound(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadOutboundAlert(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadOtherOutbound(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadAdjustment(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadStockTakeAdjustment(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadTransfer(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadLotSplit(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadTransferMerge(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add)
-        );
+        List<TransactionRequest> list = new ArrayList<>();
 
-        tasks.parallelStream().forEach(Runnable::run);
+        // Load data 1 lần duy nhất
+        var inbound = invHeaderRepo.loadInbound(companyId);
+        var outboundAlert = invHeaderRepo.loadOutboundAlert(companyId);
+        var otherOutbound = invHeaderRepo.loadOtherOutbound(companyId);
+        var adjustment = invHeaderRepo.loadAdjustment(companyId);
+        var stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustment(companyId);
+        var transfer = invHeaderRepo.loadTransfer(companyId);
+        var lotSplit = invHeaderRepo.loadLotSplit(companyId);
+        var transferMerge = invHeaderRepo.loadTransferMerge(companyId);
+
+        // Debug size (không gọi lại DB)
+        System.out.println("size loadInbound: " + inbound.size());
+        System.out.println("size loadOutboundAlert: " + outboundAlert.size());
+        System.out.println("size loadOtherOutbound: " + otherOutbound.size());
+        System.out.println("size loadAdjustment: " + adjustment.size());
+        System.out.println("size loadStockTakeAdjustment: " + stockTakeAdjustment.size());
+        System.out.println("size loadTransfer: " + transfer.size());
+        System.out.println("size loadLotSplit: " + lotSplit.size());
+        System.out.println("size loadTransferMerge: " + transferMerge.size());
+
+        // Convert DTO tuần tự (an toàn cho JPA)
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
         return list;
     }
 
