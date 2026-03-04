@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -84,5 +85,42 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds
     );
+
+    @Query(value = """
+            SELECT
+                site_name AS "Tên nhà máy",
+                warehouse_name AS "Tên kho",
+                item_code AS "Mã HHVT",
+                item_name AS "Tên HHVT",
+                average_cost AS "Giá trung bình",
+                create_date AS "Ngày tạo",
+                code AS "Mã giao dịch"
+            FROM (
+                SELECT
+                    s."name" AS site_name,
+                    w."name" AS warehouse_name,
+                    i.code AS item_code,
+                    i."name" AS item_name,
+                    ish.average_cost,
+                    ish.create_date,
+                    ih.code
+                FROM scm_inv_service.item_site_history ish
+                INNER JOIN scm_inv_service.item_warehouse iw
+                    ON iw.item_id = ish.item_id AND iw.company_id = :companyId
+                INNER JOIN scm_inv_service.warehouse w
+                    ON iw.warehouse_id = w.id AND w.company_id = :companyId
+                INNER JOIN scm_inv_service.site s
+                    ON iw.site_id = s.id AND s.company_id = :companyId
+                INNER JOIN scm_inv_service.item i
+                    ON i.id = ish.item_id AND i.company_id = :companyId
+                INNER JOIN scm_inv_service.inv_header ih
+                    ON ih.id = ish.inv_header_id AND ih.company_id = :companyId
+                INNER JOIN md_service.unit u
+                    ON u.code = ish.unit AND u.company_id = :companyId
+                WHERE ish.company_id = :companyId
+                ORDER BY s."name", w."name", i."name", ish.create_date
+            ) AS virtual_table
+            """, nativeQuery = true)
+    List<Object[]> getItemSiteHistory(@Param("companyId") Long companyId);
 
 }
