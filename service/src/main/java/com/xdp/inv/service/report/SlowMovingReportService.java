@@ -79,7 +79,8 @@ public class SlowMovingReportService {
         Map<String, String> unitNameMap = getUnitNameMap(companyId);
         Map<Long, String> siteNameMap = getSiteNameMap(companyId);
         Map<Long, String> lotCodeMap = getLotCodeMap(companyId);
-        Map<Long, BigDecimal> lotAvailableMap = getLotAvailableMap(companyId); // Thêm map available
+        Map<Long, BigDecimal> lotAvailableMap = getLotAvailableMap(companyId);
+        Map<Long, BigDecimal> lotTotalAmountMap = getLotTotalAmountMap(companyId); // Thêm map total_amount
 
         // 4. Map thông tin người tạo
         Map<String, String> userFullNameMap = getUserFullNameMap(companyId, allTransactions, uid);
@@ -88,7 +89,7 @@ public class SlowMovingReportService {
         List<SlowMovingRowRequest> detailRows = new ArrayList<>();
         for (SlowMovingRequest txn : allTransactions) {
             SlowMovingRowRequest row = buildReportRow(txn, locationMap, itemMap, unitNameMap,
-                    siteNameMap, lotCodeMap, lotAvailableMap, userFullNameMap);
+                    siteNameMap, lotCodeMap, lotAvailableMap, lotTotalAmountMap, userFullNameMap);
             if (row != null) {
                 detailRows.add(row);
             }
@@ -176,6 +177,16 @@ public class SlowMovingReportService {
                 ));
     }
 
+    private Map<Long, BigDecimal> getLotTotalAmountMap(Long companyId) {
+        List<LotMaster> lots = lotMasterRepo.findByCompanyId(companyId);
+        return lots.stream()
+                .filter(lot -> lot.getTotalAmount() != null)
+                .collect(Collectors.toMap(
+                        LotMaster::getId,
+                        LotMaster::getTotalAmount   // trực tiếp, vì getTotalAmount() đã là BigDecimal
+                ));
+    }
+
     private Map<String, String> getUserFullNameMap(Long companyId, List<SlowMovingRequest> transactions, String currentUid) {
         Set<String> userIds = transactions.stream()
                 .map(SlowMovingRequest::getCreateBy)
@@ -216,6 +227,7 @@ public class SlowMovingReportService {
                                                 Map<Long, String> siteNameMap,
                                                 Map<Long, String> lotCodeMap,
                                                 Map<Long, BigDecimal> lotAvailableMap,
+                                                Map<Long, BigDecimal> lotTotalAmountMap,
                                                 Map<String, String> userFullNameMap) {
 
         String siteName = siteNameMap.get(txn.getSiteId());
@@ -274,11 +286,14 @@ public class SlowMovingReportService {
         row.setDescription(txn.getDescription() != null ? txn.getDescription() : " ");
         row.setQuantity(txn.getQuantity());
         row.setUnitCost(txn.getUnitCost());
-        row.setAmount(txn.getAmount());
 
         // Lấy số lượng tồn kho hiện tại của lô
         BigDecimal available = lotAvailableMap.get(txn.getLotId());
         row.setAvailable(available != null ? available : BigDecimal.ZERO);
+
+        // Lấy tổng giá trị tồn kho (total_amount) từ lot_master
+        BigDecimal totalAmount = lotTotalAmountMap.get(txn.getLotId());
+        row.setAmount(totalAmount != null ? totalAmount : BigDecimal.ZERO);
 
         // Tính thời gian tồn kho (ngày)
         if (txn.getTransDate() != null) {
@@ -310,9 +325,9 @@ public class SlowMovingReportService {
         response.setDescription(row.getDescription());
         response.setQuantity(row.getQuantity());
         response.setUnitCost(row.getUnitCost());
-        response.setAmount(row.getAmount());
+        response.setAmount(row.getAmount());          // total_amount từ lot_master
         response.setStorageDays(row.getStorageDays());
-        response.setAvailable(row.getAvailable());   // Thêm available
+        response.setAvailable(row.getAvailable());
         return response;
     }
 
