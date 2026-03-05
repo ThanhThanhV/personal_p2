@@ -184,9 +184,14 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
     /**
      * Tìm tất cả LotAction theo invHeaderId và invTransactionId với trạng thái RESERVED
      */
-    @Query("SELECT sum(la.quantity) FROM LotTransaction la WHERE " +
-            "la.companyId = :companyId AND la.invTransactionId = :invTransactionId AND la.status = 5")
-    Double getPickByTransaction(@Param("companyId") Long companyId,
+    @Query("""
+            SELECT COALESCE(SUM(la.quantity), 0)
+            FROM LotTransaction la
+            WHERE la.companyId = :cid
+            AND la.invTransactionId = :invTransactionId
+            AND la.status = 5
+            """)
+    Double getPickByTransaction(@Param("cid") Long cid,
                                 @Param("invTransactionId") Long invTransactionId);
 
     @Query("""
