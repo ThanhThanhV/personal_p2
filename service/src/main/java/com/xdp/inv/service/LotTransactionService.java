@@ -340,7 +340,9 @@ public class LotTransactionService {
                 .map(LotMaster::getLocationId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        locationIds.add(locationId);
+        if (ObjectUtils.isNotEmpty(locationId)) {
+            locationIds.add(locationId);
+        }
 
         Set<Long> warehouseIds = Set.of(warehouseId, toWarehouseId);
 
