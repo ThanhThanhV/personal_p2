@@ -213,7 +213,11 @@ public class WarehouseInventoryService {
 
         List<UnitInfo> unitInfos = unitSharedService.getAllUnitInfoByCompany(companyId, null, 1);
         Map<String, String> units = unitInfos.stream()
-                .collect(Collectors.toMap(UnitInfo::getCode, UnitInfo::getName));
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        UnitInfo::getName,
+                        (existing, replacement) -> existing // giữ cái cũ
+                ));
 
         // Lấy danh mục nhóm hàng và loại hàng
         Set<Long> categoryIds = new HashSet<>();
