@@ -1,9 +1,6 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.FullDataRequest;
-import com.xdp.inv.dto.request.OpeningBalanceRequest;
-import com.xdp.inv.dto.request.PeriodTransactionRequest;
-import com.xdp.inv.dto.request.TransactionRequest;
+import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.InventoryReportResponse;
 import com.xdp.inv.dto.search.InventoryReportFilter;
 import com.xdp.inv.model.Category;
@@ -13,7 +10,6 @@ import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
-import com.xdp.sys.share.SysService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.Cacheable;
@@ -38,12 +34,11 @@ public class InventoryReportService {
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
-    private final SysService sysService;
 
-    private record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
+    record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
     }
 
-    private record PeriodKey(Long itemId, Long siteId, Long warehouseId, String day) {
+    record PeriodKey(Long itemId, Long siteId, Long warehouseId, String day) {
     }
 
     public List<InventoryReportResponse> report(Long companyId, InventoryReportFilter search) {
@@ -89,7 +84,7 @@ public class InventoryReportService {
         return result;
     }
 
-    private List<TransactionRequest> loadAllTransactions(Long companyId) {
+    public List<TransactionRequest> loadAllTransactions(Long companyId) {
 
         List<TransactionRequest> list = new ArrayList<>();
 
@@ -151,7 +146,11 @@ public class InventoryReportService {
             unitMap = unitSharedService
                     .getAllUnitInfoByCompany(companyId, "all", 1)
                     .stream()
-                    .collect(Collectors.toMap(UnitInfo::getCode, Function.identity()));
+                    .collect(Collectors.toMap(
+                            UnitInfo::getCode,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
         } catch (Exception e) {
             log.error("Cannot load unit info for company {}", companyId, e);
             unitMap = Collections.emptyMap();
@@ -185,7 +184,7 @@ public class InventoryReportService {
         return map;
     }
 
-    private Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
+    public Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
         Map<ItemSiteWarehouseKey, OpeningBalanceRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
             var key = new ItemSiteWarehouseKey(t.getItemId(), t.getSiteId(), t.getWarehouseId());
@@ -247,7 +246,7 @@ public class InventoryReportService {
         }
     }
 
-    private Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(List<TransactionRequest> transactions) {
+    public Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(List<TransactionRequest> transactions) {
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
         Map<PeriodKey, PeriodTransactionRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
@@ -450,15 +449,5 @@ public class InventoryReportService {
             map.put(key, dto);
         }
         dto.setItemTypeTotalValue(dto.getItemTypeTotalValue().add(giaTri));
-    }
-
-    @lombok.AllArgsConstructor
-    @lombok.Getter
-    private static class ItemInfo {
-        private final String code;
-        private final String name;
-        private final String unitName;
-        private final String goodsGroupName;
-        private final String goodsTypeName;
     }
 }

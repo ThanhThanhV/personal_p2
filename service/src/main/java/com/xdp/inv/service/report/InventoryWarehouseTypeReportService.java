@@ -79,7 +79,11 @@ public class InventoryWarehouseTypeReportService {
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(companyId, "all", 1)
                 .stream()
-                .collect(Collectors.toMap(UnitInfo::getCode, Function.identity()));
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ));
         Map<Long, Site> siteMap = siteRepository.findByCompanyId(companyId).stream()
                 .collect(Collectors.toMap(Site::getId, Function.identity()));
 

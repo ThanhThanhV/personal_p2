@@ -22,6 +22,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -150,8 +151,14 @@ public class InventoryLedgerService {
                 .stream()
                 .collect(Collectors.toMap(AccountDto::getCode, x -> x, (a, b) -> a));
 
-        Map<String, UnitInfo> unitMap = unitSharedService.getAllUnitInfoByCompany(cid, "all", 1)
-                .stream().collect(Collectors.toMap(UnitInfo::getCode, x -> x));
+        Map<String, UnitInfo> unitMap = unitSharedService
+                .getAllUnitInfoByCompany(cid, "all", 1)
+                .stream()
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ));
 
         for (InventoryByAccountResponse r : list) {
             Item item = itemMap.get(r.getItemId());
