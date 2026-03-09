@@ -154,7 +154,11 @@ public class SlowMovingReportService {
         return unitSharedService
                 .getAllUnitInfoByCompany(companyId, "all", 1)
                 .stream()
-                .collect(Collectors.toMap(UnitInfo::getCode, UnitInfo::getName));
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        UnitInfo::getName,
+                        (existing, replacement) -> existing // giữ cái cũ
+                ));
     }
 
     private Map<Long, String> getSiteNameMap(Long companyId) {
