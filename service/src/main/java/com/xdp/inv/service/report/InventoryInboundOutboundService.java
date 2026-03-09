@@ -21,6 +21,7 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @Service
@@ -110,9 +111,13 @@ public class InventoryInboundOutboundService {
 
         Set<String> unitCodes = itemMap.values().stream().map(Item::getUnit).collect(Collectors.toSet());
         Map<String, UnitInfo> unitMap = unitSharedService
-                .getAllUnitInfoByCompany(cid,"all",1)
+                .getAllUnitInfoByCompany(cid, "all", 1)
                 .stream()
-                .collect(Collectors.toMap(UnitInfo::getCode, u -> u));
+                .collect(Collectors.toMap(
+                        UnitInfo::getCode,
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ));
 
         for(InventoryInboundOutboundRequest t : list){
 

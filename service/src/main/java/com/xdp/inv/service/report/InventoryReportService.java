@@ -146,7 +146,11 @@ public class InventoryReportService {
             unitMap = unitSharedService
                     .getAllUnitInfoByCompany(companyId, "all", 1)
                     .stream()
-                    .collect(Collectors.toMap(UnitInfo::getCode, Function.identity()));
+                    .collect(Collectors.toMap(
+                            UnitInfo::getCode,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
         } catch (Exception e) {
             log.error("Cannot load unit info for company {}", companyId, e);
             unitMap = Collections.emptyMap();
