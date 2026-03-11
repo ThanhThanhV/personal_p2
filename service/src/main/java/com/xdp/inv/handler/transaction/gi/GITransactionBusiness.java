@@ -1,11 +1,10 @@
 package com.xdp.inv.handler.transaction.gi;
 
+import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.inv.dto.response.RefTransactionResponse;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -39,13 +38,13 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             Long oldItemId,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        if (ignoreUpdate) {
+        /*if (ignoreUpdate) {
             return;
         }
         itemWarehouseService().updateWarehouseQuantity(
                 context, showError, infoMessages, refResponse.getItemWarehouseDTOMap(),
                 outputDTO, baseQuantity, oldQuantity
-        );
+        );*/
     }
 
     @Override
@@ -54,8 +53,8 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             Set<Long> deleteIds, RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        if (ObjectUtils.isEmpty(deleteIds)) return;
-        itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
+        // if (ObjectUtils.isEmpty(deleteIds)) return;
+        // itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
     }
 
 }

@@ -7,6 +7,7 @@ import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_so.sdk.api.SharedDoTransactionAPI;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
@@ -33,7 +34,7 @@ public class GISOTransactionHandler extends BaseGITransactionHandler {
 
     @Override
     public List<String> getTypes() {
-        return List.of("GI-SO");
+        return List.of(ApplicationConstants.TransactionType.GI_SO.getValue());
     }
 
     @Override

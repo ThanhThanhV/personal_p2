@@ -5,7 +5,6 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.inv.service.ItemExchangeService;
-import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
@@ -127,7 +126,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         if (!transaction.isNew() && !ignoreUpdateLot) {
             refResponse.getDeleteTransactionIds().add(transaction.getId());
             // Thuc hien tru vao kho
-            ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
+            // ItemWarehouseService.adjustItemWarehouseDTO(refResponse.getItemWarehouseDTOMap(), refResponse.getLotAvailableKeyByMap());
         }
 
         if (!ignoreUpdateLot) {
