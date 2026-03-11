@@ -29,7 +29,7 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
               AND (iwhr.status = 1)
             """)
     Stream<ItemWarehouseReservationDTO> getItemWarehouseReservationDTOsBy(
-            @Param("companyId") Long cid,
+            @Param("cid") Long cid,
             @Param("siteIds") Set<Long> siteIds,
             @Param("warehouseIds") Set<Long> warehouseIds,
             @Param("itemIds") Set<Long> itemIds,
