@@ -300,6 +300,9 @@ public class LotService {
         LotMaster lotTarget = getOrCreateTargetLotForTransfer(context, request.getTarget(), processLotSource);
         codes.add(lotTarget.getItemCode());
 
+        // Du lieu Lot can chuyen
+        Map<Long, Double> transferQuantityByMap = new HashMap<>();
+
         // Tao giao dich dieu chuyen
         processLotSource.forEach(lotSource -> {
             TransferItem transferItem = sourceMapping.get(lotSource.getId());
@@ -308,6 +311,7 @@ public class LotService {
             if (lotSource.getAvailable() < transferQuantity) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity_transfer);
             }
+
             Double newUnitCost = calculateTransferUnitCost(processLotSource, sourceMapping, request.getPriceMethod());
             if (newUnitCost == null) {
                 newUnitCost = lotSource.getUnitCost();
@@ -319,6 +323,7 @@ public class LotService {
             InvHeader invHeader = headerByMap.get(lotSource.getInvHeaderId());
             lotHistories.addAll(lotSource.transferTo(context, transferQuantity, newUnitCost, lotTarget, invHeader));
             codes.add(lotSource.getItemCode());
+            transferQuantityByMap.merge(lotTarget.getId(), transferQuantity, Double::sum);
         });
         if (codes.size() > 1) {
             throw new BusinessException(ValidationCode.lot_merge_incompatible);
@@ -345,7 +350,13 @@ public class LotService {
             if (ObjectUtils.isEmpty(invHeader)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_not_found);
             }
-            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc);
+
+            Double quantityTransfer = transferQuantityByMap.get(lotTarget.getId());
+            if (ObjectUtils.isEmpty(quantityTransfer)) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity_transfer);
+            }
+
+            LotHistory history = LotHistory.buildHistory(context, lotTarget, invHeader, lotActionInc, quantityTransfer);
             history.setSourceHisIds(sourceHisIds);
             lotHistories.add(history);
         }
