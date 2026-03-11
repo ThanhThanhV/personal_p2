@@ -15,6 +15,8 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
 
+    Stream<ItemSite> findByCompanyIdAndItemIdInAndSiteIdIn(Long cid, Set<Long> itemIds, Set<Long> siteIds);
+
     @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId AND itemSite.itemId = :itemId")
     Optional<ItemSite> findByCompanyIdAndSiteIdAndItemId(@Param("companyId") Long companyId,
                                                          @Param("siteId") Long siteId,

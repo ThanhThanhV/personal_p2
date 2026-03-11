@@ -1,7 +1,10 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -68,5 +71,43 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
     // HOLD / CONFIRMED / RELEASED
     @Column(nullable = false, length = 20)
     String state;
+
+    public static ItemWarehouseReservation of(
+            RequestContext context,
+            Long itemWarehouseId,
+            InvTransaction invTransaction,
+            Double quantity,
+            String transType,
+            String state
+    ) {
+        return ItemWarehouseReservation.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .itemWarehouseId(itemWarehouseId)
+                .itemId(invTransaction.getItemId())
+                .warehouseId(invTransaction.getWarehouseId())
+                .siteId(invTransaction.getSiteId())
+                .locationId(invTransaction.getLocationId())
+                .locationType(invTransaction.getLocationType())
+                .sourceType(transType)
+                .sourceHeaderId(invTransaction.getId())
+                .sourceTransId(invTransaction.getId())
+                .quantity(quantity)
+                .state(state)
+                .build();
+    }
+
+    public static ItemWarehouseReservation ofGI(
+            RequestContext context,
+            Long itemWarehouseId,
+            InvTransaction invTransaction,
+            Double quantity
+    ) {
+        return of(
+                context, itemWarehouseId, invTransaction, quantity,
+                ApplicationConstants.TransactionType.GI.getValue(),
+                ApplicationConstants.ReservationStatus.HOLD.name()
+        );
+    }
 
 }

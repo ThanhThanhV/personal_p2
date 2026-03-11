@@ -18,6 +18,10 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
+    Stream<ItemWarehouse> findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+            Long companyId, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds
+    );
+
     @Query(
             value = """
                     SELECT 
