@@ -713,6 +713,17 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum ReservationSourceType {
+        SO,
+        GI,
+    }
+
+    public enum ReservationStatus {
+        HOLD, // Dang giu
+        RELEASED, // Da huy giu
+        CONFIRMED // Da xac nhan giu
+    }
+
     @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
