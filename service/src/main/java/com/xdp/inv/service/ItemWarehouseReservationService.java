@@ -180,7 +180,7 @@ public class ItemWarehouseReservationService {
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
-                .loadItemWarehouseMap(cid, itemIds, warehouseIds, siteIds);
+                .getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
@@ -232,7 +232,7 @@ public class ItemWarehouseReservationService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemWarehouseReservation> soReservationMap = loadReservationMap(context, refTransactionIds);
+        Map<Long, ItemWarehouseReservation> soReservationMap = getReservationByMap(context, refTransactionIds);
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
@@ -265,50 +265,32 @@ public class ItemWarehouseReservationService {
 
     @Transactional
     public void cancelReservation(RequestContext context, Long headerId) {
-        Long cid = context.getCompanyId();
-
-        List<ItemWarehouseReservation> reservations;
-        try (Stream<ItemWarehouseReservation> s =
-                     reservationRepo.findByCompanyIdAndHeaderIdAndState(
-                             cid,
-                             headerId,
-                             ApplicationConstants.ReservationStatus.HOLD.name()
-                     )) {
-            reservations = s.toList();
-        }
-
+        List<ItemWarehouseReservation> reservations = getReservations(context, headerId);
         if (reservations.isEmpty()) return;
 
         Set<Long> warehouseIds = reservations.stream()
                 .map(ItemWarehouseReservation::getItemWarehouseId)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemWarehouse> itemWarehouseMap;
-        try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(cid, warehouseIds)) {
-            itemWarehouseMap = s.collect(Collectors.toMap(
-                    ItemWarehouse::getId,
-                    Function.identity()
-            ));
-        }
+        Map<Long, ItemWarehouse> itemWarehouseMap = itemWarehouseService.getItemWarehouseByMap(context, warehouseIds);
 
-        for (ItemWarehouseReservation r : reservations) {
-            ItemWarehouse itemWarehouse = itemWarehouseMap.get(r.getItemWarehouseId());
+        for (ItemWarehouseReservation reservation : reservations) {
+            ItemWarehouse itemWarehouse = itemWarehouseMap.get(reservation.getItemWarehouseId());
 
             if (ObjectUtils.isEmpty(itemWarehouse)) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
             }
 
-            double qty = nvl(r.getReservedQuantity());
+            double qty = nvl(reservation.getReservedQuantity());
 
             // Cap nhap hoan lai so luong ton kho
             updateWarehouseReservation(
                     itemWarehouse,
-                    ApplicationConstants.ReservationType.fromValue(r.getType()),
+                    ApplicationConstants.ReservationType.fromValue(reservation.getType()),
                     -qty
             );
 
-            r.setState(ApplicationConstants.ReservationStatus.CANCELLED.name());
-            r.setModifiedDate(new Date());
+            reservation.updateStateCanceled(context);
         }
 
         reservationRepo.saveAll(reservations);
@@ -329,7 +311,11 @@ public class ItemWarehouseReservationService {
 
         ItemSite site = data.itemSiteMap().get(key);
 
-        double cost = site == null ? 0d : nvl(site.getAverageCost());
+        if (ObjectUtils.isEmpty(site)) {
+            return;
+        }
+
+        double cost = nvl(site.getAverageCost());
 
         List<LotTransaction> lotTransactions = data.lotTransactionGroupMap().get(tran.getId());
 
@@ -339,9 +325,9 @@ public class ItemWarehouseReservationService {
 
         for (LotTransaction lot : lotTransactions) {
             double qty = nvl(lot.getQuantity());
+            if (ObjectUtils.isEmpty(qty) || qty == 0) continue;
 
             lot.setUnitCost(cost);
-            lot.setUnitCostAtTime(cost);
 
             total += cost * qty;
         }
@@ -402,7 +388,7 @@ public class ItemWarehouseReservationService {
         return itemExchangeService.convertQuantity(context, itemId, unit, unitBase, qty);
     }
 
-    private Map<Long, ItemWarehouseReservation> loadReservationMap(
+    private Map<Long, ItemWarehouseReservation> getReservationByMap(
             RequestContext context,
             Set<Long> transactionIds
     ) {
@@ -422,6 +408,17 @@ public class ItemWarehouseReservationService {
                     ItemWarehouseReservation::getTransactionId,
                     Function.identity()
             ));
+        }
+    }
+
+    public List<ItemWarehouseReservation> getReservations(RequestContext context, Long headerId) {
+        try (Stream<ItemWarehouseReservation> s =
+                     reservationRepo.findByCompanyIdAndHeaderIdAndState(
+                             context.getCompanyId(),
+                             headerId,
+                             ApplicationConstants.ReservationStatus.HOLD.name()
+                     )) {
+            return s.toList();
         }
     }
 

@@ -88,7 +88,7 @@ public class ItemWarehouseService {
         return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
     }
 
-    public Map<String, ItemWarehouse> loadItemWarehouseMap(
+    public Map<String, ItemWarehouse> getItemWarehouseByMap(
             Long cid,
             Set<Long> itemIds,
             Set<Long> warehouseIds,
@@ -214,7 +214,7 @@ public class ItemWarehouseService {
         return infoExchangeDTOs;
     }
 
-    @Transactional(readOnly = true)
+   /* @Transactional(readOnly = true)
     public void deleteWarehouseQuantity(RequestContext context,
                                         Set<Long> deleteIds,
                                         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap
@@ -249,7 +249,7 @@ public class ItemWarehouseService {
 
         // Thuc hien tru vao kho
         adjustItemWarehouseDTO(itemWarehouseDTOByMap, restoreQuantityByMap);
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public List<ItemWarehouse> restoreItemWarehouse(RequestContext context, List<LotTransaction> lotTransactions) {
@@ -337,7 +337,7 @@ public class ItemWarehouseService {
         });
     }
 
-    public void updateWarehouseQuantity(
+    /*public void updateWarehouseQuantity(
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
@@ -382,7 +382,7 @@ public class ItemWarehouseService {
         itemWarehouseDTO.setUpdateBy(context.getRequester());
         itemWarehouseDTO.setModifiedDate(context.getRequestTime());
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
-    }
+    }*/
 
     public void updateWarehouseQuantity(
             RequestContext context,
@@ -426,6 +426,15 @@ public class ItemWarehouseService {
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
                              context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
             return stream.toList();
+        }
+    }
+
+    public Map<Long, ItemWarehouse> getItemWarehouseByMap(RequestContext context, Set<Long> ids) {
+        try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)) {
+            return s.collect(Collectors.toMap(
+                    ItemWarehouse::getId,
+                    Function.identity()
+            ));
         }
     }
 

@@ -11,6 +11,8 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.util.Date;
+
 @Entity
 @Setter
 @Getter
@@ -188,6 +190,12 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
         );
         r.setRefId(refReservation.getId());
         return r;
+    }
+
+    public void updateStateCanceled(RequestContext context) {
+        this.setState(ApplicationConstants.ReservationStatus.CANCELLED.name());
+        this.setModifiedDate(new Date());
+        this.setUpdateBy(context.getRequester());
     }
 
 }

@@ -80,8 +80,10 @@ public class ItemSiteService {
             Set<Long> siteIds,
             boolean isCompany
     ) {
+        siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
+
         try (Stream<ItemSite> s =
-                     itemSiteRepo.findByCompanyIdAndItemIdInAndSiteIdIn(cid, itemIds, siteIds)) {
+                     itemSiteRepo.getItemSitesBy(cid, siteIds, itemIds)) {
 
             return s.collect(Collectors.toMap(
                     i -> buildKey(isCompany, i.getItemId(), i.getSiteId()),
