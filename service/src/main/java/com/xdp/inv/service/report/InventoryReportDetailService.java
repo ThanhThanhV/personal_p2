@@ -172,10 +172,10 @@ public class InventoryReportDetailService {
             addToReportDetail(reportMap, fd, "1 - Tồn đầu kỳ", "A - Số lượng", fd.getSlTonDau());
             addToReportDetail(reportMap, fd, "1 - Tồn đầu kỳ", "B - Giá trị", fd.getGtTonDau());
 
-            addToReportDetail(reportMap, fd, "2 - Nhập hàng", "A - Số lượng", fd.getSlNhapTk());
-            addToReportDetail(reportMap, fd, "2 - Nhập hàng", "B - Giá trị", fd.getGtNhapTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất hàng", "A - Số lượng", fd.getSlXuatTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất hàng", "B - Giá trị", fd.getGtXuatTk());
+            addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "A - Số lượng", fd.getSlNhapTk());
+            addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "B - Giá trị", fd.getGtNhapTk());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "A - Số lượng", fd.getSlXuatTk());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "B - Giá trị", fd.getGtXuatTk());
 
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "A - Số lượng", fd.getSlDcTangTk());
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "B - Giá trị", fd.getGtDcTangTk());
