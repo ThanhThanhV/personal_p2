@@ -79,6 +79,10 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
     @Builder.Default
     Double executedQuantity = 0d;
 
+    // So luong con lai
+    @Column(name = "remaining_quantity", nullable = false)
+    Double remainingQuantity;
+
     // HOLD / CONFIRMED / RELEASED
     @Column(nullable = false, length = 20)
     String state;
@@ -111,6 +115,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 .transactionId(transactionId)
                 .reservedQuantity(quantity)
                 .executedQuantity(0d)
+                .remainingQuantity(quantity)
                 .state(state)
                 .build();
     }

@@ -227,50 +227,37 @@ public class ItemWarehouseReservationService {
     ) {
         if (ObjectUtils.isEmpty(DTOs)) return;
 
-        Long cid = context.getCompanyId();
-
-        Set<Long> refTransactionIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-
-        for (BaseTransactionDTO doDTO : DTOs) {
-            if (ObjectUtils.isNotEmpty(doDTO.getRefId())) {
-                refTransactionIds.add(doDTO.getRefId());
-            }
-            if (ObjectUtils.isNotEmpty(doDTO.getItemId())) {
-                itemIds.add(doDTO.getItemId());
-            }
-        }
+        Set<Long> refTransactionIds = DTOs.stream()
+                .map(BaseTransactionDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
 
         Map<Long, ItemWarehouseReservation> soReservationMap = loadReservationMap(context, refTransactionIds);
-
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
-
-        Map<Long, Double> reservedSoMap = sumReservedByRef(context, refTransactionIds);
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
         for (BaseTransactionDTO dto : DTOs) {
-            ItemWarehouseReservation soReservation = soReservationMap.get(dto.getRefId());
+            ItemWarehouseReservation so = soReservationMap.get(dto.getRefId());
 
-            if (ObjectUtils.isEmpty(soReservation)) {
+            if (ObjectUtils.isEmpty(so)) {
                 throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_found);
             }
 
-            ItemDTO itemDTO = itemDTOMap.get(dto.getItemId());
+            double qty = Optional.ofNullable(dto.getQuantity()).orElse(0d);
 
-            double qty = convertToBase(context, dto.getQuantity(), dto.getUnit(), dto.getItemId(), itemDTO);
-
-            double alreadyReserved = reservedSoMap.getOrDefault(dto.getRefId(), 0d);
-
-            double executed = nvl(soReservation.getExecutedQuantity());
-
-            double remaining = soReservation.getReservedQuantity() - alreadyReserved - executed;
+            double remaining = Optional.ofNullable(so.getRemainingQuantity()).orElse(0d);
 
             if (qty > remaining) {
                 throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_enough);
             }
 
-            reservations.add(ItemWarehouseReservation.ofDO(context, soReservation, dto, qty));
+            // consume reservation
+            so.setRemainingQuantity(remaining - qty);
+            so.setExecutedQuantity(
+                    Optional.ofNullable(so.getExecutedQuantity()).orElse(0d) + qty
+            );
+
+            reservations.add(ItemWarehouseReservation.ofDO(context, so, dto, qty));
         }
 
         reservationRepo.saveAll(reservations);

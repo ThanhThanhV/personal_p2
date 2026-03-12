@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import jakarta.persistence.Column;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -53,13 +54,17 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
     @Builder.Default
     Double executedQuantity = 0d;
 
+    // So luong con lai
+    Double remainingQuantity;
+
     // HOLD / CONFIRMED / RELEASED / CANCELLED
     String state;
 
     public ItemWarehouseReservationDTO(Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId,
                                        Long locationId, String locationType, Long itemId,
                                        String type, Long headerId, Long transactionId,
-                                       Double reservedQuantity, Double executedQuantity, String state,
+                                       Double reservedQuantity, Double executedQuantity,
+                                       Double remainingQuantity, String state,
                                        Long companyId, Date createDate, String createBy, Date modifiedDate,
                                        String updateBy, Long version, Integer status) {
         this.id = id;
@@ -75,6 +80,7 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
         this.transactionId = transactionId;
         this.reservedQuantity = reservedQuantity;
         this.executedQuantity = executedQuantity;
+        this.remainingQuantity = remainingQuantity;
         this.state = state;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
@@ -86,7 +92,8 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
                                        Long locationId, String locationCode, String locationType, String locationName,
                                        Long itemId, String itemCode, String itemName,
                                        String type, Long headerId, Long transactionId,
-                                       Double reservedQuantity, Double executedQuantity, String state,
+                                       Double reservedQuantity, Double executedQuantity,
+                                       Double remainingQuantity, String state,
                                        Long companyId, Date createDate, String createBy, Date modifiedDate,
                                        String updateBy, Long version, Integer status) {
         this.id = id;
@@ -110,6 +117,7 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
         this.transactionId = transactionId;
         this.reservedQuantity = reservedQuantity;
         this.executedQuantity = executedQuantity;
+        this.remainingQuantity = remainingQuantity;
         this.state = state;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

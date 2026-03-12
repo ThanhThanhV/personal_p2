@@ -459,7 +459,7 @@ public class InvHeaderService {
 
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
-            getItemWarehouseReservationService().processGiReservation(context, invHeader);
+            getItemWarehouseReservationService().processGI(context, invHeader);
         }
 
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));

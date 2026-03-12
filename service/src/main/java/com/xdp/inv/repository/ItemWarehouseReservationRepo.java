@@ -42,7 +42,7 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
                 iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
                 iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
                 iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
-                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.state,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )
