@@ -88,6 +88,29 @@ public class ItemWarehouseService {
         return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
     }
 
+    public Map<String, ItemWarehouse> loadItemWarehouseMap(
+            Long cid,
+            Set<Long> itemIds,
+            Set<Long> warehouseIds,
+            Set<Long> siteIds
+    ) {
+        try (Stream<ItemWarehouse> s =
+                     itemWarehouseRepo.findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+                             cid, itemIds, warehouseIds, siteIds)) {
+
+            return s.collect(Collectors.toMap(
+                    w -> buildItemWarehouseKey(
+                            w.getItemId(),
+                            w.getWarehouseId(),
+                            w.getLocationId(),
+                            w.getSiteId()
+                    ),
+                    Function.identity(),
+                    (a, b) -> a
+            ));
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<InfoExchangeDTO> getInfoExchangeDTO(
             RequestContext context,
@@ -471,6 +494,15 @@ public class ItemWarehouseService {
                         Function.identity(),
                         (oldVal, newVal) -> oldVal
                 ));
+    }
+
+    public String buildItemWarehouseKey(
+            Long itemId,
+            Long warehouseId,
+            Long locationId,
+            Long siteId
+    ) {
+        return StringUtils.buildKey(itemId, warehouseId, locationId, siteId);
     }
 
     public String buildItemWarehouseKey(InvTransactionDTO dto) {

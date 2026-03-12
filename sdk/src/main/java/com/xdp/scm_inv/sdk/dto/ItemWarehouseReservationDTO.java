@@ -15,6 +15,8 @@ import java.util.Date;
 // Hang hoa trong kho giu cho
 public class ItemWarehouseReservationDTO extends XDPBaseDTO {
 
+    Long refId;
+
     Long itemWarehouseId;
 
     Long siteId;
@@ -35,52 +37,60 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
     String itemName;
 
     // SO / GI / TRANSFER ...
-    String sourceType;
+    String type;
 
     // ID cua header (SO header, GI header...)
-    Long sourceHeaderId;
+    Long headerId;
 
     // DI cua line (SO line, GI line...)
-    Long sourceTransId;
+    Long transactionId;
 
-    // So luong giu cho
-    Double quantity;
+    // So luong giu ban dau
+    @Builder.Default
+    Double reservedQuantity = 0d;
 
-    // HOLD / CONFIRMED / RELEASED
+    // So luong da su dung
+    @Builder.Default
+    Double executedQuantity = 0d;
+
+    // HOLD / CONFIRMED / RELEASED / CANCELLED
     String state;
 
-    public ItemWarehouseReservationDTO(Long id, Long itemWarehouseId, Long siteId, Long warehouseId,
-                                       Long locationId, String locationType,
-                                       Long itemId, String sourceType, Long sourceHeaderId, Long sourceTransId,
-                                       Double quantity, String state,
+    public ItemWarehouseReservationDTO(Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId,
+                                       Long locationId, String locationType, Long itemId,
+                                       String type, Long headerId, Long transactionId,
+                                       Double reservedQuantity, Double executedQuantity, String state,
                                        Long companyId, Date createDate, String createBy, Date modifiedDate,
                                        String updateBy, Long version, Integer status) {
         this.id = id;
+        this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
         this.locationId = locationId;
         this.locationType = locationType;
         this.itemId = itemId;
-        this.sourceType = sourceType;
-        this.sourceHeaderId = sourceHeaderId;
-        this.sourceTransId = sourceTransId;
-        this.quantity = quantity;
+        this.type = type;
+        this.headerId = headerId;
+        this.transactionId = transactionId;
+        this.reservedQuantity = reservedQuantity;
+        this.executedQuantity = executedQuantity;
         this.state = state;
-        // Thong tin Audit
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public ItemWarehouseReservationDTO(Long id, Long itemWarehouseId,
+    public ItemWarehouseReservationDTO(Long id, Long refId, Long itemWarehouseId,
                                        Long siteId, String siteCode, String siteName,
                                        Long warehouseId, String warehouseCode, String warehouseName,
                                        Long locationId, String locationCode, String locationType, String locationName,
                                        Long itemId, String itemCode, String itemName,
-                                       String sourceType, Long sourceHeaderId, Long sourceTransId,
-                                       Double quantity, String state,
+                                       String type, Long headerId, Long transactionId,
+                                       Double reservedQuantity, Double executedQuantity, String state,
                                        Long companyId, Date createDate, String createBy, Date modifiedDate,
                                        String updateBy, Long version, Integer status) {
         this.id = id;
+        this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
         this.siteId = siteId;
         this.siteCode = siteCode;
@@ -95,12 +105,13 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
         this.itemId = itemId;
         this.itemCode = itemCode;
         this.itemName = itemName;
-        this.sourceType = sourceType;
-        this.sourceHeaderId = sourceHeaderId;
-        this.sourceTransId = sourceTransId;
-        this.quantity = quantity;
+        this.type = type;
+        this.headerId = headerId;
+        this.transactionId = transactionId;
+        this.reservedQuantity = reservedQuantity;
+        this.executedQuantity = executedQuantity;
         this.state = state;
-        // Thong tin Audit
+        // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

@@ -19,8 +19,10 @@ import java.util.stream.Stream;
 public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     Stream<ItemWarehouse> findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
-            Long companyId, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds
+            Long cid, Set<Long> itemIds, Set<Long> warehouseIds, Set<Long> siteIds
     );
+
+    Stream<ItemWarehouse> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query(
             value = """
@@ -46,8 +48,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
-                        iw.allocated        AS allocated,
                         iw.available        AS available,
+                        iw.allocated        AS allocated,
+                        iw.allocated_so     AS allocatedSo,
+                        iw.allocated_gi     AS allocatedGi,
 
                         isite.last_cost     AS lastCost
                     FROM {h-schema}item_warehouse iw
@@ -154,8 +158,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
-                        iw.allocated        AS allocated,
                         iw.available        AS available,
+                        iw.allocated        AS allocated,
+                        iw.allocated_so     AS allocatedSo,
+                        iw.allocated_gi     AS allocatedGi,
 
                         isite.last_cost     AS lastCost
                     FROM {h-schema}item_warehouse iw
@@ -234,8 +240,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
                         iw.unit             AS unit,
                         iw.on_hand          AS onHand,
-                        iw.allocated        AS allocated,
                         iw.available        AS available,
+                        iw.allocated        AS allocated,
+                        iw.allocated_so     AS allocatedSo,
+                        iw.allocated_gi     AS allocatedGi,
 
                         isite.last_cost     AS lastCost
                     FROM {h-schema}item_warehouse iw
@@ -352,7 +360,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.locationType, iwh.siteId, iwh.itemId,
-                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated,
+                    iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -375,7 +383,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.id, iwh.warehouseId, wh.code, wh.name,
                     iwh.locationId, lc.code, lc.type, lc.name,
                     iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
-                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
+                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -399,7 +408,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.id, iwh.warehouseId, wh.code, wh.name,
                     iwh.locationId, lc.code, lc.type, lc.name,
                     iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
-                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand, iwh.allocated,
+                    iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
+                    iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )

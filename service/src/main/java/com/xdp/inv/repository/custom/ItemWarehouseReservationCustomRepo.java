@@ -28,11 +28,11 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(19, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(21, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse_reservation( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, item_warehouse_id, warehouse_id, location_id, location_type, site_id, item_id, \n");
-        sql.append("source_type, source_header_id, source_trans_id, quantity, state) \n");
+        sql.append("id, ref_id, item_warehouse_id, warehouse_id, location_id, location_type, site_id, item_id, \n");
+        sql.append("type, header_id, transaction_id, reserved_quantity, executed_quantity, state) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -43,8 +43,8 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.item_warehouse_reservation SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
-                item_warehouse_id = ?, warehouse_id = ?, location_id = ?, location_type = ?, site_id = ?, item_id = ?, \s
-                source_type = ?, source_header_id = ?, source_trans_id = ?, quantity = ?, state = ? \s
+                ref_id = ?, item_warehouse_id = ?, warehouse_id = ?, location_id = ?, location_type = ?, site_id = ?, item_id = ?, \s
+                type = ?, header_id = ?, transaction_id = ?, reserved_quantity = ?, executed_quantity = ?, state = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -88,17 +88,19 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(6, Optional.ofNullable(dto.getUpdateBy()).orElse(context.getRequester()));
         preparedStatement.setObject(7, 0);
         preparedStatement.setObject(8, dto.getId());
-        preparedStatement.setObject(9, dto.getItemWarehouseId());
-        preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getLocationId());
-        preparedStatement.setObject(12, dto.getLocationType());
-        preparedStatement.setObject(13, dto.getSiteId());
-        preparedStatement.setObject(14, dto.getItemId());
-        preparedStatement.setObject(15, dto.getSourceType());
-        preparedStatement.setObject(16, dto.getSourceHeaderId());
-        preparedStatement.setObject(17, dto.getSourceTransId());
-        preparedStatement.setObject(18, dto.getQuantity());
-        preparedStatement.setObject(19, dto.getState());
+        preparedStatement.setObject(9, dto.getRefId());
+        preparedStatement.setObject(10, dto.getItemWarehouseId());
+        preparedStatement.setObject(11, dto.getWarehouseId());
+        preparedStatement.setObject(12, dto.getLocationId());
+        preparedStatement.setObject(13, dto.getLocationType());
+        preparedStatement.setObject(14, dto.getSiteId());
+        preparedStatement.setObject(15, dto.getItemId());
+        preparedStatement.setObject(16, dto.getType());
+        preparedStatement.setObject(17, dto.getHeaderId());
+        preparedStatement.setObject(18, dto.getTransactionId());
+        preparedStatement.setObject(19, dto.getReservedQuantity());
+        preparedStatement.setObject(20, dto.getExecutedQuantity());
+        preparedStatement.setObject(21, dto.getState());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseReservationDTO dto) throws SQLException {
@@ -106,19 +108,21 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
-        preparedStatement.setObject(5, dto.getItemWarehouseId());
-        preparedStatement.setObject(6, dto.getWarehouseId());
-        preparedStatement.setObject(7, dto.getLocationId());
-        preparedStatement.setObject(8, dto.getLocationType());
-        preparedStatement.setObject(9, dto.getSiteId());
-        preparedStatement.setObject(10, dto.getItemId());
-        preparedStatement.setObject(11, dto.getSourceType());
-        preparedStatement.setObject(12, dto.getSourceHeaderId());
-        preparedStatement.setObject(13, dto.getSourceTransId());
-        preparedStatement.setObject(14, dto.getQuantity());
-        preparedStatement.setObject(15, dto.getState());
-        preparedStatement.setObject(16, context.getCompanyId());
-        preparedStatement.setObject(17, dto.getId());
+        preparedStatement.setObject(5, dto.getRefId());
+        preparedStatement.setObject(6, dto.getItemWarehouseId());
+        preparedStatement.setObject(7, dto.getWarehouseId());
+        preparedStatement.setObject(8, dto.getLocationId());
+        preparedStatement.setObject(9, dto.getLocationType());
+        preparedStatement.setObject(10, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getItemId());
+        preparedStatement.setObject(12, dto.getType());
+        preparedStatement.setObject(13, dto.getHeaderId());
+        preparedStatement.setObject(14, dto.getTransactionId());
+        preparedStatement.setObject(15, dto.getReservedQuantity());
+        preparedStatement.setObject(16, dto.getExecutedQuantity());
+        preparedStatement.setObject(17, dto.getState());
+        preparedStatement.setObject(18, context.getCompanyId());
+        preparedStatement.setObject(19, dto.getId());
     }
 
 }

@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.response.ReservationSumResponse;
 import com.xdp.inv.model.ItemWarehouseReservation;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO;
@@ -13,10 +14,35 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseReservation, Long> {
 
+    Stream<ItemWarehouseReservation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
+
+    Stream<ItemWarehouseReservation> findByCompanyIdAndTransactionIdInAndTypeAndStateNotIn(
+            Long cid, Set<Long> transactionIds, String type, Set<String> ignoreStates
+    );
+
+    @Query("""
+            SELECT r.refId as refId,
+                   SUM(r.reservedQuantity) AS reservedQuantity
+            FROM ItemWarehouseReservation r
+            WHERE r.companyId = :cid
+            AND r.transactionId IN :refTransactionIds
+            AND r.type = :type
+            AND r.state <> :cancelled
+            GROUP BY r.refId
+            """)
+    Stream<ReservationSumResponse> sumReservedByRef(
+            Long cid,
+            Set<Long> refTransactionIds,
+            String type,
+            String cancelled
+    );
+
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO(
-                iwhr.id, iwhr.itemWarehouseId, iwhr.siteId, iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.sourceType, iwhr.sourceHeaderId, iwhr.sourceTransId, iwhr.quantity, iwhr.state,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
             )

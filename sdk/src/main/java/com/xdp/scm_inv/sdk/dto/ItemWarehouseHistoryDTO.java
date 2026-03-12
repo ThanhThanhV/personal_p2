@@ -56,8 +56,16 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     // So luong hang thuc te
     Double onHand;
 
-    // Hang giu cho
+    // So luong giu
     Double allocated;
+
+    // So luong giu cua Don ban hang
+    @Builder.Default
+    Double allocatedSo = 0D;
+
+    // So luong giu cua Xuat kho
+    @Builder.Default
+    Double allocatedGi = 0D;
 
     String week;
 
@@ -70,7 +78,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,
                                    Long locationId, String locationCode, String locationType, String locationName,
                                    Long siteId, Long itemId, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Double quantity, Double available, Double onHand, Double allocated,
+                                   Double quantity, Double available, Double onHand,
+                                   Double allocated, Double allocatedSo, Double allocatedGi,
                                    String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
@@ -93,6 +102,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.available = available;
         this.onHand = onHand;
         this.allocated = allocated;
+        this.allocatedSo = allocatedSo;
+        this.allocatedGi = allocatedGi;
         this.week = week;
         this.action = action;
         this.command = command;
@@ -103,8 +114,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     private static ItemWarehouseHistoryDTO initHistory(
             ItemWarehouseDTO source,
-            InvHeaderDTO headerDTO) {
-
+            InvHeaderDTO headerDTO
+    ) {
         return initHistory(source, headerDTO, getCommand(headerDTO.getTransaction()));
     }
 
@@ -247,6 +258,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         oldData.put("available", dto.getAvailable());
         oldData.put("onHand", dto.getOnHand());
         oldData.put("allocated", dto.getAllocated());
+        oldData.put("allocatedSo", dto.getAllocatedSo());
+        oldData.put("allocatedGi", dto.getAllocatedGi());
 
         return oldData;
     }
