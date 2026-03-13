@@ -6,27 +6,28 @@ import com.xdp.inv.handler.sync_calculation.CalculationHandler;
 import com.xdp.inv.handler.sync_calculation.CalculationResult;
 import com.xdp.inv.handler.sync_calculation.common.CalculationBusiness;
 import com.xdp.inv.handler.sync_calculation.common.CalculationValidator;
+import com.xdp.inv.repository.custom.ItemWarehouseReservationCustomRepo;
+import com.xdp.inv.service.ItemWarehouseReservationService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ReservationState;
 import com.xdp.scm_so.sdk.dto.RefUsageSoDTO;
 import jakarta.transaction.Transactional;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Component;
 
-import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * GI - Goods Issues: Xuat hang
@@ -44,9 +45,58 @@ public class GICalculationHandler
     @Autowired
     private RefUsageSoProcessor refUsageSoProcessor;
 
+    @Autowired
+    private ItemWarehouseReservationService itemWarehouseReservationService;
+
+    @Autowired
+    private ItemWarehouseReservationCustomRepo itemWarehouseReservationCustomRepo;
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GI.name();
+    }
+
+    private CalculationResult initReservation(
+            RequestContext context,
+            List<InvTransactionDTO> invTransactions
+    ) {
+        Set<Long> transactionIds = invTransactions.stream()
+                .map(InvTransactionDTO::getId)
+                .collect(Collectors.toSet());
+
+        Set<Long> doTransactionIds = invTransactions.stream()
+                .map(InvTransactionDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseReservationDTO> giReservationMap =
+                itemWarehouseReservationService.getReservationDTOByMap(
+                        context,
+                        transactionIds,
+                        ApplicationConstants.ReservationType.GI.getValue()
+                );
+
+        Map<Long, ItemWarehouseReservationDTO> doReservationMap =
+                itemWarehouseReservationService.getReservationDTOByMap(
+                        context,
+                        doTransactionIds,
+                        ApplicationConstants.ReservationType.DO.getValue()
+                );
+
+        Set<Long> soReservationIds = doReservationMap.values()
+                .stream()
+                .map(ItemWarehouseReservationDTO::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, ItemWarehouseReservationDTO> soReservationMap =
+                itemWarehouseReservationService.getReservationDTOByMap(context, soReservationIds);
+
+        return CalculationResult.builder()
+                .giReservationMap(giReservationMap)
+                .doReservationMap(doReservationMap)
+                .soReservationMap(soReservationMap)
+                .build();
     }
 
     @Override
@@ -66,11 +116,11 @@ public class GICalculationHandler
                 .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
-        CalculationResult result = CalculationResult.builder()
-                .validate(validate)
-                .invTransactions(invTransactions)
-                .lotTransactions(lotTransactions)
-                .build();
+        CalculationResult result = initReservation(context, invTransactions);
+        result.setValidate(validate);
+        result.setInvTransactions(invTransactions);
+        result.setLotTransactions(lotTransactions);
+        result.setValidate(validate);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, false, isThrow);
@@ -99,12 +149,12 @@ public class GICalculationHandler
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
-        CalculationResult result = CalculationResult.builder()
-                .validate(validate)
-                .invTransactions(invTransactions)
-                .invAccountings(invAccountings)
-                .lotTransactions(lotTransactions)
-                .build();
+        CalculationResult result = initReservation(context, invTransactions);
+        result.setValidate(validate);
+        result.setInvTransactions(invTransactions);
+        result.setInvAccountings(invAccountings);
+        result.setLotTransactions(lotTransactions);
+        result.setValidate(validate);
 
         // Xu ly tinh toan du lieu
         processCalculation(context, header, result, true, isThrow);
@@ -119,103 +169,6 @@ public class GICalculationHandler
         return validate;
     }
 
-    @Override
-    @Transactional
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        Map<String, Object> result = CalculationValidator.validate(
-                header, prevStatus, ApplicationConstants.TransactionType.TRN.name(), checkCancelStatuses, isThrow
-        );
-
-        // Lay danh sach va Map Item tu LotTransaction
-        Map<String, Double> lotTransactionQtyByMap = new HashMap<>();
-
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-
-        // Lay danh sach LotTransaction
-        List<LotTransactionDTO> lotTransactions = lotTransactionRepo
-                .getLotTransactionBy(context.getCompanyId(), header.getId())
-                .toList();
-
-        if (lotTransactions.isEmpty()) {
-            return ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.not_found_data, isThrow);
-        }
-
-        for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-
-            // Neu khac don vi co so thi quy doi
-            if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
-                tranDTO.setUnit(tranDTO.getUnitBase());
-                tranDTO.setQuantity(baseQuantity);
-            }
-
-            String itemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(tranDTO);
-
-            double qty = Optional.ofNullable(tranDTO.getQuantity()).orElse(0D);
-            lotTransactionQtyByMap.merge(itemWarehouseKey, qty, Double::sum);
-        }
-
-        // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
-                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-
-        // Xu ly khoi phuc lai so lieu tren ItemWarehouse
-        lotTransactionQtyByMap.forEach((itemWarehouseKey, recoverQty) -> {
-            ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
-            if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
-                return;
-            }
-
-            // Cap nhap lai ton kho
-            itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - recoverQty);
-            // itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand());
-            itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
-
-            if (itemWarehouseDTO.getAllocated() < 0 || itemWarehouseDTO.getOnHand() < 0) {
-                ValidateUtils.handleError(result, ApplicationConstants.ValidationCode.item_warehouse_validate_not_enough, isThrow);
-                return;
-            }
-
-            // Gan lai du lieu duoc cap nhap
-            itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
-        });
-
-        // Du lieu ItemWarehouse can xu ly
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(new HashSet<>(itemWareHouseDTOByMap.values()));
-
-        boolean isError = result.get("status").equals("error");
-        if (isError) {
-            return result;
-        }
-
-        // Batch save
-        DataSource dataSource = getDataSource(context);
-        Connection connection = null;
-        try {
-            connection = DataSourceUtils.getConnection(dataSource);
-            connection.setAutoCommit(false);
-
-            CommonUtils.saveBatch(ItemWarehouseDTO.class.getSimpleName(), processItemWarehouses.size(), c -> itemWarehouseCustomRepo.processSaveAll(c, context, processItemWarehouses), connection, context);
-
-            // invHeaderCustomRepo.updateStatus(connection, context, invHeaderDTO);
-
-            connection.commit();
-        } catch (Exception e) {
-            log.error("---> {}.calculate() ---> Catch: {}", GICalculationHandler.class.getSimpleName(), e.getMessage(), e);
-            throw new BusinessException("1997", e.getMessage());
-        } finally {
-            DataSourceUtils.releaseConnection(connection, dataSource);
-        }
-
-        return result;
-    }
-
     private void processCalculation(
             RequestContext context,
             InvHeaderDTO header,
@@ -228,17 +181,31 @@ public class GICalculationHandler
         }
 
         Map<String, Object> validate = result.getValidate();
+
+        Map<Long, ItemWarehouseReservationDTO> giReservationMap = result.getGiReservationMap();
+        Map<Long, ItemWarehouseReservationDTO> doReservationMap = result.getDoReservationMap();
+        Map<Long, ItemWarehouseReservationDTO> soReservationMap = result.getSoReservationMap();
+
+        List<InvTransactionDTO> invTransactions = result.getInvTransactions();
         List<LotTransactionDTO> lotTransactions = result.getLotTransactions();
 
-        if (ObjectUtils.isEmpty(lotTransactions)) {
+        if (ObjectUtils.isEmpty(lotTransactions) || ObjectUtils.isEmpty(invTransactions)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
             result.setValidate(validate);
             return;
         }
 
+        Map<Long, InvTransactionDTO> invTransactionMap =
+                invTransactions.stream()
+                        .collect(Collectors.toMap(
+                                InvTransactionDTO::getId,
+                                Function.identity()
+                        ));
+
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
 
+        // INIT DATA
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteDTO> processItemSites = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
@@ -248,6 +215,7 @@ public class GICalculationHandler
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
+        Set<Long> transactionIds = new HashSet<>();
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
@@ -256,12 +224,14 @@ public class GICalculationHandler
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
+        Map<Long, Double> qtyByLotTransaction = new HashMap<>();
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getInvTransactionId()).ifPresent(transactionIds::add);
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
@@ -292,6 +262,11 @@ public class GICalculationHandler
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
+
+            // Tong hop so luong theo transactionId de tinh toan reservation
+            long tranId = tranDTO.getInvTransactionId();
+            double qty = tranDTO.getQuantity() == null ? 0D : tranDTO.getQuantity();
+            qtyByLotTransaction.merge(tranId, qty, Double::sum);
         }
 
         // Lay danh sach va Map ItemWarehouse
@@ -341,42 +316,106 @@ public class GICalculationHandler
             processItemSites.add(itemSiteDTO);
         });
 
-        // Xu ly tru so luong tren cac Lot theo phuong phap...
         Map<Long, LotMasterDTO> updateLotMasterDTOByMap = new HashMap<>();
         lotTransactionDTOWareshouseGroupByMap.forEach((itemWarehouseKey, listDTO) -> {
-            List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.getOrDefault(itemWarehouseKey, new ArrayList<>());
+            List<LotMasterDTO> listLotMasterDTO =
+                    lotMasterDTOGroupByMap.getOrDefault(itemWarehouseKey, new ArrayList<>());
+
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
-                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.lot_master_validate_not_found, isThrow);
+                ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_found,
+                        isThrow);
                 return;
             }
 
-            // Dong bo tu ben khac khong can xu ly Warehouse
+            ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
+            if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+                ValidateUtils.handleError(validate,
+                        ApplicationConstants.ValidationCode.item_warehouse_validate_not_found,
+                        isThrow);
+                return;
+            }
+
+            ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
+
             for (LotTransactionDTO dto : listDTO) {
-                double totalQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
+                /* Xu ly Lot va Lich su */
                 CalculationBusiness.processTransactionDTO(
-                        dto, listLotMasterDTO, header, itemWarehouseKey, isSync,
-                        processLotHistories, pricingMethodItemByMap, updateLotMasterDTOByMap
+                        dto,
+                        listLotMasterDTO,
+                        header,
+                        itemWarehouseKey,
+                        isSync,
+                        processLotHistories,
+                        pricingMethodItemByMap,
+                        updateLotMasterDTOByMap
                 );
+            }
 
-                // Item Warehouse se bi giu khi tao
-                ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
-                if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-                    ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.item_warehouse_validate_not_found, isThrow);
-                    return;
+            double totalQtyWarehouse = 0D;
+            for (Long tranId : transactionIds) {
+                double qty = qtyByLotTransaction.getOrDefault(tranId, 0D);
+                if (qty == 0D) continue;
+
+                totalQtyWarehouse += qty;
+
+                InvTransactionDTO tran = invTransactionMap.get(tranId);
+
+                if (tran == null) continue;
+
+                Long refId = tran.getRefId();
+
+                // Process GI Reservation
+                ItemWarehouseReservationDTO giReservation = giReservationMap.get(tranId);
+                if (giReservation != null) {
+                    updateReservationQuantity(giReservation, qty);
+
+                    double allocatedGi = itemWarehouseDTO.getAllocatedGi() == null
+                            ? 0D
+                            : itemWarehouseDTO.getAllocatedGi();
+
+                    itemWarehouseDTO.setAllocatedGi(allocatedGi - qty);
                 }
-                ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
 
-                itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - totalQty);
-                itemWarehouseDTO.setOnHand(itemWarehouseDTO.getOnHand() - totalQty);
-                itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
+                // Process DO ---> SO Reservation
+                if (refId != null) {
+                    ItemWarehouseReservationDTO doReservation = doReservationMap.get(refId);
 
-                // Tao ra lich su sau khi thay doi
-                processItemWarehouseHistories.add(ItemWarehouseHistoryDTO.buildHistory(header, dto, itemWarehouseDTO, oldItemWarehouseDTO));
+                    if (doReservation != null) {
+                        updateReservationQuantity(doReservation, qty);
 
-                if (!isSync) {
-                    // Gan lai du lieu duoc cap nhap
-                    itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
+                        Long soRefId = doReservation.getRefId();
+
+                        if (soRefId != null) {
+                            ItemWarehouseReservationDTO soReservation = soReservationMap.get(soRefId);
+                            if (soReservation != null) {
+                                updateReservationQuantity(soReservation, qty);
+                            }
+                        }
+                    }
+
+                    double allocatedSo = itemWarehouseDTO.getAllocatedSo() == null
+                            ? 0D
+                            : itemWarehouseDTO.getAllocatedSo();
+
+                    itemWarehouseDTO.setAllocatedSo(allocatedSo - qty);
                 }
+            }
+
+            // UPDATE WAREHOUSE 1 lan
+            updateItemWarehouseQuantity(itemWarehouseDTO, totalQtyWarehouse);
+
+            processItemWarehouseHistories.add(
+                    ItemWarehouseHistoryDTO.buildHistory(
+                            header,
+                            listDTO.getFirst(),
+                            itemWarehouseDTO,
+                            oldItemWarehouseDTO
+                    )
+            );
+
+            if (!isSync) {
+                itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
 
@@ -392,8 +431,21 @@ public class GICalculationHandler
         // Du lieu ItemWarehouse can xu ly
         List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
 
+        // Du lieu ghi nhan giu hang dat truoc
+        List<ItemWarehouseReservationDTO> itemWarehouseReservations = new ArrayList<>();
+        if (ObjectUtils.isNotEmpty(giReservationMap)) {
+            itemWarehouseReservations.addAll(giReservationMap.values());
+        }
+        if (ObjectUtils.isNotEmpty(soReservationMap)) {
+            itemWarehouseReservations.addAll(soReservationMap.values());
+        }
+        if (ObjectUtils.isNotEmpty(doReservationMap)) {
+            itemWarehouseReservations.addAll(doReservationMap.values());
+        }
+
         result.setValidate(validate);
         result.setItemWarehouses(processItemWarehouses);
+        result.setItemWarehouseReservations(itemWarehouseReservations);
         result.setItemWarehouseHistories(processItemWarehouseHistories);
         result.setItemSites(processItemSites);
         result.setItemSiteHistories(processItemSiteHistories);
@@ -417,6 +469,85 @@ public class GICalculationHandler
                 refUsageSoProcessor,
                 false
         );
+    }
+
+    private void updateItemWarehouseQuantity(
+            ItemWarehouseDTO itemWarehouseDTO,
+            double totalQtyWarehouse
+    ) {
+        if (totalQtyWarehouse <= 0) {
+            return;
+        }
+
+        double onHand = itemWarehouseDTO.getOnHand() == null
+                ? 0D
+                : itemWarehouseDTO.getOnHand();
+
+        double allocatedSo = itemWarehouseDTO.getAllocatedSo() == null
+                ? 0D
+                : itemWarehouseDTO.getAllocatedSo();
+
+        double allocatedGi = itemWarehouseDTO.getAllocatedGi() == null
+                ? 0D
+                : itemWarehouseDTO.getAllocatedGi();
+
+        onHand -= totalQtyWarehouse;
+
+        double allocated = allocatedSo + allocatedGi;
+
+        itemWarehouseDTO.setOnHand(onHand);
+        itemWarehouseDTO.setAllocated(allocated);
+        itemWarehouseDTO.setAvailable(onHand - allocated);
+    }
+
+    private void updateReservationQuantity(
+            ItemWarehouseReservationDTO reservation,
+            double executeQty
+    ) {
+        double reserved = reservation.getReservedQuantity() == null
+                ? 0D
+                : reservation.getReservedQuantity();
+
+        double executed = reservation.getExecutedQuantity() == null
+                ? 0D
+                : reservation.getExecutedQuantity();
+
+        executed += executeQty;
+
+        reservation.setExecutedQuantity(executed);
+
+        double remain = reserved - executed;
+
+        if (remain < 0) {
+            remain = 0D;
+        }
+
+        reservation.setRemainingQuantity(remain);
+
+        // Cap nhap trang thai
+        updateReservationState(reservation);
+    }
+
+    private void updateReservationState(ItemWarehouseReservationDTO reservation) {
+        double reserved = reservation.getReservedQuantity() == null
+                ? 0D
+                : reservation.getReservedQuantity();
+
+        double executed = reservation.getExecutedQuantity() == null
+                ? 0D
+                : reservation.getExecutedQuantity();
+
+        if (executed == 0) {
+            reservation.setState(ReservationState.HOLD.name());
+            return;
+        }
+
+        if (executed < reserved) {
+            reservation.setState(ReservationState.CONFIRMED.name());
+            return;
+        }
+
+        reservation.setState(ReservationState.RELEASED.name());
     }
 
     private RefUsageSoDTO buildGIDORefUsage(InvTransactionDTO dto) {
@@ -465,6 +596,9 @@ public class GICalculationHandler
         } else {
             // Cap nhap du lieu Ton kho
             itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+
+            // Cap nhap du lieu dat hang truoc
+            itemWarehouseReservationCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseReservations());
 
             invHeaderCustomRepo.updateStatus(connection, context, header);
         }

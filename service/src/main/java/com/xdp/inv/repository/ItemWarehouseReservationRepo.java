@@ -48,6 +48,29 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
             )
             FROM ItemWarehouseReservation iwhr
             WHERE iwhr.companyId = :cid
+              AND (iwhr.transactionId IN :transactionIds)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseReservationDTO> getItemWarehouseReservationDTOsBy(
+            @Param("cid") Long cid,
+            @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO(
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
+                iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
+                iwhr.updateBy, iwhr.version, iwhr.status
+            )
+            FROM ItemWarehouseReservation iwhr
+            WHERE iwhr.companyId = :cid
               AND (iwhr.siteId IN :siteIds)
               AND (iwhr.warehouseId IN :warehouseIds)
               AND (iwhr.itemId IN :itemIds)

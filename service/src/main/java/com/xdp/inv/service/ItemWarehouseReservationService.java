@@ -11,6 +11,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.AccessLevel;
@@ -388,6 +389,53 @@ public class ItemWarehouseReservationService {
         return itemExchangeService.convertQuantity(context, itemId, unit, unitBase, qty);
     }
 
+    public Map<Long, ItemWarehouseReservationDTO> getReservationDTOByMap(
+            RequestContext context,
+            Set<Long> transactionIds,
+            String type
+    ) {
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return Map.of();
+        }
+
+        try (Stream<ItemWarehouseReservationDTO> s =
+                     reservationRepo.getItemWarehouseReservationDTOsBy(
+                             context.getCompanyId(),
+                             transactionIds,
+                             type,
+                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
+                     )) {
+
+            return s.collect(Collectors.toMap(
+                    ItemWarehouseReservationDTO::getTransactionId,
+                    Function.identity()
+            ));
+        }
+    }
+
+    public Map<Long, ItemWarehouseReservationDTO> getReservationDTOByMap(
+            RequestContext context,
+            Set<Long> transactionIds
+    ) {
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return Map.of();
+        }
+
+        try (Stream<ItemWarehouseReservationDTO> s =
+                     reservationRepo.getItemWarehouseReservationDTOsBy(
+                             context.getCompanyId(),
+                             transactionIds,
+                             ApplicationConstants.Symbol.HASHTAG.getValue(),
+                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
+                     )) {
+
+            return s.collect(Collectors.toMap(
+                    ItemWarehouseReservationDTO::getTransactionId,
+                    Function.identity()
+            ));
+        }
+    }
+
     private Map<Long, ItemWarehouseReservation> getReservationByMap(
             RequestContext context,
             Set<Long> transactionIds
@@ -401,7 +449,7 @@ public class ItemWarehouseReservationService {
                              context.getCompanyId(),
                              transactionIds,
                              ApplicationConstants.ReservationType.SO.getValue(),
-                             Set.of(ApplicationConstants.ReservationStatus.CANCELLED.name())
+                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
                      )) {
 
             return s.collect(Collectors.toMap(
@@ -416,7 +464,7 @@ public class ItemWarehouseReservationService {
                      reservationRepo.findByCompanyIdAndHeaderIdAndState(
                              context.getCompanyId(),
                              headerId,
-                             ApplicationConstants.ReservationStatus.HOLD.name()
+                             ApplicationConstants.ReservationState.HOLD.name()
                      )) {
             return s.toList();
         }
@@ -437,7 +485,7 @@ public class ItemWarehouseReservationService {
                              context.getCompanyId(),
                              refTransactionIds,
                              ApplicationConstants.ReservationType.DO.getValue(),
-                             ApplicationConstants.ReservationStatus.CANCELLED.name()
+                             ApplicationConstants.ReservationState.CANCELLED.name()
                      )) {
 
             s.forEach(r -> map.put(r.getRefId(), Optional.ofNullable(r.getReservedQuantity()).orElse(0d)));

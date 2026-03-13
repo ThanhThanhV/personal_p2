@@ -735,7 +735,7 @@ public class ApplicationConstants extends Constants {
         }
     }
 
-    public enum ReservationStatus {
+    public enum ReservationState {
         HOLD, // Dang giu
         RELEASED, // Da huy giu
         CONFIRMED, // Da xac nhan giu

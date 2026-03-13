@@ -140,7 +140,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 tran.getInvHeaderId(),
                 tran.getId(),
                 quantity,
-                ApplicationConstants.ReservationStatus.HOLD.name()
+                ApplicationConstants.ReservationState.HOLD.name()
         );
     }
 
@@ -163,7 +163,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 dto.getHeaderId(),
                 dto.getId(),
                 quantity,
-                ApplicationConstants.ReservationStatus.HOLD.name()
+                ApplicationConstants.ReservationState.HOLD.name()
         );
     }
 
@@ -186,14 +186,15 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 dto.getHeaderId(),
                 dto.getId(),
                 quantity,
-                ApplicationConstants.ReservationStatus.HOLD.name()
+                ApplicationConstants.ReservationState.HOLD.name()
         );
         r.setRefId(refReservation.getId());
         return r;
     }
 
     public void updateStateCanceled(RequestContext context) {
-        this.setState(ApplicationConstants.ReservationStatus.CANCELLED.name());
+        this.setState(ApplicationConstants.ReservationState.CANCELLED.name());
+        this.setStatus(ApplicationConstants.STATUS_INACTIVE);
         this.setModifiedDate(new Date());
         this.setUpdateBy(context.getRequester());
     }
