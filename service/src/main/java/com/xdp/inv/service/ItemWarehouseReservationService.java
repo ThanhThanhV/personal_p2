@@ -92,7 +92,7 @@ public class ItemWarehouseReservationService {
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
-                .loadItemWarehouseMap(cid, itemIds, warehouseIds, siteIds);
+                .getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
 
         Map<String, ItemSite> itemSiteMap = itemSiteService
                 .loadItemSiteMap(cid, itemIds, siteIds, isCompany);
