@@ -714,6 +714,35 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ReservationType {
+        SO("SO"),
+        DO("DO"),
+        GI("GI");
+
+        private final String value;
+
+        ReservationType(String value) {
+            this.value = value;
+        }
+
+        public static ReservationType fromValue(String value) {
+            for (ReservationType reservationType : ReservationType.values()) {
+                if (reservationType.getValue().equalsIgnoreCase(value)) {
+                    return reservationType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Reservation Type cho giá trị: " + value);
+        }
+    }
+
+    public enum ReservationState {
+        HOLD, // Dang giu
+        RELEASED, // Da huy giu
+        CONFIRMED, // Da xac nhan giu
+        CANCELLED // Huy
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }
@@ -861,6 +890,9 @@ public class ApplicationConstants extends Constants {
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        // Item Warehouse Reservation
+        item_warehouse_reservation_validate_not_found("5001", "item_warehouse_reservation.validate.not_found", "item_warehouse_reservation.validate.not_found"),
+        item_warehouse_reservation_validate_not_enough("5002", "item_warehouse_reservation.validate.not_enough", "item_warehouse_reservation.validate.not_enough"),
         // Item Site
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),

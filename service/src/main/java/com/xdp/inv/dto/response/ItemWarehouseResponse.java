@@ -32,9 +32,13 @@ public interface ItemWarehouseResponse {
 
     String getUnit();
 
-    Double getOnHand();
-    Double getAllocated();
     Double getAvailable();
+    Double getOnHand();
+
+    // Thong tin so luong giu
+    Double getAllocated();
+    Double getAllocatedSo();
+    Double getAllocatedGi();
 
     Double getLastCost();
     Double getUnitCost();

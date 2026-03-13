@@ -56,8 +56,16 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     // So luong hang thuc te
     Double onHand;
 
-    // Hang giu cho
+    // So luong giu
     Double allocated;
+
+    // So luong giu cua Don ban hang
+    @Builder.Default
+    Double allocatedSo = 0D;
+
+    // So luong giu cua Xuat kho
+    @Builder.Default
+    Double allocatedGi = 0D;
 
     public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
         return ItemWarehouse.builder()

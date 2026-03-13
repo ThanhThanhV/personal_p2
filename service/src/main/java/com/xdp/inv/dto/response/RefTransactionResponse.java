@@ -10,7 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,61 +31,61 @@ public class RefTransactionResponse {
     UnitInfo unitInfo;
 
     @Builder.Default
-    Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
+    Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemDTO> itemDTOMap = Collections.emptyMap();
+    Map<Long, ItemDTO> itemDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, WarehouseDTO> warehouseDTOMap = Collections.emptyMap();
+    Map<Long, WarehouseDTO> warehouseDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, SiteDTO> siteDTOMap = new ConcurrentHashMap<>();
+    Map<Long, SiteDTO> siteDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, ItemSiteDTO> itemSiteDTOMap = new ConcurrentHashMap<>();
+    Map<String, ItemSiteDTO> itemSiteDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new ConcurrentHashMap<>();
+    Map<String, ItemWarehouseDTO> itemWarehouseDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, InvTransactionDTO> invTransactionDTOMap = new ConcurrentHashMap<>();
+    Map<Long, InvTransactionDTO> invTransactionDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, LotTransactionDTO> lotTransactionDTOMap = new ConcurrentHashMap<>();
+    Map<Long, LotTransactionDTO> lotTransactionDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, LotMasterDTO> lotMasterDTOMap = new ConcurrentHashMap<>();
+    Map<Long, LotMasterDTO> lotMasterDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, TransactionTypeDTO> transactionTypeDTOMap = new ConcurrentHashMap<>();
+    Map<String, TransactionTypeDTO> transactionTypeDTOMap = new HashMap<>();
 
     // Du lieu map cua Base
     @Builder.Default
-    Map<String, BaseTransactionDTO> baseTransactionDTOMap = new ConcurrentHashMap<>();
+    Map<String, BaseTransactionDTO> baseTransactionDTOMap = new HashMap<>();
 
     // Du lieu map cua Ky ngan sach
     @Builder.Default
-    Map<String, PeriodDTO> periodDTOMap = new ConcurrentHashMap<>();
+    Map<String, PeriodDTO> periodDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<String, CheckPeriodDTO> checkPeriodDTOMap = new ConcurrentHashMap<>();
+    Map<String, CheckPeriodDTO> checkPeriodDTOMap = new HashMap<>();
 
     // Map code → itemId (Phuc vu quy doi ve cho GR)
     // @Builder.Default
-    // Map<String, ItemBaseDTO> itemBaseDTOMap = new ConcurrentHashMap<>();
+    // Map<String, ItemBaseDTO> itemBaseDTOMap = new HashMap<>();
 
     // @Builder.Default
-    // Map<String, Double> updateQuantityOtherMap = new ConcurrentHashMap<>();
+    // Map<String, Double> updateQuantityOtherMap = new HashMap<>();
 
     // @Builder.Default
-    // Map<String, Double> updateOtherByMap = new ConcurrentHashMap<>();
+    // Map<String, Double> updateOtherByMap = new HashMap<>();
 
-    @Builder.Default
-    Map<Long, Double> lotAvailableByMap = Collections.emptyMap();
+    // @Builder.Default
+    // Map<Long, Double> lotAvailableByMap = new HashMap<>();
 
-    @Builder.Default
-    Map<String, Double> lotAvailableKeyByMap = Collections.emptyMap();
+    // @Builder.Default
+    // Map<String, Double> lotAvailableKeyByMap = new HashMap<>();
 
     @Builder.Default
     List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
