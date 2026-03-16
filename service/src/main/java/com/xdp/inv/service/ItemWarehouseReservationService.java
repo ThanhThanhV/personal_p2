@@ -122,51 +122,49 @@ public class ItemWarehouseReservationService {
 
     @Transactional
     public void processGI(RequestContext context, InvHeader header) {
-        ReservationData data = initContext(context, header);
+        if (ObjectUtils.isEmpty(header)) return;
         boolean isCancelDocument = ValidateUtils.isCancelDocument(header.getTransaction(), header.getRefType());
+        if (isCancelDocument) {
+            return;
+        }
+
+        ReservationData data = initContext(context, header);
 
         if (data.transactions().isEmpty()) return;
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
         for (InvTransaction tran : data.transactions()) {
-            if (!isCancelDocument) {
-                String key = itemWarehouseService.buildItemWarehouseKey(
-                        tran.getItemId(),
-                        tran.getWarehouseId(),
-                        tran.getLocationId(),
-                        tran.getSiteId()
-                );
-                ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
+            String key = itemWarehouseService.buildItemWarehouseKey(
+                    tran.getItemId(),
+                    tran.getWarehouseId(),
+                    tran.getLocationId(),
+                    tran.getSiteId()
+            );
+            ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
 
-                if (ObjectUtils.isEmpty(itemWarehouse)) {
-                    throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
-                }
-
-                double qty = data.lotQuantityMap().getOrDefault(tran.getId(), 0d);
-
-                if (nvl(itemWarehouse.getAvailable()) < qty) {
-                    throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
-                }
-
-                reservations.add(ItemWarehouseReservation.ofGI(context, itemWarehouse.getId(), tran, qty));
-
-                // Cap nhap Ton kho
-                updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.GI, qty);
+            if (ObjectUtils.isEmpty(itemWarehouse)) {
+                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
             }
+
+            double qty = data.lotQuantityMap().getOrDefault(tran.getId(), 0d);
+
+            if (nvl(itemWarehouse.getAvailable()) < qty) {
+                throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
+            }
+
+            reservations.add(ItemWarehouseReservation.ofGI(context, itemWarehouse.getId(), tran, qty));
+
+            // Cap nhap Ton kho
+            updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.GI, qty);
 
             applyAvgCostIfNeeded(data, tran);
         }
 
-        if (isCancelDocument) {
-            lotTransactionRepo.saveAll(data.lotTransactions());
-            invTransactionRepo.saveAll(data.transactions());
-            return;
-        }
-
         reservationRepo.saveAll(reservations);
         itemWarehouseRepo.saveAll(data.itemWarehouseMap().values());
-
+        lotTransactionRepo.saveAll(data.lotTransactions());
+        invTransactionRepo.saveAll(data.transactions());
     }
 
     @Transactional
