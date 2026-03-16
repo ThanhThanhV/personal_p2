@@ -735,6 +735,13 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum ReservationState {
+        HOLD, // Dang giu
+        RELEASED, // Da huy giu
+        CONFIRMED, // Da xac nhan giu
+        CANCELLED // Huy
+    }
+
     @Getter
     public enum TransactionPostingType {
         common(1),
@@ -744,20 +751,13 @@ public class ApplicationConstants extends Constants {
 
         private final Integer value;
 
-        private TransactionPostingType(Integer v) {
+        TransactionPostingType(Integer v) {
             this.value = v;
         }
 
         public Integer v() {
             return this.value;
         }
-    }
-
-    public enum ReservationState {
-        HOLD, // Dang giu
-        RELEASED, // Da huy giu
-        CONFIRMED, // Da xac nhan giu
-        CANCELLED // Huy
     }
 
     @Getter
