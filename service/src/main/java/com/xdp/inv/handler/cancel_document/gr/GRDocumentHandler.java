@@ -196,6 +196,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         // Xu ly tinh toan ItemSite
         recalculateItemSite(context, resp, result);
 
+        result.setLotMasters(resp.getLotMasterMap().values().stream().toList());
         result.setItemSites(resp.getItemSiteMap().values().stream().toList());
         result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
 
@@ -329,7 +330,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 current.setStandardCost(avgCost.doubleValue());
                 current.setUpdateBy(context.getRequester());
 
-                result.getItemSites().add(current);
+                resp.getItemSiteMap().put(key, current);
 
                 ItemSiteHistoryDTO history =
                         ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
