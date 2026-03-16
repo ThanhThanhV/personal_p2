@@ -8,6 +8,12 @@ public interface WarehouseResponse {
 
     String getName();
 
+    Long getSiteId();
+
+    String getSiteCode();
+
+    String getSiteName();
+
     String getType();
 
     Long getParentId();

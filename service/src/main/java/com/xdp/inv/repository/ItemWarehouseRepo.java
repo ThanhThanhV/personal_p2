@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -79,10 +80,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
                         AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
                         AND ('#' IN :units OR iw.unit IN :units)
-                        AND (
-                            iw.location_id IS NULL
-                            OR iw.warehouse_id <> iw.location_id
-                        )
                     """,
             countQuery = """
                     SELECT COUNT(*)
@@ -114,10 +111,6 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         AND (-1 IN :itemIds OR iw.item_id IN (:itemIds))
                         AND (-1 IN :locationIds OR iw.location_id IN (:locationIds))
                         AND ('#' IN :units OR iw.unit IN :units)
-                        AND (
-                            iw.location_id IS NULL
-                            OR iw.warehouse_id <> iw.location_id
-                        )
                     """,
             nativeQuery = true
     )
@@ -420,4 +413,15 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("itemIds") Set<Long> itemIds
     );
 
+    @Query("""
+            SELECT iwh
+            FROM ItemWarehouse iwh
+            WHERE iwh.companyId   = :companyId
+              AND (iwh.warehouseId IN :warehouseIds)
+              AND (iwh.status = 1)
+            """)
+    List<ItemWarehouse> getItemWareHouse(
+            @Param("companyId") Long companyId,
+            @Param("warehouseIds") Set<Long> warehouseIds
+    );
 }

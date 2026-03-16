@@ -1,9 +1,6 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.FullDataRequest;
-import com.xdp.inv.dto.request.OpeningBalanceRequest;
-import com.xdp.inv.dto.request.PeriodTransactionRequest;
-import com.xdp.inv.dto.request.TransactionRequest;
+import com.xdp.inv.dto.request.*;
 import com.xdp.inv.dto.response.InventoryReportResponse;
 import com.xdp.inv.dto.search.InventoryReportFilter;
 import com.xdp.inv.model.Category;
@@ -38,10 +35,10 @@ public class InventoryReportService {
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
 
-    private record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
+    record ItemSiteWarehouseKey(Long itemId, Long siteId, Long warehouseId) {
     }
 
-    private record PeriodKey(Long itemId, Long siteId, Long warehouseId, String day) {
+    record PeriodKey(Long itemId, Long siteId, Long warehouseId, String day) {
     }
 
     public List<InventoryReportResponse> report(Long companyId, InventoryReportFilter search) {
@@ -87,21 +84,40 @@ public class InventoryReportService {
         return result;
     }
 
-    private List<TransactionRequest> loadAllTransactions(Long companyId) {
-        List<TransactionRequest> list = Collections.synchronizedList(new ArrayList<>());
+    public List<TransactionRequest> loadAllTransactions(Long companyId) {
 
-        List<Runnable> tasks = Arrays.asList(
-                () -> invHeaderRepo.loadInbound(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadOutboundAlert(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadOtherOutbound(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadAdjustment(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadStockTakeAdjustment(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadTransfer(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadLotSplit(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add),
-                () -> invHeaderRepo.loadTransferMerge(companyId).stream().map(TransactionRequest::convertDTO).forEach(list::add)
-        );
+        List<TransactionRequest> list = new ArrayList<>();
 
-        tasks.parallelStream().forEach(Runnable::run);
+        // Load data 1 lần duy nhất
+        var inbound = invHeaderRepo.loadInbound(companyId);
+        var outboundAlert = invHeaderRepo.loadOutboundAlert(companyId);
+        var otherOutbound = invHeaderRepo.loadOtherOutbound(companyId);
+        var adjustment = invHeaderRepo.loadAdjustment(companyId);
+        var stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustment(companyId);
+        var transfer = invHeaderRepo.loadTransfer(companyId);
+        var lotSplit = invHeaderRepo.loadLotSplit(companyId);
+        var transferMerge = invHeaderRepo.loadTransferMerge(companyId);
+
+        // Debug size (không gọi lại DB)
+        System.out.println("size loadInbound: " + inbound.size());
+        System.out.println("size loadOutboundAlert: " + outboundAlert.size());
+        System.out.println("size loadOtherOutbound: " + otherOutbound.size());
+        System.out.println("size loadAdjustment: " + adjustment.size());
+        System.out.println("size loadStockTakeAdjustment: " + stockTakeAdjustment.size());
+        System.out.println("size loadTransfer: " + transfer.size());
+        System.out.println("size loadLotSplit: " + lotSplit.size());
+        System.out.println("size loadTransferMerge: " + transferMerge.size());
+
+        // Convert DTO tuần tự (an toàn cho JPA)
+        inbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        outboundAlert.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        otherOutbound.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        adjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        stockTakeAdjustment.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+        transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
+
         return list;
     }
 
@@ -130,7 +146,11 @@ public class InventoryReportService {
             unitMap = unitSharedService
                     .getAllUnitInfoByCompany(companyId, "all", 1)
                     .stream()
-                    .collect(Collectors.toMap(UnitInfo::getCode, Function.identity()));
+                    .collect(Collectors.toMap(
+                            UnitInfo::getCode,
+                            Function.identity(),
+                            (existing, replacement) -> existing
+                    ));
         } catch (Exception e) {
             log.error("Cannot load unit info for company {}", companyId, e);
             unitMap = Collections.emptyMap();
@@ -164,7 +184,7 @@ public class InventoryReportService {
         return map;
     }
 
-    private Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
+    public Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
         Map<ItemSiteWarehouseKey, OpeningBalanceRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
             var key = new ItemSiteWarehouseKey(t.getItemId(), t.getSiteId(), t.getWarehouseId());
@@ -226,7 +246,7 @@ public class InventoryReportService {
         }
     }
 
-    private Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(List<TransactionRequest> transactions) {
+    public Map<PeriodKey, PeriodTransactionRequest> calculatePeriodTransactions(List<TransactionRequest> transactions) {
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
         Map<PeriodKey, PeriodTransactionRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
@@ -399,6 +419,7 @@ public class InventoryReportService {
 
     private void addToReport(Map<String, InventoryReportResponse> map, FullDataRequest fd,
                              String loaiGd, String loaiSo, BigDecimal giaTri) {
+        // Thêm period vào key để nhóm theo tháng
         String key = String.join("|",
                 loaiGd, loaiSo,
                 fd.getSiteName(),
@@ -407,7 +428,8 @@ public class InventoryReportService {
                 fd.getItemName(),
                 fd.getItemGroup(),
                 fd.getItemType(),
-                fd.getUnitName());
+                fd.getUnitName(),
+                fd.getPeriod());   // Thêm period
 
         InventoryReportResponse dto = map.get(key);
         if (dto == null) {
@@ -421,20 +443,11 @@ public class InventoryReportService {
                     .itemGroup(fd.getItemGroup())
                     .itemType(fd.getItemType())
                     .unitName(fd.getUnitName())
+                    .period(fd.getPeriod())   // Set period
                     .itemTypeTotalValue(BigDecimal.ZERO)
                     .build();
             map.put(key, dto);
         }
         dto.setItemTypeTotalValue(dto.getItemTypeTotalValue().add(giaTri));
-    }
-
-    @lombok.AllArgsConstructor
-    @lombok.Getter
-    private static class ItemInfo {
-        private final String code;
-        private final String name;
-        private final String unitName;
-        private final String goodsGroupName;
-        private final String goodsTypeName;
     }
 }

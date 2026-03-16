@@ -103,10 +103,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
 
-        /*if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
+        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
-        }*/
+        }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
@@ -124,12 +124,12 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         }
         transaction.setCheckId(checkId);
 
-        /*if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
+        if (ObjectUtils.isEmpty(transaction.getWarehouseId())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_code_required
             );
-        }*/
+        }
 
         // Xu ly tai khoan
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);

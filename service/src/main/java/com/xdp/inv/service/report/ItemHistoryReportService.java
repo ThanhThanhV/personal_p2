@@ -142,13 +142,17 @@ public class ItemHistoryReportService {
     // Các hàm load map với xử lý an toàn
     private Map<Long, String> loadItemMap(Long companyId) {
         try {
-            return itemRepo.findByCompanyId(companyId).stream()
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toMap(
-                            Item::getId,
-                            Item::getName,
-                            (v1, v2) -> v1
-                    ));
+            List<Item> items = itemRepo.findByCompanyId(companyId);
+            if (items == null) {
+                return Collections.emptyMap();
+            }
+            Map<Long, String> map = new HashMap<>();
+            for (Item item : items) {
+                if (item != null && item.getId() != null) {
+                    map.put(item.getId(), item.getName()); // name có thể null, map chấp nhận
+                }
+            }
+            return map;
         } catch (Exception e) {
             log.error("Failed to load item map for companyId: {}", companyId, e);
             return Collections.emptyMap();
