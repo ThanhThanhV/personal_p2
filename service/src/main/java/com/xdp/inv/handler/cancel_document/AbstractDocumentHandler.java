@@ -154,7 +154,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         int count = 1;
         for (InvTransactionDTO transactionDTO : transactionDTOs) {
             transactionDTO.setHeaderCode(header.getCode());
-            validateRow(context, count, transactionDTO, resp);
+            validateRow(context, count, dto, transactionDTO, resp);
             count++;
         }
     }
@@ -209,6 +209,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected abstract void validateRow(
             RequestContext context,
             int count,
+            InvHeaderDTO header,
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     );
@@ -261,7 +262,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         int count = 1;
 
         for (InvTransactionDTO transaction : transactions) {
-            validateRow(context, count, transaction, resp);
+            validateRow(context, count, headerDTO, transaction, resp);
 
             InvTransaction newInvTransaction =
                     InvTransaction.ofDocumentCancel(context, headerDTO, cancelHeader, transaction);
@@ -325,9 +326,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> transactionIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
 
         transactionDTOs.forEach(transaction -> {
             transactionIds.add(transaction.getId());
+            Optional.ofNullable(transaction.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(transaction.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(transaction.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(transaction.getWarehouseId()).ifPresent(warehouseIds::add);
@@ -353,12 +356,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .getAccountByTransactionIds(context, transactionIds)
                 .collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
 
+        // Thong tin giao dich Lo
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
+                .findTransactionByLotIds(context.getCompanyId(), lotIds)
+                .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+
         return BasicInfoResponse.builder()
                 .transactionByHeader(transactionByHeader)
                 .accountGroupMap(accountGroupMap)
                 .lotMasterMap(lotMasterMap)
                 .itemMap(itemMap)
                 .transactionTypeMap(getTransactionTypeMap(context, headerDTOs.stream().toList()))
+                .lotTransactionGroupMap(lotTransactionGroupMap)
                 .build();
     }
 
@@ -385,7 +394,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
 
-        boolean isCompany = configService.isCompany(context);
+        // boolean isCompany = configService.isCompany(context);
 
         for (InvTransactionDTO transaction : transactions) {
             // Group by header
@@ -428,6 +437,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .siteIds(siteIds)
                 .warehouseIds(warehouseIds)
                 .itemIds(itemIds)
+                .lotIds(lotIds)
                 .build();
 
         // Load them thong tin can thiet

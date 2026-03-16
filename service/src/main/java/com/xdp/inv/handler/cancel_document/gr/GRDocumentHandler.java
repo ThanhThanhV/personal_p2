@@ -38,10 +38,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     protected void validateRow(
             RequestContext context,
             int count,
+            InvHeaderDTO header,
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     ) {
-        validateTransaction(context, count, transaction, resp);
+        validateTransaction(context, count, header, transaction, resp);
     }
 
     @Override
@@ -58,6 +59,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     protected void validateTransaction(RequestContext context,
                                        int count,
+                                       InvHeaderDTO invHeaderDTO,
                                        InvTransactionDTO invTransactionDTO,
                                        BasicInfoResponse resp
     ) {
@@ -91,6 +93,14 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity,
                     lot.getCode()
+            );
+        }
+
+        List<LotTransactionDTO> lotTransactionDTOs = resp.getLotTransactionGroupMap().get(invTransactionDTO.getId());
+        if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_header_used,
+                    invHeaderDTO.getCode()
             );
         }
     }
@@ -157,9 +167,16 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .toList()
                 : Collections.emptyList();
 
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap =
+                lotTransactionRepo.findTransactionByLotIds(context.getCompanyId(), resp.getLotIds())
+                        .collect(Collectors.groupingBy(
+                                LotTransactionDTO::getInvTransactionId
+                        ));
+
         resp.setHeaderRefMap(headerRefMap);
         resp.setRefTransactions(refTransactions);
         resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
+        resp.setLotTransactionGroupMap(lotTransactionGroupMap);
     }
 
     private DocumentResult processApproved(

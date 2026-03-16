@@ -176,6 +176,24 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.warehouseId = warehouseId;
         this.quantity = quantity;
     }
+    public LotTransactionDTO(
+            Long lotId,
+            Long invTransactionId,
+            String unit,
+            Long itemId,
+            Long siteId,
+            Long warehouseId,
+            Double quantity
+    ) {
+        this.lotId = lotId;
+        this.invTransactionId = invTransactionId;
+        this.unit = unit;
+        this.itemId = itemId;
+        this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.quantity = quantity;
+    }
+
 
     public static LotTransactionDTO create(
             RequestContext context, Long invHeaderId, String transCode, String transaction,
