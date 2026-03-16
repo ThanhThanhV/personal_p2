@@ -215,7 +215,6 @@ public class GICalculationHandler
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
-        Set<Long> transactionIds = new HashSet<>();
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
@@ -224,14 +223,12 @@ public class GICalculationHandler
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
-        Map<Long, Double> qtyByLotTransaction = new HashMap<>();
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(tranDTO.getInvTransactionId()).ifPresent(transactionIds::add);
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
@@ -262,15 +259,10 @@ public class GICalculationHandler
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
-
-            // Tong hop so luong theo transactionId de tinh toan reservation
-            long tranId = tranDTO.getInvTransactionId();
-            double qty = tranDTO.getQuantity() == null ? 0D : tranDTO.getQuantity();
-            qtyByLotTransaction.merge(tranId, qty, Double::sum);
         }
 
         // Lay danh sach va Map ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap = itemWarehouseService
+        Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap = itemWarehouseService
                 .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
 
         // Lay danh sach va Map ItemSite
@@ -317,29 +309,38 @@ public class GICalculationHandler
         });
 
         Map<Long, LotMasterDTO> updateLotMasterDTOByMap = new HashMap<>();
+        Map<Long, Double> remainingReservationGi = new HashMap<>();
+        Map<Long, Double> remainingReservationSo = new HashMap<>();
+
         lotTransactionDTOWareshouseGroupByMap.forEach((itemWarehouseKey, listDTO) -> {
-            List<LotMasterDTO> listLotMasterDTO =
-                    lotMasterDTOGroupByMap.getOrDefault(itemWarehouseKey, new ArrayList<>());
+            List<LotMasterDTO> listLotMasterDTO = lotMasterDTOGroupByMap.get(itemWarehouseKey);
 
             if (ObjectUtils.isEmpty(listLotMasterDTO)) {
-                ValidateUtils.handleError(validate,
+                ValidateUtils.handleError(
+                        validate,
                         ApplicationConstants.ValidationCode.lot_master_validate_not_found,
-                        isThrow);
+                        isThrow
+                );
                 return;
             }
 
-            ItemWarehouseDTO itemWarehouseDTO = itemWareHouseDTOByMap.get(itemWarehouseKey);
+            ItemWarehouseDTO itemWarehouseDTO = itemWarehouseDTOByMap.get(itemWarehouseKey);
+
             if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
-                ValidateUtils.handleError(validate,
+                ValidateUtils.handleError(
+                        validate,
                         ApplicationConstants.ValidationCode.item_warehouse_validate_not_found,
-                        isThrow);
+                        isThrow
+                );
                 return;
             }
 
             ItemWarehouseDTO oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
 
             for (LotTransactionDTO dto : listDTO) {
-                /* Xu ly Lot va Lich su */
+                double qty = dto.getQuantity() == null ? 0D : dto.getQuantity();
+
+                // Process Lot
                 CalculationBusiness.processTransactionDTO(
                         dto,
                         listLotMasterDTO,
@@ -350,72 +351,95 @@ public class GICalculationHandler
                         pricingMethodItemByMap,
                         updateLotMasterDTOByMap
                 );
-            }
 
-            double totalQtyWarehouse = 0D;
-            for (Long tranId : transactionIds) {
-                double qty = qtyByLotTransaction.getOrDefault(tranId, 0D);
-                if (qty == 0D) continue;
+                Long tranId = dto.getInvTransactionId();
 
-                totalQtyWarehouse += qty;
+                if (tranId != null) {
+                    InvTransactionDTO tran = invTransactionMap.get(tranId);
 
-                InvTransactionDTO tran = invTransactionMap.get(tranId);
+                    if (tran != null) {
+                        // GI RESERVATION
+                        ItemWarehouseReservationDTO giReservation = giReservationMap.get(tranId);
 
-                if (tran == null) continue;
+                        if (giReservation != null) {
+                            remainingReservationGi.computeIfAbsent(
+                                    tranId,
+                                    k -> Optional.ofNullable(giReservation.getRemainingQuantity()).orElse(0D)
+                            );
 
-                Long refId = tran.getRefId();
+                            double remain = remainingReservationGi.get(tranId);
+                            if (remain > 0) {
+                                double consume = Math.min(qty, remain);
+                                remain -= consume;
+                                remainingReservationGi.put(tranId, remain);
 
-                // Process GI Reservation
-                ItemWarehouseReservationDTO giReservation = giReservationMap.get(tranId);
-                if (giReservation != null) {
-                    updateReservationQuantity(giReservation, qty);
+                                updateReservationQuantity(giReservation, consume);
 
-                    double allocatedGi = itemWarehouseDTO.getAllocatedGi() == null
-                            ? 0D
-                            : itemWarehouseDTO.getAllocatedGi();
+                                double allocatedGi = Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(0D);
+                                allocatedGi -= consume;
+                                itemWarehouseDTO.setAllocatedGi(Math.max(allocatedGi, 0D));
+                            }
+                        }
 
-                    itemWarehouseDTO.setAllocatedGi(allocatedGi - qty);
-                }
+                        // DO -> SO RESERVATION
+                        Long refId = tran.getRefId();
 
-                // Process DO ---> SO Reservation
-                if (refId != null) {
-                    ItemWarehouseReservationDTO doReservation = doReservationMap.get(refId);
+                        if (refId != null) {
+                            ItemWarehouseReservationDTO doReservation = doReservationMap.get(refId);
 
-                    if (doReservation != null) {
-                        updateReservationQuantity(doReservation, qty);
+                            if (doReservation != null) {
+                                remainingReservationSo.computeIfAbsent(
+                                        refId,
+                                        k -> Optional.ofNullable(doReservation.getRemainingQuantity()).orElse(0D)
+                                );
 
-                        Long soRefId = doReservation.getRefId();
+                                double remain = remainingReservationSo.get(refId);
+                                if (remain > 0) {
+                                    double consume = Math.min(qty, remain);
+                                    remain -= consume;
+                                    remainingReservationSo.put(refId, remain);
 
-                        if (soRefId != null) {
-                            ItemWarehouseReservationDTO soReservation = soReservationMap.get(soRefId);
-                            if (soReservation != null) {
-                                updateReservationQuantity(soReservation, qty);
+                                    updateReservationQuantity(doReservation, consume);
+
+                                    Long soRefId = doReservation.getRefId();
+                                    if (soRefId != null) {
+                                        ItemWarehouseReservationDTO soReservation = soReservationMap.get(soRefId);
+
+                                        if (soReservation != null) {
+                                            updateReservationQuantity(soReservation, consume);
+                                        }
+                                    }
+
+                                    double allocatedSo = Optional.ofNullable(itemWarehouseDTO.getAllocatedSo()).orElse(0D);
+                                    allocatedSo -= consume;
+                                    itemWarehouseDTO.setAllocatedSo(Math.max(allocatedSo, 0D));
+                                }
                             }
                         }
                     }
-
-                    double allocatedSo = itemWarehouseDTO.getAllocatedSo() == null
-                            ? 0D
-                            : itemWarehouseDTO.getAllocatedSo();
-
-                    itemWarehouseDTO.setAllocatedSo(allocatedSo - qty);
                 }
+
+                // Update warehouse
+                double onHand = Optional.ofNullable(itemWarehouseDTO.getOnHand()).orElse(0D);
+                onHand -= qty;
+                itemWarehouseDTO.setOnHand(onHand);
+                updateItemWarehouseQuantity(itemWarehouseDTO);
+
+                // Build History
+                processItemWarehouseHistories.add(
+                        ItemWarehouseHistoryDTO.buildHistory(
+                                header,
+                                dto,
+                                itemWarehouseDTO,
+                                oldItemWarehouseDTO
+                        )
+                );
+
+                oldItemWarehouseDTO = MapperUtils.copy(itemWarehouseDTO, new ItemWarehouseDTO());
             }
 
-            // UPDATE WAREHOUSE 1 lan
-            updateItemWarehouseQuantity(itemWarehouseDTO, totalQtyWarehouse);
-
-            processItemWarehouseHistories.add(
-                    ItemWarehouseHistoryDTO.buildHistory(
-                            header,
-                            listDTO.getFirst(),
-                            itemWarehouseDTO,
-                            oldItemWarehouseDTO
-                    )
-            );
-
             if (!isSync) {
-                itemWareHouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
+                itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
             }
         });
 
@@ -429,7 +453,7 @@ public class GICalculationHandler
         List<LotMasterDTO> processLotMasters = new ArrayList<>(updateLotMasterDTOByMap.values());
 
         // Du lieu ItemWarehouse can xu ly
-        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWareHouseDTOByMap.values());
+        List<ItemWarehouseDTO> processItemWarehouses = new ArrayList<>(itemWarehouseDTOByMap.values());
 
         // Du lieu ghi nhan giu hang dat truoc
         List<ItemWarehouseReservationDTO> itemWarehouseReservations = new ArrayList<>();
@@ -471,61 +495,37 @@ public class GICalculationHandler
         );
     }
 
-    private void updateItemWarehouseQuantity(
-            ItemWarehouseDTO itemWarehouseDTO,
-            double totalQtyWarehouse
-    ) {
-        if (totalQtyWarehouse <= 0) {
-            return;
-        }
-
-        double onHand = itemWarehouseDTO.getOnHand() == null
-                ? 0D
-                : itemWarehouseDTO.getOnHand();
-
-        double allocatedSo = itemWarehouseDTO.getAllocatedSo() == null
-                ? 0D
-                : itemWarehouseDTO.getAllocatedSo();
-
-        double allocatedGi = itemWarehouseDTO.getAllocatedGi() == null
-                ? 0D
-                : itemWarehouseDTO.getAllocatedGi();
-
-        onHand -= totalQtyWarehouse;
-
-        double allocated = allocatedSo + allocatedGi;
-
-        itemWarehouseDTO.setOnHand(onHand);
-        itemWarehouseDTO.setAllocated(allocated);
-        itemWarehouseDTO.setAvailable(onHand - allocated);
-    }
-
     private void updateReservationQuantity(
             ItemWarehouseReservationDTO reservation,
             double executeQty
     ) {
-        double reserved = reservation.getReservedQuantity() == null
-                ? 0D
-                : reservation.getReservedQuantity();
-
-        double executed = reservation.getExecutedQuantity() == null
-                ? 0D
-                : reservation.getExecutedQuantity();
+        double reserved = Optional.ofNullable(reservation.getReservedQuantity()).orElse(0D);
+        double executed = Optional.ofNullable(reservation.getExecutedQuantity()).orElse(0D);
 
         executed += executeQty;
+
+        if (executed > reserved) {
+            executed = reserved;
+        }
 
         reservation.setExecutedQuantity(executed);
 
         double remain = reserved - executed;
 
-        if (remain < 0) {
-            remain = 0D;
-        }
+        reservation.setRemainingQuantity(Math.max(remain, 0D));
 
-        reservation.setRemainingQuantity(remain);
-
-        // Cap nhap trang thai
         updateReservationState(reservation);
+    }
+
+    private void updateItemWarehouseQuantity(ItemWarehouseDTO itemWarehouseDTO) {
+        double onHand = Optional.ofNullable(itemWarehouseDTO.getOnHand()).orElse(0D);
+        double allocatedSo = Optional.ofNullable(itemWarehouseDTO.getAllocatedSo()).orElse(0D);
+        double allocatedGi = Optional.ofNullable(itemWarehouseDTO.getAllocatedGi()).orElse(0D);
+
+        double allocated = allocatedSo + allocatedGi;
+
+        itemWarehouseDTO.setAllocated(allocated);
+        itemWarehouseDTO.setAvailable(onHand - allocated);
     }
 
     private void updateReservationState(ItemWarehouseReservationDTO reservation) {
