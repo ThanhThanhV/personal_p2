@@ -68,6 +68,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Ty gia
     Double exchangeRate;
 
+    // Loai ty gia
+    String exchangeType;
+
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
@@ -122,7 +125,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
                         Long siteId, Long toSiteId, String transCode, String transType, Date transDate, String transaction, String period,
-                        String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
+                        String currency, Double exchangeRate, String exchangeType, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
                         Long processInstanceId, String state,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
@@ -143,6 +146,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.period = period;
         this.currency = currency;
         this.exchangeRate = exchangeRate;
+        this.exchangeType = exchangeType;
         this.exchangeEffectDate = exchangeEffectDate;
         this.invoiceNo = invoiceNo;
         this.documentNo = documentNo;

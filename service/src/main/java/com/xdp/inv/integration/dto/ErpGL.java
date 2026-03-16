@@ -8,22 +8,20 @@ import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.lib.utils.CompareUtil;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.utils.CompareUtil;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.Stream;
 
 @Slf4j
 public class ErpGL extends GlTransHeaderDTO {
@@ -55,6 +53,8 @@ public class ErpGL extends GlTransHeaderDTO {
                 .periodId(periodId)
                 .referenceDocument(invHeaderDTO.getCode())
                 .currencyId(currencyId)
+                .exchangeType(invHeaderDTO.getExchangeType())
+                .exchangeRate(invHeaderDTO.getExchangeRate())
                 .docDate(invHeaderDTO.getDocumentDate())
                 .postingDate(invHeaderDTO.getTransDate())
                 .fiscalYearId(fiscalYearId)
@@ -75,7 +75,7 @@ public class ErpGL extends GlTransHeaderDTO {
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(dto.getType());
         List<ErpSegments> segments = new ArrayList<>();
         if (coElements != null && !coElements.isEmpty()) {
-            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(),dto.getId())).toList();
+            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(), dto.getId())).toList();
             if (!elements.isEmpty()) {
                 int count = 1;
                 for (CoElement element : elements) {
@@ -118,7 +118,7 @@ public class ErpGL extends GlTransHeaderDTO {
         Long fiscalYearId = result.getLong("fiscalYearId");
         Long periodId = result.getLong("id");
         List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream, coElements);
-        return GlTransHeaderDTO.builder()
+        GlTransHeaderDTO dto = GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
                 .sobId(sobId)
@@ -127,10 +127,22 @@ public class ErpGL extends GlTransHeaderDTO {
                 .periodId(periodId)
                 .referenceDocument(header.getCode())
                 .currencyId(currencyId)
+                .exchangeRate(header.getExchangeRate())
+                .exchangeType(header.getExchangeType())
                 .docDate(header.getDocumentDate())
                 .postingDate(header.getTransDate())
                 .fiscalYearId(fiscalYearId).items(items)
                 .build();
+
+        // Danh dau giao dich Huy sang ben ERP
+        String transaction = header.getTransaction();
+        String refType = header.getRefType();
+        if (ValidateUtils.isCancelDocument(transaction, refType)) {
+            dto.setPostingType(ApplicationConstants.TransactionPostingType.negative.getValue());
+            dto.setCancelFromDocNumber(header.getRefCode());
+        }
+
+        return dto;
     }
 
     public static List<GlTransDetailsDTO> from(RequestContext requestContext, List<AccountResponse> accountResponseStream, List<CoElement> coElements) {
@@ -143,7 +155,7 @@ public class ErpGL extends GlTransHeaderDTO {
         String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
         List<ErpSegments> segments = new ArrayList<>();
         if (coElements != null && !coElements.isEmpty()) {
-            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(),accountResponse.getId())).toList();
+            List<CoElement> elements = coElements.stream().filter(e -> CompareUtil.compare(e.getInvAccountId(), accountResponse.getId())).toList();
             if (!elements.isEmpty()) {
                 int count = 1;
                 for (CoElement element : elements) {
