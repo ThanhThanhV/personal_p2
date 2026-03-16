@@ -714,6 +714,24 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum TransactionPostingType {
+        common(1),
+        invert(2),
+        negative(3),
+        allocation(4);
+
+        private final Integer value;
+
+        private TransactionPostingType(Integer v) {
+            this.value = v;
+        }
+
+        public Integer v() {
+            return this.value;
+        }
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }

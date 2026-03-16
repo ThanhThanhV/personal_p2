@@ -49,7 +49,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -125,7 +125,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -215,7 +215,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -290,7 +290,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -450,7 +450,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -481,7 +481,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
@@ -512,7 +512,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.processInstanceId, ih.state,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,

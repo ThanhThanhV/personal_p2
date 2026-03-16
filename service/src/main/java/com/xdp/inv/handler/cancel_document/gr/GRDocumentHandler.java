@@ -195,6 +195,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         ItemDTO itemDTO = resp.getItemMap().get(transaction.getItemId());
 
         double restoreQty = convertToBase(context, transaction, itemDTO);
+        transaction.setBaseQuantity(restoreQty);
 
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 

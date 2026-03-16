@@ -34,8 +34,6 @@ import java.util.Date;
         @Index(name = "inv_header_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_header_idx_period", columnList = "companyId, period"),
         @Index(name = "inv_header_idx_trans_type", columnList = "companyId, transType"),
-
-
         @Index(name = "inv_header_idx_transaction", columnList = "companyId, transaction"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -93,6 +91,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     // Ty gia
     Double exchangeRate;
+
+    // Loai ty gia
+    String exchangeType;
 
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
@@ -159,6 +160,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
                 .exchangeRate(dto.getExchangeRate())
+                .exchangeType(dto.getExchangeType())
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
@@ -192,6 +194,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
                 .exchangeRate(dto.getExchangeRate())
+                .exchangeType(dto.getExchangeType())
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
@@ -254,6 +257,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();
         this.exchangeRate = dto.getExchangeRate();
+        this.exchangeType = dto.getExchangeType();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
         this.documentNo = dto.getDocumentNo();
