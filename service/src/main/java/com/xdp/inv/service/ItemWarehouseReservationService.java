@@ -6,6 +6,7 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.ItemWarehouseReservationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -122,41 +123,50 @@ public class ItemWarehouseReservationService {
     @Transactional
     public void processGI(RequestContext context, InvHeader header) {
         ReservationData data = initContext(context, header);
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(header.getTransaction(), header.getRefType());
+
         if (data.transactions().isEmpty()) return;
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
         for (InvTransaction tran : data.transactions()) {
-            String key = itemWarehouseService.buildItemWarehouseKey(
-                    tran.getItemId(),
-                    tran.getWarehouseId(),
-                    tran.getLocationId(),
-                    tran.getSiteId()
-            );
-            ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
+            if (!isCancelDocument) {
+                String key = itemWarehouseService.buildItemWarehouseKey(
+                        tran.getItemId(),
+                        tran.getWarehouseId(),
+                        tran.getLocationId(),
+                        tran.getSiteId()
+                );
+                ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
 
-            if (ObjectUtils.isEmpty(itemWarehouse)) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+                if (ObjectUtils.isEmpty(itemWarehouse)) {
+                    throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+                }
+
+                double qty = data.lotQuantityMap().getOrDefault(tran.getId(), 0d);
+
+                if (nvl(itemWarehouse.getAvailable()) < qty) {
+                    throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
+                }
+
+                reservations.add(ItemWarehouseReservation.ofGI(context, itemWarehouse.getId(), tran, qty));
+
+                // Cap nhap Ton kho
+                updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.GI, qty);
             }
-
-            double qty = data.lotQuantityMap().getOrDefault(tran.getId(), 0d);
-
-            if (nvl(itemWarehouse.getAvailable()) < qty) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
-            }
-
-            reservations.add(ItemWarehouseReservation.ofGI(context, itemWarehouse.getId(), tran, qty));
-
-            // Cap nhap Ton kho
-            updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.GI, qty);
 
             applyAvgCostIfNeeded(data, tran);
         }
 
+        if (isCancelDocument) {
+            lotTransactionRepo.saveAll(data.lotTransactions());
+            invTransactionRepo.saveAll(data.transactions());
+            return;
+        }
+
         reservationRepo.saveAll(reservations);
         itemWarehouseRepo.saveAll(data.itemWarehouseMap().values());
-        lotTransactionRepo.saveAll(data.lotTransactions());
-        invTransactionRepo.saveAll(data.transactions());
+
     }
 
     @Transactional
