@@ -130,6 +130,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         // Xu ly tinh toan ItemSite
         recalculateItemSite(context, resp, result);
 
+        result.setLotMasters(resp.getLotMasterMap().values().stream().toList());
         result.setItemSites(resp.getItemSiteMap().values().stream().toList());
         result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
 
@@ -240,7 +241,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
                 current.setAvailable(newAvailable.doubleValue());
                 current.setUpdateBy(context.getRequester());
 
-                result.getItemSites().add(current);
+                resp.getItemSiteMap().put(key, current);
 
                 ItemSiteHistoryDTO history =
                         ItemSiteHistoryDTO.buildHistoryCancelGI(headerDTO, current, old);

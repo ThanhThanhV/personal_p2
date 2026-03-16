@@ -409,6 +409,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                     lotTransactionGroupHeaderMap
                             .computeIfAbsent(lotTransaction.getInvHeaderId(), k -> new ArrayList<>())
                             .add(lotTransaction);
+                    if (ObjectUtils.isNotEmpty(lotTransaction.getLotId())) {
+                        lotIds.add(lotTransaction.getLotId());
+                    }
                 });
             }
 
@@ -480,7 +483,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         lotMasterDTO.setStatus(lotMasterDTO.getAvailable() > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
         lotMasterDTO.setUpdateBy(context.getRequester());
 
-        result.getLotMasters().add(lotMasterDTO);
+        resp.getLotMasterMap().put(transaction.getLotId(), lotMasterDTO);
 
         result.getLotHistories().add(
                 LotHistoryDTO.buildHistory(lotMasterDTO, oldLotMasterDTO, headerDTO, transaction, command.name())
