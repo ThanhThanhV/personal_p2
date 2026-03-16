@@ -75,17 +75,17 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                             lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
-                             lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                             lt.siteId, lt.warehouseId,
-                             COALESCE(lt.locationId, lm.locationId) AS locationId,
-                             COALESCE(lt.locationType, lm.locationType) AS locationType,
-                             lt.refCode, lt.refType, lt.unit,
-                             lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
-                             lt.transCode, lt.expiredDate, lt.reason, lt.action,
-                             invt.adjustDiffAmount, invt.totalAmount,
-                             lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
-                             lt.updateBy, lt.version, lt.status
+                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
+                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
+                     lt.siteId, lt.warehouseId,
+                     COALESCE(lt.locationId, lm.locationId) AS locationId,
+                     COALESCE(lt.locationType, lm.locationType) AS locationType,
+                     lt.refCode, lt.refType, lt.unit,
+                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
+                     lt.transCode, lt.expiredDate, lt.reason, lt.action,
+                     invt.adjustDiffAmount, invt.totalAmount,
+                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
+                     lt.updateBy, lt.version, lt.status
                 )
                 FROM LotTransaction lt
                     LEFT JOIN InvTransaction invt ON invt.id = lt.invTransactionId
@@ -138,6 +138,24 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
+                    lt.lotId, lt.invTransactionId, lt.unit, lt.itemId, lt.siteId, lt.warehouseId, lt.quantity
+                )
+                FROM LotTransaction lt
+                JOIN InvTransaction t
+                    ON t.id = lt.invTransactionId
+                JOIN InvHeader h
+                    ON h.id = t.invHeaderId
+                WHERE lt.companyId = :cid
+                  AND lt.lotId IN :lotIds
+                  AND h.status = 1
+            """)
+    Stream<LotTransactionDTO> findTransactionByLotIds(
+            @Param("cid") Long cid,
+            @Param("lotIds") Set<Long> lotIds
+    );
+
+    @Query("""
+                SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
                     lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
@@ -157,7 +175,6 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("cid") Long cid,
             @Param("headerIds") Set<Long> headerIds
     );
-
 
     /**
      * Tìm tất cả LotAction theo invHeaderId và trạng thái PICK

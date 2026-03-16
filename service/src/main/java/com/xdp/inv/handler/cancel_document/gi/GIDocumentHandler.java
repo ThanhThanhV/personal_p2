@@ -47,13 +47,14 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     protected void validateRow(
             RequestContext context,
             int count,
+            InvHeaderDTO header,
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     ) {
-        validateTransaction(count, transaction, resp);
+        validateTransaction(count, header, transaction, resp);
     }
 
-    private void validateTransaction(int count, InvTransactionDTO transaction, BasicInfoResponse resp) {
+    private void validateTransaction(int count, InvHeaderDTO header, InvTransactionDTO transaction, BasicInfoResponse resp) {
         List<LotTransactionDTO> lots = transaction.getLotTransactions();
         if (ObjectUtils.isEmpty(lots)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
