@@ -47,8 +47,8 @@ public class TransactionRequest {
             }
 
             dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
-            dto.setSiteId(((Number) row[5]).longValue());
-            dto.setWarehouseId(((Number) row[6]).longValue());
+            dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
+            dto.setWarehouseId(row[6] != null ? ((Number) row[6]).longValue() : null);
 
             // Xử lý số
             dto.setQuantity(convertToBigDecimal(row[7]));
