@@ -107,7 +107,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
-        saveBatchAll(context, resp.getHeaderIds(), result);
+        saveBatchAll(context, resp.getHeaderIds(), headers, result);
     }
 
     private DocumentResult processApproved(

@@ -11,6 +11,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 @Setter
 @Getter
@@ -110,6 +111,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Da huy chung tu
     Boolean canceled;
 
+    Map<String, Object> data;
+
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;
 
@@ -127,7 +130,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
                         Long siteId, Long toSiteId, String transCode, String transType, Date transDate, String transaction, String period,
                         String currency, Double exchangeRate, String exchangeType, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
-                        Long processInstanceId, String state,
+                        Long processInstanceId, String state, Map<String, Object> data,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status, boolean isCancelable
     ) {
@@ -156,6 +159,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.processInstanceId = processInstanceId;
         this.state = state;
+        this.data = data;
         this.isCancelable = isCancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
