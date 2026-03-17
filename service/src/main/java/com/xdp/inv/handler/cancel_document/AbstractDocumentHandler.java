@@ -611,7 +611,6 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             Set<Long> headerIds,
             DocumentResult result
     ) {
-        boolean success = true;
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -637,20 +636,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             // Luu lich su Lo
             lotHistoryCustomRepo.processSaveAll(connection, context, result.getLotHistories());
 
+            // Xu ly cap nhap trang thai, danh dau da huy
+            getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+            // Dong bo du lieu sang ERP-GL
+            headerIds.forEach(headerId -> {
+                integrationService.syncErpGL(context, headerId);
+            });
+
             connection.commit();
         } catch (Exception e) {
-            success = false;
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
-            if (success) {
-                // Xu ly cap nhap trang thai, danh dau da huy
-                getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
-                // Dong bo du lieu sang ERP-GL
-                headerIds.forEach(headerId -> {
-                    integrationService.syncErpGL(context, headerId);
-                });
-            }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
