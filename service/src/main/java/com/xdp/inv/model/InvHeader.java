@@ -276,4 +276,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.setModifiedDate(context.getRequestTime());
     }
 
+    public void resetRef() {
+        this.refCode = null;
+        this.refType = null;
+    }
+
 }

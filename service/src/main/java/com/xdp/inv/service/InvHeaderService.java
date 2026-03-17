@@ -493,11 +493,9 @@ public class InvHeaderService {
                 .toList();
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
-            InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
-
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
-            if (Objects.equals(headerDTO.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseReservationService().cancelReservation(context, headerDTO.getId());
+            if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+                getItemWarehouseReservationService().cancelReservation(context, entity.getId());
             }
         }
 
@@ -529,6 +527,9 @@ public class InvHeaderService {
         }
 
         boolean isCancelDocument = ValidateUtils.isCancelDocument(entity.getTransaction(), entity.getRefType());
+        if (isCancelDocument) {
+           entity.resetRef();
+        }
 
         return !isCancelDocument;
     }
