@@ -580,9 +580,9 @@ public class InvHeaderService {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
-            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
         } catch (Exception e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
