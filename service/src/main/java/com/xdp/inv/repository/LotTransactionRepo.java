@@ -20,6 +20,8 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     Stream<LotTransaction> findByCompanyIdAndInvHeaderId(Long cid, Long invHeaderId);
 
+    Stream<LotTransaction> findByCompanyIdAndInvTransactionIdIn(Long cid, Set<Long> invTransactionIds);
+
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,

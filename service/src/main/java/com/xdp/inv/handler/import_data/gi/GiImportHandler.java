@@ -3,7 +3,6 @@ package com.xdp.inv.handler.import_data.gi;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
-import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
@@ -57,10 +56,10 @@ public class GiImportHandler extends AbstractImportHandler {
         }
 
         // Ghi nhan tru vao kho
-        Map<String, Double> diffQuantityByMap = new HashMap<>();
+        /*Map<String, Double> diffQuantityByMap = new HashMap<>();
         String itemWarehouseKey = itemWarehouseService.buildItemWarehouseKey(transaction);
         diffQuantityByMap.put(itemWarehouseKey, baseQuantity);
-        ItemWarehouseService.adjustAllocatedItemWarehouse(response.getItemWarehouseDTOMap(), diffQuantityByMap, true);
+        ItemWarehouseService.adjustAllocatedItemWarehouse(response.getItemWarehouseDTOMap(), diffQuantityByMap, true);*/
 
         // Xu ly lo (Thay doi thong tin khi cap nhap thi moi xu ly lai LOT)
         if (isMethodLot) {
@@ -135,9 +134,9 @@ public class GiImportHandler extends AbstractImportHandler {
         response.setLotMasterDTOMap(lotMasterMap);
 
         // Lau du lieu ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWarehouseMap =
+        /*Map<String, ItemWarehouseDTO> itemWarehouseMap =
                 itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        response.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));
+        response.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));*/
 
         // Lay du lieu ItemSite
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);

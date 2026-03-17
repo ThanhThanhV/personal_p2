@@ -100,11 +100,6 @@ public class AdjustCalculationHandler
         return validate;
     }
 
-    @Override
-    public Map<String, Object> cancel(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        return Map.of();
-    }
-
     private void processCalculation(
             RequestContext context,
             InvHeaderDTO header,

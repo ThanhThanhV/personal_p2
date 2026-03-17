@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
@@ -73,10 +74,35 @@ public class ItemSiteService {
         }
     }
 
+    public Map<String, ItemSite> loadItemSiteMap(
+            Long cid,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            boolean isCompany
+    ) {
+        siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
+
+        try (Stream<ItemSite> s =
+                     itemSiteRepo.getItemSitesBy(cid, siteIds, itemIds)) {
+
+            return s.collect(Collectors.toMap(
+                    i -> buildKey(isCompany, i.getItemId(), i.getSiteId()),
+                    Function.identity(),
+                    (a, b) -> a
+            ));
+        }
+    }
+
     private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
                 ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public String buildKey(boolean isCompany, Long itemId, Long siteId) {
+        return isCompany
+                ? StringUtils.buildMultiKey(itemId, 0L)
+                : StringUtils.buildMultiKey(itemId, siteId);
     }
 
 }

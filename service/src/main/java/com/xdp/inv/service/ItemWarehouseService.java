@@ -4,7 +4,6 @@ import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -28,8 +27,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
-
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -37,7 +34,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
-    final LotTransactionRepo lotTransactionRepo;
+    // final LotTransactionRepo lotTransactionRepo;
     private final ItemClient itemClient;
 
     @Transactional(readOnly = true)
@@ -86,6 +83,29 @@ public class ItemWarehouseService {
 
     public Stream<ItemWarehouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
         return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
+    }
+
+    public Map<String, ItemWarehouse> getItemWarehouseByMap(
+            Long cid,
+            Set<Long> itemIds,
+            Set<Long> warehouseIds,
+            Set<Long> siteIds
+    ) {
+        try (Stream<ItemWarehouse> s =
+                     itemWarehouseRepo.findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
+                             cid, itemIds, warehouseIds, siteIds)) {
+
+            return s.collect(Collectors.toMap(
+                    w -> buildItemWarehouseKey(
+                            w.getItemId(),
+                            w.getWarehouseId(),
+                            w.getLocationId(),
+                            w.getSiteId()
+                    ),
+                    Function.identity(),
+                    (a, b) -> a
+            ));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -191,7 +211,7 @@ public class ItemWarehouseService {
         return infoExchangeDTOs;
     }
 
-    @Transactional(readOnly = true)
+   /* @Transactional(readOnly = true)
     public void deleteWarehouseQuantity(RequestContext context,
                                         Set<Long> deleteIds,
                                         Map<String, ItemWarehouseDTO> itemWarehouseDTOByMap
@@ -226,7 +246,7 @@ public class ItemWarehouseService {
 
         // Thuc hien tru vao kho
         adjustItemWarehouseDTO(itemWarehouseDTOByMap, restoreQuantityByMap);
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public List<ItemWarehouse> restoreItemWarehouse(RequestContext context, List<LotTransaction> lotTransactions) {
@@ -278,7 +298,7 @@ public class ItemWarehouseService {
         });
     }
 
-    public static void adjustItemWarehouseDTO(Map<String, ItemWarehouseDTO> itemWarehouseMap,
+    /*public static void adjustItemWarehouseDTO(Map<String, ItemWarehouseDTO> itemWarehouseMap,
                                               Map<String, Double> quantityMap) {
         if (itemWarehouseMap == null || quantityMap == null) return;
 
@@ -288,9 +308,9 @@ public class ItemWarehouseService {
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - restoreQuantity);
             itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
         });
-    }
+    }*/
 
-    public static void adjustAllocatedItemWarehouse(
+    /*public static void adjustAllocatedItemWarehouse(
             Map<String, ItemWarehouseDTO> itemWarehouseMap,
             Map<String, Double> quantityMap,
             boolean increase
@@ -312,9 +332,9 @@ public class ItemWarehouseService {
                     itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated()
             );
         });
-    }
+    }*/
 
-    public void updateWarehouseQuantity(
+    /*public void updateWarehouseQuantity(
             RequestContext context,
             boolean showError,
             Map<Long, List<InfoMessageDTO>> infoMessages,
@@ -359,7 +379,7 @@ public class ItemWarehouseService {
         itemWarehouseDTO.setUpdateBy(context.getRequester());
         itemWarehouseDTO.setModifiedDate(context.getRequestTime());
         itemWarehouseDTOByMap.put(itemWarehouseKey, itemWarehouseDTO);
-    }
+    }*/
 
     public void updateWarehouseQuantity(
             RequestContext context,
@@ -403,6 +423,15 @@ public class ItemWarehouseService {
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
                              context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
             return stream.toList();
+        }
+    }
+
+    public Map<Long, ItemWarehouse> getItemWarehouseByMap(RequestContext context, Set<Long> ids) {
+        try (Stream<ItemWarehouse> s = itemWarehouseRepo.findByCompanyIdAndIdIn(context.getCompanyId(), ids)) {
+            return s.collect(Collectors.toMap(
+                    ItemWarehouse::getId,
+                    Function.identity()
+            ));
         }
     }
 
@@ -473,6 +502,15 @@ public class ItemWarehouseService {
                 ));
     }
 
+    public String buildItemWarehouseKey(
+            Long itemId,
+            Long warehouseId,
+            Long locationId,
+            Long siteId
+    ) {
+        return StringUtils.buildKey(itemId, warehouseId, locationId, siteId);
+    }
+
     public String buildItemWarehouseKey(InvTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
@@ -483,7 +521,7 @@ public class ItemWarehouseService {
         );
     }
 
-    public String buildItemWarehouseKey(LotTransactionDTO dto) {
+    /*public String buildItemWarehouseKey(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
                 dto.getItemId(),
@@ -491,7 +529,7 @@ public class ItemWarehouseService {
                 dto.getWarehouseId(),
                 dto.getLocationId()
         );
-    }
+    }*/
 
     public String buildItemWarehouseKey(LotTransaction entity) {
         return StringUtils.buildKey(

@@ -587,7 +587,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
 
     protected void saveBatchAll(RequestContext context, List<InvHeaderDTO> headers, RefTransactionResponse response) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(response.getInvTransactionDTOMap().values());
-        List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
+        // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(response.getItemWarehouseDTOMap().values());
 
         //
         DataSource dataSource = null;
@@ -601,7 +601,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
             invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
 
             // Luu du lieu Ton kho
-            itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
+            // itemWarehouseCustomRepo.processSaveAll(connection, context, itemWarehouseDTOs);
 
             // Luu du lieu Tai khoan
             invAccountingCustomRepo.processSaveAll(connection, context, response.getInvAccountingDTOs());
