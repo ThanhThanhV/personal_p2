@@ -22,6 +22,8 @@ public class TransactionRequest<H> {
 
     boolean restore;
 
+    String type;
+
     @Builder.Default
     String configWarehouse = ApplicationConstants.WarehouseType.WAREHOUSE.getValue();
 
