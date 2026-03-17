@@ -67,6 +67,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Builder.Default
     Double allocatedGi = 0D;
 
+    // Chung tu huy
+    Boolean cancelled;
+
     String week;
 
     String action;
@@ -80,7 +83,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
                                    Long siteId, Long itemId, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
                                    Double quantity, Double available, Double onHand,
                                    Double allocated, Double allocatedSo, Double allocatedGi,
-                                   String week, String action, String command, Map<String, Object> oldData,
+                                   Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Date createDate, String createBy, Date modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -104,6 +107,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.allocated = allocated;
         this.allocatedSo = allocatedSo;
         this.allocatedGi = allocatedGi;
+        this.cancelled = cancelled;
         this.week = week;
         this.action = action;
         this.command = command;
@@ -230,6 +234,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
             ItemWarehouseDTO oldDTO
     ) {
         ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.DECREASE.name());
+        history.setCancelled(true);
+
         fillOldData(history, oldDTO);
         fillTransaction(history, invTransactionDTO);
         return history;
@@ -242,6 +248,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
             ItemWarehouseDTO oldDTO
     ) {
         ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.DECREASE.name());
+        history.setCancelled(true);
+
         fillOldData(history, oldDTO);
         fillTransaction(history, lotTransactionDTO);
         return history;

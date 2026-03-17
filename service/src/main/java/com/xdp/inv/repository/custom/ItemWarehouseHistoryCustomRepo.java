@@ -29,12 +29,12 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(29, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(30, "?") + ")";
         sql.append("INSERT INTO {db_schema}.item_warehouse_history( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, item_warehouse_id, warehouse_id, location_id, location_type, site_id, item_id, inv_header_id, inv_transaction_id, lot_transaction_id, \n");
         sql.append("unit, quantity, available, on_hand, allocated, allocated_so, allocated_gi, \n");
-        sql.append("type, week, action, command, old_data) \n");
+        sql.append("type, cancelled, week, action, command, old_data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", getDBSchema()));
@@ -49,7 +49,7 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
                 inv_header_id = ?, inv_transaction_id = ?, lot_transaction_id = ?, \s
                 unit = ?, quantity = ?, available = ?, on_hand = ?, \s
                 allocated = ?, allocated_so = ?, allocated_gi = ?, \s
-                type = ?, action = ?, command = ?, old_data = ? \s
+                type = ?, cancelled = ?, action = ?, command = ?, old_data = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
 
@@ -110,10 +110,11 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(23, dto.getAllocatedSo());
         preparedStatement.setObject(24, dto.getAllocatedGi());
         preparedStatement.setObject(25, dto.getType());
-        preparedStatement.setObject(26, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
-        preparedStatement.setObject(27, dto.getAction());
-        preparedStatement.setObject(28, dto.getCommand());
-        preparedStatement.setObject(29, toJson(dto.getOldData()));
+        preparedStatement.setObject(26, dto.getCancelled());
+        preparedStatement.setObject(27, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
+        preparedStatement.setObject(28, dto.getAction());
+        preparedStatement.setObject(29, dto.getCommand());
+        preparedStatement.setObject(30, toJson(dto.getOldData()));
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseHistoryDTO dto) throws SQLException {
@@ -138,11 +139,12 @@ public class ItemWarehouseHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(19, dto.getAllocatedSo());
         preparedStatement.setObject(20, dto.getAllocatedGi());
         preparedStatement.setObject(21, dto.getType());
-        preparedStatement.setObject(22, dto.getAction());
-        preparedStatement.setObject(23, dto.getCommand());
-        preparedStatement.setObject(24, toJson(dto.getOldData()));
-        preparedStatement.setObject(25, context.getCompanyId());
-        preparedStatement.setObject(26, dto.getId());
+        preparedStatement.setObject(22, dto.getCancelled());
+        preparedStatement.setObject(23, dto.getAction());
+        preparedStatement.setObject(24, dto.getCommand());
+        preparedStatement.setObject(25, toJson(dto.getOldData()));
+        preparedStatement.setObject(26, context.getCompanyId());
+        preparedStatement.setObject(27, dto.getId());
     }
 
 }

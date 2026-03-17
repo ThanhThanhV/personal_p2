@@ -26,7 +26,7 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
                 iwh.locationId, lc.code, lc.type, lc.name, iwh.siteId, iwh.itemId,
                 iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.quantity,
                 iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
-                iwh.week, iwh.action, iwh.command, iwh.oldData,
+                iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,
                 iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                 iwh.updateBy, iwh.version, iwh.status
             )
