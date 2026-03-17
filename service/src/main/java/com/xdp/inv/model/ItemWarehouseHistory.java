@@ -68,6 +68,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     // Hang giu cho
     Double allocated;
 
+    // Chung tu huy
+    Boolean cancelled;
+
     String week;
 
     String action;
