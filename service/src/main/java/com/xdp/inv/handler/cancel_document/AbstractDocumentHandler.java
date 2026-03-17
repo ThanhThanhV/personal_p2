@@ -466,7 +466,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
-            double qty,
+            double quantity,
             BasicInfoResponse resp,
             DocumentResult result,
             ApplicationConstants.Command command
@@ -477,7 +477,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.lot_not_found);
         }
 
-        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), qty);
+        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
 
         if (newAvailable < 0) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity);
@@ -494,7 +494,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         resp.getLotMasterMap().put(transaction.getLotId(), lotMasterDTO);
 
         result.getLotHistories().add(
-                LotHistoryDTO.buildHistory(lotMasterDTO, oldLotMasterDTO, headerDTO, transaction, command.name())
+                LotHistoryDTO.buildHistory(
+                        lotMasterDTO, oldLotMasterDTO, headerDTO,
+                        transaction, quantity, command.name()
+                )
         );
 
     }
