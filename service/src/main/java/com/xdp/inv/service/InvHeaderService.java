@@ -238,19 +238,15 @@ public class InvHeaderService {
 
     private void deleteLotTransactions(RequestContext context, InvHeader entity) {
         List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
-
         if (lotTransactions.isEmpty()) return;
-
         lotTransactionRepo.deleteAll(lotTransactions);
     }
 
     private void restoreAndDeleteLotTransactions(RequestContext context, InvHeader entity) {
         List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
-
         if (lotTransactions.isEmpty()) return;
 
-        List<ItemWarehouse> itemWarehouses =
-                getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
+        List<ItemWarehouse> itemWarehouses = getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
 
         if (!itemWarehouses.isEmpty()) {
             itemWarehouseRepo.saveAll(itemWarehouses);
@@ -265,9 +261,7 @@ public class InvHeaderService {
 
     private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
         updateInvTransactions(context, entity, siteId);
-
         restoreAndDeleteLotTransactions(context, entity);
-
         entity.setTotalAmount(0d);
     }
 
@@ -499,11 +493,9 @@ public class InvHeaderService {
                 .toList();
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
-            InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
-
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
-            if (Objects.equals(headerDTO.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseReservationService().cancelReservation(context, headerDTO.getId());
+            if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+                getItemWarehouseReservationService().cancelReservation(context, entity.getId());
             }
         }
 
@@ -535,6 +527,9 @@ public class InvHeaderService {
         }
 
         boolean isCancelDocument = ValidateUtils.isCancelDocument(entity.getTransaction(), entity.getRefType());
+        if (isCancelDocument) {
+           entity.resetRef();
+        }
 
         return !isCancelDocument;
     }
