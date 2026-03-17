@@ -76,6 +76,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     @Builder.Default
     Double allocatedGi = 0D;
 
+    // Chung tu huy
+    Boolean cancelled;
+
     String week;
 
     String action;
