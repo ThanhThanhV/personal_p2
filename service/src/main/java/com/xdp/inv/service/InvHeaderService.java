@@ -238,15 +238,19 @@ public class InvHeaderService {
 
     private void deleteLotTransactions(RequestContext context, InvHeader entity) {
         List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
+
         if (lotTransactions.isEmpty()) return;
+
         lotTransactionRepo.deleteAll(lotTransactions);
     }
 
     private void restoreAndDeleteLotTransactions(RequestContext context, InvHeader entity) {
         List<LotTransaction> lotTransactions = getLotTransactions(context, entity);
+
         if (lotTransactions.isEmpty()) return;
 
-        List<ItemWarehouse> itemWarehouses = getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
+        List<ItemWarehouse> itemWarehouses =
+                getItemWarehouseService().restoreItemWarehouse(context, lotTransactions);
 
         if (!itemWarehouses.isEmpty()) {
             itemWarehouseRepo.saveAll(itemWarehouses);
@@ -261,7 +265,9 @@ public class InvHeaderService {
 
     private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
         updateInvTransactions(context, entity, siteId);
+
         restoreAndDeleteLotTransactions(context, entity);
+
         entity.setTotalAmount(0d);
     }
 
@@ -580,9 +586,9 @@ public class InvHeaderService {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
-            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
         } catch (Exception e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);
