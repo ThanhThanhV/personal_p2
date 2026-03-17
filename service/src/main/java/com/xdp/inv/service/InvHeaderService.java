@@ -12,7 +12,10 @@ import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
-import com.xdp.inv.repository.*;
+import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -63,13 +66,7 @@ public class InvHeaderService {
     private InvTransactionRepo invTransactionRepo;
 
     @Autowired
-    private InvAccountingRepo invAccountingRepo;
-
-    @Autowired
     private LotTransactionRepo lotTransactionRepo;
-
-    @Autowired
-    private LotMasterRepo lotMasterRepo;
 
     @Autowired
     private ItemWarehouseRepo itemWarehouseRepo;
