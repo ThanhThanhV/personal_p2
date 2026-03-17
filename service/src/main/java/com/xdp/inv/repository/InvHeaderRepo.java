@@ -52,7 +52,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -128,7 +128,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -218,7 +218,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -293,7 +293,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -453,7 +453,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -484,7 +484,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -515,7 +515,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE

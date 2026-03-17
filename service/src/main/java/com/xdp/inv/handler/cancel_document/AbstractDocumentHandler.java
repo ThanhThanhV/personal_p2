@@ -361,6 +361,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .findTransactionByLotIds(context.getCompanyId(), lotIds)
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
         return BasicInfoResponse.builder()
                 .transactionByHeader(transactionByHeader)
                 .accountGroupMap(accountGroupMap)
@@ -368,6 +371,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .itemMap(itemMap)
                 .transactionTypeMap(getTransactionTypeMap(context, headerDTOs.stream().toList()))
                 .lotTransactionGroupMap(lotTransactionGroupMap)
+                .itemWarehouseMap(itemWarehouseMap)
+                .itemIds(itemIds)
+                .siteIds(siteIds)
+                .warehouseIds(warehouseIds)
+                .lotIds(lotIds)
                 .build();
     }
 
@@ -609,6 +617,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected void saveBatchAll(
             RequestContext context,
             Set<Long> headerIds,
+            List<InvHeaderDTO> headers,
             DocumentResult result
     ) {
         DataSource dataSource = null;
@@ -639,8 +648,8 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             // Xu ly cap nhap trang thai, danh dau da huy
             getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
             // Dong bo du lieu sang ERP-GL
-            headerIds.forEach(headerId -> {
-                integrationService.syncErpGL(context, headerId);
+            headers.forEach(header -> {
+                integrationService.syncCancelErpGL(context, header);
             });
 
             connection.commit();

@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -16,6 +17,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.Map;
 
 
 @Entity
@@ -130,6 +132,10 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     String state;
 
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> data;
+
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
@@ -168,6 +174,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
+                .data(dto.getData())
                 .build();
     }
 
@@ -202,6 +209,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
+                .data(dto.getData())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -264,6 +272,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
+        this.data = dto.getData();
 
         // Audit
         this.setUpdateBy(context.getRequester());
