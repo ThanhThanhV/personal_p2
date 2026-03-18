@@ -325,6 +325,10 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         continue;
                     }
 
+                    if (!isIncrease(tx)) {
+                        continue;
+                    }
+
                     BigDecimal baseQty = getBaseQuantity(context, resp, tx);
                     BigDecimal unitCost = BigDecimal.valueOf(
                             Optional.ofNullable(tx.getUnitCost()).orElse(0D)
@@ -360,6 +364,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSiteHistories().add(history);
             }
         }
+    }
+
+    private boolean isIncrease(InvTransactionDTO dto) {
+        return Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.GR.name())
+                || Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.ADJ_IN.name());
     }
 
 }
