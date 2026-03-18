@@ -29,10 +29,10 @@ public class SharedItemWarehouseReservationAPI extends XDPAbstractApiClient {
         return createDefaultHeaders(context, scmInvServiceKey);
     }
 
-    public void processSO(RequestContext context, List<BaseTransactionDTO> DTOs) {
+    public void processSO(RequestContext context, String policy, List<BaseTransactionDTO> DTOs) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
-                .path("/item-warehouse-reservation/process/so")
+                .pathSegment("item-warehouse-reservation", "process", "so", policy)
                 .toUriString();
 
         exchange(url, HttpMethod.POST, DTOs, createHeader(context), new ParameterizedTypeReference<>() {
