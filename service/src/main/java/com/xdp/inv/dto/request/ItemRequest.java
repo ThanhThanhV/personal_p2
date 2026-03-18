@@ -3,6 +3,7 @@ package com.xdp.inv.dto.request;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.io.Serializable;
 import java.util.List;
@@ -13,48 +14,51 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemRequest implements Serializable {
 
-    private Long headerId;
+    Long headerId;
 
-    private Long id;
-    private String code;
-    private String name;
-    private String description;
+    Long id;
+    String code;
+    String name;
+    String description;
 
-    private Long goodsTypeId;
-    private Long goodsOriginId;
-    private Long goodsGroupId;
-    private String goodsGroupCode;
-    private Long goodsPropertyId;
-    private String pricingMethod;
+    Long goodsTypeId;
+    Long goodsOriginId;
+    Long goodsGroupId;
+    String goodsGroupCode;
+    Long goodsPropertyId;
+    String pricingMethod;
 
-    private String itemType;
+    String itemType;
 
     // Hang hoa luu kho (Mac dinh la False)
     @Builder.Default
-    private Boolean stock = false;
+    Boolean stock = false;
 
-    //Số ngày mua tối thiểu của hàng hoá
-    private Integer leadTime;
-    //Tồn kho an toàn
-    private Long safetyStock;
+    // So ngay mua toi thieu cua Hang hoa
+    Integer leadTime;
 
-    private String unit;
-    private String sku;
+    // Ton kho an toan
+    Long safetyStock;
 
-    private Integer shelfLife;
-    private Integer minOnHand;
-    private Integer maxOnHand;
+    String unit;
+    String sku;
 
-    private String accountId;
-    private Double standardCost;
+    Integer shelfLife;
+    Integer minOnHand;
+    Integer maxOnHand;
 
-    private Map<String, Object> attributes;
+    String accountId;
+    Double standardCost;
+
+    List<ItemAttributeRequest> itemAttributes;
+
     @Builder.Default
-    private Integer status = ApplicationConstants.ENTITY_ACTIVE;
+    Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
-    private List<ItemExchangeRequest> exchanges;
+    List<ItemExchangeRequest> exchanges;
 
     public String getCode() {
         if (this.code != null) {

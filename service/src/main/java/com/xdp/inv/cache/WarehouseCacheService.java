@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.cache;
 
 import com.xdp.inv.dto.search.WarehouseSearch;
@@ -86,3 +87,4 @@ public class WarehouseCacheService extends BaseCacheService<WarehouseDTO, Long> 
     }
 
 }
+*/

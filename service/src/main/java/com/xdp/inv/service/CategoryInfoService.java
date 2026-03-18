@@ -3,9 +3,9 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -42,7 +42,7 @@ public class CategoryInfoService {
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
         // Load categories if needed
-        Map<Long, BaseCategory> categoryMap = loadCategoriesWithCache(context, categoryIds);
+        Map<Long, CategoryDTO> categoryMap = loadCategoriesWithCache(context, categoryIds);
 
         // Build CategoryInfo with fallbacks
         return CategoryInfo.builder()
@@ -61,7 +61,7 @@ public class CategoryInfoService {
                 .build();
     }
 
-    public CategoryInfo buildCategoryInfo(Item item, Map<Long, BaseCategory> categoryMap) {
+    public CategoryInfo buildCategoryInfo(Item item, Map<Long, CategoryDTO> categoryMap) {
         // Build CategoryInfo with fallbacks
         return CategoryInfo.builder()
                 .typeId(item.getGoodsTypeId())
@@ -82,7 +82,7 @@ public class CategoryInfoService {
     /**
      * Create CategoryInfo from ItemImportDataRequest
      */
-    public CategoryInfo createCategoryInfo(ItemRequest item, Map<Long, BaseCategory> categoryMap) {
+    public CategoryInfo createCategoryInfo(ItemRequest item, Map<Long, CategoryDTO> categoryMap) {
         return CategoryInfo.builder()
                 .typeId(item.getGoodsTypeId())
                 .typeCode(getCategoryCode(categoryMap, item.getGoodsTypeId(), DEFAULT_TYPE_CODE))
@@ -98,7 +98,7 @@ public class CategoryInfoService {
      * Group items by CategoryInfo dynamic key
      */
     public Map<String, List<ItemWithCategoryInfo<?>>> groupItemsByCategoryInfo(
-            List<ItemRequest> items, Map<Long, BaseCategory> categoryMap) {
+            List<ItemRequest> items, Map<Long, CategoryDTO> categoryMap) {
         Map<String, List<ItemWithCategoryInfo<?>>> groups = new HashMap<>();
         items.forEach(item -> {
             CategoryInfo categoryInfo = createCategoryInfo(item, categoryMap);
@@ -115,15 +115,15 @@ public class CategoryInfoService {
     /**
      * Load categories with caching
      */
-    private Map<Long, BaseCategory> loadCategoriesWithCache(RequestContext context, Set<Long> categoryIds) {
+    private Map<Long, CategoryDTO> loadCategoriesWithCache(RequestContext context, Set<Long> categoryIds) {
         if (categoryIds.isEmpty()) {
             return new HashMap<>();
         }
 
         try {
-            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
-            Map<Long, BaseCategory> categoryMap = categories.stream()
-                    .collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
+            List<CategoryDTO> categories = categoryService.getByIds(context, categoryIds);
+            Map<Long, CategoryDTO> categoryMap = categories.stream()
+                    .collect(Collectors.toMap(CategoryDTO::getId, cat -> cat));
 
             log.debug("Loaded {} categories from {} requested IDs", categories.size(), categoryIds.size());
             return categoryMap;
@@ -136,12 +136,12 @@ public class CategoryInfoService {
     /**
      * Get category code with fallback
      */
-    private String getCategoryCode(Map<Long, BaseCategory> categoryMap, Long categoryId, String defaultCode) {
+    private String getCategoryCode(Map<Long, CategoryDTO> categoryMap, Long categoryId, String defaultCode) {
         if (categoryId == null) {
             return defaultCode;
         }
 
-        BaseCategory category = categoryMap.get(categoryId);
+        CategoryDTO category = categoryMap.get(categoryId);
         if (category == null) {
             log.warn("Category not found: {}, using default: {}", categoryId, defaultCode);
             return defaultCode;

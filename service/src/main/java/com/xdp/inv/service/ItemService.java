@@ -6,7 +6,10 @@ import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.inv.dto.response.*;
+import com.xdp.inv.dto.response.CostItemResponse;
+import com.xdp.inv.dto.response.ItemSuggestResponse;
+import com.xdp.inv.dto.response.ItemWarehouseResponse;
+import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;
 import com.xdp.inv.model.*;
@@ -31,6 +34,7 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
@@ -321,22 +325,22 @@ public class ItemService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, BaseCategory> categoryMap =
+        Map<Long, CategoryDTO> categoryMap =
                 categoryIds.isEmpty()
                         ? Map.of()
                         : categoryService.findByIds(context, categoryIds)
                         .collect(Collectors.toMap(
-                                BaseCategory::getId,
+                                CategoryDTO::getId,
                                 Function.identity()
                         ));
 
         items.forEach(dto -> {
             dto.setExchanges(exchangeMap.getOrDefault(dto.getId(), Collections.emptyList()));
 
-            BaseCategory goodsType = categoryMap.get(dto.getGoodsTypeId());
+            CategoryDTO goodsType = categoryMap.get(dto.getGoodsTypeId());
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
 
-            BaseCategory goodsGroup = categoryMap.get(dto.getGoodsGroupId());
+            CategoryDTO goodsGroup = categoryMap.get(dto.getGoodsGroupId());
             if (goodsGroup != null) dto.setGoodsGroupCode(goodsGroup.getCode());
         });
     }
@@ -485,7 +489,7 @@ public class ItemService {
         }
     }
 
-    public String generateItemCode(RequestContext context, Item item, Map<Long, BaseCategory> categoryMap) {
+    public String generateItemCode(RequestContext context, Item item, Map<Long, CategoryDTO> categoryMap) {
         try {
             CategoryInfo categoryInfo = categoryInfoService.buildCategoryInfo(item, categoryMap);
             Map<String, Object> params = categoryInfo.createPatternParams();
@@ -499,7 +503,7 @@ public class ItemService {
     /**
      * Generate codes for batch of items using CategoryInfo for clear handling
      */
-    public void generateItemCodes(RequestContext context, Map<Long, BaseCategory> categoryMap, List<ItemRequest> items,
+    public void generateItemCodes(RequestContext context, Map<Long, CategoryDTO> categoryMap, List<ItemRequest> items,
                                   Map<String, Object> globalParams) {
         if (items == null || items.isEmpty()) {
             return;
@@ -549,8 +553,8 @@ public class ItemService {
                     .collect(Collectors.toSet());
 
             // Cache categories for batch processing
-            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, allCategoryIds);
-            Map<Long, BaseCategory> categoryMap = categories.stream().collect(Collectors.toMap(BaseCategory::getId, cat -> cat));
+            List<CategoryDTO> categories = categoryService.getByIds(context, allCategoryIds);
+            Map<Long, CategoryDTO> categoryMap = categories.stream().collect(Collectors.toMap(CategoryDTO::getId, cat -> cat));
             Map<String, ItemRequest> codeRequests = new ConcurrentHashMap<>();
             Map<Long, ItemRequest> idRequests = new ConcurrentHashMap<>();
             items.forEach(item -> {
@@ -610,7 +614,14 @@ public class ItemService {
         }
     }
 
-    public Map<Long, Object> validItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items, Set<String> exitsItems, Map<Long, BaseCategory> categoryMap) {
+    public Map<Long, Object> validItems(
+            RequestContext context,
+            boolean update,
+            boolean autoCode,
+            List<ItemRequest> items,
+            Set<String> exitsItems,
+            Map<Long, CategoryDTO> categoryMap
+    ) {
         try {
             // Lay du lieu Unit
             Map<String, UnitInfo> unitInfoMap = unitSharedService.getUnitByCompany(context.getCompanyId());
@@ -635,7 +646,7 @@ public class ItemService {
             boolean autoCode,
             ItemRequest item,
             Set<String> existItems,
-            Map<Long, BaseCategory> categoryMap,
+            Map<Long, CategoryDTO> categoryMap,
             Map<String, UnitInfo> unitInfoMap) {
 
         Map<String, Object> error = new HashMap<>();
@@ -705,7 +716,7 @@ public class ItemService {
             String field,
             ValidationCode required,
             ValidationCode notFound,
-            Map<Long, BaseCategory> categoryMap,
+            Map<Long, CategoryDTO> categoryMap,
             Function<ValidationCode, String> msg
     ) {
         if (id == null) {
@@ -720,7 +731,7 @@ public class ItemService {
             Long id,
             String field,
             ValidationCode notFound,
-            Map<Long, BaseCategory> categoryMap,
+            Map<Long, CategoryDTO> categoryMap,
             Function<ValidationCode, String> msg
     ) {
         if (id != null && !categoryMap.containsKey(id)) {
@@ -784,10 +795,10 @@ public class ItemService {
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
         if (ObjectUtils.isNotEmpty(categoryIds)) {
-            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
-            Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
+            List<CategoryDTO> categories = categoryService.getByIds(context, categoryIds);
+            Map<Long, CategoryDTO> found = categories.stream().collect(Collectors.toMap(CategoryDTO::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
-                BaseCategory category = found.get(request.getGoodsTypeId());
+                CategoryDTO category = found.get(request.getGoodsTypeId());
                 boolean stock = ApplicationConstants.ItemType.isStock(category.getItemType());
                 /*Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
@@ -796,7 +807,7 @@ public class ItemService {
                 request.setItemType(category.getItemType());
             }
             if (found.containsKey(request.getGoodsGroupId())) {
-                BaseCategory category = found.get(request.getGoodsGroupId());
+                CategoryDTO category = found.get(request.getGoodsGroupId());
                 request.setGoodsGroupCode(category.getCode());
             }
             categoryIds.removeAll(found.keySet());
@@ -816,10 +827,10 @@ public class ItemService {
         ).filter(Objects::nonNull).collect(Collectors.toSet());
 
         if (!categoryIds.isEmpty()) {
-            List<BaseCategory> categories = categoryService.getCategoriesByIds(context, categoryIds);
-            Map<Long, BaseCategory> found = categories.stream().collect(Collectors.toMap(BaseCategory::getId, c -> c));
+            List<CategoryDTO> categories = categoryService.getByIds(context, categoryIds);
+            Map<Long, CategoryDTO> found = categories.stream().collect(Collectors.toMap(CategoryDTO::getId, c -> c));
             if (found.containsKey(request.getGoodsTypeId())) {
-                BaseCategory category = found.get(request.getGoodsTypeId());
+                CategoryDTO category = found.get(request.getGoodsTypeId());
                 Boolean stock = ObjectUtils.isNotEmpty(category.getProps())
                         ? new JsonObject(category.getProps()).getBoolean("stock", false)
                         : false;
@@ -887,12 +898,12 @@ public class ItemService {
                             .getItemExchangeDTOByIds(context.getCompanyId(), itemIds)
                             .collect(Collectors.groupingBy(ItemExchangeDTO::getItemId));
 
-            Map<Long, BaseCategory> goodsGroupByMap =
+            Map<Long, CategoryDTO> goodsGroupByMap =
                     goodsGroupIds.isEmpty()
                             ? Map.of()
                             : categoryService.findByIds(context, goodsGroupIds)
                             .collect(Collectors.toMap(
-                                    BaseCategory::getId,
+                                    CategoryDTO::getId,
                                     Function.identity()
                             ));
 
@@ -904,7 +915,7 @@ public class ItemService {
                     ItemDTO itemDTO = item.toItemDto();
                     itemDTO.setItemType(category.getItemType());
 
-                    BaseCategory goodGroup = goodsGroupByMap.get(item.getGoodsGroupId());
+                    CategoryDTO goodGroup = goodsGroupByMap.get(item.getGoodsGroupId());
                     if (ObjectUtils.isNotEmpty(goodGroup)) {
                         itemDTO.setGoodsGroupCode(goodGroup.getCode());
                     }
