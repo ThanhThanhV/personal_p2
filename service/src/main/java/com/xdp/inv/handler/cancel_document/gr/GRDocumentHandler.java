@@ -159,7 +159,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         Function.identity()
                 ));
 
-        // 1Load history theo item + site
+        // Load history theo item + site
         Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap =
                 itemSiteHistoryRepo
                         .getItemSiteHistoryDTOsBy(
@@ -344,7 +344,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
-                current.setAvailable(available.doubleValue());
+                current.setAvailable(current.getAvailable() - quantity.doubleValue());
                 current.setAverageCost(avgCost.doubleValue());
                 current.setStandardCost(avgCost.doubleValue());
                 current.setUpdateBy(context.getRequester());
