@@ -29,7 +29,7 @@ public class ItemWarehouseReservationController {
 
     final ItemWarehouseReservationService service;
 
-    @PostMapping("/process/so")
+    @PostMapping("/process/so/{policy}")
     @Operation(
             summary = "Process inventory by SO Transaction",
             description = "Process inventory reservation based on Sales Order transaction details"
@@ -38,10 +38,11 @@ public class ItemWarehouseReservationController {
     ResponseEntity<?> processSO(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable Policy") @PathVariable("policy") String policy,
             @Parameter(description = "Payload Search") @RequestBody List<BaseTransactionDTO> DTOs
     ) {
         try {
-            service.processSO(RequestContext.of(cid, uid), DTOs);
+            service.processSO(RequestContext.of(cid, uid), policy, DTOs);
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

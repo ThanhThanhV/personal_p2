@@ -743,6 +743,28 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ReservationPolicy {
+        AUTO("AUTO"), // Giu ngay
+        NONE("NONE"), // Khong giu
+        MANUAL("MANUAL"); // Giu sau
+
+        private final String value;
+
+        ReservationPolicy(String value) {
+            this.value = value;
+        }
+
+        public static ReservationPolicy fromValue(String value) {
+            for (ReservationPolicy reservationPolicy : ReservationPolicy.values()) {
+                if (reservationPolicy.getValue().equalsIgnoreCase(value)) {
+                    return reservationPolicy;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Reservation Policy cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum TransactionPostingType {
         common(1),
         invert(2),
