@@ -556,6 +556,13 @@ public class ItemService {
         if (ObjectUtils.isEmpty(items)) {
             return Map.of();
         }
+
+        boolean insertSuccess = true;
+        boolean updateSuccess = true;
+        List<Item> insertList = new ArrayList<>();
+        List<Item> updateList = new ArrayList<>();
+        Set<Long> updatedIds = new HashSet<>();
+
         try {
             // Preload Data
             Set<Long> categoryIds = new HashSet<>();
@@ -609,10 +616,7 @@ public class ItemService {
                 return Map.of("errors", errors);
             }
 
-            List<Item> insertList = new ArrayList<>();
-            List<Item> updateList = new ArrayList<>();
             List<ItemAttribute> attributeList = new ArrayList<>();
-            Set<Long> updatedIds = new HashSet<>();
 
             for (ItemRequest req : items) {
                 Item item = existItems.get(req.getCode());
@@ -623,11 +627,9 @@ public class ItemService {
                     updatedIds.add(item.getId());
                 } else {
                     item = Item.of(context, req);
-
                     if (autoCode) {
                         item.setCode(generateItemCode(context, item, categoryMap));
                     }
-
                     insertList.add(item);
                 }
 
@@ -650,26 +652,37 @@ public class ItemService {
                 );
             }
 
-            // Insert Data
+            // Update Data
             if (ObjectUtils.isNotEmpty(updateList)) {
                 itemRepo.saveAll(updateList);
-                itemClient.removeCache(context, updatedIds);
-                updateList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_UPDATE));
             }
-
+            // Insert Data
             if (ObjectUtils.isNotEmpty(insertList)) {
                 itemRepo.saveAll(insertList);
-                insertList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_CREATE));
             }
-
+            // Insert/Update ItemAttribute
             if (ObjectUtils.isNotEmpty(attributeList)) {
                 itemAttributeRepo.saveAll(attributeList);
             }
 
             return Map.of();
         } catch (Exception e) {
+            if (ObjectUtils.isNotEmpty(insertList)) {
+                insertSuccess = false;
+            }
+            if (ObjectUtils.isNotEmpty(updateList)) {
+                updateSuccess = false;
+            }
             log.error("---> Failed to import items batch: {}", e.getMessage(), e);
             throw new BusinessException(ValidationCode.import_error);
+        } finally {
+            if (insertSuccess && ObjectUtils.isNotEmpty(insertList)) {
+                insertList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_CREATE));
+            }
+            if (updateSuccess && ObjectUtils.isNotEmpty(updateList)) {
+                itemClient.removeCache(context, updatedIds);
+                updateList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_UPDATE));
+            }
         }
     }
 
