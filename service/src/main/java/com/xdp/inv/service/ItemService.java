@@ -31,6 +31,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.service.SyncCouchDB;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -60,6 +61,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -90,6 +92,8 @@ public class ItemService {
     private final ItemAttributeRepo itemAttributeRepo;
     private final ApplicationEventPublisher publisher;
     private final SyncCouchDB itemSyncCouchDB;
+
+    BiFunction<ValidationCode, Object[], String> message = (c, args) -> MessageContext.getMessage(c.getMsg(), args);
 
     // =============== CRUD Operations ===============
 
@@ -564,14 +568,19 @@ public class ItemService {
                 if (ObjectUtils.isNotEmpty(item.getGoodsOriginId())) categoryIds.add(item.getGoodsOriginId());
                 if (ObjectUtils.isNotEmpty(item.getCode())) itemCodes.add(item.getCode());
 
-                if (ObjectUtils.isNotEmpty(item.getItemAttributes())) {
-                    for (ItemAttributeRequest attr : item.getItemAttributes()) {
+                if (ObjectUtils.isNotEmpty(item.getAttributes())) {
+                    for (ItemAttributeRequest attr : item.getAttributes()) {
                         if (ObjectUtils.isNotEmpty(attr.getCode())) {
-                            attributeCodes.add(attr.getCode().toUpperCase());
+                            attributeCodes.add(attr.getCode());
                         }
                     }
                 }
             }
+
+            Map<Long, List<ItemAttribute>> existAttrMap = update ? itemAttributeRepo
+                    .findByItemCodes(context.getCompanyId(), itemCodes)
+                    .collect(Collectors.groupingBy(ItemAttribute::getItemId))
+                    : new HashMap<>();
 
             // Danh muc tim qua Ids
             Map<Long, CategoryDTO> categoryMap = categoryService.getByIds(context, categoryIds)
@@ -579,12 +588,9 @@ public class ItemService {
 
             // Danh muc tim qua Codes
             Map<String, CategoryDTO> attributeCategoryMap =
-                    categoryService.getByCodes(context, attributeCodes)
-                            .stream()
-                            .collect(Collectors.toMap(
-                                    c -> c.getCode().toUpperCase(),
-                                    Function.identity()
-                            ));
+                    categoryService.getTypeAndCodesByMap(
+                            context, ApplicationConstants.CategoryType.attribute.name(), attributeCodes
+                    );
 
             Map<String, UnitInfo> unitMap = unitSharedService.getUnitByCompany(context.getCompanyId());
 
@@ -599,7 +605,7 @@ public class ItemService {
                     attributeCategoryMap, unitMap
             );
 
-            if (!errors.isEmpty()) {
+            if (ObjectUtils.isNotEmpty(errors)) {
                 return Map.of("errors", errors);
             }
 
@@ -626,27 +632,22 @@ public class ItemService {
                 }
 
                 // Build attributes
-                Map<Long, Object> ignoreErrors = new HashMap<>();
-                Map<String, List<Object>> groupedAttrs = processAttributes(req, attributeCategoryMap, ignoreErrors);
+                Map<Long, Object> attrErrors = new HashMap<>();
+                Map<String, List<Object>> groupedAttrs = processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
 
-                for (Map.Entry<String, List<Object>> entry : groupedAttrs.entrySet()) {
-                    CategoryDTO category = attributeCategoryMap.get(entry.getKey());
-
-                    attributeList.add(ItemAttribute.builder()
-                            .id(SnowflakeId.getInstance().nextId())
-                            .itemId(item.getId())
-                            .code(entry.getKey())
-                            .name(category.getName())
-                            .dataType(ConditionConstants.DataType.valueOf(getDataType(category)))
-                            .values(entry.getValue())
-                            .companyId(context.getCompanyId())
-                            .createBy(context.getRequester())
-                            .createDate(context.getRequestTime())
-                            .updateBy(context.getRequester())
-                            .modifiedDate(context.getRequestTime())
-                            .status(ApplicationConstants.STATUS_ACTIVE)
-                            .build());
+                if (ObjectUtils.isNotEmpty(attrErrors)) {
+                    errors.putAll(attrErrors);
                 }
+
+                if (ObjectUtils.isNotEmpty(errors)) {
+                    return Map.of("errors", errors);
+                }
+
+                // Xu ly attributes cho item
+                processItemAttributes(
+                        context, item, groupedAttrs, existAttrMap,
+                        attributeCategoryMap, update, attributeList
+                );
             }
 
             // Insert Data
@@ -666,38 +667,11 @@ public class ItemService {
             }
 
             return Map.of();
-
         } catch (Exception e) {
-            log.error("---> Failed to import items batch", e);
+            log.error("---> Failed to import items batch: {}", e.getMessage(), e);
             throw new BusinessException(ValidationCode.import_error);
         }
     }
-
-    /*public Map<Long, Object> validItems(
-            RequestContext context,
-            boolean update,
-            boolean autoCode,
-            List<ItemRequest> items,
-            Set<String> exitsItems,
-            Map<Long, CategoryDTO> categoryMap
-    ) {
-        try {
-            // Lay du lieu Unit
-            Map<String, UnitInfo> unitInfoMap = unitSharedService.getUnitByCompany(context.getCompanyId());
-
-            Map<Long, Object> errors = new ConcurrentHashMap<>();
-            items.forEach(item -> {
-                Map<String, Object> error = validItem(context, update, autoCode, item, exitsItems, categoryMap, unitInfoMap);
-                if (error != null && !error.isEmpty()) {
-                    errors.put(item.getId(), error);
-                }
-            });
-            return errors;
-        } catch (Exception e) {
-            log.error("Failed to validate items batch", e);
-            throw new BusinessException(ValidationCode.import_error);
-        }
-    }*/
 
     public Map<Long, Object> validateItems(
             RequestContext context,
@@ -747,8 +721,6 @@ public class ItemService {
 
         validateUnit(item, unitMap, error);
 
-        validateAttributes(item, attributeCategoryMap, error);
-
         return error;
     }
 
@@ -762,15 +734,15 @@ public class ItemService {
         String code = StringUtils.trimToNull(item.getCode());
 
         if (!autoCode && code == null) {
-            error.put("code", "required");
+            error.put("code", getMessage(ValidationCode.item_validate_required_code));
         }
 
         if (!update && code != null && existItems.containsKey(code)) {
-            error.put("code", "exists");
+            error.put("code", getMessage(ValidationCode.item_code_exists));
         }
 
         if (StringUtils.isBlank(item.getName())) {
-            error.put("name", "required");
+            error.put("name", getMessage(ValidationCode.item_validate_required_name));
         }
     }
 
@@ -779,27 +751,39 @@ public class ItemService {
             Map<Long, CategoryDTO> categoryMap,
             Map<String, Object> error
     ) {
-        validateRequiredCategory(error, item.getGoodsGroupId(), "goodsGroup", categoryMap);
-        validateRequiredCategory(error, item.getGoodsTypeId(), "goodsType", categoryMap);
+        validateRequiredCategory(error, item.getGoodsGroupId(), "goodsGroup",
+                ValidationCode.item_validate_required_group,
+                ValidationCode.item_validate_not_found_group,
+                categoryMap);
 
-        validateOptionalCategory(error, item.getGoodsOriginId(), "goodsOrigin", categoryMap);
-        validateOptionalCategory(error, item.getGoodsPropertyId(), "goodsProperty", categoryMap);
+        validateRequiredCategory(error, item.getGoodsTypeId(), "goodsType",
+                ValidationCode.item_validate_required_type,
+                ValidationCode.item_validate_not_found_type,
+                categoryMap);
+
+        validateOptionalCategory(error, item.getGoodsOriginId(),
+                "goodsOrigin", ValidationCode.item_validate_not_found_origin,
+                categoryMap);
+
+        validateOptionalCategory(error, item.getGoodsPropertyId(),
+                "goodsProperty", ValidationCode.item_validate_not_found_property,
+                categoryMap);
     }
 
     private void validateBusiness(ItemRequest item, Map<String, Object> error) {
         if (item.getPricingMethod() == null) {
-            error.put("pricingMethod", "required");
+            error.put("pricingMethod", getMessage(ValidationCode.item_validate_required_pricing_method));
         }
 
         if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
                 && (item.getStandardCost() == null || item.getStandardCost() < 0)) {
-            error.put("standardCost", "invalid");
+            error.put("standardCost", getMessage(ValidationCode.item_validate_required_standard_cost));
         }
 
         if (item.getMinOnHand() != null
                 && item.getMaxOnHand() != null
                 && item.getMinOnHand() > item.getMaxOnHand()) {
-            error.put("minOnHand", "invalid_range");
+            error.put("minOnHand", getMessage(ValidationCode.item_validate_equals_min_max_on_hand));
         }
     }
 
@@ -811,65 +795,9 @@ public class ItemService {
         String unit = StringUtils.trimToNull(item.getUnit());
 
         if (unit == null) {
-            error.put("unit", "required");
+            error.put("unit", getMessage(ValidationCode.item_validate_required_unit));
         } else if (!unitMap.containsKey(unit)) {
-            error.put("unit", "not_found");
-        }
-    }
-
-    private void validateAttributes(
-            ItemRequest item,
-            Map<String, CategoryDTO> attributeCategoryMap,
-            Map<String, Object> error
-    ) {
-        if (ObjectUtils.isEmpty(item.getItemAttributes())) {
-            return;
-        }
-
-        Map<Long, Object> attrErrors = new HashMap<>();
-
-        for (ItemAttributeRequest attr : item.getItemAttributes()) {
-            String code = StringUtils.trimToNull(attr.getCode());
-
-            if (code == null) {
-                attrErrors.put(attr.getId(), "code_required");
-                continue;
-            }
-
-            code = code.toUpperCase();
-
-            CategoryDTO category = attributeCategoryMap.get(code);
-
-            if (category == null) {
-                attrErrors.put(attr.getId(), "not_found");
-                continue;
-            }
-
-            String raw = StringUtils.trimToNull(attr.getValue());
-            if (raw == null) continue;
-
-            String dataType = getDataType(category);
-
-            String[] parts = raw.split(";");
-
-            for (String p : parts) {
-                if (p == null) continue;
-
-                String v = p.trim();
-                if (v.isEmpty()) continue;
-
-                if ("NUMBER".equalsIgnoreCase(dataType)) {
-                    try {
-                        new BigDecimal(v);
-                    } catch (Exception e) {
-                        attrErrors.put(attr.getId(), "invalid_number");
-                    }
-                }
-            }
-        }
-
-        if (!attrErrors.isEmpty()) {
-            error.put("attributes", attrErrors);
+            error.put("unit", getMessage(ValidationCode.item_validate_not_found_unit));
         }
     }
 
@@ -877,12 +805,14 @@ public class ItemService {
             Map<String, Object> error,
             Long id,
             String field,
+            ValidationCode required,
+            ValidationCode notFound,
             Map<Long, CategoryDTO> categoryMap
     ) {
         if (id == null) {
-            error.put(field, "required");
+            error.put(field, getMessage(required));
         } else if (!categoryMap.containsKey(id)) {
-            error.put(field, "not_found");
+            error.put(field, getMessage(notFound));
         }
     }
 
@@ -890,51 +820,38 @@ public class ItemService {
             Map<String, Object> error,
             Long id,
             String field,
+            ValidationCode notFound,
             Map<Long, CategoryDTO> categoryMap
     ) {
         if (id != null && !categoryMap.containsKey(id)) {
-            error.put(field, "not_found");
+            error.put(field, getMessage(notFound));
         }
     }
 
-    private String getDataType(CategoryDTO category) {
-        if (category.getProps() == null) return "STRING";
-        Object dt = category.getProps().get("dataType");
-        return dt == null ? "STRING" : dt.toString();
-    }
-
-    private boolean isNumber(String value) {
-        try {
-            new BigDecimal(value);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    private Map<String, List<Object>> processAttributes(
+    private Map<String, List<Object>> processAndValidateAttributes(
             ItemRequest item,
             Map<String, CategoryDTO> attributeCategoryMap,
             Map<Long, Object> attrErrors
     ) {
         Map<String, List<Object>> groupedAttrs = new HashMap<>();
+        if (ObjectUtils.isEmpty(item.getAttributes())) return groupedAttrs;
 
-        if (ObjectUtils.isEmpty(item.getItemAttributes())) {
-            return groupedAttrs;
-        }
-
-        for (ItemAttributeRequest attr : item.getItemAttributes()) {
+        for (ItemAttributeRequest attr : item.getAttributes()) {
+            Long attrId = attr.getId();
+            if (attrId == null) {
+                attrId = SnowflakeId.getInstance().nextId();
+                attr.setId(attrId);
+            }
 
             String code = StringUtils.trimToNull(attr.getCode());
             if (code == null) {
-                attrErrors.put(attr.getId(), "code_required");
+                attrErrors.put(attrId, getMessage(ValidationCode.item_validate_required_attribute));
                 continue;
             }
-            code = code.toUpperCase();
 
             CategoryDTO category = attributeCategoryMap.get(code);
             if (category == null) {
-                attrErrors.put(attr.getId(), "not_found");
+                attrErrors.put(attrId, getMessage(ValidationCode.item_validate_not_found_attribute));
                 continue;
             }
 
@@ -942,7 +859,7 @@ public class ItemService {
             if (rawValue == null) continue;
 
             String dataType = getDataType(category); // NUMBER / STRING
-            String[] parts = rawValue.split(";");
+            String[] parts = rawValue.split(ApplicationConstants.Symbol.SEMICOLON.getValue());
 
             List<Object> values = new ArrayList<>();
             for (String part : parts) {
@@ -951,122 +868,111 @@ public class ItemService {
                 if (v.isEmpty()) continue;
 
                 try {
-                    if ("NUMBER".equalsIgnoreCase(dataType)) {
+                    if (ApplicationConstants.DataType.NUMBER.name().equalsIgnoreCase(dataType)) {
                         values.add(new BigDecimal(v));
                     } else {
                         values.add(v);
                     }
                 } catch (Exception e) {
-                    attrErrors.put(attr.getId(), "invalid_" + dataType.toLowerCase());
+                    attrErrors.put(attrId, getMessage(ValidationCode.invalid_data_type, dataType));
                 }
             }
 
-            if (!values.isEmpty()) {
-                groupedAttrs.put(code, values);
-            }
+            if (!values.isEmpty()) groupedAttrs.put(code, values);
         }
-
         return groupedAttrs;
     }
 
-    /*public Map<String, Object> validItem(
+    private void processItemAttributes(
             RequestContext context,
+            Item item,
+            Map<String, List<Object>> groupedAttrs,
+            Map<Long, List<ItemAttribute>> existAttrMap,
+            Map<String, CategoryDTO> attributeCategoryMap,
             boolean update,
-            boolean autoCode,
-            ItemRequest item,
-            Set<String> existItems,
-            Map<Long, CategoryDTO> categoryMap,
-            Map<String, UnitInfo> unitInfoMap) {
-
-        Map<String, Object> error = new HashMap<>();
-
-        Function<ValidationCode, String> msg = c -> MessageContext.getMessage(c.getMsg());
-
-        String code = StringUtils.trimToNull(item.getCode());
-
-        if (!autoCode && code == null) {
-            error.put("code", msg.apply(ValidationCode.item_validate_required_code));
-        }
-
-        if (!update && code != null && existItems.contains(code)) {
-            error.put("code", msg.apply(ValidationCode.item_validate_exists_code));
-        }
-
-        if (StringUtils.isBlank(item.getName())) {
-            error.put("name", msg.apply(ValidationCode.item_validate_required_name));
-        }
-
-        validateRequiredCategory(error, item.getGoodsGroupId(), "goodsGroup",
-                ValidationCode.item_validate_required_group,
-                ValidationCode.item_validate_not_found_group,
-                categoryMap, msg);
-
-        validateRequiredCategory(error, item.getGoodsTypeId(), "goodsType",
-                ValidationCode.item_validate_required_type,
-                ValidationCode.item_validate_not_found_type,
-                categoryMap, msg);
-
-        validateOptionalCategory(error, item.getGoodsOriginId(),
-                "goodsOrigin", ValidationCode.item_validate_not_found_origin,
-                categoryMap, msg);
-
-        validateOptionalCategory(error, item.getGoodsPropertyId(),
-                "goodsProperty", ValidationCode.item_validate_not_found_property,
-                categoryMap, msg);
-
-        if (item.getPricingMethod() == null) {
-            error.put("pricingMethod", msg.apply(ValidationCode.item_validate_required_pricing_method));
-        }
-
-        if (Objects.equals(ApplicationConstants.PricingMethod.SC.getValue(), item.getPricingMethod())
-                && (item.getStandardCost() == null || item.getStandardCost() < 0)) {
-            error.put("standardCost", msg.apply(ValidationCode.item_validate_required_standard_cost));
-        }
-
-        String unit = StringUtils.trimToNull(item.getUnit());
-        if (unit == null) {
-            error.put("unit", msg.apply(ValidationCode.item_validate_required_unit));
-        } else if (!unitInfoMap.containsKey(unit)) {
-            error.put("unit", msg.apply(ValidationCode.item_validate_not_found_unit));
-        }
-
-        if (item.getMinOnHand() != null
-                && item.getMaxOnHand() != null
-                && item.getMinOnHand() > item.getMaxOnHand()) {
-            error.put("minOnHand", msg.apply(ValidationCode.item_validate_equals_min_max_on_hand));
-        }
-
-        return error;
-    }*/
-
-    /*private void validateRequiredCategory(
-            Map<String, Object> error,
-            Long id,
-            String field,
-            ValidationCode required,
-            ValidationCode notFound,
-            Map<Long, CategoryDTO> categoryMap,
-            Function<ValidationCode, String> msg
+            List<ItemAttribute> attributeList
     ) {
-        if (id == null) {
-            error.put(field, msg.apply(required));
-        } else if (!categoryMap.containsKey(id)) {
-            error.put(field, msg.apply(notFound));
-        }
-    }*/
+        List<ItemAttribute> existingAttrs = existAttrMap.getOrDefault(item.getId(), Collections.emptyList());
 
-    /*private void validateOptionalCategory(
-            Map<String, Object> error,
-            Long id,
-            String field,
-            ValidationCode notFound,
-            Map<Long, CategoryDTO> categoryMap,
-            Function<ValidationCode, String> msg
-    ) {
-        if (id != null && !categoryMap.containsKey(id)) {
-            error.put(field, msg.apply(notFound));
+        Map<String, ItemAttribute> existAttrByCode = new HashMap<>();
+        for (ItemAttribute attr : existingAttrs) {
+            if (attr.getCode() != null) {
+                existAttrByCode.put(attr.getCode().toUpperCase(), attr);
+            }
         }
-    }*/
+
+        for (Map.Entry<String, List<Object>> entry : groupedAttrs.entrySet()) {
+            String code = entry.getKey();
+            List<Object> values = entry.getValue();
+
+            CategoryDTO category = attributeCategoryMap.get(code);
+            String dataType = getDataType(category);
+
+            ItemAttribute existAttr = existAttrByCode.get(code);
+
+            // Update va merge
+            if (update && existAttr != null) {
+
+                List<Object> oldValues = Optional.ofNullable(existAttr.getValues())
+                        .orElse(new ArrayList<>());
+
+                Set<Object> merged = new LinkedHashSet<>();
+
+                // old
+                for (Object v : oldValues) {
+                    merged.add(normalizeValue(v, dataType));
+                }
+
+                // new
+                for (Object v : values) {
+                    merged.add(normalizeValue(v, dataType));
+                }
+
+                existAttr.setValues(new ArrayList<>(merged));
+                existAttr.setDataType(ConditionConstants.DataType.valueOf(dataType));
+                existAttr.setModifiedDate(context.getRequestTime());
+                existAttr.setUpdateBy(context.getRequester());
+
+                attributeList.add(existAttr);
+            } else {
+                // Insert moi
+                attributeList.add(ItemAttribute.builder()
+                        .id(SnowflakeId.getInstance().nextId())
+                        .itemId(item.getId())
+                        .code(code)
+                        .name(category.getName())
+                        .dataType(ConditionConstants.DataType.valueOf(dataType))
+                        .values(values)
+                        .companyId(context.getCompanyId())
+                        .createBy(context.getRequester())
+                        .createDate(context.getRequestTime())
+                        .updateBy(context.getRequester())
+                        .modifiedDate(context.getRequestTime())
+                        .status(ApplicationConstants.STATUS_ACTIVE)
+                        .build());
+            }
+        }
+    }
+
+    private Object normalizeValue(Object value, String dataType) {
+        if (value == null) return null;
+
+        if (ApplicationConstants.DataType.NUMBER.name().equalsIgnoreCase(dataType)) {
+            return new BigDecimal(value.toString());
+        }
+
+        return value.toString().trim();
+    }
+
+    private String getDataType(CategoryDTO category) {
+        if (category.getProps() == null) return ApplicationConstants.DataType.STRING.name();
+        Object dt = category.getProps().get("dataType");
+        return dt == null ? ApplicationConstants.DataType.STRING.name() : dt.toString();
+    }
+
+    private String getMessage(ValidationCode code, Object... args) {
+        return MessageContext.getMessage(code.getMsg(), args);
+    }
 
     private void validate(RequestContext context, ItemRequest request, Item entity) {
         validateCategories(context, request);

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
@@ -81,5 +82,15 @@ public interface ItemAttributeRepo extends BaseRepo<ItemAttribute, Long> {
             nativeQuery = true
     )
     Stream<ItemAttributeResponse> findByCompanyId(@Param("cid") Long cid);
+
+    @Query("""
+            SELECT iat
+            FROM ItemAttribute iat
+            JOIN Item it ON it.id = iat.itemId AND it.companyId = iat.companyId
+            WHERE iat.companyId = :cid
+              AND (it.code IN :itemCodes)
+            ORDER BY iat.createDate DESC
+            """)
+    Stream<ItemAttribute> findByItemCodes(Long cid, Set<String> itemCodes);
 
 }

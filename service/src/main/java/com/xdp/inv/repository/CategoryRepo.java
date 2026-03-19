@@ -55,6 +55,26 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             @Param("codes") Set<String> codes
     );
 
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.CategoryDTO(
+                c.id, c.code, c.type, c.name, c.parentId, c.itemType, c.accountId,
+                c.revenueAccount, c.cogsAccount, c.locale, c.props, c.description,
+                c.companyId, c.createDate, c.createBy, c.modifiedDate,
+                c.updateBy, c.version, c.status
+            )
+            FROM Category c
+            WHERE c.companyId = :cid
+              AND (c.type = :type)
+              AND (c.code IN :codes)
+              AND (c.status = 1)
+            ORDER BY c.createDate DESC
+            """)
+    Stream<CategoryDTO> getCategoriesByTypeAndCodes(
+            @Param("cid") Long cid,
+            @Param("type") String type,
+            @Param("codes") Set<String> codes
+    );
+
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")

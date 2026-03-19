@@ -268,6 +268,10 @@ public class ApplicationConstants extends Constants {
         APPROVED, ERROR, INIT, SUCCESS
     }
 
+    public enum CategoryType {
+        attribute
+    }
+
     @Getter
     public enum TransactionType {
         ODOO("ODOO"),
@@ -444,6 +448,7 @@ public class ApplicationConstants extends Constants {
     public enum Symbol {
         SLASH("/", "slash"),
         COLON(":", "colon"),
+        SEMICOLON(";", "semicolon"),
         DOT(".", "dot"),
         COMMA(",", "comma"),
         HASHTAG("#", "hashtag"),
@@ -674,6 +679,10 @@ public class ApplicationConstants extends Constants {
         }
     }
 
+    public enum DataType {
+        STRING, NUMBER, DATE, BOOLEAN
+    }
+
     @Getter
     public enum MODULE_ID {
         GL(1L),
@@ -827,6 +836,8 @@ public class ApplicationConstants extends Constants {
         request_invalid("1701", "common.validate.request.invalid", "common.validate.request.invalid"),
         request_required("1702", "common.validate.request.required", "common.validate.request.required"),
         request_in_workflow_or_finish("1703", "common.validate.request.workflow_or_finish", "common.validate.request.workflow_or_finish"),
+        // Invalid
+        invalid_data_type("1801", "common.validate.invalid.data_type", "common.validate.invalid.data_type"),
         // Workflow
         workflow_config_not_found("2101", "workflow_config.validate.not_found", "workflow_config.validate.not_found"),
         workflow_config_not_blank_code("2102", "workflow_config.validate.not_blank.code", "workflow_config.validate.not_blank.code"),
@@ -880,6 +891,7 @@ public class ApplicationConstants extends Constants {
         item_validate_required_standard_cost("6211", "item.validate.required.standard_cost", "item.validate.required.standard_cost"),
         item_validate_required_account_id("6212", "item.validate.required.account_id", "item.validate.required.account_id"),
         item_validate_required_shelf_life("6213", "item.validate.required.shelf_life", "item.validate.required.shelf_life"),
+        item_validate_required_attribute("6214", "item.validate.required.attribute", "item.validate.required.attribute"),
         item_validate_not_found("6300", "item.validate.not_found", "item.validate.not_found"),
         item_validate_not_found_group("6301", "item.validate.not_found.group", "item.validate.not_found.group"),
         item_validate_not_found_type("6302", "item.validate.not_found.type", "item.validate.not_found.type"),
@@ -888,6 +900,7 @@ public class ApplicationConstants extends Constants {
         item_validate_not_found_unit_base("6305", "item.validate.not_found.unit_base", "item.validate.not_found.unit_base"),
         item_validate_not_found_pricing_method("6306", "item.validate.not_found.pricing_method", "item.validate.not_found.pricing_method"),
         item_validate_not_found_unit("6307", "item.validate.not_found.unit", "item.validate.not_found.unit"),
+        item_validate_not_found_attribute("6308", "item.validate.not_found.attribute", "item.validate.not_found.attribute"),
         item_validate_not_change_code("6400", "item.validate.not_change.code", "item.validate.not_change.code"),
         item_validate_not_change_unit("6401", "item.validate.not_change.unit", "item.validate.not_change.unit"),
         item_validate_equals_min_max_on_hand("6500", "item.validate.equals.min_max_on_hand", "item.validate.equals.min_max_on_hand"),

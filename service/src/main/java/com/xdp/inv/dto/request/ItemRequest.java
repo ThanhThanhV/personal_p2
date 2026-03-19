@@ -53,7 +53,7 @@ public class ItemRequest implements Serializable {
     String accountId;
     Double standardCost;
 
-    List<ItemAttributeRequest> itemAttributes;
+    List<ItemAttributeRequest> attributes;
 
     @Builder.Default
     Integer status = ApplicationConstants.ENTITY_ACTIVE;

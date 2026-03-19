@@ -237,6 +237,17 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<CategoryDTO> getByTypeAndCodes(RequestContext context, String type, Set<String> codes) {
+        return categoryRepo.getCategoriesByTypeAndCodes(context.getCompanyId(), type, codes);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, CategoryDTO> getTypeAndCodesByMap(RequestContext context, String type, Set<String> codes) {
+        return getByTypeAndCodes(context, type, codes)
+                .collect(Collectors.toMap(CategoryDTO::getCode, Function.identity()));
+    }
+
+    @Transactional(readOnly = true)
     public Optional<CategoryDTO> getById(RequestContext context, Long id) {
         return categoryClient.getById(context, id);
     }
