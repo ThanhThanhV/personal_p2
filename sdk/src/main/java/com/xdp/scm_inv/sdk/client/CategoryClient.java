@@ -9,8 +9,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Slf4j
@@ -38,25 +38,7 @@ public class CategoryClient extends AnnotationCacheService<Long, CategoryDTO> {
 
     @Override
     protected List<CategoryDTO> fetchByIndex(RequestContext context, String indexName, Set<?> keys) {
-        // Cast to appropriate type based on index name
-        @SuppressWarnings("unchecked")
-        Set<String> stringKeys = (Set<String>) keys;
-        return switch (indexName) {
-            case "code" -> sharedCategoryAPI.findByCodes(context, stringKeys);
-            default -> throw new IllegalArgumentException("Unknown index: " + indexName);
-        };
-    }
-
-    public List<CategoryDTO> getByCode(RequestContext context, Set<String> codes) {
-        return getByIndex(context, "code", codes);
-    }
-
-    public List<CategoryDTO> getByCode(RequestContext context, String... codes) {
-        return getByIndex(context, "code", codes);
-    }
-
-    public Map<String, CategoryDTO> getMapByCodes(RequestContext context, Set<String> codes) {
-        return getMapByIndex(context, "code", codes);
+        return Collections.emptyList();
     }
 
 }

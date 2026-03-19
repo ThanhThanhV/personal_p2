@@ -50,14 +50,4 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
         );
     }
 
-    public List<CategoryDTO> findByCodes(RequestContext context, Set<String> codes) {
-        String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
-                .path("/category/find-by-codes")
-                .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
-                }, false
-        );
-    }
-
 }
