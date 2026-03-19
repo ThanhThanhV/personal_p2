@@ -417,7 +417,13 @@ public class ItemWarehouseReservationService {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_found);
             }
 
-            candidateLots.sort(Comparator.comparing(LotMasterDTO::getExpiredDate));
+            // FIFO
+            candidateLots.sort(
+                    Comparator.comparing(
+                            LotMasterDTO::getCreateDate,
+                            Comparator.nullsLast(Comparator.naturalOrder())
+                    )
+            );
 
             double available = currentLot != null ? nvl(currentLot.getAvailable()) : 0;
 
