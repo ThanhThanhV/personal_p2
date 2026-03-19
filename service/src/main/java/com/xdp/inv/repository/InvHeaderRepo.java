@@ -753,7 +753,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 SELECT ish.average_cost, ish.create_date
                 FROM scm_inv_service.item_site_history ish
                 WHERE ish.item_id = it.item_id
-                  AND ish.create_date <= ih.trans_date
                   AND ish.company_id = :companyId
                 ORDER BY ish.create_date DESC
                 LIMIT 1
@@ -813,7 +812,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM scm_inv_service.lot_history lh1
                 WHERE lh1.lot_master_id = it.lot_id
                   AND lh1.item_id = it.item_id
-                  AND lh1.trans_date <= ih.trans_date
                   AND lh1.company_id = :companyId
                 ORDER BY lh1.trans_date DESC
                 LIMIT 1
@@ -1083,6 +1081,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON lm.id       = lh.lot_master_id
                     AND lm.item_id = lh.item_id
                     AND lh.action  = 'GR'
+                   and lh.inv_header_id = ih.id
                     AND lh.company_id = :cid
                 WHERE ih.company_id = :cid
                   AND ih.status      = 1
@@ -1138,7 +1137,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     SELECT ish.average_cost
                     FROM scm_inv_service.item_site_history ish
                     WHERE ish.item_id     = it.item_id
-                      AND ish.create_date <= ih.trans_date
+                      
                       AND ish.company_id  = :cid
                     ORDER BY ish.create_date DESC
                     LIMIT 1
@@ -1658,7 +1657,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId
+        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih.transaction = 'GR'
@@ -1705,7 +1704,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT ish.average_cost
             FROM scm_inv_service.item_site_history ish
             WHERE ish.item_id = it.item_id
-              AND ish.create_date <= ih.trans_date
               AND ish.company_id = :companyId
             ORDER BY ish.create_date DESC
             LIMIT 1
@@ -1974,7 +1972,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh."action" = 'GR' AND lh.company_id = :companyId
+        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh."action" = 'GR' AND lh.company_id = :companyId and lh.inv_header_id = ih.id
         WHERE ih.company_id = :companyId
           AND ih.status = 1
           AND ih."transaction" = 'GR'
@@ -2029,7 +2027,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   OR
                   (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_id = 0)
               )
-              AND ish.create_date <= ih.trans_date
               AND ish.company_id = :companyId
             ORDER BY ish.create_date DESC
             LIMIT 1
