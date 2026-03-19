@@ -699,6 +699,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON lm.id = lh.lot_master_id
                     AND lm.item_id = lh.item_id
                     AND lh."action" = 'GR'
+                   and lh.inv_header_id = ih.id
                     AND lh.company_id = :companyId
                 WHERE ih.company_id = :companyId
                   AND ih.status = 1
