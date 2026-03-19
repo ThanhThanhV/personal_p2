@@ -85,8 +85,6 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     String cogsAccount;
 
-    Map<String, Object> attributes;
-
     Map<String, Double> convertedQuantities;
 
     List<ItemExchangeDTO> exchanges;

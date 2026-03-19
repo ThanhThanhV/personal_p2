@@ -1,8 +1,6 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.CategoryCache;
 import com.xdp.inv.dto.request.CategoryRequest;
-import com.xdp.inv.dto.response.BaseCategory;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.repository.CategoryRepo;
 import com.xdp.inv.utils.MapUtils;
@@ -14,6 +12,8 @@ import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
+import com.xdp.scm_inv.sdk.client.CategoryClient;
+import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.vertx.core.json.JsonObject;
@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -39,7 +40,7 @@ public class CategoryService {
     private CategoryRepo repo;
 
     @Autowired
-    private CategoryCache cacheService;
+    private CategoryClient categoryClient;
 
     @Autowired
     private CategoryRepo categoryRepo;
@@ -76,8 +77,14 @@ public class CategoryService {
         valid(request);
         checkExists(context, request);
         Category category = repo.save(Category.of(context, request));
+
+        // Gui event den MD de dong bo
         sendMd(context, category, ApplicationConstants.CMD_CREATE);
-        cacheService.putCache(context, BaseCategory.of(category));
+
+        // Update cache với CategoryDTO representation
+        CategoryDTO categoryDTO = category.toCategoryDTO();
+        categoryClient.putCache(context, List.of(categoryDTO));
+
         return category;
     }
 
@@ -86,13 +93,18 @@ public class CategoryService {
         Category category = findById(context, id);
         valid(request);
         category.update(context, request);
-        Category updateCategory = repo.save(category);
+        Category updatedCategory = repo.save(category);
 
         // Cap nhap hang hoa -> Stock
-        getItemService().updateStockByGoodsType(context, updateCategory);
+        getItemService().updateStockByGoodsType(context, updatedCategory);
 
-        sendMd(context, updateCategory, ApplicationConstants.CMD_UPDATE);
-        cacheService.putCache(context, BaseCategory.of(updateCategory));
+        // Gui event den MD de dong bo
+        sendMd(context, updatedCategory, ApplicationConstants.CMD_UPDATE);
+
+        // Update cache với CategoryDTO representation
+        CategoryDTO categoryDTO = updatedCategory.toCategoryDTO();
+        categoryClient.putCache(context, List.of(categoryDTO));
+
         return category;
     }
 
@@ -108,8 +120,10 @@ public class CategoryService {
         Category updatedCategory = repo.save(category);
         // Send event notification
         sendMd(context, category, ApplicationConstants.CMD_UPDATE);
-        // Update cache với BaseCategory representation
-        cacheService.putCache(context, BaseCategory.of(updatedCategory));
+
+        // Update cache với CategoryDTO representation
+        CategoryDTO categoryDTO = updatedCategory.toCategoryDTO();
+        categoryClient.putCache(context, List.of(categoryDTO));
 
         return updatedCategory;
     }
@@ -125,25 +139,117 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<BaseCategory> findByIds(RequestContext context, Set<Long> ids) {
-        return repo.findByIds(context.getCompanyId(), ids);
+    public Stream<CategoryDTO> findByIds(RequestContext context, Set<Long> ids) {
+        return repo.getCategoriesByIDs(context.getCompanyId(), ids);
     }
 
-    /**
-     * Get BaseCategories by IDs with Redis cache (primary method)
-     * Uses cache-first strategy with fallback to database
-     */
     @Transactional(readOnly = true)
-    public List<BaseCategory> getCategoriesByIds(RequestContext context, Set<Long> ids) {
-        return cacheService.getByIds(context, ids);
+    public List<CategoryDTO> getByIds(RequestContext context, Set<Long> ids) {
+        return getListByIds(context, ids);
     }
 
-    /**
-     * Get single BaseCategory by ID with Redis cache
-     */
     @Transactional(readOnly = true)
-    public Optional<BaseCategory> getCategoryById(RequestContext context, Long id) {
-        return cacheService.getById(context, id);
+    public List<CategoryDTO> getListByIds(RequestContext context, Set<Long> ids) {
+        return new ArrayList<>(getMapByIds(context, ids).values());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, CategoryDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        Map<Long, CategoryDTO> results = new ConcurrentHashMap<>();
+        if (ids == null || ids.isEmpty()) {
+            return results;
+        }
+
+        Set<Long> finds = new HashSet<>(ids);
+
+        Map<Long, CategoryDTO> cached = categoryClient.getCacheByIds(context, finds);
+
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.putAll(cached);
+            finds.removeAll(cached.keySet());
+        }
+
+        if (finds.isEmpty()) {
+            return results;
+        }
+
+        Map<Long, CategoryDTO> miss = categoryRepo
+                .getCategoriesByIDs(context.getCompanyId(), finds)
+                .collect(Collectors.toMap(CategoryDTO::getId, Function.identity()));
+
+        if (miss.isEmpty()) {
+            return results;
+        }
+
+        categoryClient.putCache(context, new ArrayList<>(miss.values()));
+        results.putAll(miss);
+
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryDTO> findByCodes(RequestContext context, Set<String> codes) {
+        return categoryRepo
+                .getCategoriesByCodes(context.getCompanyId(), codes)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CategoryDTO getByCode(RequestContext context, String code) {
+        List<CategoryDTO> records = getByCodes(context, Set.of(code));
+        if (ObjectUtils.isEmpty(records)) {
+            return null;
+        }
+        return records.getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
+        List<CategoryDTO> results = new ArrayList<>();
+        if (codes == null || codes.isEmpty()) {
+            return results;
+        }
+
+        Set<String> finds = new HashSet<>(codes);
+
+        Map<String, CategoryDTO> cached = categoryClient.getMapByCodes(context, finds);
+        if (ObjectUtils.isNotEmpty(cached)) {
+            results.addAll(cached.values());
+            finds.removeAll(cached.keySet());
+        }
+
+        if (finds.isEmpty()) {
+            return results;
+        }
+
+        List<CategoryDTO> miss = categoryRepo
+                .getCategoriesByCodes(context.getCompanyId(), finds)
+                .toList();
+
+        if (miss.isEmpty()) {
+            return results;
+        }
+
+        categoryClient.putCache(context, miss);
+
+        results.addAll(miss);
+        return results;
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<CategoryDTO> getByTypeAndCodes(RequestContext context, String type, Set<String> codes) {
+        return categoryRepo.getCategoriesByTypeAndCodes(context.getCompanyId(), type, codes);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, CategoryDTO> getTypeAndCodesByMap(RequestContext context, String type, Set<String> codes) {
+        return getByTypeAndCodes(context, type, codes)
+                .collect(Collectors.toMap(CategoryDTO::getCode, Function.identity()));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<CategoryDTO> getById(RequestContext context, Long id) {
+        return categoryClient.getById(context, id);
     }
 
     @Transactional(readOnly = true)
@@ -220,7 +326,7 @@ public class CategoryService {
      * Clear category cache for company
      */
     public void clearCache(RequestContext context) {
-        cacheService.clearCompanyCache(context);
+        categoryClient.clearCompanyCache(context);
     }
 
     @Transactional
@@ -247,7 +353,7 @@ public class CategoryService {
         categories.forEach(category -> {
             sendMd(context, category, forceUpdate ? ApplicationConstants.CMD_UPDATE : ApplicationConstants.CMD_CREATE);
         });
-        cacheService.clearCompanyCache(context);
+        categoryClient.clearCompanyCache(context);
         return Map.of();
     }
 
