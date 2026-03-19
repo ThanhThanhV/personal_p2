@@ -1398,7 +1398,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT ish.average_cost
             FROM scm_inv_service.item_site_history ish
             WHERE ish.item_id = it.item_id
-            AND ish.create_date <= ih.trans_date
+            
             AND ish.company_id = :companyId
             ORDER BY ish.create_date DESC
             LIMIT 1
