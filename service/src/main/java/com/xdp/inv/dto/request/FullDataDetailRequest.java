@@ -23,7 +23,7 @@ public class FullDataDetailRequest {
     private Long warehouseId;
     private String warehouseName;
     private String period;
-
+    private Boolean canceled = false;
     private BigDecimal slTonDau;
     private BigDecimal gtTonDau;
 

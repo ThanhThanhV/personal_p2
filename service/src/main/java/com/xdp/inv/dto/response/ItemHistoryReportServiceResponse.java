@@ -17,4 +17,5 @@ public class ItemHistoryReportServiceResponse {
     private BigDecimal quantity; // số lượng
     private BigDecimal unitCost;     // total unit_cost đơn giá
     private BigDecimal amount; // thành tiền
+    private Boolean canceled; // đã bị hủy hay chưa
 }
