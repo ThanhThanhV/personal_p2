@@ -632,7 +632,7 @@ public class ItemService {
             }
 
             // Build attributes
-            Map<Long, Object> attrErrors = new HashMap<>();
+            Map<Long, Map<String, String>> attrErrors = new HashMap<>();
             Map<String, List<Object>> groupedAttrs = processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
 
             if (ObjectUtils.isNotEmpty(attrErrors)) {
@@ -854,7 +854,7 @@ public class ItemService {
     private Map<String, List<Object>> processAndValidateAttributes(
             ItemRequest item,
             Map<String, CategoryDTO> attributeCategoryMap,
-            Map<Long, Object> attrErrors
+            Map<Long, Map<String, String>> attrErrors
     ) {
         Map<String, List<Object>> groupedAttrs = new HashMap<>();
         if (ObjectUtils.isEmpty(item.getAttributes())) return groupedAttrs;
@@ -866,27 +866,33 @@ public class ItemService {
                 attr.setId(attrId);
             }
 
+            // Validate code
             String code = StringUtils.trimToNull(attr.getCode());
             if (code == null) {
-                attrErrors.put(attrId, getMessage(ValidationCode.item_validate_required_attribute));
+                addAttrError(attrErrors, attrId, "attributeCode",
+                        getMessage(ValidationCode.item_validate_required_attribute));
                 continue;
             }
 
             CategoryDTO category = attributeCategoryMap.get(code);
             if (category == null) {
-                attrErrors.put(attrId, getMessage(ValidationCode.item_validate_not_found_attribute));
+                addAttrError(attrErrors, attrId, "attributeCode",
+                        getMessage(ValidationCode.item_validate_not_found_attribute));
                 continue;
             }
 
+            // Validate value
             String rawValue = StringUtils.trimToNull(attr.getValue());
             if (rawValue == null) continue;
 
-            String dataType = getDataType(category); // NUMBER / STRING
+            String dataType = getDataType(category);
             String[] parts = rawValue.split(ApplicationConstants.Symbol.SEMICOLON.getValue());
 
             List<Object> values = new ArrayList<>();
+
             for (String part : parts) {
                 if (part == null) continue;
+
                 String v = part.trim();
                 if (v.isEmpty()) continue;
 
@@ -897,12 +903,15 @@ public class ItemService {
                         values.add(v);
                     }
                 } catch (Exception e) {
-                    attrErrors.put(attrId, getMessage(ValidationCode.invalid_data_type, dataType));
+                    addAttrError(attrErrors, attrId, "attributeValue", getMessage(ValidationCode.invalid_data_type, dataType));
                 }
             }
 
-            if (!values.isEmpty()) groupedAttrs.put(code, values);
+            if (!values.isEmpty()) {
+                groupedAttrs.put(code, values);
+            }
         }
+
         return groupedAttrs;
     }
 
@@ -991,6 +1000,17 @@ public class ItemService {
         if (category.getProps() == null) return ApplicationConstants.DataType.STRING.name();
         Object dt = category.getProps().get("dataType");
         return dt == null ? ApplicationConstants.DataType.STRING.name() : dt.toString();
+    }
+
+    private void addAttrError(
+            Map<Long, Map<String, String>> attrErrors,
+            Long attrId,
+            String field,
+            String message
+    ) {
+        attrErrors
+                .computeIfAbsent(attrId, k -> new HashMap<>())
+                .put(field, message);
     }
 
     private String getMessage(ValidationCode code, Object... args) {
