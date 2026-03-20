@@ -54,8 +54,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -551,139 +552,148 @@ public class ItemService {
     /**
      * Import items from batch data using new architecture
      */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public Map<String, Object> importItems(RequestContext context, boolean update, boolean autoCode, List<ItemRequest> items) {
         if (ObjectUtils.isEmpty(items)) {
             return Map.of();
         }
 
-        boolean insertSuccess = true;
-        boolean updateSuccess = true;
         List<Item> insertList = new ArrayList<>();
         List<Item> updateList = new ArrayList<>();
         Set<Long> updatedIds = new HashSet<>();
 
-        try {
-            // Preload Data
-            Set<Long> categoryIds = new HashSet<>();
-            Set<String> attributeCodes = new HashSet<>();
-            Set<String> itemCodes = new HashSet<>();
+        // Preload Data
+        Set<Long> categoryIds = new HashSet<>();
+        Set<String> attributeCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
 
-            for (ItemRequest item : items) {
-                if (ObjectUtils.isNotEmpty(item.getGoodsTypeId())) categoryIds.add(item.getGoodsTypeId());
-                if (ObjectUtils.isNotEmpty(item.getGoodsGroupId())) categoryIds.add(item.getGoodsGroupId());
-                if (ObjectUtils.isNotEmpty(item.getGoodsOriginId())) categoryIds.add(item.getGoodsOriginId());
-                if (ObjectUtils.isNotEmpty(item.getCode())) itemCodes.add(item.getCode());
+        for (ItemRequest item : items) {
+            if (ObjectUtils.isNotEmpty(item.getGoodsTypeId())) categoryIds.add(item.getGoodsTypeId());
+            if (ObjectUtils.isNotEmpty(item.getGoodsGroupId())) categoryIds.add(item.getGoodsGroupId());
+            if (ObjectUtils.isNotEmpty(item.getGoodsOriginId())) categoryIds.add(item.getGoodsOriginId());
+            if (ObjectUtils.isNotEmpty(item.getCode())) itemCodes.add(item.getCode());
 
-                if (ObjectUtils.isNotEmpty(item.getAttributes())) {
-                    for (ItemAttributeRequest attr : item.getAttributes()) {
-                        if (ObjectUtils.isNotEmpty(attr.getCode())) {
-                            attributeCodes.add(attr.getCode());
-                        }
+            if (ObjectUtils.isNotEmpty(item.getAttributes())) {
+                for (ItemAttributeRequest attr : item.getAttributes()) {
+                    if (ObjectUtils.isNotEmpty(attr.getCode())) {
+                        attributeCodes.add(attr.getCode());
                     }
                 }
             }
+        }
 
-            Map<Long, List<ItemAttribute>> existAttrMap = update ? itemAttributeRepo
-                    .findByItemCodes(context.getCompanyId(), itemCodes)
-                    .collect(Collectors.groupingBy(ItemAttribute::getItemId))
-                    : new HashMap<>();
+        Map<Long, List<ItemAttribute>> existAttrMap = update ? itemAttributeRepo
+                .findByItemCodes(context.getCompanyId(), itemCodes)
+                .collect(Collectors.groupingBy(ItemAttribute::getItemId))
+                : new HashMap<>();
 
-            // Danh muc tim qua Ids
-            Map<Long, CategoryDTO> categoryMap = categoryService.getByIds(context, categoryIds)
-                    .stream().collect(Collectors.toMap(CategoryDTO::getId, Function.identity()));
+        // Danh muc tim qua Ids
+        Map<Long, CategoryDTO> categoryMap = categoryService.getByIds(context, categoryIds)
+                .stream().collect(Collectors.toMap(CategoryDTO::getId, Function.identity()));
 
-            // Danh muc tim qua Codes
-            Map<String, CategoryDTO> attributeCategoryMap =
-                    categoryService.getTypeAndCodesByMap(
-                            context, ApplicationConstants.CategoryType.attribute.name(), attributeCodes
-                    );
+        // Danh muc tim qua Codes
+        Map<String, CategoryDTO> attributeCategoryMap =
+                categoryService.getTypeAndCodesByMap(
+                        context, ApplicationConstants.CategoryType.attribute.name(), attributeCodes
+                );
 
-            Map<String, UnitInfo> unitMap = unitSharedService.getUnitByCompany(context.getCompanyId());
+        Map<String, UnitInfo> unitMap = unitSharedService.getUnitByCompany(context.getCompanyId());
 
-            Map<String, Item> existItems =
-                    itemRepo.findItemByCodes(context.getCompanyId(), itemCodes)
-                            .collect(Collectors.toMap(Item::getCode, Function.identity()));
+        Map<String, Item> existItems =
+                itemRepo.findItemByCodes(context.getCompanyId(), itemCodes)
+                        .collect(Collectors.toMap(Item::getCode, Function.identity()));
 
-            // Validate
-            Map<Long, Object> errors = validateItems(
-                    context, update, autoCode,
-                    items, existItems, categoryMap,
-                    attributeCategoryMap, unitMap
-            );
+        // Validate
+        Map<Long, Object> errors = validateItems(
+                context, update, autoCode,
+                items, existItems, categoryMap,
+                attributeCategoryMap, unitMap
+        );
+
+        if (ObjectUtils.isNotEmpty(errors)) {
+            return Map.of("errors", errors);
+        }
+
+        List<ItemAttribute> attributeList = new ArrayList<>();
+
+        for (ItemRequest req : items) {
+            Item item = existItems.get(req.getCode());
+
+            if (item != null) {
+                item.updateFrom(context, req);
+                updateList.add(item);
+                updatedIds.add(item.getId());
+            } else {
+                item = Item.of(context, req);
+                if (autoCode) {
+                    item.setCode(generateItemCode(context, item, categoryMap));
+                }
+                insertList.add(item);
+            }
+
+            // Build attributes
+            Map<Long, Object> attrErrors = new HashMap<>();
+            Map<String, List<Object>> groupedAttrs = processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
+
+            if (ObjectUtils.isNotEmpty(attrErrors)) {
+                errors.putAll(attrErrors);
+            }
 
             if (ObjectUtils.isNotEmpty(errors)) {
                 return Map.of("errors", errors);
             }
 
-            List<ItemAttribute> attributeList = new ArrayList<>();
-
-            for (ItemRequest req : items) {
-                Item item = existItems.get(req.getCode());
-
-                if (item != null) {
-                    item.updateFrom(context, req);
-                    updateList.add(item);
-                    updatedIds.add(item.getId());
-                } else {
-                    item = Item.of(context, req);
-                    if (autoCode) {
-                        item.setCode(generateItemCode(context, item, categoryMap));
-                    }
-                    insertList.add(item);
-                }
-
-                // Build attributes
-                Map<Long, Object> attrErrors = new HashMap<>();
-                Map<String, List<Object>> groupedAttrs = processAndValidateAttributes(req, attributeCategoryMap, attrErrors);
-
-                if (ObjectUtils.isNotEmpty(attrErrors)) {
-                    errors.putAll(attrErrors);
-                }
-
-                if (ObjectUtils.isNotEmpty(errors)) {
-                    return Map.of("errors", errors);
-                }
-
-                // Xu ly attributes cho item
-                processItemAttributes(
-                        context, item, groupedAttrs, existAttrMap,
-                        attributeCategoryMap, update, attributeList
-                );
-            }
-
-            // Update Data
-            if (ObjectUtils.isNotEmpty(updateList)) {
-                itemRepo.saveAll(updateList);
-            }
-            // Insert Data
-            if (ObjectUtils.isNotEmpty(insertList)) {
-                itemRepo.saveAll(insertList);
-            }
-            // Insert/Update ItemAttribute
-            if (ObjectUtils.isNotEmpty(attributeList)) {
-                itemAttributeRepo.saveAll(attributeList);
-            }
-
-            return Map.of();
-        } catch (Exception e) {
-            if (ObjectUtils.isNotEmpty(insertList)) {
-                insertSuccess = false;
-            }
-            if (ObjectUtils.isNotEmpty(updateList)) {
-                updateSuccess = false;
-            }
-            log.error("---> Failed to import items batch: {}", e.getMessage(), e);
-            throw new BusinessException(ValidationCode.import_error);
-        } finally {
-            if (insertSuccess && ObjectUtils.isNotEmpty(insertList)) {
-                insertList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_CREATE));
-            }
-            if (updateSuccess && ObjectUtils.isNotEmpty(updateList)) {
-                itemClient.removeCache(context, updatedIds);
-                updateList.forEach(i -> sendItemEvent(context, i, ApplicationConstants.CMD_UPDATE));
-            }
+            // Xu ly attributes cho item
+            processItemAttributes(
+                    context, item, groupedAttrs, existAttrMap,
+                    attributeCategoryMap, update, attributeList
+            );
         }
+
+        // Update Data
+        if (ObjectUtils.isNotEmpty(updateList)) {
+            itemRepo.saveAll(updateList);
+        }
+        // Insert Data
+        if (ObjectUtils.isNotEmpty(insertList)) {
+            itemRepo.saveAll(insertList);
+        }
+        // Insert/Update ItemAttribute
+        if (ObjectUtils.isNotEmpty(attributeList)) {
+            itemAttributeRepo.saveAll(attributeList);
+        }
+
+        registerAfterCommit(context, insertList, updateList, updatedIds);
+
+        return Map.of();
+    }
+
+    private void registerAfterCommit(
+            RequestContext context,
+            List<Item> insertList,
+            List<Item> updateList,
+            Set<Long> updatedIds
+    ) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        if (ObjectUtils.isNotEmpty(insertList)) {
+                            insertList.forEach(i ->
+                                    sendItemEvent(context, i, ApplicationConstants.CMD_CREATE)
+                            );
+                        }
+
+                        if (ObjectUtils.isNotEmpty(updateList)) {
+                            itemClient.removeCache(context, updatedIds);
+
+                            updateList.forEach(i ->
+                                    sendItemEvent(context, i, ApplicationConstants.CMD_UPDATE)
+                            );
+                        }
+                    }
+                }
+        );
     }
 
     public Map<Long, Object> validateItems(
@@ -1180,7 +1190,7 @@ public class ItemService {
         }
     }
 
-    // =============== Event Publishing ===============
+// =============== Event Publishing ===============
 
     private void sendItemEvent(RequestContext context, Item item, String action) {
         try {
