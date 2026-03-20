@@ -50,10 +50,12 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public void checkExists(RequestContext context, CategoryRequest request) {
-        repo.findByCompanyIdAndTypeAndCode(context.getCompanyId(), request.getType(), request.getCode()).ifPresent(category -> {
+    public void checkExists(RequestContext context, CategoryRequest request, boolean isCreate) {
+        Long id = isCreate ? null : request.getId();
+        boolean exists = repo.isCheckDuplicate(context.getCompanyId(), request.getType(), request.getCode(), id);
+        if (exists) {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_type_code_exits);
-        });
+        }
     }
 
 
@@ -75,7 +77,7 @@ public class CategoryService {
     @Transactional
     public Category create(RequestContext context, CategoryRequest request) {
         valid(request);
-        checkExists(context, request);
+        checkExists(context, request, true);
         Category category = repo.save(Category.of(context, request));
 
         // Gui event den MD de dong bo
@@ -91,7 +93,11 @@ public class CategoryService {
     @Transactional
     public Category update(RequestContext context, Long id, CategoryRequest request) throws Exception {
         Category category = findById(context, id);
+        request.setId(category.getId());
+
         valid(request);
+        checkExists(context, request, false);
+
         category.update(context, request);
         Category updatedCategory = repo.save(category);
 
