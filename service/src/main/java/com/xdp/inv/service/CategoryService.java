@@ -188,7 +188,7 @@ public class CategoryService {
     }
 
     @Transactional(readOnly = true)
-    public List<CategoryDTO> findByCodes(RequestContext context, Set<String> codes) {
+    public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
         return categoryRepo
                 .getCategoriesByCodes(context.getCompanyId(), codes)
                 .toList();
@@ -203,7 +203,7 @@ public class CategoryService {
         return records.getFirst();
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
         List<CategoryDTO> results = new ArrayList<>();
         if (codes == null || codes.isEmpty()) {
@@ -234,7 +234,7 @@ public class CategoryService {
 
         results.addAll(miss);
         return results;
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public Stream<CategoryDTO> getByTypeAndCodes(RequestContext context, String type, Set<String> codes) {

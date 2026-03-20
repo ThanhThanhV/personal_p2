@@ -152,21 +152,6 @@ public class CategoryController {
         }
     }
 
-    @PostMapping("find-by-codes")
-    @Operation(summary = "Find Categories by Codes")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> findByCodes(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(categoryService.findByCodes(RequestContext.of(cid, uid), codes));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
     @GetMapping("/type/{type}")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
