@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 import static com.xdp.inv.dto.condition.ConditionConstants.Operator;
@@ -26,11 +27,19 @@ public class ConditionSqlBuilder {
     @Value("${DB_SCHEMA:scm_inv_service}")
     private String dbSchema;
 
-    private static final DateTimeFormatter ISO_DATE =
-            DateTimeFormatter.ISO_LOCAL_DATE;
+    private static final Pattern NUMBER_PATTERN = Pattern.compile("^-?\\d+(\\.\\d+)?$");
 
-    private static final Pattern ISO_DATE_PATTERN =
-            Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    // private static final DateTimeFormatter ISO_DATE = DateTimeFormatter.ISO_LOCAL_DATE;
+
+    // private static final Pattern ISO_DATE_PATTERN = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+
+    private static final List<DateTimeFormatter> DATE_FORMATTERS = List.of(
+            DateTimeFormatter.ISO_LOCAL_DATE,                // 2024-01-01
+            DateTimeFormatter.ofPattern("dd/MM/yyyy"),       // 01/01/2024
+            DateTimeFormatter.ofPattern("dd-MM-yyyy"),       // 01-01-2024
+            DateTimeFormatter.ofPattern("yyyy/MM/dd"),       // 2024/01/01
+            DateTimeFormatter.ISO_DATE_TIME                  // 2024-01-01T10:20:30
+    );
 
     public void appendConditions(
             StringBuilder sql,
@@ -130,16 +139,40 @@ public class ConditionSqlBuilder {
             int idx
     ) {
         Operator op = c.getResolvedOperator();
-        String base = "(" + valExpr + ")::numeric";
         List<Object> values = c.getDefaultValue();
 
-        if (op == Operator.IN || (op == Operator.EQ && values.size() > 1)) {
-            String p = "num_" + idx;
-            params.addValue(p, values);
-            return base + " IN (:" + p + ")";
+        // SAFE CAST: chi cast khi value la number, neu khong thi tra ve null (ko match)
+        String safeNumeric = """
+                    CASE
+                        WHEN %s ~ '^-?\\d+(\\.\\d+)?$'
+                        THEN (%s)::numeric
+                    END
+                """.formatted(valExpr, valExpr);
+
+        // Loai bo value khong phai la so tu FE
+        List<BigDecimal> parsedValues = values.stream()
+                .map(v -> {
+                    try {
+                        return new BigDecimal(v.toString());
+                    } catch (Exception e) {
+                        return null;
+                    }
+                })
+                .filter(Objects::nonNull)
+                .toList();
+
+        if (parsedValues.isEmpty()) {
+            // Neu khong co value nao la number hop le, thi tra ve dieu kien sai (ko match)
+            return "1=0";
         }
 
-        return buildMultiValue(base, op, values, "num_" + idx, params);
+        if (op == Operator.IN || (op == Operator.EQ && parsedValues.size() > 1)) {
+            String p = "num_" + idx;
+            params.addValue(p, parsedValues);
+            return safeNumeric + " IN (:" + p + ")";
+        }
+
+        return buildMultiValue(safeNumeric, op, parsedValues, "num_" + idx, params);
     }
 
     private String buildString(
@@ -254,28 +287,34 @@ public class ConditionSqlBuilder {
 
             String s = v.toString().trim();
 
-            // NUMBER
-            try {
-                new BigDecimal(s);
-            } catch (Exception e) {
+            // Number
+            if (!NUMBER_PATTERN.matcher(s).matches()) {
                 allNumber = false;
             }
 
-            // DATE yyyy-MM-dd
-            if (!ISO_DATE_PATTERN.matcher(s).matches()) {
+            // Date
+            if (!isValidDate(s)) {
                 allDate = false;
-            } else {
-                try {
-                    LocalDate.parse(s, ISO_DATE);
-                } catch (DateTimeParseException e) {
-                    allDate = false;
-                }
+            }
+
+            if (!allNumber && !allDate) {
+                return DataType.STRING;
             }
         }
 
         if (allNumber) return DataType.NUMBER;
-        if (allDate) return DataType.DATE;
-        return DataType.STRING;
+        return DataType.DATE;
+    }
+
+    private boolean isValidDate(String s) {
+        for (DateTimeFormatter formatter : DATE_FORMATTERS) {
+            try {
+                formatter.parse(s);
+                return true;
+            } catch (DateTimeParseException ignored) {
+            }
+        }
+        return false;
     }
 
     private String normalizeLogic(String... candidates) {
