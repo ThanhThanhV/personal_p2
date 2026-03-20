@@ -75,6 +75,16 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             @Param("codes") Set<String> codes
     );
 
+    @Query("""
+                SELECT COUNT(c) > 0
+                FROM Category c
+                WHERE c.companyId = :companyId
+                    AND c.type = :type
+                    AND c.code = :code
+                    AND (:id IS NULL OR c.id <> :id)
+            """)
+    boolean isCheckDuplicate(Long companyId, String type, String code, Long id);
+
     Optional<Category> findByCompanyIdAndTypeAndCode(Long cid, String type, String code);
 
     @Query("select c.code from Category  c where c.companyId= :companyId and c.type= :type and c.code in :codes")

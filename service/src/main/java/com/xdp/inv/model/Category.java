@@ -23,12 +23,12 @@ import java.util.Map;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "category_parent_idx", columnList = "companyId, parentId"),
-        @Index(name = "category_idx", columnList = "companyId,type, code"),
-        @Index(name = "category_status_idx", columnList = "companyId, status"),
-        @Index(name = "category_type_idx", columnList = "companyId, type"),
-        @Index(name = "category_code_idx", columnList = "companyId, code"),
-        @Index(name = "category_name_idx", columnList = "companyId, name"),
+        @Index(name = "category_idx", columnList = "companyId, type, code", unique = true),
+        @Index(name = "category_idx_parent", columnList = "companyId, parentId"),
+        @Index(name = "category_idx_type", columnList = "companyId, type"),
+        @Index(name = "category_idx_code", columnList = "companyId, code"),
+        @Index(name = "category_idx_name", columnList = "companyId, name"),
+        @Index(name = "category_idx_status", columnList = "companyId, status"),
 })
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
