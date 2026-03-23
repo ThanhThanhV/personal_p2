@@ -137,6 +137,7 @@ public class SlowMovingReportService {
                 dto.setUnitCost(toBigDecimal(row[11]));
                 dto.setAmount(toBigDecimal(row[12]));
                 dto.setTransactionType(toString(row[13]));
+                dto.setCanceled(toBoolean(row[14]));
                 result.add(dto);
             } catch (Exception e) {
                 log.error("Lỗi convert dòng dữ liệu: {}", Arrays.toString(row), e);
@@ -306,7 +307,7 @@ public class SlowMovingReportService {
         } else {
             row.setStorageDays(null);
         }
-
+        row.setCanceled(txn.getCanceled());
         return row;
     }
 
@@ -332,6 +333,7 @@ public class SlowMovingReportService {
         response.setAmount(row.getAmount());          // total_amount từ lot_master
         response.setStorageDays(row.getStorageDays());
         response.setAvailable(row.getAvailable());
+        response.setCanceled(row.getCanceled());
         return response;
     }
 
@@ -347,6 +349,17 @@ public class SlowMovingReportService {
 
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
+    }
+    private Boolean toBoolean(Object obj) {
+        if (obj == null) return false;
+        if (obj instanceof Boolean) {
+            return (Boolean) obj;
+        }
+        if (obj instanceof Number) {
+            return ((Number) obj).intValue() != 0;
+        }
+        String s = obj.toString().toLowerCase();
+        return s.equals("true") || s.equals("1") || s.equals("yes");
     }
 
     private LocalDateTime toLocalDateTime(Object obj) {

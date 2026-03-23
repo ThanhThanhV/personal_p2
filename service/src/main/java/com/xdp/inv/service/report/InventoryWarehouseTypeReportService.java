@@ -155,7 +155,7 @@ public class InventoryWarehouseTypeReportService {
             dto.setPeriod(key.getPeriod());
             dto.setOpeningQuantity(tonDau);
             dto.setPeriodInQuantity(nhapTk);
-            dto.setPeriodOutQuantity(xuatTk);
+            dto.setPeriodOutQuantity(xuatTk.abs());
             dto.setClosingQuantity(tonCuoi);
 
             result.add(dto);

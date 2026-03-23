@@ -21,4 +21,5 @@ public class ShiftHandoverReportRequest {
     private BigDecimal unitCost;
     private BigDecimal amount;
     private String transactionType; // loại giao dịch: nhập, xuất, điều chuyển, kiểm kê
+    private Boolean canceled;
 }
