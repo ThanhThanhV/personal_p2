@@ -66,7 +66,9 @@ public class ItemHistoryReportService {
                         trans.getTransactionType(),
                         lotCode,
                         trans.getTransactionCode(),
-                        trans.getTransDate()  // giữ nguyên LocalDateTime
+                        trans.getTransDate(),  // giữ nguyên LocalDateTime
+                        trans.getCanceled()
+
                 );
 
                 Accumulator acc = groupMap.computeIfAbsent(key, k -> new Accumulator());
@@ -94,6 +96,7 @@ public class ItemHistoryReportService {
                 dto.setQuantity(acc.getQuantitySum());
                 dto.setUnitCost(acc.getUnitCostSum());
                 dto.setAmount(acc.getAmountSum());
+                dto.setCanceled(key.canceled);
 
                 result.add(dto);
             }
@@ -129,6 +132,7 @@ public class ItemHistoryReportService {
                 dto.setUnitCost(toBigDecimal(row[8]));
                 dto.setAmount(toBigDecimal(row[9]));
                 dto.setTransactionType(toString(row[10]));
+                dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
                 list.add(dto);
             } catch (Exception e) {
                 errorCount++;
@@ -236,9 +240,10 @@ public class ItemHistoryReportService {
         private final String lotCode;
         private final String transactionCode;
         private final LocalDateTime transDateTime;
+        private final Boolean canceled; // giả định có trường này nếu cần phân biệt giao dịch đã hủy hay chưa
 
         GroupKey(String itemName, String siteName, String warehouseName,
-                 String transactionType, String lotCode, String transactionCode, LocalDateTime transDateTime) {
+                 String transactionType, String lotCode, String transactionCode, LocalDateTime transDateTime, Boolean canceled) {
             this.itemName = itemName;
             this.siteName = siteName;
             this.warehouseName = warehouseName;
@@ -246,6 +251,7 @@ public class ItemHistoryReportService {
             this.lotCode = lotCode;
             this.transactionCode = transactionCode;
             this.transDateTime = transDateTime;
+            this.canceled = canceled;
         }
 
         @Override

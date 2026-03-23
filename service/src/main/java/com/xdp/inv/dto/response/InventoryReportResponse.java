@@ -23,4 +23,5 @@ public class InventoryReportResponse {
     private String unitName;
     private String period;
     private BigDecimal itemTypeTotalValue; // tổng giá trị của loại hàng (tính theo đơn giá)
+    private Boolean canceled; // giao dịch đã bị hủy
 }

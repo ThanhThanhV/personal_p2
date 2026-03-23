@@ -160,7 +160,7 @@ public class InventoryReportDetailService {
                     .add(pt.getGtTachGiamTk())
                     .add(pt.getGtGopGiamTk());
             builder.gtTonCuoi(gtTonDau.add(tongGtTang).subtract(tongGtGiam));
-
+            builder.canceled(pt.getCanceled());
             result.add(builder.build());
         }
         return result;
