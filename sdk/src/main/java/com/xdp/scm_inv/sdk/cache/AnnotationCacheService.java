@@ -389,9 +389,11 @@ public abstract class AnnotationCacheService<ID, DTO extends CacheId<ID>> extend
             // Fetch missing from database
             if (!missingKeys.isEmpty()) {
                 @SuppressWarnings("unchecked")
-                List<DTO> fetched = parent.fetchByIndex(context, metadata.getIndexName(), (Set<Object>) missingKeys);
-                parent.putCache(context, fetched);
-                results.addAll(fetched);
+                List<DTO> fetched = parent.fetchByIndex(context, metadata.getIndexName(), missingKeys);
+                if (ObjectUtils.isNotEmpty(fetched)) {
+                    parent.putCache(context, fetched);
+                    results.addAll(fetched);
+                }
             }
 
             return results;
