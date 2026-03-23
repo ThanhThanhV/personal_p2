@@ -82,7 +82,8 @@ public class InventoryInboundOutboundService {
                 toBigs(r[7]),
                 toBigs(r[8]),
                 toBigs(r[9]),
-                toStr(r[10])
+                toStr(r[10]),
+                toBool(r[11])
 
         );
     }
@@ -204,6 +205,13 @@ public class InventoryInboundOutboundService {
 
     private String toStr(Object o){
         return o == null ? null : o.toString();
+    }
+    private Boolean toBool(Object o){
+        if(o == null) return false;
+        if(o instanceof Boolean b) return b;
+        if(o instanceof Number n) return n.intValue() != 0;
+        String s = o.toString().toLowerCase();
+        return s.equals("true") || s.equals("1") || s.equals("yes");
     }
 
     private BigDecimal toBigs(Object o){
