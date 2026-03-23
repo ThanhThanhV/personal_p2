@@ -1,12 +1,12 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.request.CategoryRequest;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.inv.service.CategoryService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -122,6 +122,36 @@ public class CategoryController {
         }
     }
 
+    @PostMapping("get-by-ids")
+    @Operation(summary = "Get Categories by IDs")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByIds(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload IDs") @RequestBody Set<Long> ids
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.getByIds(RequestContext.of(cid, uid), ids));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("get-by-codes")
+    @Operation(summary = "Get Categories by Codes")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Codes") @RequestBody Set<String> codes
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(categoryService.getByCodes(RequestContext.of(cid, uid), codes));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @GetMapping("/type/{type}")
     @Operation(summary = "Get all category by type with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)
@@ -163,10 +193,10 @@ public class CategoryController {
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable Type") @PathVariable String type,
-            @Parameter(description = "Param Status") @RequestBody Map<String,Object> search,
+            @Parameter(description = "Param Status") @RequestBody Map<String, Object> search,
             Pageable pageable) {
         try {
-            return ResponseUtils.handlerSuccess(categoryService.searchByType(RequestContext.of(cid, uid), type, search,pageable));
+            return ResponseUtils.handlerSuccess(categoryService.searchByType(RequestContext.of(cid, uid), type, search, pageable));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
         }
@@ -189,7 +219,6 @@ public class CategoryController {
     }
 
 
-
     // =============== Cache Management Endpoints ===============
 
     @PostMapping("/cache/by-ids")
@@ -202,7 +231,7 @@ public class CategoryController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    categoryService.getCategoriesByIds(RequestContext.of(cid, uid), categoryIds)
+                    categoryService.getByIds(RequestContext.of(cid, uid), categoryIds)
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
@@ -219,7 +248,7 @@ public class CategoryController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(
-                    categoryService.getCategoryById(RequestContext.of(cid, uid), id)
+                    categoryService.getById(RequestContext.of(cid, uid), id)
             );
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);

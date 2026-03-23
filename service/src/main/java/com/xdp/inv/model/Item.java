@@ -1,9 +1,8 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.md.ItemSyncRequest;
-import com.xdp.lib.converter.HashMapConverter;
+import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.lib.models.PersistableEntity;
@@ -12,14 +11,11 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
-import java.util.Map;
 
 @Entity
 @Data
@@ -42,47 +38,65 @@ import java.util.Map;
         @Index(name = "item_name_idx", columnList = "companyId, name"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
+
     @Id
-    private Long id;
+    Long id;
 
-    private String code;
-    private String sku;
-    private String name;
+    String code;
+    String sku;
+    String name;
 
-    @Column(columnDefinition = "text")
-    private String description;
+    @Column(columnDefinition = "TEXT")
+    String description;
 
-    //base unit
-    private String unit;
-    //Loại hàng hóa
-    private Long goodsTypeId;
-    //xuất xứ
-    private Long goodsOriginId;
-    //Nhóm hàng hóa
-    private Long goodsGroupId;
-    //Thuộc tính hàng hóa
-    private Long goodsPropertyId;
-    //Phương thức tính giá
-    private String pricingMethod;
-    //Số ngày mua tối thiểu của hàng hoá đơn vị tính ngày
-    private Integer leadTime;
-    //Tồn kho an toàn
-    private Long safetyStock;
-    //Số ngày hàng tồn kho
-    private Integer shelfLife;
-    //Mức Tồn kho nhỏ nhất
-    private Integer minOnHand;
-    //Mức Tồn kho lớn nhất
-    private Integer maxOnHand;
-    //tài khoản hoạch toán
-    private String accountId;
-    private Double lastCost;
-    private Double standardCost;
-    private Boolean stock;
-    @Convert(converter = HashMapConverter.class)
+    // Base unit
+    String unit;
+
+    // Loai hang hoa
+    Long goodsTypeId;
+
+    // Xuat xu hang hoa
+    Long goodsOriginId;
+
+    // Nhom hang hoa
+    Long goodsGroupId;
+
+    // Thuoc tinh hang hoa
+    Long goodsPropertyId;
+
+    // Phuong thuc tinh gia
+    String pricingMethod;
+
+    // So ngay mua toi thieu cua Hang hoa (Don vi tinh theo Ngay)
+    Integer leadTime;
+
+    // Ton kho an toan
+    Long safetyStock;
+
+    // So ngay hang ton kho
+    Integer shelfLife;
+
+    // Muc ton kho nho nhat
+    Integer minOnHand;
+
+    // Muc ton kho lon nhat
+    Integer maxOnHand;
+
+    // Tai khoan hoach toan
+    String accountId;
+
+    Double lastCost;
+
+    Double standardCost;
+
+    // Hang hoa luu kho (Mac dinh la False)
+    Boolean stock;
+
+    /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, Object> attributes;
+    Map<String, Object> attributes;*/
 
     public static Item of(RequestContext context, ItemSyncRequest request) {
         return Item.builder().
@@ -123,7 +137,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
                 .pricingMethod(dto.getPricingMethod())
-                .attributes(dto.getAttributes())
                 .build();
     }
 
@@ -162,7 +175,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
-        this.setAttributes(request.getAttributes());
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
         this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
@@ -202,7 +214,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .minOnHand(getMinOnHand())
                 .maxOnHand(getMaxOnHand())
                 .accountId(getAccountId())
-                .attributes(getAttributes())
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())
@@ -228,6 +239,5 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     public String getCouchId() {
         return id != null ? String.valueOf(id) : null;
     }
-
 
 }
