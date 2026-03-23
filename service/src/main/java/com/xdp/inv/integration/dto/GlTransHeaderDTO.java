@@ -30,7 +30,9 @@ public class GlTransHeaderDTO extends XDPBaseDTO {
 
     private Long currencyId;
 
-    private BigDecimal exchangeRate;
+    private Double exchangeRate;
+
+    private String exchangeType;
 
     private String description;
 
@@ -99,6 +101,8 @@ public class GlTransHeaderDTO extends XDPBaseDTO {
     private Integer cancelStatus;
 
     private Long cancelFromId;
+
+    private String cancelFromDocNumber;
 
     private String application;
 

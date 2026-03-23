@@ -14,7 +14,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -50,9 +49,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -126,9 +125,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -216,9 +215,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -291,9 +290,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -451,9 +450,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -482,9 +481,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -513,9 +512,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
-                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeEffectDate,
+                ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state,
+                ih.processInstanceId, ih.state, ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -1500,519 +1499,519 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """, nativeQuery = true)
     List<Object[]> loadTransferMergeS(@Param("companyId") Long companyId);
 
-        // Nhập kho (GR)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            it.lot_id,
-            it.site_id,
-            it.warehouse_id,
-            lh.location_id,
-            CASE WHEN lh.action = 'GR' THEN lh.quantity END AS quantity,
-            CASE WHEN lh.action = 'GR' THEN lh.unit_cost END AS unit_cost,
-            it.total_amount AS thanh_tien,
-            CASE WHEN ih.transaction = 'GR' THEN 'Nhập hàng' END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GR'
-        """)
-        List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
+    // Nhập kho (GR)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                it.lot_id,
+                it.site_id,
+                it.warehouse_id,
+                lh.location_id,
+                CASE WHEN lh.action = 'GR' THEN lh.quantity END AS quantity,
+                CASE WHEN lh.action = 'GR' THEN lh.unit_cost END AS unit_cost,
+                it.total_amount AS thanh_tien,
+                CASE WHEN ih.transaction = 'GR' THEN 'Nhập hàng' END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'GR' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GR'
+            """)
+    List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
 
-        // Xuất kho theo phương pháp trung bình (GI - AVERAGE)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            CASE WHEN ih.transaction = 'GI' THEN lt.quantity END AS quantity,
-            lh.average_cost AS unit_cost,
-            (lt.quantity * lh.average_cost) AS thanh_tien,
-            CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
-        LEFT JOIN LATERAL (
-            SELECT ish.average_cost
-            FROM scm_inv_service.item_site_history ish
-            WHERE ish.item_id = it.item_id
-              AND ish.create_date <= ih.trans_date
-              AND ish.company_id = :companyId
-            ORDER BY ish.create_date DESC
-            LIMIT 1
-        ) lh ON true
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GI'
-        """)
-        List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
+    // Xuất kho theo phương pháp trung bình (GI - AVERAGE)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                CASE WHEN ih.transaction = 'GI' THEN lt.quantity END AS quantity,
+                lh.average_cost AS unit_cost,
+                (lt.quantity * lh.average_cost) AS thanh_tien,
+                CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            LEFT JOIN LATERAL (
+                SELECT ish.average_cost
+                FROM scm_inv_service.item_site_history ish
+                WHERE ish.item_id = it.item_id
+                  AND ish.create_date <= ih.trans_date
+                  AND ish.company_id = :companyId
+                ORDER BY ish.create_date DESC
+                LIMIT 1
+            ) lh ON true
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+            """)
+    List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
 
-        // Xuất kho các phương pháp khác (GI - không AVERAGE)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            CASE WHEN ih.transaction = 'GI' THEN lt.quantity END AS quantity,
-            lh.unit_cost AS unit_cost,
-            (lt.quantity * lh.unit_cost) AS thanh_tien,
-            CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
-        LEFT JOIN LATERAL (
-            SELECT lh1.unit_cost
-            FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_master_id = it.lot_id
-              AND lh1.item_id = it.item_id
-              AND lh1.trans_date <= ih.trans_date
-              AND lh1.company_id = :companyId
-            ORDER BY lh1.trans_date DESC
-            LIMIT 1
-        ) lh ON true
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GI'
-        """)
-        List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
+    // Xuất kho các phương pháp khác (GI - không AVERAGE)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                CASE WHEN ih.transaction = 'GI' THEN lt.quantity END AS quantity,
+                lh.unit_cost AS unit_cost,
+                (lt.quantity * lh.unit_cost) AS thanh_tien,
+                CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            LEFT JOIN LATERAL (
+                SELECT lh1.unit_cost
+                FROM scm_inv_service.lot_history lh1
+                WHERE lh1.lot_master_id = it.lot_id
+                  AND lh1.item_id = it.item_id
+                  AND lh1.trans_date <= ih.trans_date
+                  AND lh1.company_id = :companyId
+                ORDER BY lh1.trans_date DESC
+                LIMIT 1
+            ) lh ON true
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+            """)
+    List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
 
-        // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
-        @Query(nativeQuery = true, value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
-                WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
-            END AS quantity,
-            it.unit_cost AS unit_cost,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
-                WHEN ih.transaction = 'ADJ-OUT' THEN it.total_amount
-            END AS thanh_tien,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-                WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-        """)
-        List<Object[]> getAdjTransactions(@Param("companyId") Long companyId);
+    // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
+    @Query(nativeQuery = true, value = """
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+                    WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
+                END AS quantity,
+                it.unit_cost AS unit_cost,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
+                    WHEN ih.transaction = 'ADJ-OUT' THEN it.total_amount
+                END AS thanh_tien,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
+            """)
+    List<Object[]> getAdjTransactions(@Param("companyId") Long companyId);
 
-        // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
-        @Query(nativeQuery = true, value = """
-        SELECT
-            lt.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
-                WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
-            END AS quantity,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN lt.unit_cost
-                WHEN ih.transaction = 'ADJ-OUT' THEN lt.unit_cost
-            END AS unit_cost,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN (lt.quantity * lt.unit_cost)
-                WHEN ih.transaction = 'ADJ-OUT' THEN (lt.quantity * lt.unit_cost)
-            END AS thanh_tien,
-            CASE
-                WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-                WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
-        JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
-        """)
-        List<Object[]> getAdjAuditTransactions(@Param("companyId") Long companyId);
+    // Điều chỉnh kiểm kê (ADJ-IN, ADJ-OUT) qua bảng inv_audit
+    @Query(nativeQuery = true, value = """
+            SELECT
+                lt.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+                    WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
+                END AS quantity,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.unit_cost
+                    WHEN ih.transaction = 'ADJ-OUT' THEN lt.unit_cost
+                END AS unit_cost,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN (lt.quantity * lt.unit_cost)
+                    WHEN ih.transaction = 'ADJ-OUT' THEN (lt.quantity * lt.unit_cost)
+                END AS thanh_tien,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
+            JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction IN ('ADJ-IN', 'ADJ-OUT')
+            """)
+    List<Object[]> getAdjAuditTransactions(@Param("companyId") Long companyId);
 
-        // Điều chuyển kho (TRN)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            lt.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            CASE
-                WHEN lt.ref_type = 'source' THEN lt.quantity
-                WHEN lt.ref_type = 'target' THEN lt.quantity
-            END AS quantity,
-            lt.unit_cost AS unit_cost,
-            CASE
-                WHEN lt.ref_type = 'source' THEN (lt.quantity * lt.unit_cost)
-                WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
-            END AS thanh_tien,
-            CASE
-                WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
-                WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'TRN'
-        """)
-        List<Object[]> getTransferTransactions(@Param("companyId") Long companyId);
+    // Điều chuyển kho (TRN)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                lt.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN lt.quantity
+                    WHEN lt.ref_type = 'target' THEN lt.quantity
+                END AS quantity,
+                lt.unit_cost AS unit_cost,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN (lt.quantity * lt.unit_cost)
+                    WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
+                END AS thanh_tien,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
+                    WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'TRN'
+            """)
+    List<Object[]> getTransferTransactions(@Param("companyId") Long companyId);
 
-        // Tách lô (SPLIT)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            lh.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            lh.trans_date,
-            lh.lot_master_id AS lot_id,
-            lh.site_id,
-            lh.warehouse_id,
-            lh.location_id,
-            CASE
-                WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity
-                WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity
-            END AS quantity,
-            CASE
-                WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.unit_cost
-                WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.unit_cost
-            END AS unit_cost,
-            CASE
-                WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.total_amount
-                WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.total_amount
-            END AS thanh_tien,
-            CASE
-                WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN 'Tách lô giảm'
-                WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN 'Lô tách mới'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GR'
-        """)
-        List<Object[]> getSplitTransactions(@Param("companyId") Long companyId);
+    // Tách lô (SPLIT)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                lh.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                lh.trans_date,
+                lh.lot_master_id AS lot_id,
+                lh.site_id,
+                lh.warehouse_id,
+                lh.location_id,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.unit_cost
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.unit_cost
+                END AS unit_cost,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.total_amount
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.total_amount
+                END AS thanh_tien,
+                CASE
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN 'Tách lô giảm'
+                    WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN 'Lô tách mới'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GR'
+            """)
+    List<Object[]> getSplitTransactions(@Param("companyId") Long companyId);
 
-        // Gộp lô (MERGE)
-        @Query(nativeQuery = true, value = """
-        SELECT
-            lh.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            lh.trans_date,
-            lh.lot_master_id AS lot_id,
-            lh.site_id,
-            lh.warehouse_id,
-            lh.location_id,
-            CASE
-                WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity
-                WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity
-            END AS quantity,
-            CASE
-                WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.unit_cost
-                WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.unit_cost
-            END AS unit_cost,
-            CASE
-                WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.total_amount
-                WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.total_amount
-            END AS thanh_tien,
-            CASE
-                WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN 'Gộp lô giảm'
-                WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN 'Gộp lô tăng'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GR'
-        """)
-        List<Object[]> getMergeTransactions(@Param("companyId") Long companyId); // 1. Nhập kho (GR)
+    // Gộp lô (MERGE)
+    @Query(nativeQuery = true, value = """
+            SELECT
+                lh.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                lh.trans_date,
+                lh.lot_master_id AS lot_id,
+                lh.site_id,
+                lh.warehouse_id,
+                lh.location_id,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.unit_cost
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.unit_cost
+                END AS unit_cost,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.total_amount
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.total_amount
+                END AS thanh_tien,
+                CASE
+                    WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN 'Gộp lô giảm'
+                    WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN 'Gộp lô tăng'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GR'
+            """)
+    List<Object[]> getMergeTransactions(@Param("companyId") Long companyId); // 1. Nhập kho (GR)
 
     @Query(value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            it.lot_id,
-            it.site_id,
-            it.warehouse_id,
-            lh.location_id,
-            it.description,
-            ih.create_by,
-            CASE WHEN lh."action" = 'GR' THEN lh.quantity END AS quantity,
-            CASE WHEN lh."action" = 'GR' THEN lh.unit_cost END AS unit_cost,
-            it.total_amount AS thanh_tien,
-            'Nhập hàng' AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
-        JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh."action" = 'GR' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih."transaction" = 'GR'
-        """, nativeQuery = true)
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                it.lot_id,
+                it.site_id,
+                it.warehouse_id,
+                lh.location_id,
+                it.description,
+                ih.create_by,
+                CASE WHEN lh."action" = 'GR' THEN lh.quantity END AS quantity,
+                CASE WHEN lh."action" = 'GR' THEN lh.unit_cost END AS unit_cost,
+                it.total_amount AS thanh_tien,
+                'Nhập hàng' AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
+            JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh."action" = 'GR' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih."transaction" = 'GR'
+            """, nativeQuery = true)
     List<Object[]> Inbound(@Param("companyId") Long companyId);
 
     // 2. Xuất kho theo phương pháp trung bình (AVERAGE)
     @Query(value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            it.description,
-            ih.create_by,
-            lt.quantity,
-            lh.average_cost AS unit_cost,
-            (lt.quantity * lh.average_cost) AS thanh_tien,
-            'Xuất hàng' AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
-        LEFT JOIN LATERAL (
-            SELECT ish.average_cost, ish.create_date
-            FROM scm_inv_service.item_site_history ish
-            INNER JOIN scm_inv_service.config c ON ish.company_id = c.company_id
-            WHERE ish.item_id = it.item_id
-              AND (
-                  (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_id = it.site_id)
-                  OR
-                  (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_id = 0)
-              )
-              AND ish.create_date <= ih.trans_date
-              AND ish.company_id = :companyId
-            ORDER BY ish.create_date DESC
-            LIMIT 1
-        ) lh ON true
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GI'
-        """, nativeQuery = true)
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                it.description,
+                ih.create_by,
+                lt.quantity,
+                lh.average_cost AS unit_cost,
+                (lt.quantity * lh.average_cost) AS thanh_tien,
+                'Xuất hàng' AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
+            LEFT JOIN LATERAL (
+                SELECT ish.average_cost, ish.create_date
+                FROM scm_inv_service.item_site_history ish
+                INNER JOIN scm_inv_service.config c ON ish.company_id = c.company_id
+                WHERE ish.item_id = it.item_id
+                  AND (
+                      (c.config::jsonb ->> 'type' = 'SITE' AND ish.site_id = it.site_id)
+                      OR
+                      (c.config::jsonb ->> 'type' = 'COMPANY' AND ish.site_id = 0)
+                  )
+                  AND ish.create_date <= ih.trans_date
+                  AND ish.company_id = :companyId
+                ORDER BY ish.create_date DESC
+                LIMIT 1
+            ) lh ON true
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+            """, nativeQuery = true)
     List<Object[]> loadOutboundAverage(@Param("companyId") Long companyId);
 
     // 3. Xuất kho khác (không AVERAGE)
     @Query(value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            it.description,
-            ih.create_by,
-            lt.quantity,
-            lh.unit_cost,
-            (lt.quantity * lh.unit_cost) AS thanh_tien,
-            'Xuất hàng' AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
-        LEFT JOIN LATERAL (
-            SELECT lh1.unit_cost, lh1.trans_date
-            FROM scm_inv_service.lot_history lh1
-            WHERE lh1.lot_master_id = it.lot_id
-              AND lh1.item_id = it.item_id
-              AND lh1.trans_date <= ih.trans_date
-              AND lh1.company_id = :companyId
-            ORDER BY lh1.trans_date DESC
-            LIMIT 1
-        ) lh ON true
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GI'
-        """, nativeQuery = true)
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                it.description,
+                ih.create_by,
+                lt.quantity,
+                lh.unit_cost,
+                (lt.quantity * lh.unit_cost) AS thanh_tien,
+                'Xuất hàng' AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+            LEFT JOIN LATERAL (
+                SELECT lh1.unit_cost, lh1.trans_date
+                FROM scm_inv_service.lot_history lh1
+                WHERE lh1.lot_master_id = it.lot_id
+                  AND lh1.item_id = it.item_id
+                  AND lh1.trans_date <= ih.trans_date
+                  AND lh1.company_id = :companyId
+                ORDER BY lh1.trans_date DESC
+                LIMIT 1
+            ) lh ON true
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GI'
+            """, nativeQuery = true)
     List<Object[]> loadOutboundOther(@Param("companyId") Long companyId);
 
     // 4. Điều chỉnh (ADJ-IN, ADJ-OUT) từ inv_transaction
     @Query(value = """
-        SELECT
-            it.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            it.description,
-            ih.create_by,
-            lt.quantity,
-            it.unit_cost,
-            it.total_amount AS thanh_tien,
-            CASE
-                WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-                WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-        LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
-        """, nativeQuery = true)
+            SELECT
+                it.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                it.description,
+                ih.create_by,
+                lt.quantity,
+                it.unit_cost,
+                it.total_amount AS thanh_tien,
+                CASE
+                    WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
+            """, nativeQuery = true)
     List<Object[]> Adjustment(@Param("companyId") Long companyId);
 
     // 5. Điều chỉnh kiểm kê (từ inv_audit)
     @Query(value = """
-        SELECT
-            lt.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            ih.description,
-            ih.create_by,
-            lt.quantity,
-            lt.unit_cost,
-            (lt.quantity * lt.unit_cost) AS thanh_tien,
-            CASE
-                WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-                WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
-        INNER JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
-        """, nativeQuery = true)
+            SELECT
+                lt.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                ih.description,
+                ih.create_by,
+                lt.quantity,
+                lt.unit_cost,
+                (lt.quantity * lt.unit_cost) AS thanh_tien,
+                CASE
+                    WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
+            INNER JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih."transaction" IN ('ADJ-IN', 'ADJ-OUT')
+            """, nativeQuery = true)
     List<Object[]> StockTakeAdjustment(@Param("companyId") Long companyId);
 
     // 6. Điều chuyển (TRN)
     @Query(value = """
-        SELECT
-            lt.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            ih.trans_date,
-            lt.lot_id,
-            lt.site_id,
-            lt.warehouse_id,
-            lt.location_id,
-            ih.description,
-            ih.create_by,
-            lt.quantity,
-            lt.unit_cost,
-            (lt.quantity * lt.unit_cost) AS thanh_tien,
-            CASE
-                WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
-                WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih."transaction" = 'TRN'
-        """, nativeQuery = true)
+            SELECT
+                lt.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                ih.trans_date,
+                lt.lot_id,
+                lt.site_id,
+                lt.warehouse_id,
+                lt.location_id,
+                ih.description,
+                ih.create_by,
+                lt.quantity,
+                lt.unit_cost,
+                (lt.quantity * lt.unit_cost) AS thanh_tien,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
+                    WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih."transaction" = 'TRN'
+            """, nativeQuery = true)
     List<Object[]> Transfer(@Param("companyId") Long companyId);
 
     // 7. Tách lô (SPLIT)
     @Query(value = """
-        SELECT
-            lh.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            lh.trans_date,
-            lh.lot_master_id AS lot_id,
-            lh.site_id,
-            lh.warehouse_id,
-            lh.location_id,
-            ih.description,
-            ih.create_by,
-            lh.quantity,
-            lh.unit_cost,
-            lh.total_amount AS thanh_tien,
-            CASE
-                WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
-                WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-        INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-          AND ih.transaction = 'GR'
-        """, nativeQuery = true)
+            SELECT
+                lh.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                lh.trans_date,
+                lh.lot_master_id AS lot_id,
+                lh.site_id,
+                lh.warehouse_id,
+                lh.location_id,
+                ih.description,
+                ih.create_by,
+                lh.quantity,
+                lh.unit_cost,
+                lh.total_amount AS thanh_tien,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
+                    WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+              AND ih.transaction = 'GR'
+            """, nativeQuery = true)
     List<Object[]> LotSplit(@Param("companyId") Long companyId);
 
     // 8. Gộp lô (MERGE)
     @Query(value = """
-        SELECT
-            lh.item_id,
-            ih.code AS ma_gd,
-            ih.document_no AS so_ct,
-            lh.trans_date,
-            lh.lot_master_id AS lot_id,
-            lh.site_id,
-            lh.warehouse_id,
-            lh.location_id,
-            ih.description,
-            ih.create_by,
-            lh.quantity,
-            lh.unit_cost,
-            lh.total_amount AS thanh_tien,
-            CASE
-                WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
-                WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
-            END AS loai_gd
-        FROM scm_inv_service.inv_header ih
-        INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
-        INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
-        WHERE ih.company_id = :companyId
-          AND ih.status = 1
-        """, nativeQuery = true)
+            SELECT
+                lh.item_id,
+                ih.code AS ma_gd,
+                ih.document_no AS so_ct,
+                lh.trans_date,
+                lh.lot_master_id AS lot_id,
+                lh.site_id,
+                lh.warehouse_id,
+                lh.location_id,
+                ih.description,
+                ih.create_by,
+                lh.quantity,
+                lh.unit_cost,
+                lh.total_amount AS thanh_tien,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
+                    WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
+                END AS loai_gd
+            FROM scm_inv_service.inv_header ih
+            INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
+            INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId
+            WHERE ih.company_id = :companyId
+              AND ih.status = 1
+            """, nativeQuery = true)
     List<Object[]> TransferMerge(@Param("companyId") Long companyId);
 
 }

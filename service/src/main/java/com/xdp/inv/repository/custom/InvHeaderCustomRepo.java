@@ -1,5 +1,6 @@
 package com.xdp.inv.repository.custom;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvHeaderService;
 import com.xdp.inv.utils.MapUtils;
@@ -43,12 +44,12 @@ public class InvHeaderCustomRepo {
 
     public StringBuilder sqlInsertData() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(28, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(30, "?") + ")";
         sql.append("INSERT INTO {db_schema}.inv_header( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, code, application, ref_type, ref_code, site_id, to_site_id, trans_code, trans_type, trans_date, \n");
-        sql.append("transaction, type, period, currency, exchange_rate, exchange_effect_date, \n");
-        sql.append("document_no, document_date, expired_date, total_amount, description) \n");
+        sql.append("transaction, type, period, currency, exchange_rate, exchange_type, exchange_effect_date, \n");
+        sql.append("document_no, document_date, expired_date, total_amount, description, data) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
 
         return new StringBuilder(sql.toString().replace("{db_schema}", dbSchema));
@@ -58,8 +59,8 @@ public class InvHeaderCustomRepo {
         String sql = """
                 UPDATE {db_schema}.inv_header SET\s
                 update_by = ?, modified_date = ?, version = ?, status = ? \s
-                period = ?, currency = ?, exchange_rate = ?, exchange_effect_date = ?, \s
-                document_date = ?, expired_date = ?, total_amount = ?, description = ? \s
+                period = ?, currency = ?, exchange_rate = ?, exchange_type = ?, exchange_effect_date = ?, \s
+                document_date = ?, expired_date = ?, total_amount = ?, description = ?, data = ? \s
                 WHERE company_id = ? AND id = ?\s
                 """;
         return new StringBuilder(sql.replace("{db_schema}", dbSchema));
@@ -157,12 +158,22 @@ public class InvHeaderCustomRepo {
         preparedStatement.setObject(20, dto.getPeriod());
         preparedStatement.setObject(21, dto.getCurrency());
         preparedStatement.setObject(22, dto.getExchangeRate());
-        preparedStatement.setObject(23, dto.getExchangeEffectDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(24, dto.getDocumentNo());
-        preparedStatement.setObject(25, dto.getDocumentDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(26, dto.getExpiredDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(27, dto.getTotalAmount());
-        preparedStatement.setObject(28, dto.getDescription());
+        preparedStatement.setObject(23, dto.getExchangeType());
+        preparedStatement.setObject(24, dto.getExchangeEffectDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(25, dto.getDocumentNo());
+        preparedStatement.setObject(26, dto.getDocumentDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(27, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(28, dto.getTotalAmount());
+        preparedStatement.setObject(29, dto.getDescription());
+        if (ObjectUtils.isNotEmpty(dto.getData())) {
+            try {
+                preparedStatement.setString(30, new ObjectMapper().writeValueAsString(dto.getData()));
+            } catch (Exception e) {
+                preparedStatement.setNull(30, Types.VARCHAR);
+            }
+        } else {
+            preparedStatement.setNull(30, Types.VARCHAR);
+        }
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvHeaderDTO dto) throws SQLException {
@@ -174,13 +185,23 @@ public class InvHeaderCustomRepo {
         preparedStatement.setObject(6, dto.getPeriod());
         preparedStatement.setObject(7, dto.getCurrency());
         preparedStatement.setObject(8, dto.getExchangeRate());
-        preparedStatement.setObject(9, dto.getExchangeEffectDate());
-        preparedStatement.setObject(10, dto.getDocumentDate());
-        preparedStatement.setObject(11, dto.getExpiredDate());
-        preparedStatement.setObject(12, dto.getTotalAmount());
-        preparedStatement.setObject(13, dto.getDescription());
-        preparedStatement.setObject(14, context.getCompanyId());
-        preparedStatement.setObject(15, dto.getId());
+        preparedStatement.setObject(9, dto.getExchangeType());
+        preparedStatement.setObject(10, dto.getExchangeEffectDate());
+        preparedStatement.setObject(11, dto.getDocumentDate());
+        preparedStatement.setObject(12, dto.getExpiredDate());
+        preparedStatement.setObject(13, dto.getTotalAmount());
+        preparedStatement.setObject(14, dto.getDescription());
+        if (ObjectUtils.isNotEmpty(dto.getData())) {
+            try {
+                preparedStatement.setString(15, new ObjectMapper().writeValueAsString(dto.getData()));
+            } catch (Exception e) {
+                preparedStatement.setNull(15, Types.VARCHAR);
+            }
+        } else {
+            preparedStatement.setNull(15, Types.VARCHAR);
+        }
+        preparedStatement.setObject(16, context.getCompanyId());
+        preparedStatement.setObject(17, dto.getId());
     }
 
     public void updateTotalAmount(Connection connection,
