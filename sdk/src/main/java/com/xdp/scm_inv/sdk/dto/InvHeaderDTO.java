@@ -96,7 +96,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     String description;
 
-    boolean syncAuto;
+    @Builder.Default
+    boolean syncAuto = true;
 
     // Nguoi phu trach
     String responsibleId;
