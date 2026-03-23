@@ -11,6 +11,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 
 @Setter
 @Getter
@@ -68,6 +69,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Ty gia
     Double exchangeRate;
 
+    // Loai ty gia
+    String exchangeType;
+
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
@@ -107,6 +111,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Da huy chung tu
     Boolean canceled;
 
+    Map<String, Object> data;
+
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;
 
@@ -122,9 +128,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
                         Long siteId, Long toSiteId, String transCode, String transType, Date transDate, String transaction, String period,
-                        String currency, Double exchangeRate, Date exchangeEffectDate, String invoiceNo,
+                        String currency, Double exchangeRate, String exchangeType, Date exchangeEffectDate, String invoiceNo,
                         String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
-                        Long processInstanceId, String state,
+                        Long processInstanceId, String state, Map<String, Object> data,
                         Long companyId, Date createDate, String createBy, Date modifiedDate,
                         String updateBy, Long version, Integer status, boolean isCancelable
     ) {
@@ -143,6 +149,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.period = period;
         this.currency = currency;
         this.exchangeRate = exchangeRate;
+        this.exchangeType = exchangeType;
         this.exchangeEffectDate = exchangeEffectDate;
         this.invoiceNo = invoiceNo;
         this.documentNo = documentNo;
@@ -152,6 +159,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.description = description;
         this.processInstanceId = processInstanceId;
         this.state = state;
+        this.data = data;
         this.isCancelable = isCancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }

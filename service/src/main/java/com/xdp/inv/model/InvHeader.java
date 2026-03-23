@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -16,6 +17,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
+import java.util.Map;
 
 
 @Entity
@@ -34,8 +36,6 @@ import java.util.Date;
         @Index(name = "inv_header_idx_status", columnList = "companyId, status"),
         @Index(name = "inv_header_idx_period", columnList = "companyId, period"),
         @Index(name = "inv_header_idx_trans_type", columnList = "companyId, transType"),
-
-
         @Index(name = "inv_header_idx_transaction", columnList = "companyId, transaction"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -94,6 +94,9 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Ty gia
     Double exchangeRate;
 
+    // Loai ty gia
+    String exchangeType;
+
     // Ngay hieu luc ty gia
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
@@ -129,6 +132,10 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     String state;
 
+    @Column(columnDefinition = "text")
+    @Convert(converter = HashMapConverter.class)
+    Map<String, Object> data;
+
     public static InvHeader of(RequestContext context, InvHeaderDTO dto) {
         String transType = dto.getTransType().toUpperCase();
         String transaction =
@@ -159,6 +166,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
                 .exchangeRate(dto.getExchangeRate())
+                .exchangeType(dto.getExchangeType())
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
@@ -166,6 +174,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
+                .data(dto.getData())
                 .build();
     }
 
@@ -192,6 +201,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())
                 .exchangeRate(dto.getExchangeRate())
+                .exchangeType(dto.getExchangeType())
                 .exchangeEffectDate(dto.getExchangeEffectDate())
                 .expiredDate(dto.getExpiredDate())
                 .invoiceNo(dto.getInvoiceNo())
@@ -199,6 +209,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .documentDate(dto.getDocumentDate())
                 .totalAmount(dto.getTotalAmount())
                 .description(dto.getDescription())
+                .data(dto.getData())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
@@ -254,12 +265,14 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();
         this.exchangeRate = dto.getExchangeRate();
+        this.exchangeType = dto.getExchangeType();
         this.exchangeEffectDate = dto.getExchangeEffectDate();
         this.invoiceNo = dto.getInvoiceNo();
         this.documentNo = dto.getDocumentNo();
         this.documentDate = dto.getDocumentDate();
         this.totalAmount = dto.getTotalAmount();
         this.description = dto.getDescription();
+        this.data = dto.getData();
 
         // Audit
         this.setUpdateBy(context.getRequester());
@@ -270,6 +283,11 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
         this.setStatus(status);
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
+    }
+
+    public void resetRef() {
+        this.refCode = null;
+        this.refType = null;
     }
 
 }

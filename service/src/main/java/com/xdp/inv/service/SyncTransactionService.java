@@ -95,6 +95,7 @@ public class SyncTransactionService {
 
         String invHeaderCode = payload.getString("invHeaderCode");
         String erpGLCode = payload.getString("erpGLCode");
+        Long erpGLId = payload.getLong("erpGLId");
 
         Date start = new Date();
         String method = String.format("SyncTransactionService ---> processSyncErpGL() ---> InvHeaderCode: %s, ErpGLCode: %s", invHeaderCode, erpGLCode);
@@ -107,6 +108,12 @@ public class SyncTransactionService {
                     .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, invHeaderCode));
 
             invHeader.setInvoiceNo(erpGLCode);
+
+            Map<String, Object> data = invHeader.getData() != null ? invHeader.getData() : new HashMap<>();
+            data.put("erpGLId", erpGLId);
+            data.put("erpGLCode", erpGLCode);
+            invHeader.setData(data);
+
             invHeaderRepo.save(invHeader);
         } catch (Exception e) {
             hasError = true;
