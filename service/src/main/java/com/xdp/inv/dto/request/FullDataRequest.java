@@ -31,4 +31,5 @@ public class FullDataRequest {
     private BigDecimal gtXuatTk = BigDecimal.ZERO;
     private BigDecimal slTonCuoi = BigDecimal.ZERO;
     private BigDecimal gtTonCuoi = BigDecimal.ZERO;
+    private Boolean canceled = false;
 }

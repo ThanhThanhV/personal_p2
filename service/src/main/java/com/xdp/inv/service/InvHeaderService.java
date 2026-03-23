@@ -493,11 +493,9 @@ public class InvHeaderService {
                 .toList();
 
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
-            InvHeaderDTO headerDTO = MapperUtils.copy(entity, new InvHeaderDTO());
-
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
-            if (Objects.equals(headerDTO.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseReservationService().cancelReservation(context, headerDTO.getId());
+            if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
+                getItemWarehouseReservationService().cancelReservation(context, entity.getId());
             }
         }
 
@@ -529,6 +527,9 @@ public class InvHeaderService {
         }
 
         boolean isCancelDocument = ValidateUtils.isCancelDocument(entity.getTransaction(), entity.getRefType());
+        if (isCancelDocument) {
+           entity.resetRef();
+        }
 
         return !isCancelDocument;
     }
@@ -580,9 +581,9 @@ public class InvHeaderService {
                 // Xu ly cac Giao dich: GI, GR (Lien quan den ItemWarehouse, ItemSite)
                 // Xu ly cac Giao dich: Dieu chinh, Dieu chuyen (Lien quan den LotTransaction, LotMaster, LotHistory)
                 getCalculationHandlerFactory().calculate(context, transaction, prevStatus, headerDTO, true);
+                // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
+                StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
             }
-            // Gui sang ERP GL, da xu ly theo cau hinh ItemSite config ben trong ham
-            StaticContextAccessor.getBean(IntegrationService.class).syncErpGL(context, id);
         } catch (Exception e) {
             hasError = true;
             logSyncData.setStatus(ApplicationConstants.STATUS_INACTIVE);

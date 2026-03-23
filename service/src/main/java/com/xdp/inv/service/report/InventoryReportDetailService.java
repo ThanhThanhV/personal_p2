@@ -160,7 +160,7 @@ public class InventoryReportDetailService {
                     .add(pt.getGtTachGiamTk())
                     .add(pt.getGtGopGiamTk());
             builder.gtTonCuoi(gtTonDau.add(tongGtTang).subtract(tongGtGiam));
-
+            builder.canceled(pt.getCanceled());
             result.add(builder.build());
         }
         return result;
@@ -174,8 +174,8 @@ public class InventoryReportDetailService {
 
             addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "A - Số lượng", fd.getSlNhapTk());
             addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "B - Giá trị", fd.getGtNhapTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "A - Số lượng", fd.getSlXuatTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "B - Giá trị", fd.getGtXuatTk());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "A - Số lượng", fd.getSlXuatTk().abs());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "B - Giá trị", fd.getGtXuatTk().abs());
 
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "A - Số lượng", fd.getSlDcTangTk());
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "B - Giá trị", fd.getGtDcTangTk());

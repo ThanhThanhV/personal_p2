@@ -103,6 +103,25 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                     invHeaderDTO.getCode()
             );
         }
+
+        String key = buildKeyItemWarehouse(invTransactionDTO);
+        resp.getRestoreQtyByMap().merge(key, baseQty, Double::sum);
+        double restoreQty = resp.getRestoreQtyByMap().get(key);
+
+        ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
+        if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_warehouse,
+                    itemWarehouseDTO.getWarehouseId()
+            );
+        }
+
+        if (itemWarehouseDTO.getAvailable() < restoreQty) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_warehouse_enough_available,
+                    itemWarehouseDTO.getWarehouseId()
+            );
+        }
     }
 
     @Override
@@ -121,7 +140,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
-        saveBatchAll(context, resp.getHeaderIds(), result);
+        saveBatchAll(context, resp.getHeaderIds(), headers, result);
     }
 
     @Override
@@ -140,7 +159,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         Function.identity()
                 ));
 
-        // 1Load history theo item + site
+        // Load history theo item + site
         Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap =
                 itemSiteHistoryRepo
                         .getItemSiteHistoryDTOsBy(
@@ -306,6 +325,10 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         continue;
                     }
 
+                    if (!isIncrease(tx)) {
+                        continue;
+                    }
+
                     BigDecimal baseQty = getBaseQuantity(context, resp, tx);
                     BigDecimal unitCost = BigDecimal.valueOf(
                             Optional.ofNullable(tx.getUnitCost()).orElse(0D)
@@ -325,7 +348,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
-                current.setAvailable(available.doubleValue());
+                current.setAvailable(current.getAvailable() - quantity.doubleValue());
                 current.setAverageCost(avgCost.doubleValue());
                 current.setStandardCost(avgCost.doubleValue());
                 current.setUpdateBy(context.getRequester());
@@ -341,6 +364,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSiteHistories().add(history);
             }
         }
+    }
+
+    private boolean isIncrease(InvTransactionDTO dto) {
+        return Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.GR.name())
+                || Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.ADJ_IN.name());
     }
 
 }

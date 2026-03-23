@@ -1,18 +1,20 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.response.ReservationSumResponse;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.ItemWarehouseReservationRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO;
+import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ReservationPolicy;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,8 @@ import java.util.stream.Stream;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseReservationService {
 
+    static final double EPS = 1e-6;
+
     final ItemWarehouseReservationRepo reservationRepo;
     final ItemWarehouseRepo itemWarehouseRepo;
     final LotTransactionRepo lotTransactionRepo;
@@ -42,11 +46,16 @@ public class ItemWarehouseReservationService {
 
     final ItemSiteService itemSiteService;
     final ItemWarehouseService itemWarehouseService;
+    final LotService lotService;
     final ItemExchangeService itemExchangeService;
     final ConfigService configService;
 
     private static double nvl(Double v) {
         return v == null ? 0d : v;
+    }
+
+    private boolean isZero(double val) {
+        return Math.abs(val) < EPS;
     }
 
     record ReservationData(
@@ -55,6 +64,8 @@ public class ItemWarehouseReservationService {
             Map<Long, ItemDTO> itemDTOMap,
             Map<String, ItemWarehouse> itemWarehouseMap,
             Map<String, ItemSite> itemSiteMap,
+            Map<Long, LotMasterDTO> lotMasterDTOMap,
+            Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap,
             Map<Long, List<LotTransaction>> lotTransactionGroupMap,
             Map<Long, Double> lotQuantityMap,
             List<LotTransaction> lotTransactions
@@ -73,8 +84,8 @@ public class ItemWarehouseReservationService {
         if (transactions.isEmpty()) {
             return new ReservationData(
                     cid, isCompany, List.of(),
-                    Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of()
+                    Map.of(), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), Map.of(), List.of()
             );
         }
 
@@ -82,6 +93,7 @@ public class ItemWarehouseReservationService {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> transIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
 
         for (InvTransaction t : transactions) {
             itemIds.add(t.getItemId());
@@ -104,6 +116,9 @@ public class ItemWarehouseReservationService {
 
         try (Stream<LotTransaction> s = lotTransactionRepo.findByCompanyIdAndInvTransactionIdIn(cid, transIds)) {
             s.forEach(lot -> {
+                if (ObjectUtils.isNotEmpty(lot.getLotId())) {
+                    lotIds.add(lot.getLotId());
+                }
                 lotTransactions.add(lot);
                 lotTransactionGroupMap.computeIfAbsent(lot.getInvTransactionId(), k -> new ArrayList<>()).add(lot);
 
@@ -112,47 +127,79 @@ public class ItemWarehouseReservationService {
             });
         }
 
+        // Lot dich danh
+        Map<Long, LotMasterDTO> lotMasterDTOMap = lotService.getLotMasterDTOByMap(context, lotIds);
+
+        // Lot theo key (itemId, siteId, warehouseId, locationId) -> de dung cho truong hop khong phai lot method ma van co lot transaction
+        Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = lotService
+                .getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+
         return new ReservationData(
                 cid, isCompany, transactions,
                 itemDTOMap, itemWarehouseMap, itemSiteMap,
+                lotMasterDTOMap, lotMasterDTOGroupByMap,
                 lotTransactionGroupMap, lotQuantityMap, lotTransactions
         );
     }
 
     @Transactional
     public void processGI(RequestContext context, InvHeader header) {
+        if (ObjectUtils.isEmpty(header)) return;
+
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(
+                header.getTransaction(),
+                header.getRefType()
+        );
+        if (isCancelDocument) return;
+
         ReservationData data = initContext(context, header);
-        if (data.transactions().isEmpty()) return;
+        if (ObjectUtils.isEmpty(data.transactions())) return;
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
         for (InvTransaction tran : data.transactions()) {
+            // Process LOT va Tinh gia trung binh
+            processLotAndCostForTransaction(context, data, tran);
+
+            // Tao key de lay ItemWarehouse, neu LocationId khong co thi se lay theo WarehouseId
             String key = itemWarehouseService.buildItemWarehouseKey(
                     tran.getItemId(),
                     tran.getWarehouseId(),
                     tran.getLocationId(),
                     tran.getSiteId()
             );
+
             ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
 
             if (ObjectUtils.isEmpty(itemWarehouse)) {
-                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+                throw new BusinessException(
+                        ValidationCode.item_warehouse_validate_not_found
+                );
             }
 
-            double qty = data.lotQuantityMap().getOrDefault(tran.getId(), 0d);
+            // Tinh quantity tu LotTransaction, neu khong co LotTransaction thi lay quantity tu InvTransaction
+            List<LotTransaction> lotTrans =
+                    data.lotTransactionGroupMap().get(tran.getId());
+
+            double qty = ObjectUtils.isEmpty(lotTrans)
+                    ? nvl(tran.getQuantity())
+                    : lotTrans.stream().mapToDouble(x -> nvl(x.getQuantity())).sum();
 
             if (nvl(itemWarehouse.getAvailable()) < qty) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
             }
 
+            // Tao thong tin Giu Kho
             reservations.add(ItemWarehouseReservation.ofGI(context, itemWarehouse.getId(), tran, qty));
 
-            // Cap nhap Ton kho
+            // Update Ton kho
             updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.GI, qty);
 
-            applyAvgCostIfNeeded(data, tran);
+            // Ghi nhan gia Trung binh
+            // applyAvgCostIfNeeded(data, tran);
         }
 
+        // Luu du lieu
         reservationRepo.saveAll(reservations);
         itemWarehouseRepo.saveAll(data.itemWarehouseMap().values());
         lotTransactionRepo.saveAll(data.lotTransactions());
@@ -162,9 +209,15 @@ public class ItemWarehouseReservationService {
     @Transactional
     public void processSO(
             RequestContext context,
+            String policy,
             List<BaseTransactionDTO> DTOs
     ) {
         if (ObjectUtils.isEmpty(DTOs)) return;
+
+        ReservationPolicy reservationPolicy = ReservationPolicy.fromValue(policy);
+        if (reservationPolicy != ReservationPolicy.AUTO) {
+            return; // NO / MANUAL → khong reserve
+        }
 
         Long cid = context.getCompanyId();
 
@@ -180,13 +233,12 @@ public class ItemWarehouseReservationService {
 
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
 
-        Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
-                .getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+        Map<String, ItemWarehouse> itemWarehouseMap =
+                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
 
         List<ItemWarehouseReservation> reservations = new ArrayList<>();
 
         for (BaseTransactionDTO dto : DTOs) {
-            // So khong co LocationId -> key se la WarehouseId
             String key = itemWarehouseService.buildItemWarehouseKey(
                     dto.getItemId(),
                     dto.getWarehouseId(),
@@ -201,24 +253,28 @@ public class ItemWarehouseReservationService {
             }
 
             ItemDTO itemDTO = itemDTOMap.get(dto.getItemId());
-            double qty = convertToBase(context, dto.getQuantity(), dto.getUnit(), dto.getItemId(), itemDTO);
+
+            double qty = convertToBase(
+                    context,
+                    dto.getQuantity(),
+                    dto.getUnit(),
+                    dto.getItemId(),
+                    itemDTO
+            );
 
             if (nvl(itemWarehouse.getAvailable()) < qty) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
             }
 
-            ItemWarehouseReservation reservation = ItemWarehouseReservation.ofSO(
-                    context, itemWarehouse.getId(), dto, qty
-            );
+            reservations.add(ItemWarehouseReservation.ofSO(context, itemWarehouse.getId(), dto, qty));
 
-            reservations.add(reservation);
-
-            // Update warehouse
             updateWarehouseReservation(itemWarehouse, ApplicationConstants.ReservationType.SO, qty);
         }
 
-        reservationRepo.saveAll(reservations);
-        itemWarehouseRepo.saveAll(itemWarehouseMap.values());
+        if (ObjectUtils.isNotEmpty(reservations)) {
+            reservationRepo.saveAll(reservations);
+            itemWarehouseRepo.saveAll(itemWarehouseMap.values());
+        }
     }
 
     @Transactional
@@ -233,35 +289,44 @@ public class ItemWarehouseReservationService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemWarehouseReservation> soReservationMap = getReservationByMap(context, refTransactionIds);
+        Map<Long, ItemWarehouseReservation> soReservationMap =
+                getReservationByMap(context, refTransactionIds);
 
-        List<ItemWarehouseReservation> reservations = new ArrayList<>();
+        List<ItemWarehouseReservation> newReservations = new ArrayList<>();
+        List<ItemWarehouseReservation> updatedSoReservations = new ArrayList<>();
 
         for (BaseTransactionDTO dto : DTOs) {
             ItemWarehouseReservation so = soReservationMap.get(dto.getRefId());
 
+            // SO khong reserve ---> DO bo qua
             if (ObjectUtils.isEmpty(so)) {
-                throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_found);
+                continue;
             }
 
-            double qty = Optional.ofNullable(dto.getQuantity()).orElse(0d);
+            double qty = nvl(dto.getQuantity());
+            double remaining = nvl(so.getRemainingQuantity());
 
-            double remaining = Optional.ofNullable(so.getRemainingQuantity()).orElse(0d);
-
-            if (qty > remaining) {
+            if (qty > remaining + EPS) {
                 throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_enough);
             }
 
-            // consume reservation
+            // consume SO
             so.setRemainingQuantity(remaining - qty);
-            so.setExecutedQuantity(
-                    Optional.ofNullable(so.getExecutedQuantity()).orElse(0d) + qty
-            );
+            so.setExecutedQuantity(nvl(so.getExecutedQuantity()) + qty);
 
-            reservations.add(ItemWarehouseReservation.ofDO(context, so, dto, qty));
+            updateReservationState(so);
+
+            updatedSoReservations.add(so);
+
+            newReservations.add(ItemWarehouseReservation.ofDO(context, so, dto, qty));
         }
 
-        reservationRepo.saveAll(reservations);
+        if (ObjectUtils.isNotEmpty(updatedSoReservations)) {
+            reservationRepo.saveAll(updatedSoReservations);
+        }
+        if (ObjectUtils.isNotEmpty(newReservations)) {
+            reservationRepo.saveAll(newReservations);
+        }
     }
 
     @Transactional
@@ -276,19 +341,24 @@ public class ItemWarehouseReservationService {
         Map<Long, ItemWarehouse> itemWarehouseMap = itemWarehouseService.getItemWarehouseByMap(context, warehouseIds);
 
         for (ItemWarehouseReservation reservation : reservations) {
+            double remaining = nvl(reservation.getRemainingQuantity());
+
+            // Da dung het ---> Khong hoan lai
+            if (isZero(remaining)) {
+                continue;
+            }
+
             ItemWarehouse itemWarehouse = itemWarehouseMap.get(reservation.getItemWarehouseId());
 
             if (ObjectUtils.isEmpty(itemWarehouse)) {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
             }
 
-            double qty = nvl(reservation.getReservedQuantity());
-
-            // Cap nhap hoan lai so luong ton kho
+            // Chi hoan phan chua dung
             updateWarehouseReservation(
                     itemWarehouse,
                     ApplicationConstants.ReservationType.fromValue(reservation.getType()),
-                    -qty
+                    -remaining
             );
 
             reservation.updateStateCanceled(context);
@@ -298,7 +368,269 @@ public class ItemWarehouseReservationService {
         itemWarehouseRepo.saveAll(itemWarehouseMap.values());
     }
 
-    private void applyAvgCostIfNeeded(ReservationData data, InvTransaction tran) {
+    private void processLotAndCostForTransaction(
+            RequestContext context,
+            ReservationData data,
+            InvTransaction tran
+    ) {
+        ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+        if (item == null) return;
+
+        List<LotTransaction> lotTrans = data.lotTransactionGroupMap().get(tran.getId());
+
+        if (ObjectUtils.isEmpty(lotTrans)) return;
+
+        boolean isLotMethod = ApplicationConstants.PricingMethod.LOT
+                .getValue()
+                .equals(item.getPricingMethod());
+
+        double avgCost = resolveAvgCost(data, tran);
+
+        if (isLotMethod) {
+            validateLotTransaction(data, lotTrans);
+        } else {
+            adjustLotTransaction(context, data, tran, lotTrans, avgCost);
+        }
+
+        // Update total amount
+        updateTransactionCost(data, tran, avgCost);
+    }
+
+    private void adjustLotTransaction(
+            RequestContext context,
+            ReservationData data,
+            InvTransaction tran,
+            List<LotTransaction> lotTrans,
+            double avgCost
+    ) {
+        List<LotTransaction> newLotTransactions = new ArrayList<>();
+
+        for (LotTransaction lt : lotTrans) {
+            double required = nvl(lt.getQuantity());
+
+            LotMasterDTO currentLot = data.lotMasterDTOMap().get(lt.getLotId());
+
+            String key = lotService.buildLotGroupKey(lt);
+            List<LotMasterDTO> candidateLots = data.lotMasterDTOGroupByMap().get(key);
+
+            if (ObjectUtils.isEmpty(candidateLots)) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_found);
+            }
+
+            // FIFO
+            candidateLots.sort(
+                    Comparator.comparing(
+                            LotMasterDTO::getCreateDate,
+                            Comparator.nullsLast(Comparator.naturalOrder())
+                    )
+            );
+
+            double available = currentLot != null ? nvl(currentLot.getAvailable()) : 0;
+
+            // CASE 1: lot null hoac da su dung het
+            if (currentLot == null || available <= 0) {
+                required = reassignLot(
+                        context, candidateLots, lt,
+                        required, newLotTransactions, avgCost
+                );
+
+                if (required > 0) {
+                    throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+                }
+            }
+            // CASE 2: Lot du so luong
+            else if (available >= required) {
+                consumeLot(currentLot, required);
+
+                if (avgCost > 0) {
+                    lt.setUnitCost(avgCost);
+                }
+            }
+            // CASE 3: Lot khong du so luong ---> Split sang Lot khac
+            else {
+                lt.setQuantity(available);
+                consumeLot(currentLot, available);
+
+                if (avgCost > 0) {
+                    lt.setUnitCost(avgCost);
+                }
+
+                double remain = required - available;
+
+                remain = allocateRemainToNewLot(
+                        context, candidateLots, lt, newLotTransactions,
+                        remain, currentLot.getId(), avgCost
+                );
+
+                if (remain > 0) {
+                    throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+                }
+            }
+        }
+
+        // Add du lieu moi
+        data.lotTransactions().addAll(newLotTransactions);
+
+        // Update lai Group
+        List<LotTransaction> updated = data.lotTransactions().stream()
+                .filter(x -> x.getInvTransactionId().equals(tran.getId()))
+                .collect(Collectors.toList());
+
+        data.lotTransactionGroupMap().put(tran.getId(), updated);
+    }
+
+    private double reassignLot(
+            RequestContext context,
+            List<LotMasterDTO> lotDTOs,
+            LotTransaction lt,
+            double required,
+            List<LotTransaction> newLotTransactions,
+            double avgCost
+    ) {
+        boolean assigned = false;
+
+        for (LotMasterDTO lot : lotDTOs) {
+            double available = nvl(lot.getAvailable());
+            if (available <= 0) continue;
+
+            double used = Math.min(required, available);
+
+            if (!assigned) {
+                // Update truc tiep tren LotTransaction cu
+                lt.setLotId(lot.getId());
+                lt.setQuantity(used);
+
+                if (avgCost > 0) {
+                    lt.setUnitCost(avgCost);
+                }
+
+                assigned = true;
+            } else {
+                // Clone du lieu moi
+                LotTransaction cloneLT = LotTransaction.clone(context, lt);
+                cloneLT.setLotId(lot.getId());
+                cloneLT.setQuantity(used);
+
+                if (avgCost > 0) {
+                    cloneLT.setUnitCost(avgCost);
+                }
+
+                newLotTransactions.add(cloneLT);
+            }
+
+            consumeLot(lot, used);
+
+            required -= used;
+
+            if (required <= 0) return 0;
+        }
+
+        return required;
+    }
+
+    private void validateLotTransaction(
+            ReservationData data,
+            List<LotTransaction> lotTrans
+    ) {
+        for (LotTransaction lt : lotTrans) {
+            LotMasterDTO lotDTO = data.lotMasterDTOMap().get(lt.getLotId());
+
+            if (ObjectUtils.isEmpty(lotDTO)) {
+                throw new BusinessException(ValidationCode.lot_master_validate_not_found);
+            }
+
+            double qty = nvl(lt.getQuantity());
+
+            consumeLot(lotDTO, qty);
+        }
+    }
+
+    private double allocateRemainToNewLot(
+            RequestContext context,
+            List<LotMasterDTO> lotDTOs,
+            LotTransaction lt,
+            List<LotTransaction> newLotTransactions,
+            double required,
+            Long excludeLotId,
+            double avgCost
+    ) {
+        for (LotMasterDTO lotDTO : lotDTOs) {
+            if (lotDTO.getId().equals(excludeLotId)) {
+                continue;
+            }
+
+            double available = nvl(lotDTO.getAvailable());
+            if (available <= 0) continue;
+
+            double used = Math.min(required, available);
+
+            LotTransaction cloneLT = LotTransaction.clone(context, lt);
+            cloneLT.setLotId(lotDTO.getId());
+            cloneLT.setQuantity(used);
+
+            if (avgCost > 0) {
+                cloneLT.setUnitCost(avgCost);
+            }
+
+            newLotTransactions.add(cloneLT);
+
+            consumeLot(lotDTO, used);
+            required -= used;
+
+            if (required <= 0) return 0;
+        }
+
+        return required;
+    }
+
+    private double resolveAvgCost(ReservationData data, InvTransaction tran) {
+        ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+
+        if (item == null ||
+                !ApplicationConstants.PricingMethod.AVERAGE
+                        .getValue()
+                        .equals(item.getPricingMethod())) {
+            return 0d;
+        }
+
+        String key = itemSiteService.buildKey(
+                data.isCompany(),
+                tran.getItemId(),
+                tran.getSiteId()
+        );
+
+        ItemSite site = data.itemSiteMap().get(key);
+
+        return site != null ? nvl(site.getAverageCost()) : 0d;
+    }
+
+    private void updateTransactionCost(
+            ReservationData data,
+            InvTransaction tran,
+            double cost
+    ) {
+        if (cost <= 0) return;
+
+        List<LotTransaction> lots = data.lotTransactionGroupMap().get(tran.getId());
+        if (ObjectUtils.isEmpty(lots)) return;
+
+        double total = lots.stream()
+                .mapToDouble(x -> nvl(x.getQuantity()) * cost)
+                .sum();
+
+        tran.setUnitCost(cost);
+        tran.setTotalAmount(BigDecimal.valueOf(total));
+    }
+
+    private void consumeLot(LotMasterDTO lotDTO, double qty) {
+        double available = nvl(lotDTO.getAvailable());
+        if (available < qty) {
+            throw new BusinessException(ValidationCode.lot_master_validate_not_enough_quantity);
+        }
+        lotDTO.setAvailable(available - qty);
+    }
+
+    /*private void applyAvgCostIfNeeded(ReservationData data, InvTransaction tran) {
         ItemDTO item = data.itemDTOMap().get(tran.getItemId());
 
         if (item == null ||
@@ -335,7 +667,7 @@ public class ItemWarehouseReservationService {
 
         tran.setUnitCost(cost);
         tran.setTotalAmount(BigDecimal.valueOf(total));
-    }
+    }*/
 
     private void updateWarehouseReservation(
             ItemWarehouse w,
@@ -361,6 +693,33 @@ public class ItemWarehouseReservationService {
 
         w.setAllocated(allocated);
         w.setAvailable(onHand - allocated);
+    }
+
+    private void updateReservationState(ItemWarehouseReservation r) {
+        double reserved = Optional.ofNullable(r.getReservedQuantity()).orElse(0d);
+        double executed = Optional.ofNullable(r.getExecutedQuantity()).orElse(0d);
+        double remaining = Optional.ofNullable(r.getRemainingQuantity()).orElse(0d);
+
+        if (remaining < -EPS || executed - reserved > EPS) {
+            throw new BusinessException(
+                    ValidationCode.item_warehouse_reservation_validate_not_enough
+            );
+        }
+
+        // FULLY USED
+        if (isZero(remaining)) {
+            r.setState(ApplicationConstants.ReservationState.RELEASED.name());
+            return;
+        }
+
+        // NOT USED
+        if (isZero(executed)) {
+            r.setState(ApplicationConstants.ReservationState.HOLD.name());
+            return;
+        }
+
+        // PARTIAL
+        r.setState(ApplicationConstants.ReservationState.CONFIRMED.name());
     }
 
     private double convertToBase(
@@ -470,7 +829,7 @@ public class ItemWarehouseReservationService {
         }
     }
 
-    private Map<Long, Double> sumReservedByRef(
+    /*private Map<Long, Double> sumReservedByRef(
             RequestContext context,
             Set<Long> refTransactionIds
     ) {
@@ -492,6 +851,6 @@ public class ItemWarehouseReservationService {
         }
 
         return map;
-    }
+    }*/
 
 }

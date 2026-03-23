@@ -145,7 +145,8 @@ public class WarehouseInventoryService {
         BinaryOperator<TransactionResponse> merge = (old, neu) -> {
             old.setOpeningStock(old.getOpeningStock().add(neu.getOpeningStock()));
             old.setInboundDuringPeriod(old.getInboundDuringPeriod().add(neu.getInboundDuringPeriod()));
-            old.setOutboundDuringPeriod(old.getOutboundDuringPeriod().add(neu.getOutboundDuringPeriod()));
+            BigDecimal newOutbound = old.getOutboundDuringPeriod().add(neu.getOutboundDuringPeriod());
+            old.setOutboundDuringPeriod(newOutbound.abs());
             old.setEndingInventory(old.getEndingInventory().add(neu.getEndingInventory()));
             return old;
         };

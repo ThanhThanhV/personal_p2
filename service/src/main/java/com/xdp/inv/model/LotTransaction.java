@@ -3,13 +3,12 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
-import com.xdp.inv.dto.request.LotPickRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_so.sdk.dto.SoTransactionDTO;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -19,9 +18,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.List;
 import java.util.Optional;
 
 @Entity
@@ -142,6 +139,31 @@ public class LotTransaction extends PersistableEntity<Long> {
                 .transCode(request.getTransCode())
                 .build();
     }*/
+
+    public static LotTransaction clone(RequestContext context, LotTransaction entity) {
+        return LotTransaction.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .invHeaderId(entity.getInvHeaderId())
+                .transCode(entity.getTransCode())
+                .action(entity.getAction())
+                .invTransactionId(entity.getInvTransactionId())
+                .lotId(entity.getLotId())
+                .itemId(entity.getItemId())
+                .siteId(entity.getSiteId())
+                .warehouseId(entity.getWarehouseId())
+                .locationId(entity.getLocationId())
+                .locationType(entity.getLocationType())
+                .unit(entity.getUnit())
+                .quantity(entity.getQuantity())
+                .unitCost(entity.getUnitCost())
+                .status(ApplicationConstants.STATUS_NEW)
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .build();
+    }
 
     public static LotTransaction create(RequestContext context, InvHeader invHeader, LotTransactionDTO dto) {
         return LotTransaction.builder()

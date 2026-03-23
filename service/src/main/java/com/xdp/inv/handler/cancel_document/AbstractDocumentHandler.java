@@ -361,6 +361,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .findTransactionByLotIds(context.getCompanyId(), lotIds)
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
         return BasicInfoResponse.builder()
                 .transactionByHeader(transactionByHeader)
                 .accountGroupMap(accountGroupMap)
@@ -368,6 +371,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .itemMap(itemMap)
                 .transactionTypeMap(getTransactionTypeMap(context, headerDTOs.stream().toList()))
                 .lotTransactionGroupMap(lotTransactionGroupMap)
+                .itemWarehouseMap(itemWarehouseMap)
+                .itemIds(itemIds)
+                .siteIds(siteIds)
+                .warehouseIds(warehouseIds)
+                .lotIds(lotIds)
                 .build();
     }
 
@@ -458,7 +466,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
-            double qty,
+            double quantity,
             BasicInfoResponse resp,
             DocumentResult result,
             ApplicationConstants.Command command
@@ -469,7 +477,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.lot_not_found);
         }
 
-        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), qty);
+        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
 
         if (newAvailable < 0) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity);
@@ -486,7 +494,10 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         resp.getLotMasterMap().put(transaction.getLotId(), lotMasterDTO);
 
         result.getLotHistories().add(
-                LotHistoryDTO.buildHistory(lotMasterDTO, oldLotMasterDTO, headerDTO, transaction, command.name())
+                LotHistoryDTO.buildHistory(
+                        lotMasterDTO, oldLotMasterDTO, headerDTO,
+                        transaction, quantity, command.name()
+                )
         );
 
     }
@@ -609,9 +620,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected void saveBatchAll(
             RequestContext context,
             Set<Long> headerIds,
+            List<InvHeaderDTO> headers,
             DocumentResult result
     ) {
-        boolean success = true;
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -637,20 +648,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             // Luu lich su Lo
             lotHistoryCustomRepo.processSaveAll(connection, context, result.getLotHistories());
 
+            // Xu ly cap nhap trang thai, danh dau da huy
+            getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+            // Dong bo du lieu sang ERP-GL
+            headers.forEach(header -> {
+                integrationService.syncCancelErpGL(context, header);
+            });
+
             connection.commit();
         } catch (Exception e) {
-            success = false;
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
-            if (success) {
-                // Xu ly cap nhap trang thai, danh dau da huy
-                getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
-                // Dong bo du lieu sang ERP-GL
-                headerIds.forEach(headerId -> {
-                    integrationService.syncErpGL(context, headerId);
-                });
-            }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

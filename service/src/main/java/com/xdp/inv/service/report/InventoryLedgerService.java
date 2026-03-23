@@ -105,6 +105,7 @@ public class InventoryLedgerService {
         d.setTransactionType(toStr(r, 10));
         d.setCredit(toStr(r, 11));
         d.setDebit(toStr(r, 12));
+        d.setCanceled(toBool(r, 13));
         return d;
     }
 
@@ -119,6 +120,14 @@ public class InventoryLedgerService {
     private String toStr(Object[] r, int i) {
         return toStr(get(r, i));
     }
+     private Boolean toBool(Object[] r, int i) {
+        Object v = get(r, i);
+        if (v == null) return false;
+        if (v instanceof Boolean) return (Boolean) v;
+        if (v instanceof Number) return ((Number) v).intValue() != 0;
+        String s = v.toString().toLowerCase();
+        return s.equals("true") || s.equals("1") || s.equals("yes");
+     }
 
     private BigDecimal toBig(Object[] r, int i) {
         return toBig(get(r, i));
@@ -185,11 +194,11 @@ public class InventoryLedgerService {
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
                 String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getCredit();
-                map.computeIfAbsent(key, k -> new AccountSum()).addDebitAmount(r.getThanhTien());
+                map.computeIfAbsent(key, k -> new AccountSum()).addCreditAmount(r.getThanhTien()); // creditAmount
             }
             if (r.getDebit() != null) {
                 String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getDebit();
-                map.computeIfAbsent(key, k -> new AccountSum()).addCreditAmount(r.getThanhTien());
+                map.computeIfAbsent(key, k -> new AccountSum()).addDebitAmount(r.getThanhTien()); // debitAmount
             }
         }
         return map;
@@ -229,8 +238,8 @@ public class InventoryLedgerService {
                 // Dòng không có tài khoản
                 InventoryByAccountResponse noAccountRow = new InventoryByAccountResponse();
                 BeanUtils.copyProperties(r, noAccountRow, "ghiNo", "ghiCo", "accountName");
-                noAccountRow.setDebitAmount(BigDecimal.ZERO);
-                noAccountRow.setCreditAmount(BigDecimal.ZERO);
+                noAccountRow.setDebitAmount(BigDecimal.ZERO.abs());
+                noAccountRow.setCreditAmount(BigDecimal.ZERO.abs());
                 noAccountRow.setAccountName(null);
                 expanded.add(noAccountRow);
             }
@@ -245,8 +254,8 @@ public class InventoryLedgerService {
         clone.setQuantity(source.getQuantity());
         clone.setUnitCost(source.getUnitCost());
         clone.setThanhTien(source.getThanhTien());
-        clone.setDebitAmount(sum.debitAmount);
-        clone.setCreditAmount(sum.creditAmount);
+        clone.setDebitAmount(sum.debitAmount.abs());
+        clone.setCreditAmount(sum.creditAmount.abs());
 
         // Lấy tên tài khoản
         AccountDto accDto = accountMap.get(account);
@@ -275,7 +284,7 @@ public class InventoryLedgerService {
                     existing.setUnitCost(existing.getUnitCost().add(row.getUnitCost()));
                     existing.setThanhTien(existing.getThanhTien().add(row.getThanhTien()));
                     existing.setDebitAmount(existing.getDebitAmount().add(row.getDebitAmount()));
-                    existing.setCreditAmount(existing.getCreditAmount().add(row.getCreditAmount()));
+                    existing.setCreditAmount(existing.getCreditAmount().add(row.getCreditAmount()).abs());
                     return existing;
                 }
             });

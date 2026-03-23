@@ -20,13 +20,13 @@ public class InventoryInboundOutboundRequest {
     BigDecimal unitCost; // don gia
     BigDecimal amount; // thanh tien
     String transactionType; // loai giao dich
-
     String itemCode;
     String itemName;
     String lotCode;
     String siteName;
     String warehouseName;
     String unitName;
+    Boolean canceled; // da bi huy hay chua
 
     public InventoryInboundOutboundRequest(
             Long itemId,
@@ -39,7 +39,8 @@ public class InventoryInboundOutboundRequest {
             BigDecimal quantity,
             BigDecimal unitCost,
             BigDecimal amount,
-            String transactionType
+            String transactionType,
+            Boolean canceled
     ){
         this.itemId = itemId;
         this.codeTransaction = codeTransaction;
@@ -52,6 +53,7 @@ public class InventoryInboundOutboundRequest {
         this.unitCost = unitCost;
         this.amount = amount;
         this.transactionType = transactionType;
+        this.canceled = canceled;
     }
 
 }

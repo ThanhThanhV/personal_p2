@@ -60,6 +60,9 @@ public class BasicInfoResponse {
     List<InvTransactionDTO> refTransactions = new ArrayList<>();
 
     @Builder.Default
+    Map<String, Double> restoreQtyByMap = new HashMap<>();
+
+    @Builder.Default
     Set<Long> headerIds = new HashSet<>();
 
     @Builder.Default

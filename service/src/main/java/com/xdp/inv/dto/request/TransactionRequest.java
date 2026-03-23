@@ -27,6 +27,7 @@ public class TransactionRequest {
     BigDecimal unitCost;
     BigDecimal amount;
     String transactionType;
+    Boolean canceled;
 
 
     public static TransactionRequest convertDTO(Object[] row) {
@@ -56,6 +57,7 @@ public class TransactionRequest {
             dto.setAmount(convertToBigDecimal(row[9]));
 
             dto.setTransactionType((String) row[10]);
+            dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
         } catch (Exception e) {
             throw new RuntimeException("Lỗi convert dữ liệu giao dịch tại dòng: " + Arrays.toString(row), e);
         }

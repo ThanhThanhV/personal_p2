@@ -752,6 +752,28 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ReservationPolicy {
+        AUTO("AUTO"), // Giu ngay
+        NONE("NONE"), // Khong giu
+        MANUAL("MANUAL"); // Giu sau
+
+        private final String value;
+
+        ReservationPolicy(String value) {
+            this.value = value;
+        }
+
+        public static ReservationPolicy fromValue(String value) {
+            for (ReservationPolicy reservationPolicy : ReservationPolicy.values()) {
+                if (reservationPolicy.getValue().equalsIgnoreCase(value)) {
+                    return reservationPolicy;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Reservation Policy cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum TransactionPostingType {
         common(1),
         invert(2),
@@ -1011,11 +1033,13 @@ public class ApplicationConstants extends Constants {
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),
-        inv_transaction_validate_not_found_check_row_lot_enough_quantity("9002", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
-        inv_transaction_validate_not_found_check_row_lot("9003", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
-        inv_transaction_validate_not_found_check_row_header_used("9003", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        inv_transaction_validate_not_found_check_row_lot("9002", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
+        inv_transaction_validate_not_found_check_row_lot_enough_quantity("9003", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
         inv_transaction_validate_not_found_check_row_lot_status("9004", "inv_transaction.validate.not_found.check_row.lot_status", "inv_transaction.validate.not_found.check_row.lot_status"),
-        // Inv Audit
+        inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
+        inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
+        inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse
         warehouse_validate_not_found("11000", "warehouse.validate.not_found", "warehouse.validate.not_found"),

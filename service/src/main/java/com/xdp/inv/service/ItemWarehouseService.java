@@ -4,7 +4,6 @@ import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
@@ -28,8 +27,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
-
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -37,7 +34,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 public class ItemWarehouseService {
 
     final ItemWarehouseRepo itemWarehouseRepo;
-    final LotTransactionRepo lotTransactionRepo;
+    // final LotTransactionRepo lotTransactionRepo;
     private final ItemClient itemClient;
 
     @Transactional(readOnly = true)
@@ -301,7 +298,7 @@ public class ItemWarehouseService {
         });
     }
 
-    public static void adjustItemWarehouseDTO(Map<String, ItemWarehouseDTO> itemWarehouseMap,
+    /*public static void adjustItemWarehouseDTO(Map<String, ItemWarehouseDTO> itemWarehouseMap,
                                               Map<String, Double> quantityMap) {
         if (itemWarehouseMap == null || quantityMap == null) return;
 
@@ -311,9 +308,9 @@ public class ItemWarehouseService {
             itemWarehouseDTO.setAllocated(itemWarehouseDTO.getAllocated() - restoreQuantity);
             itemWarehouseDTO.setAvailable(itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated());
         });
-    }
+    }*/
 
-    public static void adjustAllocatedItemWarehouse(
+    /*public static void adjustAllocatedItemWarehouse(
             Map<String, ItemWarehouseDTO> itemWarehouseMap,
             Map<String, Double> quantityMap,
             boolean increase
@@ -335,7 +332,7 @@ public class ItemWarehouseService {
                     itemWarehouseDTO.getOnHand() - itemWarehouseDTO.getAllocated()
             );
         });
-    }
+    }*/
 
     /*public void updateWarehouseQuantity(
             RequestContext context,
@@ -524,7 +521,7 @@ public class ItemWarehouseService {
         );
     }
 
-    public String buildItemWarehouseKey(LotTransactionDTO dto) {
+    /*public String buildItemWarehouseKey(LotTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
                 dto.getItemId(),
@@ -532,7 +529,7 @@ public class ItemWarehouseService {
                 dto.getWarehouseId(),
                 dto.getLocationId()
         );
-    }
+    }*/
 
     public String buildItemWarehouseKey(LotTransaction entity) {
         return StringUtils.buildKey(
