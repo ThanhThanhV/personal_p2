@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,9 +60,11 @@ public abstract class BaseCacheService<T, ID> {
 
     protected abstract Date getLastModified(T item);
 
-    /**
+    */
+/**
      * Lấy mốc thời gian mới nhất trong DB để phát hiện thay đổi
-     */
+     *//*
+
     protected abstract Date getMaxLastModifiedDateInDB(RequestContext context);
 
     // ======================================================
@@ -239,12 +242,14 @@ public abstract class BaseCacheService<T, ID> {
     // ================ HELPER ==============================
     // ======================================================
 
-    /**
+    */
+/**
      * Kiểm tra cache có lỗi thời không.
      * - Ưu tiên dùng snapshot trong 60s để tránh query DB liên tục.
      * - Chỉ query DB khi hết 60s kể từ lần kiểm tra cuối cùng.
      * - Cache chỉ bị coi là lỗi thời nếu DB có lastModified mới hơn.
-     */
+     *//*
+
     public boolean isOutdated(RequestContext context, CacheEntry<?> entry, String key) {
         Date now = normalizeDate(new Date());
 
@@ -286,16 +291,20 @@ public abstract class BaseCacheService<T, ID> {
         return outdated;
     }
 
-    /**
+    */
+/**
      * Overload mặc định dùng companyId làm key cache.
-     */
+     *//*
+
     public boolean isOutdated(RequestContext context, CacheEntry<?> entry) {
         return isOutdated(context, entry, getCacheName() + context.getCompanyId());
     }
 
-    /**
+    */
+/**
      * Chuẩn hóa Date về định dạng yyyy-MM-dd HH:mm:ss để tránh sai lệch mili-giây / timezone.
-     */
+     *//*
+
     public static Date normalizeDate(Date date) {
         if (date == null) return null;
         try {
@@ -346,3 +355,4 @@ public abstract class BaseCacheService<T, ID> {
     }
 
 }
+*/

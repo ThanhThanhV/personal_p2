@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.cache.WarehouseCacheService;
 import com.xdp.inv.dto.response.LocationResolved;
 import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
@@ -50,7 +49,7 @@ public class WarehouseService {
 
     final WarehouseCustomRepo customRepo;
 
-    final WarehouseCacheService warehouseCacheService;
+    // final WarehouseCacheService warehouseCacheService;
 
     final SiteService siteService;
 
@@ -482,10 +481,18 @@ public class WarehouseService {
             Warehouse current = w;
             while (current != null) {
                 switch (current.getType()) {
-                    case "warehouse": resolved.setWarehouse(current.getName()); break;
-                    case "zone":      resolved.setZone(current.getName());      break;
-                    case "rack":      resolved.setRack(current.getName());      break;
-                    case "cell":      resolved.setCell(current.getName());      break;
+                    case "warehouse":
+                        resolved.setWarehouse(current.getName());
+                        break;
+                    case "zone":
+                        resolved.setZone(current.getName());
+                        break;
+                    case "rack":
+                        resolved.setRack(current.getName());
+                        break;
+                    case "cell":
+                        resolved.setCell(current.getName());
+                        break;
                     // Nếu có type khác, có thể bỏ qua
                 }
                 current = warehouseMap.get(current.getParentId());

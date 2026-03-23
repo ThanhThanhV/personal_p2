@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.cache;
 
 import com.xdp.inv.dto.response.BaseCategory;
@@ -27,3 +28,4 @@ public class CategoryCache extends BaseCacheService<Long, BaseCategory> {
         return categoryRepo.findByIds(requestContext.getCompanyId(), ids).collect(Collectors.toList());
     }
 }
+*/
