@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.dto.response;
 
 import com.xdp.inv.model.Category;
@@ -38,3 +39,4 @@ public class BaseCategory implements CacheId<Long> {
     }
 
 }
+*/

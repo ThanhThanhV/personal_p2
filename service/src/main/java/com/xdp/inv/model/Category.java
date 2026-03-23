@@ -7,11 +7,10 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import jakarta.persistence.*;
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.util.List;
@@ -24,44 +23,75 @@ import java.util.Map;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "category_parent_idx", columnList = "companyId, parentId"),
-        @Index(name = "category_idx", columnList = "companyId,type, code"),
-        @Index(name = "category_status_idx", columnList = "companyId, status"),
-        @Index(name = "category_type_idx", columnList = "companyId, type"),
-        @Index(name = "category_code_idx", columnList = "companyId, code"),
-        @Index(name = "category_name_idx", columnList = "companyId, name"),
+        @Index(name = "category_idx", columnList = "companyId, type, code", unique = true),
+        @Index(name = "category_idx_parent", columnList = "companyId, parentId"),
+        @Index(name = "category_idx_type", columnList = "companyId, type"),
+        @Index(name = "category_idx_code", columnList = "companyId, code"),
+        @Index(name = "category_idx_name", columnList = "companyId, name"),
+        @Index(name = "category_idx_status", columnList = "companyId, status"),
 })
 @IdClass(Identity.class)
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class Category extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
-    //ItemType, ItemOrigin
-    private String type;
-    //ticket_person
-    private String name;
-    private String code;
-    private Long parentId;
+    Long id;
 
-    private String itemType;
+    // attribute,...
+    String type;
+
+    String name;
+
+    String code;
+
+    Long parentId;
+
+    String itemType;
+
+    // Tai khoan hach toan tu ke toan
+    String accountId;
+
+    // Tai khoan doanh thu
+    String revenueAccount;
+
+    // Tai khoan gia von
+    String cogsAccount;
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, Object> locale;
+    Map<String, Object> locale;
 
     @Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
-    private Map<String, Object> props;
+    Map<String, Object> props;
 
-    @Column(columnDefinition = "text")
-    private String description;
-    //tài khoản hoạch toán kế toán
-    private String accountId;
-    //tài khoản doanh thu
-    private String revenueAccount;
-    //Cost of goods sold account: tài khoản giá vốn
-    private String cogsAccount;
+    @Column(columnDefinition = "TEXT")
+    String description;
 
+    public CategoryDTO toCategoryDTO() {
+        return CategoryDTO.builder()
+                .id(getId())
+                .type(getType())
+                .name(getName())
+                .code(getCode())
+                .parentId(getParentId())
+                .itemType(getItemType())
+                .accountId(getAccountId())
+                .revenueAccount(getRevenueAccount())
+                .cogsAccount(getCogsAccount())
+                .locale(getLocale())
+                .props(getProps())
+                .description(getDescription())
+                .companyId(getCompanyId())
+                .version(getVersion())
+                .createDate(getCreateDate())
+                .createBy(getCreateBy())
+                .modifiedDate(getModifiedDate())
+                .updateBy(getUpdateBy())
+                .status(getStatus())
+                .build();
+    }
 
     public static List<Category> of(RequestContext context, String type, List<CategoryRequest> requests) {
         return requests.stream().map(request -> Category.of(context, type, request)).toList();
