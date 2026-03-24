@@ -27,7 +27,7 @@ public class ItemHistoryReportService {
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
     private final CategoryRepo categoryRepo;
-    private final LotMasterRepo lotMasterRepo;  // giả định có repository này
+    private final LotMasterRepo lotMasterRepo;
 
     public List<ItemHistoryReportServiceResponse> getInventoryReport(Long companyId) {
         try {
@@ -44,16 +44,32 @@ public class ItemHistoryReportService {
 
             log.info("Total raw transactions after conversion: {}", allTransactions.size());
 
-            // 2. Load danh mục ánh xạ (id -> name)
+            // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
+//             List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
+//                     .filter(t -> t.getItemId().equals(614472738736640L))
+//                     .collect(Collectors.toList());
+            // List<TransactionRequest> workList = filteredByItem;
+            List<TransactionRequest> workList = allTransactions; // nếu không lọc
+
+            // 2. Loại bỏ các dòng trùng lặp hoàn toàn
+            Map<String, TransactionRequest> uniqueMap = new LinkedHashMap<>();
+            for (TransactionRequest trans : workList) {
+                String uniqueKey = buildUniqueKey(trans);
+                uniqueMap.putIfAbsent(uniqueKey, trans);
+            }
+            List<TransactionRequest> uniqueTransactions = new ArrayList<>(uniqueMap.values());
+            log.info("After removing duplicates: {} (original: {})", uniqueTransactions.size(), workList.size());
+
+            // 3. Load danh mục ánh xạ (id -> name)
             Map<Long, String> itemNameMap = loadItemMap(companyId);
             Map<Long, String> siteNameMap = loadSiteMap(companyId);
             Map<Long, String> warehouseNameMap = loadWarehouseMap(companyId);
             Map<Long, String> lotCodeMap = loadLotCodeMap(companyId);
 
-            // 3. Nhóm dữ liệu với key dùng LocalDateTime (giữ nguyên giờ)
+            // 4. Nhóm dữ liệu với key đầy đủ (bao gồm documentNumber và canceled)
             Map<GroupKey, Accumulator> groupMap = new HashMap<>();
 
-            for (TransactionRequest trans : allTransactions) {
+            for (TransactionRequest trans : uniqueTransactions) {
                 String itemName = itemNameMap.get(trans.getItemId());
                 String siteName = siteNameMap.get(trans.getSiteId());
                 String warehouseName = warehouseNameMap.get(trans.getWarehouseId());
@@ -66,9 +82,9 @@ public class ItemHistoryReportService {
                         trans.getTransactionType(),
                         lotCode,
                         trans.getTransactionCode(),
-                        trans.getTransDate(),  // giữ nguyên LocalDateTime
+                        trans.getDocumentNumber(),
+                        trans.getTransDate(),
                         trans.getCanceled()
-
                 );
 
                 Accumulator acc = groupMap.computeIfAbsent(key, k -> new Accumulator());
@@ -79,7 +95,7 @@ public class ItemHistoryReportService {
 
             log.info("Number of groups after grouping: {}", groupMap.size());
 
-            // 4. Chuyển thành list kết quả
+            // 5. Chuyển thành list kết quả
             List<ItemHistoryReportServiceResponse> result = new ArrayList<>();
             for (Map.Entry<GroupKey, Accumulator> entry : groupMap.entrySet()) {
                 GroupKey key = entry.getKey();
@@ -92,7 +108,7 @@ public class ItemHistoryReportService {
                 dto.setTransactionType(key.transactionType);
                 dto.setBatchNumber(key.lotCode);
                 dto.setTransactionCode(key.transactionCode);
-                dto.setTransactionDate(key.transDateTime);   // giữ nguyên LocalDateTime
+                dto.setTransactionDate(key.transDateTime);
                 dto.setQuantity(acc.getQuantitySum());
                 dto.setUnitCost(acc.getUnitCostSum());
                 dto.setAmount(acc.getAmountSum());
@@ -101,7 +117,7 @@ public class ItemHistoryReportService {
                 result.add(dto);
             }
 
-            // 5. Sắp xếp theo số lượng giảm dần
+            // 6. Sắp xếp theo số lượng giảm dần
             result.sort((a, b) -> b.getQuantity().compareTo(a.getQuantity()));
 
             log.info("Final result size: {}", result.size());
@@ -110,6 +126,22 @@ public class ItemHistoryReportService {
             log.error("Error generating inventory report for companyId: {}", companyId, e);
             throw new RuntimeException("Failed to generate inventory report: " + e.getMessage(), e);
         }
+    }
+
+    // Tạo key duy nhất để loại bỏ duplicate
+    private String buildUniqueKey(TransactionRequest trans) {
+        return trans.getItemId() + "|" +
+                trans.getTransactionCode() + "|" +
+                trans.getDocumentNumber() + "|" +
+                trans.getTransDate() + "|" +
+                trans.getLotId() + "|" +
+                trans.getSiteId() + "|" +
+                trans.getWarehouseId() + "|" +
+                trans.getQuantity() + "|" +
+                trans.getUnitCost() + "|" +
+                trans.getAmount() + "|" +
+                trans.getTransactionType() + "|" +
+                trans.getCanceled();
     }
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
@@ -153,7 +185,7 @@ public class ItemHistoryReportService {
             Map<Long, String> map = new HashMap<>();
             for (Item item : items) {
                 if (item != null && item.getId() != null) {
-                    map.put(item.getId(), item.getName()); // name có thể null, map chấp nhận
+                    map.put(item.getId(), item.getName());
                 }
             }
             return map;
@@ -231,7 +263,7 @@ public class ItemHistoryReportService {
         public BigDecimal getAmountSum() { return amountSum; }
     }
 
-    // GroupKey với LocalDateTime để giữ nguyên giờ
+    // GroupKey với LocalDateTime để giữ nguyên giờ, đã bổ sung documentNumber và canceled vào equals/hashCode
     private static class GroupKey {
         private final String itemName;
         private final String siteName;
@@ -239,17 +271,20 @@ public class ItemHistoryReportService {
         private final String transactionType;
         private final String lotCode;
         private final String transactionCode;
+        private final String documentNumber;
         private final LocalDateTime transDateTime;
-        private final Boolean canceled; // giả định có trường này nếu cần phân biệt giao dịch đã hủy hay chưa
+        private final Boolean canceled;
 
         GroupKey(String itemName, String siteName, String warehouseName,
-                 String transactionType, String lotCode, String transactionCode, LocalDateTime transDateTime, Boolean canceled) {
+                 String transactionType, String lotCode, String transactionCode,
+                 String documentNumber, LocalDateTime transDateTime, Boolean canceled) {
             this.itemName = itemName;
             this.siteName = siteName;
             this.warehouseName = warehouseName;
             this.transactionType = transactionType;
             this.lotCode = lotCode;
             this.transactionCode = transactionCode;
+            this.documentNumber = documentNumber;
             this.transDateTime = transDateTime;
             this.canceled = canceled;
         }
@@ -265,12 +300,15 @@ public class ItemHistoryReportService {
                     Objects.equals(transactionType, groupKey.transactionType) &&
                     Objects.equals(lotCode, groupKey.lotCode) &&
                     Objects.equals(transactionCode, groupKey.transactionCode) &&
-                    Objects.equals(transDateTime, groupKey.transDateTime);
+                    Objects.equals(documentNumber, groupKey.documentNumber) &&
+                    Objects.equals(transDateTime, groupKey.transDateTime) &&
+                    Objects.equals(canceled, groupKey.canceled);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(itemName, siteName, warehouseName, transactionType, lotCode, transactionCode, transDateTime);
+            return Objects.hash(itemName, siteName, warehouseName, transactionType,
+                    lotCode, transactionCode, documentNumber, transDateTime, canceled);
         }
     }
 

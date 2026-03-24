@@ -2,6 +2,7 @@ package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.request.OpeningBalanceSRequest;
 import com.xdp.inv.dto.request.PeriodTransactionSRequest;
+import com.xdp.inv.dto.request.TransactionRequest;
 import com.xdp.inv.dto.request.TransactionSRequest;
 import com.xdp.inv.dto.response.WarehouseTypeReportResponse;
 import com.xdp.inv.dto.response.LocationResolved;
@@ -59,8 +60,10 @@ public class InventoryWarehouseTypeReportService {
 
         // 1. Lấy tất cả giao dịch
         List<TransactionSRequest> allTransactions = loadAllTransactions(companyId, veryEarly, endDateTime);
-        log.info("Tổng số giao dịch load được: {}", allTransactions.size());
-
+//        log.info("Tổng số giao dịch load được: {}", allTransactionsT.size());
+//        List<TransactionSRequest> allTransactions = allTransactionsT.parallelStream()
+//                .filter(t -> t.getItemId().equals(614470594959872L))
+//                .collect(Collectors.toList());
         // 2. Build location map (cho tất cả warehouse) - giống wh_resolved
         Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
         log.info("Kích thước locationMap: {}", locationMap.size());
@@ -141,7 +144,7 @@ public class InventoryWarehouseTypeReportService {
                     .add(safe.apply(pt.getSlGopGiamTk()));
 
             // Tính tồn cuối
-            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk);
+            BigDecimal tonCuoi = tonDau.add(nhapTk).add(xuatTk);
 
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");

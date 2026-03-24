@@ -46,8 +46,12 @@ public class InventoryReportService {
         log.info("Starting report generation for company: {}", companyId);
 
         List<TransactionRequest> allTransactions = loadAllTransactions(companyId);
-        log.info("Loaded {} transactions", allTransactions.size());
-
+//        log.info("Loaded {} transactions", allTransactionsT.size());
+//        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
+//             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
+//                     .filter(t -> t.getItemId().equals(614470594959872L))
+//                     .collect(Collectors.toList());
+        System.out.printf( allTransactions + "");
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
         }
@@ -250,10 +254,9 @@ public class InventoryReportService {
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
         Map<PeriodKey, PeriodTransactionRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
-            // Dùng trans_date đầy đủ làm key (bao gồm giây) để phân biệt từng giao dịch
-            String transDateTime = t.getTransDate().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             String month = t.getTransDate().format(monthFormatter);
-            var key = new PeriodKey(t.getItemId(), t.getSiteId(), t.getWarehouseId(), transDateTime);
+            // Dùng month làm key thay vì transDateTime
+            var key = new PeriodKey(t.getItemId(), t.getSiteId(), t.getWarehouseId(), month);
             PeriodTransactionRequest pt = map.computeIfAbsent(key,
                     k -> PeriodTransactionRequest.builder()
                             .itemId(k.itemId())

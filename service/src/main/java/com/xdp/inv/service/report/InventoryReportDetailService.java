@@ -23,18 +23,24 @@ public class InventoryReportDetailService {
         long startTime = System.currentTimeMillis();
         log.info("Starting detail report generation for company: {}", companyId);
 
-        List<TransactionRequest> allTransactions = inventoryReportService.loadAllTransactions(companyId);
-        log.info("Loaded {} transactions", allTransactions.size());
+        List<TransactionRequest> filteredByItem = inventoryReportService.loadAllTransactions(companyId);
+//        log.info("Loaded {} transactions", allTransactions.size());
 
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
         }
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
-        List<TransactionRequest> beforeStart = allTransactions.parallelStream()
+//        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
+//                .filter(t -> t.getItemId().equals(614472738736640L))
+//                .collect(Collectors.toList());
+
+// Sau đó mới phân chia theo ngày
+        List<TransactionRequest> beforeStart = filteredByItem.stream()
                 .filter(t -> t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
-        List<TransactionRequest> afterStart = allTransactions.parallelStream()
+
+        List<TransactionRequest> afterStart = filteredByItem.stream()
                 .filter(t -> !t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
 
@@ -147,7 +153,7 @@ public class InventoryReportDetailService {
                     .add(pt.getSlDcTuTk())
                     .add(pt.getSlTachGiamTk())
                     .add(pt.getSlGopGiamTk());
-            builder.slTonCuoi(slTonDau.add(tongTangTk).subtract(tongGiamTk));
+            builder.slTonCuoi(slTonDau.add(tongTangTk).add(tongGiamTk));
 
             BigDecimal tongGtTang = pt.getGtNhapTk()
                     .add(pt.getGtDcTangTk())
