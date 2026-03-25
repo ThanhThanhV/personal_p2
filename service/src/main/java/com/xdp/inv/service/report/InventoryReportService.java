@@ -49,7 +49,7 @@ public class InventoryReportService {
 //        log.info("Loaded {} transactions", allTransactionsT.size());
 //        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
 //             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
-//                     .filter(t -> t.getItemId().equals(614470594959872L))
+//                     .filter(t -> t.getItemId().equals(614472738736640L))
 //                     .collect(Collectors.toList());
         System.out.printf( allTransactions + "");
         if (search.getReportMonth() == null) {
@@ -204,46 +204,52 @@ public class InventoryReportService {
     }
 
     private void addToOpeningBalance(OpeningBalanceRequest ob, TransactionRequest t) {
+        BigDecimal qty = t.getQuantity();
+        BigDecimal amt = t.getAmount();
+        if (t.getCanceled() != null && t.getCanceled()) {
+            qty = qty.negate();
+            amt = amt.negate();
+        }
         switch (t.getTransactionType()) {
             case "Nhập hàng":
-                ob.setSlNhapDk(ob.getSlNhapDk().add(t.getQuantity()));
-                ob.setGtNhapDk(ob.getGtNhapDk().add(t.getAmount()));
+                ob.setSlNhapDk(ob.getSlNhapDk().add(qty));
+                ob.setGtNhapDk(ob.getGtNhapDk().add(amt));
                 break;
             case "Xuất hàng":
-                ob.setSlXuatDk(ob.getSlXuatDk().add(t.getQuantity()));
-                ob.setGtXuatDk(ob.getGtXuatDk().add(t.getAmount()));
+                ob.setSlXuatDk(ob.getSlXuatDk().add(qty));
+                ob.setGtXuatDk(ob.getGtXuatDk().add(amt));
                 break;
             case "Điều chỉnh tăng":
-                ob.setSlDcTangDk(ob.getSlDcTangDk().add(t.getQuantity()));
-                ob.setGtDcTangDk(ob.getGtDcTangDk().add(t.getAmount()));
+                ob.setSlDcTangDk(ob.getSlDcTangDk().add(qty));
+                ob.setGtDcTangDk(ob.getGtDcTangDk().add(amt));
                 break;
             case "Điều chỉnh giảm":
-                ob.setSlDcGiamDk(ob.getSlDcGiamDk().add(t.getQuantity()));
-                ob.setGtDcGiamDk(ob.getGtDcGiamDk().add(t.getAmount()));
+                ob.setSlDcGiamDk(ob.getSlDcGiamDk().add(qty));
+                ob.setGtDcGiamDk(ob.getGtDcGiamDk().add(amt));
                 break;
             case "Điều chuyển từ":
-                ob.setSlDcTuDk(ob.getSlDcTuDk().add(t.getQuantity()));
-                ob.setGtDcTuDk(ob.getGtDcTuDk().add(t.getAmount()));
+                ob.setSlDcTuDk(ob.getSlDcTuDk().add(qty));
+                ob.setGtDcTuDk(ob.getGtDcTuDk().add(amt));
                 break;
             case "Điều chuyển đến":
-                ob.setSlDcDenDk(ob.getSlDcDenDk().add(t.getQuantity()));
-                ob.setGtDcDenDk(ob.getGtDcDenDk().add(t.getAmount()));
+                ob.setSlDcDenDk(ob.getSlDcDenDk().add(qty));
+                ob.setGtDcDenDk(ob.getGtDcDenDk().add(amt));
                 break;
             case "Tách lô giảm":
-                ob.setSlTachGiamDk(ob.getSlTachGiamDk().add(t.getQuantity()));
-                ob.setGtTachGiamDk(ob.getGtTachGiamDk().add(t.getAmount()));
+                ob.setSlTachGiamDk(ob.getSlTachGiamDk().add(qty));
+                ob.setGtTachGiamDk(ob.getGtTachGiamDk().add(amt));
                 break;
             case "Lô tách mới":
-                ob.setSlTachTangDk(ob.getSlTachTangDk().add(t.getQuantity()));
-                ob.setGtTachTangDk(ob.getGtTachTangDk().add(t.getAmount()));
+                ob.setSlTachTangDk(ob.getSlTachTangDk().add(qty));
+                ob.setGtTachTangDk(ob.getGtTachTangDk().add(amt));
                 break;
             case "Gộp lô giảm":
-                ob.setSlGopGiamDk(ob.getSlGopGiamDk().add(t.getQuantity()));
-                ob.setGtGopGiamDk(ob.getGtGopGiamDk().add(t.getAmount()));
+                ob.setSlGopGiamDk(ob.getSlGopGiamDk().add(qty));
+                ob.setGtGopGiamDk(ob.getGtGopGiamDk().add(amt));
                 break;
             case "Gộp lô tăng":
-                ob.setSlGopTangDk(ob.getSlGopTangDk().add(t.getQuantity()));
-                ob.setGtGopTangDk(ob.getGtGopTangDk().add(t.getAmount()));
+                ob.setSlGopTangDk(ob.getSlGopTangDk().add(qty));
+                ob.setGtGopTangDk(ob.getGtGopTangDk().add(amt));
                 break;
             default:
                 log.warn("Unknown transaction type: {}", t.getTransactionType());
@@ -270,46 +276,52 @@ public class InventoryReportService {
     }
 
     private void addToPeriodTransaction(PeriodTransactionRequest pt, TransactionRequest t) {
+        BigDecimal qty = t.getQuantity();
+        BigDecimal amt = t.getAmount();
+        if (t.getCanceled() != null && t.getCanceled()) {
+            qty = qty.negate();
+            amt = amt.negate();
+        }
         switch (t.getTransactionType()) {
             case "Nhập hàng":
-                pt.setSlNhapTk(pt.getSlNhapTk().add(t.getQuantity()));
-                pt.setGtNhapTk(pt.getGtNhapTk().add(t.getAmount()));
+                pt.setSlNhapTk(pt.getSlNhapTk().add(qty));
+                pt.setGtNhapTk(pt.getGtNhapTk().add(amt));
                 break;
             case "Xuất hàng":
-                pt.setSlXuatTk(pt.getSlXuatTk().add(t.getQuantity()));
-                pt.setGtXuatTk(pt.getGtXuatTk().add(t.getAmount()));
+                pt.setSlXuatTk(pt.getSlXuatTk().add(qty));
+                pt.setGtXuatTk(pt.getGtXuatTk().add(amt));
                 break;
             case "Điều chỉnh tăng":
-                pt.setSlDcTangTk(pt.getSlDcTangTk().add(t.getQuantity()));
-                pt.setGtDcTangTk(pt.getGtDcTangTk().add(t.getAmount()));
+                pt.setSlDcTangTk(pt.getSlDcTangTk().add(qty));
+                pt.setGtDcTangTk(pt.getGtDcTangTk().add(amt));
                 break;
             case "Điều chỉnh giảm":
-                pt.setSlDcGiamTk(pt.getSlDcGiamTk().add(t.getQuantity()));
-                pt.setGtDcGiamTk(pt.getGtDcGiamTk().add(t.getAmount()));
+                pt.setSlDcGiamTk(pt.getSlDcGiamTk().add(qty));
+                pt.setGtDcGiamTk(pt.getGtDcGiamTk().add(amt));
                 break;
             case "Điều chuyển từ":
-                pt.setSlDcTuTk(pt.getSlDcTuTk().add(t.getQuantity()));
-                pt.setGtDcTuTk(pt.getGtDcTuTk().add(t.getAmount()));
+                pt.setSlDcTuTk(pt.getSlDcTuTk().add(qty));
+                pt.setGtDcTuTk(pt.getGtDcTuTk().add(amt));
                 break;
             case "Điều chuyển đến":
-                pt.setSlDcDenTk(pt.getSlDcDenTk().add(t.getQuantity()));
-                pt.setGtDcDenTk(pt.getGtDcDenTk().add(t.getAmount()));
+                pt.setSlDcDenTk(pt.getSlDcDenTk().add(qty));
+                pt.setGtDcDenTk(pt.getGtDcDenTk().add(amt));
                 break;
             case "Tách lô giảm":
-                pt.setSlTachGiamTk(pt.getSlTachGiamTk().add(t.getQuantity()));
-                pt.setGtTachGiamTk(pt.getGtTachGiamTk().add(t.getAmount()));
+                pt.setSlTachGiamTk(pt.getSlTachGiamTk().add(qty));
+                pt.setGtTachGiamTk(pt.getGtTachGiamTk().add(amt));
                 break;
             case "Lô tách mới":
-                pt.setSlTachTangTk(pt.getSlTachTangTk().add(t.getQuantity()));
-                pt.setGtTachTangTk(pt.getGtTachTangTk().add(t.getAmount()));
+                pt.setSlTachTangTk(pt.getSlTachTangTk().add(qty));
+                pt.setGtTachTangTk(pt.getGtTachTangTk().add(amt));
                 break;
             case "Gộp lô giảm":
-                pt.setSlGopGiamTk(pt.getSlGopGiamTk().add(t.getQuantity()));
-                pt.setGtGopGiamTk(pt.getGtGopGiamTk().add(t.getAmount()));
+                pt.setSlGopGiamTk(pt.getSlGopGiamTk().add(qty));
+                pt.setGtGopGiamTk(pt.getGtGopGiamTk().add(amt));
                 break;
             case "Gộp lô tăng":
-                pt.setSlGopTangTk(pt.getSlGopTangTk().add(t.getQuantity()));
-                pt.setGtGopTangTk(pt.getGtGopTangTk().add(t.getAmount()));
+                pt.setSlGopTangTk(pt.getSlGopTangTk().add(qty));
+                pt.setGtGopTangTk(pt.getGtGopTangTk().add(amt));
                 break;
             default:
                 log.warn("Unknown transaction type: {}", t.getTransactionType());
