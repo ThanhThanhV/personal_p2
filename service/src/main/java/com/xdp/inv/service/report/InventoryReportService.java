@@ -45,12 +45,12 @@ public class InventoryReportService {
         long startTime = System.currentTimeMillis();
         log.info("Starting report generation for company: {}", companyId);
 
-        List<TransactionRequest> allTransactionsT = loadAllTransactions(companyId);
+        List<TransactionRequest> allTransactions = loadAllTransactions(companyId);
 //        log.info("Loaded {} transactions", allTransactionsT.size());
 //        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
-             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
-                     .filter(t -> t.getItemId().equals(614472738736640L))
-                     .collect(Collectors.toList());
+//             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
+//                     .filter(t -> t.getItemId().equals(614472738736640L))
+//                     .collect(Collectors.toList());
         System.out.printf( allTransactions + "");
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
