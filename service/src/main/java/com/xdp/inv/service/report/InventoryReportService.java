@@ -439,7 +439,7 @@ public class InventoryReportService {
                     .abs());
 
             // Closing balance
-            fd.setSlTonCuoi(slTonDau.add(SlNhapTK).add(SlXuatTK));
+            fd.setSlTonCuoi(slTonDau.add(SlNhapTK).subtract(SlXuatTK));
             fd.setGtTonCuoi(gtTonDau.add(GtNhapTK).subtract(GtXuatTK));
 
 
