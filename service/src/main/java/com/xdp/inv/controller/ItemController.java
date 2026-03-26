@@ -14,7 +14,6 @@ import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.vertx.core.json.JsonObject;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -364,19 +363,49 @@ public class ItemController {
     public ResponseEntity<?> testCache(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Request Payload") @RequestBody Map<String, Object> payload
+            @Parameter(description = "Request Payload") @RequestBody ItemRequest request
     ) {
         try {
-            JsonObject search = new JsonObject(payload);
-            List<Long> ids = (List<Long>) search.getJsonArray("ids").getList();
-            if (ObjectUtils.isNotEmpty(ids)) {
-                List<ItemDTO> itemDTOs = itemClient.getByIds(RequestContext.of(cid, uid), ids);
+            if (ObjectUtils.isNotEmpty(request.getIds())) {
+                List<ItemDTO> itemDTOs = itemClient.getByIds(RequestContext.of(cid, uid), request.getIds());
                 return ResponseUtils.handlerSuccess(itemDTOs);
             }
+            if (ObjectUtils.isNotEmpty(request.getCodes())) {
+                List<ItemDTO> itemDTOs = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(request.getCodes()));
+                return ResponseUtils.handlerSuccess(itemDTOs);
+            }
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
-            List<String> codes = (List<String>) search.getJsonArray("codes").getList();
-            List<ItemDTO> itemDTOMap = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(codes));
-            return ResponseUtils.handlerSuccess(itemDTOMap);
+    @PostMapping("/remove-cache")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> removeCache(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Request Payload") @RequestBody ItemRequest request
+    ) {
+        try {
+            if (ObjectUtils.isNotEmpty(request.getIds())) {
+                itemClient.removeCache(RequestContext.of(cid, uid), request.getIds());
+            }
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/clear-cache")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> clearCache(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
+    ) {
+        try {
+            itemClient.clearCompanyCache(RequestContext.of(cid, uid));
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
