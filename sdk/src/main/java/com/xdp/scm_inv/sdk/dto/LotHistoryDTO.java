@@ -3,7 +3,6 @@ package com.xdp.scm_inv.sdk.dto;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
@@ -15,6 +14,9 @@ import org.apache.commons.lang3.ObjectUtils;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.util.*;
+
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATE_ACTIVE;
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 
 @Setter
 @Getter
@@ -90,11 +92,10 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
     List<Long> sourceLotIds;
 
-    private static LotHistoryDTO build(
+    private static LotHistoryDTO initHistory(
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
             Long invTransactionId,
-            Double quantity,
             String command
     ) {
         LotHistoryDTO historyDTO = MapperUtils.copy(lotMasterDTO, new LotHistoryDTO());
@@ -114,27 +115,63 @@ public class LotHistoryDTO extends XDPBaseDTO {
         historyDTO.setTransType(invHeaderDTO.getTransType());
         historyDTO.setTransDate(invHeaderDTO.getTransDate());
         historyDTO.setInvTransactionId(invTransactionId);
+
         historyDTO.setVersion(0L);
         historyDTO.setNew(true);
 
         boolean ignoreUnitCost =
-                ApplicationConstants.TransactionType.GI.name()
+                TransactionType.GI.name()
                         .equalsIgnoreCase(invHeaderDTO.getTransaction());
 
         double unitCost = resolveUnitCost(lotMasterDTO, ignoreUnitCost).doubleValue();
         historyDTO.setUnitCost(unitCost);
 
-        historyDTO.setQuantity(quantity);
-        historyDTO.setAvailable(lotMasterDTO.getAvailable());
-        historyDTO.setTotalAmount(
-                BigDecimal.valueOf(historyDTO.getQuantity() * unitCost)
-        );
-
-        historyDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
+        historyDTO.setStatus(STATE_ACTIVE);
         historyDTO.setType(invHeaderDTO.getTransType());
         historyDTO.setAction(invHeaderDTO.getTransaction());
         historyDTO.setCommand(command);
         historyDTO.setWeek(DateUtils.getWeekCurrent());
+
+        return historyDTO;
+    }
+
+    private static LotHistoryDTO build(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            Long invTransactionId,
+            Double quantity,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = initHistory(
+                lotMasterDTO, invHeaderDTO, invTransactionId, command
+        );
+
+        double unitCost = historyDTO.getUnitCost();
+
+        historyDTO.setQuantity(quantity);
+        historyDTO.setAvailable(lotMasterDTO.getAvailable());
+        historyDTO.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
+
+        return historyDTO;
+    }
+
+    private static LotHistoryDTO buildCancel(
+            LotMasterDTO lotMasterDTO,
+            InvHeaderDTO invHeaderDTO,
+            Long invTransactionId,
+            Double quantity,
+            String command
+    ) {
+        LotHistoryDTO historyDTO = initHistory(
+                lotMasterDTO, invHeaderDTO, invTransactionId, command
+        );
+
+        double unitCost = historyDTO.getUnitCost();
+        double available = lotMasterDTO.getAvailable();
+
+        historyDTO.setQuantity(quantity);
+        historyDTO.setAvailable(available);
+        historyDTO.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
 
         return historyDTO;
     }
@@ -198,9 +235,10 @@ public class LotHistoryDTO extends XDPBaseDTO {
             LotMasterDTO oldDTO,
             InvHeaderDTO invHeaderDTO,
             T transaction,
+            double quantity,
             String command
     ) {
-        LotHistoryDTO historyDTO = build(newDTO, invHeaderDTO, transaction.getId(), transaction.getQuantity(), command);
+        LotHistoryDTO historyDTO = buildCancel(newDTO, invHeaderDTO, transaction.getId(), quantity, command);
 
         if (ObjectUtils.isNotEmpty(oldDTO)) {
             historyDTO.setOldData(buildOldData(oldDTO));

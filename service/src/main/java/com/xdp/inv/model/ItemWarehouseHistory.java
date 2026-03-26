@@ -65,8 +65,19 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     // So luong hang thuc te
     Double onHand;
 
-    // Hang giu cho
+    // So luong giu
     Double allocated;
+
+    // So luong giu cua Don ban hang
+    @Builder.Default
+    Double allocatedSo = 0D;
+
+    // So luong giu cua Xuat kho
+    @Builder.Default
+    Double allocatedGi = 0D;
+
+    // Chung tu huy
+    Boolean cancelled;
 
     String week;
 

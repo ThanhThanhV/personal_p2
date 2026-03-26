@@ -111,6 +111,20 @@ public class StringUtils extends org.apache.commons.lang3.StringUtils {
                 unit, itemId, siteId, warehouseId);
     }
 
+    public static String buildKey(
+            Object itemId,
+            Object siteId,
+            Object warehouseId,
+            Object locationId
+    ) {
+        if (ObjectUtils.isNotEmpty(locationId) && !Objects.equals(warehouseId, locationId)) {
+            return buildKeyWithOptionalLocation(
+                    itemId, siteId, warehouseId, locationId);
+        }
+        return buildKeyWithOptionalLocation(
+                itemId, siteId, warehouseId);
+    }
+
     private static String buildKeyWithOptionalLocation(Object... baseKeys) {
         return StringUtils.buildMultiKey(baseKeys);
     }

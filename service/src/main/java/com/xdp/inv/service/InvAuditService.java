@@ -279,7 +279,7 @@ public class InvAuditService {
 
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entityName, null);
 
-        log.info("---> InvAuditService.sendRequest() ---> workflowCode: {}, entityName: {}",
+        log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}",
                 workflowConfig.getWorkflowCode(), entityName);
 
         InvAudit result = workflowService.startRequest(

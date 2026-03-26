@@ -1447,6 +1447,29 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
+    public Map<Long, LotMasterDTO> getLotMasterDTOByMap(
+            RequestContext context,
+            Set<Long> lotIds
+    ) {
+        if (ObjectUtils.isEmpty(lotIds)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<LotMasterDTO> stream =
+                     lotMasterRepo.getLotMasterDTOsBy(
+                             context.getCompanyId(),
+                             lotIds,
+                             ApplicationConstants.ENTITY_ACTIVE
+                     )) {
+
+            return stream.collect(Collectors.toMap(
+                    LotMasterDTO::getId,
+                    Function.identity(),
+                    (oldVal, newVal) -> oldVal
+            ));
+        }
+    }
+
+    @Transactional(readOnly = true)
     public Map<String, LotMasterDTO> getLotMasterDTOByMap(
             RequestContext context,
             Set<Long> lotIds,
@@ -1504,6 +1527,27 @@ public class LotService {
                              context.getCompanyId(),
                              lotIds,
                              ApplicationConstants.ENTITY_ACTIVE
+                     )) {
+
+            return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, List<LotMaster>> getLotMasterGroupByMap(
+            RequestContext context,
+            Set<Long> lotIds,
+            Set<Long> itemIds,
+            Set<Long> siteIds,
+            Set<Long> warehouseIds
+    ) {
+        try (Stream<LotMaster> stream =
+                     lotMasterRepo.findDataBy(
+                             context.getCompanyId(),
+                             lotIds,
+                             itemIds,
+                             siteIds,
+                             warehouseIds
                      )) {
 
             return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
@@ -1603,6 +1647,26 @@ public class LotService {
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {
+        return StringUtils.buildKey(
+                lot.getUnit(),
+                lot.getItemId(),
+                lot.getSiteId(),
+                lot.getWarehouseId(),
+                lot.getLocationId()
+        );
+    }
+
+    private String buildLotGroupKey(LotMaster lot) {
+        return StringUtils.buildKey(
+                lot.getUnit(),
+                lot.getItemId(),
+                lot.getSiteId(),
+                lot.getWarehouseId(),
+                lot.getLocationId()
+        );
+    }
+
+    public String buildLotGroupKey(LotTransaction lot) {
         return StringUtils.buildKey(
                 lot.getUnit(),
                 lot.getItemId(),

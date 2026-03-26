@@ -134,6 +134,14 @@ public class ErpGL extends GlTransHeaderDTO {
                 .fiscalYearId(fiscalYearId).items(items)
                 .build();
 
+        // Danh dau giao dich Huy sang ben ERP
+        String transaction = header.getTransaction();
+        String refType = header.getRefType();
+        if (ValidateUtils.isCancelDocument(transaction, refType)) {
+            dto.setPostingType(ApplicationConstants.TransactionPostingType.negative.getValue());
+            dto.setCancelFromDocNumber(header.getRefCode());
+        }
+
         return dto;
     }
 

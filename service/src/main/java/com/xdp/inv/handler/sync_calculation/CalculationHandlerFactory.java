@@ -2,7 +2,6 @@ package com.xdp.inv.handler.sync_calculation;
 
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -49,10 +48,6 @@ public class CalculationHandlerFactory {
 
     public Map<String, Object> calculateSync(RequestContext context, String type, HeaderRequest request, boolean isThrow) {
         return execute(type, strategy -> strategy.calculateSync(context, request, isThrow));
-    }
-
-    public Map<String, Object> cancel(RequestContext context, String type, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
-        return execute(type, strategy -> strategy.cancel(context, prevStatus, header, isThrow));
     }
 
 }

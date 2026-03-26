@@ -84,7 +84,7 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             Set<Long> deleteIds, RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        if (ObjectUtils.isEmpty(deleteIds)) return;
+        // if (ObjectUtils.isEmpty(deleteIds)) return;
     }
 
 }

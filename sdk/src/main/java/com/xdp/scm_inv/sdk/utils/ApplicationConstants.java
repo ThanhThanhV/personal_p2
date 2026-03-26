@@ -723,6 +723,75 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ReservationType {
+        SO("SO"),
+        DO("DO"),
+        GI("GI");
+
+        private final String value;
+
+        ReservationType(String value) {
+            this.value = value;
+        }
+
+        public static ReservationType fromValue(String value) {
+            for (ReservationType reservationType : ReservationType.values()) {
+                if (reservationType.getValue().equalsIgnoreCase(value)) {
+                    return reservationType;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Reservation Type cho giá trị: " + value);
+        }
+    }
+
+    public enum ReservationState {
+        HOLD, // Dang giu
+        RELEASED, // Da huy giu
+        CONFIRMED, // Da xac nhan giu
+        CANCELLED // Huy
+    }
+
+    @Getter
+    public enum ReservationPolicy {
+        AUTO("AUTO"), // Giu ngay
+        NONE("NONE"), // Khong giu
+        MANUAL("MANUAL"); // Giu sau
+
+        private final String value;
+
+        ReservationPolicy(String value) {
+            this.value = value;
+        }
+
+        public static ReservationPolicy fromValue(String value) {
+            for (ReservationPolicy reservationPolicy : ReservationPolicy.values()) {
+                if (reservationPolicy.getValue().equalsIgnoreCase(value)) {
+                    return reservationPolicy;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Reservation Policy cho giá trị: " + value);
+        }
+    }
+
+    @Getter
+    public enum TransactionPostingType {
+        common(1),
+        invert(2),
+        negative(3),
+        allocation(4);
+
+        private final Integer value;
+
+        TransactionPostingType(Integer v) {
+            this.value = v;
+        }
+
+        public Integer v() {
+            return this.value;
+        }
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }
@@ -872,6 +941,9 @@ public class ApplicationConstants extends Constants {
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
+        // Item Warehouse Reservation
+        item_warehouse_reservation_validate_not_found("5001", "item_warehouse_reservation.validate.not_found", "item_warehouse_reservation.validate.not_found"),
+        item_warehouse_reservation_validate_not_enough("5002", "item_warehouse_reservation.validate.not_enough", "item_warehouse_reservation.validate.not_enough"),
         // Item Site
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),
@@ -961,10 +1033,13 @@ public class ApplicationConstants extends Constants {
         // Inv Transaction
         inv_transaction_validate_not_found_account_id("9000", "inv_transaction.validate.not_found.account_id", "inv_transaction.validate.not_found.account_id"),
         inv_transaction_validate_not_found_check_row_item_unit_base("9001", "inv_transaction.validate.not_found.check_row.item.unit_base", "inv_transaction.validate.not_found.check_row.item.unit_base"),
-        inv_transaction_validate_not_found_check_row_lot_enough_quantity("9002", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
-        inv_transaction_validate_not_found_check_row_lot("9003", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
+        inv_transaction_validate_not_found_check_row_lot("9002", "inv_transaction.validate.not_found.check_row.lot", "inv_transaction.validate.not_found.check_row.lot"),
+        inv_transaction_validate_not_found_check_row_lot_enough_quantity("9003", "inv_transaction.validate.not_found.check_row.lot.enough_quantity", "inv_transaction.validate.not_found.check_row.lot.enough_quantity"),
         inv_transaction_validate_not_found_check_row_lot_status("9004", "inv_transaction.validate.not_found.check_row.lot_status", "inv_transaction.validate.not_found.check_row.lot_status"),
-        // Inv Audit
+        inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
+        inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
+        inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse
         warehouse_validate_not_found("11000", "warehouse.validate.not_found", "warehouse.validate.not_found"),

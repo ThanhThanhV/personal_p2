@@ -31,6 +31,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     @Override
     protected boolean isIncrease() {
+        // Huy nhap thi ghi nhan Giam di
         return false;
     }
 
@@ -38,10 +39,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
     protected void validateRow(
             RequestContext context,
             int count,
+            InvHeaderDTO header,
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     ) {
-        validateTransaction(context, count, transaction, resp);
+        validateTransaction(context, count, header, transaction, resp);
     }
 
     @Override
@@ -58,6 +60,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     protected void validateTransaction(RequestContext context,
                                        int count,
+                                       InvHeaderDTO invHeaderDTO,
                                        InvTransactionDTO invTransactionDTO,
                                        BasicInfoResponse resp
     ) {
@@ -93,6 +96,33 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                     lot.getCode()
             );
         }
+
+        List<LotTransactionDTO> lotTransactionDTOs = resp.getLotTransactionGroupMap().get(invTransactionDTO.getId());
+        if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_header_used,
+                    invHeaderDTO.getCode()
+            );
+        }
+
+        String key = buildKeyItemWarehouse(invTransactionDTO);
+        resp.getRestoreQtyByMap().merge(key, baseQty, Double::sum);
+        double restoreQty = resp.getRestoreQtyByMap().get(key);
+
+        ItemWarehouseDTO itemWarehouseDTO = resp.getItemWarehouseMap().get(key);
+        if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_warehouse,
+                    itemWarehouseDTO.getWarehouseId()
+            );
+        }
+
+        if (itemWarehouseDTO.getAvailable() < restoreQty) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_warehouse_enough_available,
+                    itemWarehouseDTO.getWarehouseId()
+            );
+        }
     }
 
     @Override
@@ -111,7 +141,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         DocumentResult result = processApproved(context, resp);
 
         // Xu ly luu
-        saveBatchAll(context, resp.getHeaderIds(), result);
+        saveBatchAll(context, resp.getHeaderIds(), headers, result);
     }
 
     @Override
@@ -130,7 +160,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         Function.identity()
                 ));
 
-        // 1Load history theo item + site
+        // Load history theo item + site
         Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap =
                 itemSiteHistoryRepo
                         .getItemSiteHistoryDTOsBy(
@@ -157,9 +187,16 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .toList()
                 : Collections.emptyList();
 
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap =
+                lotTransactionRepo.findTransactionByLotIds(context.getCompanyId(), resp.getLotIds())
+                        .collect(Collectors.groupingBy(
+                                LotTransactionDTO::getInvTransactionId
+                        ));
+
         resp.setHeaderRefMap(headerRefMap);
         resp.setRefTransactions(refTransactions);
         resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
+        resp.setLotTransactionGroupMap(lotTransactionGroupMap);
     }
 
     private DocumentResult processApproved(
@@ -179,6 +216,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         // Xu ly tinh toan ItemSite
         recalculateItemSite(context, resp, result);
 
+        result.setLotMasters(resp.getLotMasterMap().values().stream().toList());
         result.setItemSites(resp.getItemSiteMap().values().stream().toList());
         result.setItemWarehouses(resp.getItemWarehouseMap().values().stream().toList());
 
@@ -195,6 +233,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         ItemDTO itemDTO = resp.getItemMap().get(transaction.getItemId());
 
         double restoreQty = convertToBase(context, transaction, itemDTO);
+        transaction.setBaseQuantity(restoreQty);
 
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
@@ -287,6 +326,10 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         continue;
                     }
 
+                    if (!isIncrease(tx)) {
+                        continue;
+                    }
+
                     BigDecimal baseQty = getBaseQuantity(context, resp, tx);
                     BigDecimal unitCost = BigDecimal.valueOf(
                             Optional.ofNullable(tx.getUnitCost()).orElse(0D)
@@ -306,12 +349,12 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
                 ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
 
-                current.setAvailable(available.doubleValue());
+                current.setAvailable(current.getAvailable() - quantity.doubleValue());
                 current.setAverageCost(avgCost.doubleValue());
                 current.setStandardCost(avgCost.doubleValue());
                 current.setUpdateBy(context.getRequester());
 
-                result.getItemSites().add(current);
+                resp.getItemSiteMap().put(key, current);
 
                 ItemSiteHistoryDTO history =
                         ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
@@ -322,6 +365,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 result.getItemSiteHistories().add(history);
             }
         }
+    }
+
+    private boolean isIncrease(InvTransactionDTO dto) {
+        return Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.GR.name())
+                || Objects.equals(dto.getTransaction(), ApplicationConstants.TransactionType.ADJ_IN.name());
     }
 
 }

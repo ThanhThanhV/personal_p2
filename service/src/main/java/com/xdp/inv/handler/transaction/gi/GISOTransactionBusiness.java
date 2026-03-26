@@ -105,8 +105,8 @@ public class GISOTransactionBusiness extends BaseGITransactionBusiness {
             RefTransactionResponse refResponse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
-        if (ObjectUtils.isEmpty(deleteIds)) return;
-        itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
+        // if (ObjectUtils.isEmpty(deleteIds)) return;
+        // itemWarehouseService().deleteWarehouseQuantity(context, deleteIds, refResponse.getItemWarehouseDTOMap());
     }
 
 }

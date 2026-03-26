@@ -32,13 +32,13 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
     @Query("""
             SELECT is
             FROM ItemSite is
-            WHERE is.companyId   = :companyId
-              AND (is.siteId IN :siteIds)
+            WHERE is.companyId = :cid
+              AND (-1 IN :siteIds OR is.siteId IN :siteIds)
               AND (is.itemId IN :itemIds)
               AND is.status = 1
             """)
     Stream<ItemSite> getItemSitesBy(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("siteIds") Set<Long> siteIds,
             @Param("itemIds") Set<Long> itemIds
     );

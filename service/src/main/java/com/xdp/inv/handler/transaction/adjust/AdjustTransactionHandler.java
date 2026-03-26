@@ -1,6 +1,5 @@
 package com.xdp.inv.handler.transaction.adjust;
 
-import com.xdp.inv.dto.response.LotAvailableResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
 import com.xdp.inv.handler.transaction.BusinessHandler;
@@ -93,18 +92,18 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
         // Load ItemWarehouse
-        Map<String, ItemWarehouseDTO> itemWarehouseMap =
+        /*Map<String, ItemWarehouseDTO> itemWarehouseMap =
                 itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));
+        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));*/
 
         // Load ItemSite
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
         // Load Lot Available
-        LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);
-        refResponse.setLotAvailableByMap(lotAvailableResponse.getLotAvailableByMap());
-        refResponse.setLotAvailableKeyByMap(lotAvailableResponse.getLotAvailableKeyByMap());
+        // LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);
+        // refResponse.setLotAvailableByMap(lotAvailableResponse.getLotAvailableByMap());
+        // refResponse.setLotAvailableKeyByMap(lotAvailableResponse.getLotAvailableKeyByMap());
 
         // Load Warehouse
         Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
@@ -115,7 +114,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     protected void persistAll(RequestContext context, InvHeader invHeader, RefTransactionResponse refResponse, Set<Long> deleteIds) {
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>(refResponse.getInvTransactionDTOMap().values());
         List<LotTransactionDTO> lotTransactionDTOs = new ArrayList<>(refResponse.getLotTransactionDTOMap().values());
-        List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
+        // List<ItemWarehouseDTO> itemWarehouseDTOs = new ArrayList<>(refResponse.getItemWarehouseDTOMap().values());
 
         DataSource dataSource = null;
         Connection connection = null;
@@ -159,7 +158,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
                 );
             }
 
-            if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
+            /*if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
                 CommonUtils.saveBatch(
                         "ItemWarehouseDTO",
                         itemWarehouseDTOs.size(),
@@ -167,11 +166,11 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
                         connection,
                         context
                 );
-            }
+            }*/
 
             // Tinh tong
-//            TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
-//            invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
+            // TransactionTotalDTO totalDTO = calculateTotals(invHeader, invTransactionDTOs);
+            // invHeader.setTotalAmount(totalDTO.getTotalAmount().doubleValue());
 
             // Xu ly subclass thuc hien them custom save logic
             postPersist(context, connection, refResponse);

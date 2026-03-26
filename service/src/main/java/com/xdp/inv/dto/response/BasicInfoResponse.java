@@ -51,10 +51,16 @@ public class BasicInfoResponse {
     Map<Long, List<LotTransactionDTO>> lotTransactionGroupHeaderMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = new HashMap<>();
+
+    @Builder.Default
     Map<String, TransactionTypeDTO> transactionTypeMap = new HashMap<>();
 
     @Builder.Default
     List<InvTransactionDTO> refTransactions = new ArrayList<>();
+
+    @Builder.Default
+    Map<String, Double> restoreQtyByMap = new HashMap<>();
 
     @Builder.Default
     Set<Long> headerIds = new HashSet<>();
@@ -70,6 +76,9 @@ public class BasicInfoResponse {
 
     @Builder.Default
     Set<Long> itemIds = new HashSet<>();
+
+    @Builder.Default
+    Set<Long> lotIds = new HashSet<>();
 
     @Builder.Default
     boolean isCompany = true;

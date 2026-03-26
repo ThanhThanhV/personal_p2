@@ -154,7 +154,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         int count = 1;
         for (InvTransactionDTO transactionDTO : transactionDTOs) {
             transactionDTO.setHeaderCode(header.getCode());
-            validateRow(context, count, transactionDTO, resp);
+            validateRow(context, count, dto, transactionDTO, resp);
             count++;
         }
     }
@@ -209,6 +209,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected abstract void validateRow(
             RequestContext context,
             int count,
+            InvHeaderDTO header,
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     );
@@ -261,7 +262,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         int count = 1;
 
         for (InvTransactionDTO transaction : transactions) {
-            validateRow(context, count, transaction, resp);
+            validateRow(context, count, headerDTO, transaction, resp);
 
             InvTransaction newInvTransaction =
                     InvTransaction.ofDocumentCancel(context, headerDTO, cancelHeader, transaction);
@@ -325,9 +326,11 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> transactionIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
 
         transactionDTOs.forEach(transaction -> {
             transactionIds.add(transaction.getId());
+            Optional.ofNullable(transaction.getLotId()).ifPresent(lotIds::add);
             Optional.ofNullable(transaction.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(transaction.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(transaction.getWarehouseId()).ifPresent(warehouseIds::add);
@@ -353,12 +356,26 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .getAccountByTransactionIds(context, transactionIds)
                 .collect(Collectors.groupingBy(AccountResponse::getInvTransactionId));
 
+        // Thong tin giao dich Lo
+        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap = lotTransactionRepo
+                .findTransactionByLotIds(context.getCompanyId(), lotIds)
+                .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
+
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
         return BasicInfoResponse.builder()
                 .transactionByHeader(transactionByHeader)
                 .accountGroupMap(accountGroupMap)
                 .lotMasterMap(lotMasterMap)
                 .itemMap(itemMap)
                 .transactionTypeMap(getTransactionTypeMap(context, headerDTOs.stream().toList()))
+                .lotTransactionGroupMap(lotTransactionGroupMap)
+                .itemWarehouseMap(itemWarehouseMap)
+                .itemIds(itemIds)
+                .siteIds(siteIds)
+                .warehouseIds(warehouseIds)
+                .lotIds(lotIds)
                 .build();
     }
 
@@ -385,7 +402,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
 
-        boolean isCompany = configService.isCompany(context);
+        // boolean isCompany = configService.isCompany(context);
 
         for (InvTransactionDTO transaction : transactions) {
             // Group by header
@@ -400,6 +417,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                     lotTransactionGroupHeaderMap
                             .computeIfAbsent(lotTransaction.getInvHeaderId(), k -> new ArrayList<>())
                             .add(lotTransaction);
+                    if (ObjectUtils.isNotEmpty(lotTransaction.getLotId())) {
+                        lotIds.add(lotTransaction.getLotId());
+                    }
                 });
             }
 
@@ -428,6 +448,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .siteIds(siteIds)
                 .warehouseIds(warehouseIds)
                 .itemIds(itemIds)
+                .lotIds(lotIds)
                 .build();
 
         // Load them thong tin can thiet
@@ -445,7 +466,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             RequestContext context,
             InvHeaderDTO headerDTO,
             T transaction,
-            double qty,
+            double quantity,
             BasicInfoResponse resp,
             DocumentResult result,
             ApplicationConstants.Command command
@@ -456,7 +477,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             throw new BusinessException(ValidationCode.lot_not_found);
         }
 
-        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), qty);
+        double newAvailable = applyMovement(lotMasterDTO.getAvailable(), quantity);
 
         if (newAvailable < 0) {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_enough_quantity);
@@ -470,10 +491,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         lotMasterDTO.setStatus(lotMasterDTO.getAvailable() > 0 ? ApplicationConstants.STATUS_ACTIVE : ApplicationConstants.STATUS_INACTIVE);
         lotMasterDTO.setUpdateBy(context.getRequester());
 
-        result.getLotMasters().add(lotMasterDTO);
+        resp.getLotMasterMap().put(transaction.getLotId(), lotMasterDTO);
 
         result.getLotHistories().add(
-                LotHistoryDTO.buildHistory(lotMasterDTO, oldLotMasterDTO, headerDTO, transaction, command.name())
+                LotHistoryDTO.buildHistory(
+                        lotMasterDTO, oldLotMasterDTO, headerDTO,
+                        transaction, quantity, command.name()
+                )
         );
 
     }
@@ -596,9 +620,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected void saveBatchAll(
             RequestContext context,
             Set<Long> headerIds,
+            List<InvHeaderDTO> headers,
             DocumentResult result
     ) {
-        boolean success = true;
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -624,20 +648,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             // Luu lich su Lo
             lotHistoryCustomRepo.processSaveAll(connection, context, result.getLotHistories());
 
+            // Xu ly cap nhap trang thai, danh dau da huy
+            getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+            // Dong bo du lieu sang ERP-GL
+            headers.forEach(header -> {
+                integrationService.syncCancelErpGL(context, header);
+            });
+
             connection.commit();
         } catch (Exception e) {
-            success = false;
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
-            if (success) {
-                // Xu ly cap nhap trang thai, danh dau da huy
-                getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
-                // Dong bo du lieu sang ERP-GL
-                headerIds.forEach(headerId -> {
-                    integrationService.syncErpGL(context, headerId);
-                });
-            }
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }

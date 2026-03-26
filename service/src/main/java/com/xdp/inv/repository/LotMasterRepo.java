@@ -25,6 +25,8 @@ import java.util.stream.Stream;
 @Repository
 public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
+    Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
+
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
             " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeaderId = :invHeaderId)")
@@ -450,7 +452,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT lot
             FROM LotMaster lot
-            WHERE lot.companyId = :companyId
+            WHERE lot.companyId = :cid
                 AND (-1 IN (:lotIds) OR lot.id IN :lotIds)
                 AND (lot.itemId IN :itemIds)
                 AND (lot.warehouseId IN :warehouseIds)
@@ -460,7 +462,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             ORDER BY lot.createDate ASC
             """)
     Stream<LotMaster> findDataBy(
-            @Param("companyId") Long companyId,
+            @Param("cid") Long cid,
             @Param("lotIds") Set<Long> lotIds,
             @Param("itemIds") Set<Long> itemIds,
             @Param("siteIds") Set<Long> siteIds,
@@ -674,33 +676,33 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     List<LotMaster> findByCompanyId(Long companyId);
 
     @Query(value = """
-        SELECT 
-            lm.site_id AS siteId,
-            s.name AS siteName,
-            lm.warehouse_id AS warehouseId,
-            w.name AS warehouseName,
-            lm.item_code AS itemCode,
-            i.name AS itemName,
-            CASE 
-                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 30 THEN 'Tồn 1 – 30'
-                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 60 THEN 'Tồn 31 – 60'
-                WHEN (CURRENT_DATE - lm.receiver_date::date) <= 90 THEN 'Tồn 61 – 90'
-                ELSE 'Tồn > 90'
-            END AS inventoryAgeGroup,
-            SUM(lm.available) AS totalAvailable
-        FROM scm_inv_service.lot_master lm
-        INNER JOIN scm_inv_service.site s 
-            ON s.id = lm.site_id AND s.company_id = :companyId
-        INNER JOIN scm_inv_service.warehouse w 
-            ON w.id = lm.warehouse_id AND w.company_id = :companyId
-        INNER JOIN scm_inv_service.item i 
-            ON i.id = lm.item_id AND i.company_id = :companyId
-        WHERE lm.company_id = :companyId
-        GROUP BY 
-            lm.site_id, s.name,
-            lm.warehouse_id, w.name,
-            lm.item_code, i.name,
-            inventoryAgeGroup
-        """, nativeQuery = true)
+            SELECT 
+                lm.site_id AS siteId,
+                s.name AS siteName,
+                lm.warehouse_id AS warehouseId,
+                w.name AS warehouseName,
+                lm.item_code AS itemCode,
+                i.name AS itemName,
+                CASE 
+                    WHEN (CURRENT_DATE - lm.receiver_date::date) <= 30 THEN 'Tồn 1 – 30'
+                    WHEN (CURRENT_DATE - lm.receiver_date::date) <= 60 THEN 'Tồn 31 – 60'
+                    WHEN (CURRENT_DATE - lm.receiver_date::date) <= 90 THEN 'Tồn 61 – 90'
+                    ELSE 'Tồn > 90'
+                END AS inventoryAgeGroup,
+                SUM(lm.available) AS totalAvailable
+            FROM scm_inv_service.lot_master lm
+            INNER JOIN scm_inv_service.site s 
+                ON s.id = lm.site_id AND s.company_id = :companyId
+            INNER JOIN scm_inv_service.warehouse w 
+                ON w.id = lm.warehouse_id AND w.company_id = :companyId
+            INNER JOIN scm_inv_service.item i 
+                ON i.id = lm.item_id AND i.company_id = :companyId
+            WHERE lm.company_id = :companyId
+            GROUP BY 
+                lm.site_id, s.name,
+                lm.warehouse_id, w.name,
+                lm.item_code, i.name,
+                inventoryAgeGroup
+            """, nativeQuery = true)
     List<Object[]> findInventoryByAgeGroup(@Param("companyId") Long companyId);
 }
