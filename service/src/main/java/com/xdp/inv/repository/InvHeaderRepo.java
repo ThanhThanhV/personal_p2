@@ -2287,7 +2287,10 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   END AS quantity,
                   lh.unit_cost,
                   CASE
-                      WHEN lh."action" = 'GR' THEN  lh.total_amount
+                      WHEN lh."action" = 'GR' THEN  
+                         CASE WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+                            ELSE lh.total_amount
+                         END
                   END AS thanh_tien,
                     CASE
                         WHEN ih."transaction" = 'GR' THEN 'Nhập hàng'
@@ -2330,7 +2333,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                   END
               END AS quantity,
               lh.average_cost,
-              (lt.quantity * lh.average_cost) AS thanhTien,
+              CASE 
+                WHEN lth."action" = 'GI' THEN
+                    CASE
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                    END
+                END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
                 ih.canceled
             FROM scm_inv_service.inv_header ih
@@ -2383,7 +2392,13 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             END AS quantity,
             
             lh.unit_cost,
-            (lt.quantity * lh.unit_cost) AS thanhTien,
+            CASE 
+                WHEN lth."action" = 'GI' THEN
+                    CASE
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
+                    END
+                END AS thanhTien,
                 'Xuất hàng' AS loaiGd,
             ih.canceled
             FROM scm_inv_service.inv_header ih
