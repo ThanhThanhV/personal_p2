@@ -375,7 +375,7 @@ public class ItemController {
             }
 
             List<String> codes = (List<String>) search.getJsonArray("codes").getList();
-            Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(RequestContext.of(cid, uid), new HashSet<>(codes));
+            List<ItemDTO> itemDTOMap = itemClient.getByCode(RequestContext.of(cid, uid), new HashSet<>(codes));
             return ResponseUtils.handlerSuccess(itemDTOMap);
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
