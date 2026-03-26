@@ -8,6 +8,7 @@ import lombok.experimental.FieldDefaults;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Data
 @Builder
@@ -16,6 +17,10 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemRequest implements Serializable {
+
+    Set<Long> ids;
+
+    Set<String> codes;
 
     Long headerId;
 

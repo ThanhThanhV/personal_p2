@@ -625,6 +625,7 @@ public class ItemService {
                 updatedIds.add(item.getId());
             } else {
                 item = Item.of(context, req);
+                item.setDescription("IMPORT FROM FUNCTION");
                 if (autoCode) {
                     item.setCode(generateItemCode(context, item, categoryMap));
                 }
