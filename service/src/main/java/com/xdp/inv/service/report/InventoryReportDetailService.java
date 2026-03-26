@@ -23,7 +23,7 @@ public class InventoryReportDetailService {
         long startTime = System.currentTimeMillis();
         log.info("Starting detail report generation for company: {}", companyId);
 
-        List<TransactionRequest> allTransactions = inventoryReportService.loadAllTransactions(companyId);
+        List<TransactionRequest> filteredByItem = inventoryReportService.loadAllTransactions(companyId);
 //        log.info("Loaded {} transactions", allTransactions.size());
 
         if (search.getReportMonth() == null) {
@@ -31,9 +31,9 @@ public class InventoryReportDetailService {
         }
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
-        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
-                .filter(t -> t.getItemId().equals(614472738736640L))
-                .collect(Collectors.toList());
+//        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
+//                .filter(t -> t.getItemId().equals(614472738736640L))
+//                .collect(Collectors.toList());
 
 // Sau đó mới phân chia theo ngày
         List<TransactionRequest> beforeStart = filteredByItem.stream()
