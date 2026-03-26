@@ -31,6 +31,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
     @Override
     protected boolean isIncrease() {
+        // Huy nhap thi ghi nhan Giam di
         return false;
     }
 
