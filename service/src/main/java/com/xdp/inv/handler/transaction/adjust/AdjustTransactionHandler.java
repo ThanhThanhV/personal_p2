@@ -139,23 +139,13 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
             }
 
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        "InvTransactionDTO",
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
-                        connection,
-                        context
-                );
+                log.info("---> AdjustTransactionHandler.persistAll() ---> InvTransactionDTO Size: {}", invTransactionDTOs.size());
+                invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
             if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        "LotTransactionDTO",
-                        lotTransactionDTOs.size(),
-                        c -> lotTransactionCustomRepo.processSaveAll(c, context, lotTransactionDTOs),
-                        connection,
-                        context
-                );
+                log.info("---> AdjustTransactionHandler.persistAll() ---> LotTransactionDTO Size: {}", lotTransactionDTOs.size());
+                lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
             }
 
             /*if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {

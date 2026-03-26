@@ -64,8 +64,7 @@ public class XDPBaseBatchSaver {
                 PreparedStatement psInsert = connection.prepareStatement(insertSql);
                 PreparedStatement psUpdate = connection.prepareStatement(updateSql)
         ) {
-
-            // ================= INSERT =================
+            // INSERT
             int insertCount = 0;
             for (T record : inserts) {
                 if (beforeInsert != null) {
@@ -84,7 +83,7 @@ public class XDPBaseBatchSaver {
                 psInsert.executeBatch();
             }
 
-            // ================= UPDATE =================
+            // UPDATE
             int updateCount = 0;
             for (T record : updates) {
                 updateSetter.setValues(psUpdate, context, record);

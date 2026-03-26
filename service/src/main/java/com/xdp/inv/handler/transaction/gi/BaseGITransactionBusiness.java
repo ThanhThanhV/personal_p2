@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
@@ -104,7 +105,7 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             if (ObjectUtils.isNotEmpty(location)) {
                 record.setLocationType(location.getType());
                 if (ObjectUtils.isEmpty(record.getLocationPath())) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse(StringUtils.EMPTY);
                     String locationPath = pathCode.isEmpty()
                             ? location.getCode()
                             : pathCode + "||" + location.getCode();

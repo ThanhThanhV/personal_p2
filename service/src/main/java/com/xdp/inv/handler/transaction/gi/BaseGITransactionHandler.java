@@ -1,6 +1,5 @@
 package com.xdp.inv.handler.transaction.gi;
 
-import com.xdp.inv.dto.response.LotAvailableResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.transaction.BaseTransactionHandler;
@@ -9,7 +8,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.utils.CommonUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -157,23 +155,13 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             }
 
             if (ObjectUtils.isNotEmpty(invTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        "InvTransactionDTO",
-                        invTransactionDTOs.size(),
-                        c -> invTransactionCustomRepo.processSaveAll(c, context, invTransactionDTOs),
-                        connection,
-                        context
-                );
+                log.info("---> BaseGITransactionHandler.persistAll() ---> InvTransactionDTO Size: {}", invTransactionDTOs.size());
+                invTransactionCustomRepo.processSaveAll(connection, context, invTransactionDTOs);
             }
 
             if (ObjectUtils.isNotEmpty(lotTransactionDTOs)) {
-                CommonUtils.saveBatch(
-                        "LotTransactionDTO",
-                        lotTransactionDTOs.size(),
-                        c -> lotTransactionCustomRepo.processSaveAll(c, context, lotTransactionDTOs),
-                        connection,
-                        context
-                );
+                log.info("---> BaseGITransactionHandler.persistAll() ---> LotTransactionDTO Size: {}", lotTransactionDTOs.size());
+                lotTransactionCustomRepo.processSaveAll(connection, context, lotTransactionDTOs);
             }
 
             /*if (ObjectUtils.isNotEmpty(itemWarehouseDTOs)) {
