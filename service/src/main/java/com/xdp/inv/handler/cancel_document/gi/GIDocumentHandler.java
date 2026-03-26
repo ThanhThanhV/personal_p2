@@ -40,6 +40,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
 
     @Override
     protected boolean isIncrease() {
+        // Huy xuat thi ghi nhan Tang len
         return true;
     }
 

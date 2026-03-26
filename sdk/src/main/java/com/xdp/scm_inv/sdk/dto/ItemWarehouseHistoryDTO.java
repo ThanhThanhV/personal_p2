@@ -247,7 +247,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
             ItemWarehouseDTO newDTO,
             ItemWarehouseDTO oldDTO
     ) {
-        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.DECREASE.name());
+        ItemWarehouseHistoryDTO history = initHistory(newDTO, headerDTO, ApplicationConstants.Command.INCREASE.name());
         history.setCancelled(true);
 
         fillOldData(history, oldDTO);
