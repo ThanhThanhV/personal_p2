@@ -5,7 +5,6 @@ import com.xdp.inv.dto.request.AttributeRequest;
 import com.xdp.inv.dto.response.ItemAttributeResponse;
 import com.xdp.inv.model.Attribute;
 import com.xdp.inv.model.ItemAttribute;
-import com.xdp.inv.repository.AttributeRepo;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.utils.AttributeValueValidator;
 import com.xdp.lib.dto.RequestContext;
@@ -30,7 +29,7 @@ import java.util.stream.Stream;
 public class ItemAttributeService {
 
     final ItemAttributeRepo itemAttributeRepo;
-    final AttributeRepo attributeRepo;
+    // final AttributeRepo attributeRepo;
 
     final ItemService itemService;
 
@@ -47,17 +46,12 @@ public class ItemAttributeService {
                      itemAttributeRepo.findByCompanyIdAndItemId(
                              context.getCompanyId(), itemId)) {
 
-            List<AttributeDTO> result = items.map(this::toDTO).toList();
-
-            if (!result.isEmpty()) {
-                return result;
-            }
+            return items.map(this::toDTO).toList();
         }
-
-        return attributeRepo.findByCompanyIdAndCategoryId(
+        /*return attributeRepo.findByCompanyIdAndCategoryId(
                         context.getCompanyId(), categoryId)
                 .map(this::toDTO)
-                .toList();
+                .toList();*/
     }
 
     @Transactional
