@@ -217,6 +217,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.account_id                 AS accountId,
                 c.cogs_account               AS cogsAccount,
                 c.revenue_account            AS revenueAccount,
+                c.code                       AS goodsGroupCode,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
@@ -244,7 +245,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND i.status = 1
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, c.code, i.code, i.name, i.unit, ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -277,6 +278,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                c.account_id                                            AS accountId,
                c.revenue_account                                       AS revenueAccount,
                c.cogs_account                                          AS cogsAccount,
+               c.code                                                  AS goodsGroupCode,
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
@@ -330,7 +332,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
-                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
+                        c.revenue_account, c.cogs_account, c.code, i.code, i.name, i.unit, ct.item_type, 
                         warehouse.site, warehouse.warehouse_availability, location.location_availability
             ORDER BY i.code DESC
             """,
