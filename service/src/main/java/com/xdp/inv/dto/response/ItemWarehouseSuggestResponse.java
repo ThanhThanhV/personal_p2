@@ -15,6 +15,8 @@ public interface ItemWarehouseSuggestResponse {
     String getRevenueAccount();
     String getCogsAccount();
 
+    String getGoodsGroupCode();
+
     String getCode();
 
     String getName();

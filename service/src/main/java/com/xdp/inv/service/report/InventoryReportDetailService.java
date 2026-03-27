@@ -23,18 +23,24 @@ public class InventoryReportDetailService {
         long startTime = System.currentTimeMillis();
         log.info("Starting detail report generation for company: {}", companyId);
 
-        List<TransactionRequest> allTransactions = inventoryReportService.loadAllTransactions(companyId);
-        log.info("Loaded {} transactions", allTransactions.size());
+        List<TransactionRequest> filteredByItem = inventoryReportService.loadAllTransactions(companyId);
+//        log.info("Loaded {} transactions", allTransactions.size());
 
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
         }
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
-        List<TransactionRequest> beforeStart = allTransactions.parallelStream()
+//        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
+//                .filter(t -> t.getItemId().equals(614472738736640L))
+//                .collect(Collectors.toList());
+
+// Sau đó mới phân chia theo ngày
+        List<TransactionRequest> beforeStart = filteredByItem.stream()
                 .filter(t -> t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
-        List<TransactionRequest> afterStart = allTransactions.parallelStream()
+
+        List<TransactionRequest> afterStart = filteredByItem.stream()
                 .filter(t -> !t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
 
@@ -147,7 +153,7 @@ public class InventoryReportDetailService {
                     .add(pt.getSlDcTuTk())
                     .add(pt.getSlTachGiamTk())
                     .add(pt.getSlGopGiamTk());
-            builder.slTonCuoi(slTonDau.add(tongTangTk).subtract(tongGiamTk));
+            builder.slTonCuoi(slTonDau.add(tongTangTk).add(tongGiamTk));
 
             BigDecimal tongGtTang = pt.getGtNhapTk()
                     .add(pt.getGtDcTangTk())
@@ -159,8 +165,8 @@ public class InventoryReportDetailService {
                     .add(pt.getGtDcTuTk())
                     .add(pt.getGtTachGiamTk())
                     .add(pt.getGtGopGiamTk());
-            builder.gtTonCuoi(gtTonDau.add(tongGtTang).subtract(tongGtGiam));
-
+            builder.gtTonCuoi(gtTonDau.add(tongGtTang).add(tongGtGiam));
+            builder.canceled(pt.getCanceled());
             result.add(builder.build());
         }
         return result;
@@ -172,10 +178,10 @@ public class InventoryReportDetailService {
             addToReportDetail(reportMap, fd, "1 - Tồn đầu kỳ", "A - Số lượng", fd.getSlTonDau());
             addToReportDetail(reportMap, fd, "1 - Tồn đầu kỳ", "B - Giá trị", fd.getGtTonDau());
 
-            addToReportDetail(reportMap, fd, "2 - Nhập hàng", "A - Số lượng", fd.getSlNhapTk());
-            addToReportDetail(reportMap, fd, "2 - Nhập hàng", "B - Giá trị", fd.getGtNhapTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất hàng", "A - Số lượng", fd.getSlXuatTk());
-            addToReportDetail(reportMap, fd, "2 - Xuất hàng", "B - Giá trị", fd.getGtXuatTk());
+            addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "A - Số lượng", fd.getSlNhapTk());
+            addToReportDetail(reportMap, fd, "2 - Nhập trong kỳ", "B - Giá trị", fd.getGtNhapTk());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "A - Số lượng", fd.getSlXuatTk().abs());
+            addToReportDetail(reportMap, fd, "2 - Xuất trong kỳ", "B - Giá trị", fd.getGtXuatTk().abs());
 
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "A - Số lượng", fd.getSlDcTangTk());
             addToReportDetail(reportMap, fd, "2 - Điều chỉnh tăng", "B - Giá trị", fd.getGtDcTangTk());

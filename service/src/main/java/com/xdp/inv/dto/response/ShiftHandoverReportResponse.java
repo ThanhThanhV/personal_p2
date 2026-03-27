@@ -25,4 +25,5 @@ public class ShiftHandoverReportResponse {
     private BigDecimal totalQuantity;
     private BigDecimal totalUnitCost;
     private BigDecimal totalAmount;
+    private Boolean canceled;
 }

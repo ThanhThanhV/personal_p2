@@ -38,4 +38,6 @@ public class InventoryByAccountResponse {
     BigDecimal debitAmount = BigDecimal.ZERO; // số tiền ghi nợ
     BigDecimal creditAmount = BigDecimal.ZERO; // số tiền ghi có
 
+    Boolean canceled; // đã bị hủy hay chưa
+
 }

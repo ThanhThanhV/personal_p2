@@ -137,6 +137,7 @@ public class ShiftHandoverReportService {
                 dto.setUnitCost(toBigDecimal(row[11]));
                 dto.setAmount(toBigDecimal(row[12]));
                 dto.setTransactionType(toString(row[13]));
+                dto.setCanceled(toBoolean(row[14]));
                 result.add(dto);
             } catch (Exception e) {
                 log.error("Lỗi convert dòng dữ liệu: {}", Arrays.toString(row), e);
@@ -279,7 +280,7 @@ public class ShiftHandoverReportService {
         row.setQuantity(txn.getQuantity());
         row.setUnitCost(txn.getUnitCost());
         row.setAmount(txn.getAmount());
-
+        row.setCanceled(txn.getCanceled());
         return row;
     }
 
@@ -323,6 +324,7 @@ public class ShiftHandoverReportService {
         summary.setTotalQuantity(BigDecimal.ZERO);
         summary.setTotalUnitCost(BigDecimal.ZERO);
         summary.setTotalAmount(BigDecimal.ZERO);
+        summary.setCanceled(row.getCanceled());
         return summary;
     }
 
@@ -344,6 +346,17 @@ public class ShiftHandoverReportService {
 
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
+    }
+    private Boolean toBoolean(Object obj) {
+        if (obj == null) return false;
+        if (obj instanceof Boolean) {
+            return (Boolean) obj;
+        }
+        if (obj instanceof Number) {
+            return ((Number) obj).intValue() != 0;
+        }
+        String s = obj.toString().toLowerCase();
+        return s.equals("true") || s.equals("1") || s.equals("yes");
     }
 
     private LocalDateTime toLocalDateTime(Object obj) {

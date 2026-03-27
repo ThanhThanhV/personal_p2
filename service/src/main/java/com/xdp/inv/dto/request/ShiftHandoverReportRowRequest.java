@@ -25,4 +25,5 @@ public class ShiftHandoverReportRowRequest {
     private BigDecimal quantity;
     private BigDecimal unitCost; // đơn giá
     private BigDecimal amount; // thành tiền
+    private Boolean canceled; // đã hủy hay chưa
 }

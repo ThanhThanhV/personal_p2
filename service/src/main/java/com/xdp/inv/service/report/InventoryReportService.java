@@ -46,8 +46,12 @@ public class InventoryReportService {
         log.info("Starting report generation for company: {}", companyId);
 
         List<TransactionRequest> allTransactions = loadAllTransactions(companyId);
-        log.info("Loaded {} transactions", allTransactions.size());
-
+//        log.info("Loaded {} transactions", allTransactionsT.size());
+//        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
+//             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
+//                     .filter(t -> t.getItemId().equals(614472738736640L))
+//                     .collect(Collectors.toList());
+//        System.out.printf( allTransactions + "");
         if (search.getReportMonth() == null) {
             search.setReportMonth(LocalDate.now().withDayOfYear(1));
         }
@@ -89,9 +93,9 @@ public class InventoryReportService {
         List<TransactionRequest> list = new ArrayList<>();
 
         // Load data 1 lần duy nhất
-        var inbound = invHeaderRepo.loadInbound(companyId);
-        var outboundAlert = invHeaderRepo.loadOutboundAlert(companyId);
-        var otherOutbound = invHeaderRepo.loadOtherOutbound(companyId);
+        var inbound = invHeaderRepo.loadInboundK(companyId);
+        var outboundAlert = invHeaderRepo.loadOutboundAlertK(companyId);
+        var otherOutbound = invHeaderRepo.loadOtherOutboundK(companyId);
         var adjustment = invHeaderRepo.loadAdjustment(companyId);
         var stockTakeAdjustment = invHeaderRepo.loadStockTakeAdjustment(companyId);
         var transfer = invHeaderRepo.loadTransfer(companyId);
@@ -117,8 +121,13 @@ public class InventoryReportService {
         transfer.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         lotSplit.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
-
-        return list;
+        return new ArrayList<>(list.stream()
+                .collect(Collectors.toMap(
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotId(), t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ))
+                .values());
     }
 
     @Cacheable(value = "siteNames", key = "#companyId")
@@ -250,10 +259,9 @@ public class InventoryReportService {
         DateTimeFormatter monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM");
         Map<PeriodKey, PeriodTransactionRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
-            // Dùng trans_date đầy đủ làm key (bao gồm giây) để phân biệt từng giao dịch
-            String transDateTime = t.getTransDate().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME);
             String month = t.getTransDate().format(monthFormatter);
-            var key = new PeriodKey(t.getItemId(), t.getSiteId(), t.getWarehouseId(), transDateTime);
+            // Dùng month làm key thay vì transDateTime
+            var key = new PeriodKey(t.getItemId(), t.getSiteId(), t.getWarehouseId(), month);
             PeriodTransactionRequest pt = map.computeIfAbsent(key,
                     k -> PeriodTransactionRequest.builder()
                             .itemId(k.itemId())
@@ -360,42 +368,73 @@ public class InventoryReportService {
                     .subtract(ob.getSlDcTuDk()).add(ob.getSlDcDenDk())
                     .subtract(ob.getSlTachGiamDk()).add(ob.getSlTachTangDk())
                     .subtract(ob.getSlGopGiamDk()).add(ob.getSlGopTangDk());
-            fd.setSlTonDau(slTonDau);
+            fd.setSlTonDau(slTonDau.abs());
 
             BigDecimal gtTonDau = ob.getGtNhapDk().subtract(ob.getGtXuatDk())
                     .add(ob.getGtDcTangDk()).subtract(ob.getGtDcGiamDk())
                     .subtract(ob.getGtDcTuDk()).add(ob.getGtDcDenDk())
                     .subtract(ob.getGtTachGiamDk()).add(ob.getGtTachTangDk())
                     .subtract(ob.getGtGopGiamDk()).add(ob.getGtGopTangDk());
-            fd.setGtTonDau(gtTonDau);
+            fd.setGtTonDau(gtTonDau.abs());
 
             // Period inbound
+            BigDecimal SlNhapTK = pt.getSlNhapTk()
+                    .add(pt.getSlDcTangTk())
+                    .add(pt.getSlDcDenTk())
+                    .add(pt.getSlTachTangTk())
+                    .add(pt.getSlGopTangTk());
+
             fd.setSlNhapTk(pt.getSlNhapTk()
                     .add(pt.getSlDcTangTk())
                     .add(pt.getSlDcDenTk())
                     .add(pt.getSlTachTangTk())
-                    .add(pt.getSlGopTangTk()));
+                    .add(pt.getSlGopTangTk())
+                    .abs());
+
+            BigDecimal GtNhapTK = pt.getGtNhapTk()
+                    .add(pt.getGtDcTangTk())
+                    .add(pt.getGtDcDenTk())
+                    .add(pt.getGtTachTangTk())
+                    .add(pt.getGtGopTangTk());
+
             fd.setGtNhapTk(pt.getGtNhapTk()
                     .add(pt.getGtDcTangTk())
                     .add(pt.getGtDcDenTk())
                     .add(pt.getGtTachTangTk())
-                    .add(pt.getGtGopTangTk()));
+                    .add(pt.getGtGopTangTk())
+                    .abs());
 
             // Period outbound
+            BigDecimal SlXuatTK = pt.getSlXuatTk()
+                    .add(pt.getSlDcGiamTk())
+                    .add(pt.getSlDcTuTk())
+                    .add(pt.getSlTachGiamTk())
+                    .add(pt.getSlGopGiamTk());
+
             fd.setSlXuatTk(pt.getSlXuatTk()
                     .add(pt.getSlDcGiamTk())
                     .add(pt.getSlDcTuTk())
                     .add(pt.getSlTachGiamTk())
-                    .add(pt.getSlGopGiamTk()));
+                    .add(pt.getSlGopGiamTk())
+                    .abs());
+
+            BigDecimal GtXuatTK = pt.getGtXuatTk()
+                    .add(pt.getGtDcGiamTk())
+                    .add(pt.getGtDcTuTk())
+                    .add(pt.getGtTachGiamTk())
+                    .add(pt.getGtGopGiamTk());
+
             fd.setGtXuatTk(pt.getGtXuatTk()
                     .add(pt.getGtDcGiamTk())
                     .add(pt.getGtDcTuTk())
                     .add(pt.getGtTachGiamTk())
-                    .add(pt.getGtGopGiamTk()));
+                    .add(pt.getGtGopGiamTk())
+                    .abs());
 
             // Closing balance
-            fd.setSlTonCuoi(fd.getSlTonDau().add(fd.getSlNhapTk()).subtract(fd.getSlXuatTk()));
-            fd.setGtTonCuoi(fd.getGtTonDau().add(fd.getGtNhapTk()).subtract(fd.getGtXuatTk()));
+            fd.setSlTonCuoi(slTonDau.add(SlNhapTK).add(SlXuatTK));
+            fd.setGtTonCuoi(gtTonDau.add(GtNhapTK).add(GtXuatTK));
+
 
             result.add(fd);
         }
