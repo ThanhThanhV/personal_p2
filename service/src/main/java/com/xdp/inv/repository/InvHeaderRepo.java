@@ -1079,23 +1079,21 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     'Nhập hàng',
                     it.credit,
                     it.debit,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code AS ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
                     AND it.company_id = :cid
-                LEFT JOIN scm_inv_service.lot_master lm
-                    ON it.lot_id = lm.id
-                    AND lm.company_id = :cid
-                JOIN scm_inv_service.lot_history lh
-                    ON lm.id       = lh.lot_master_id
-                    AND lm.item_id = lh.item_id
-                    AND lh.action  = 'GR'
-                   and lh.inv_header_id = ih.id
+                LEFT JOIN scm_inv_service.lot_history lh
+                    ON lh.inv_header_id = ih.id
+                    AND lh.item_id = it.item_id
+                    AND lh.lot_master_id = it.lot_id
+                    AND lh.action = 'GR'
                     AND lh.company_id = :cid
                 WHERE ih.company_id = :cid
-                  AND ih.status      = 1
-                  AND ih.transaction = 'GR'
+                    AND ih.status = 1
+                    AND ih.transaction = 'GR'
             """, nativeQuery = true)
     List<Object[]> inbound(@Param("cid") Long cid);
 
@@ -1127,7 +1125,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     'Xuất hàng',
                     it.credit,
                     it.debit,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code AS ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
@@ -1139,17 +1138,18 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     ON i.id              = it.item_id
                     AND i.pricing_method = 'AVERAGE'
                     AND i.company_id     = :cid
-                JOIN scm_inv_service.lot_history lth
-                                ON lth.inv_header_id = ih.id
-                                AND lth.item_id = it.item_id
-                                AND lth."action" = 'GI'
-                                AND lth.company_id = :cid
+                LEFT JOIN scm_inv_service.lot_history lth
+                    ON lth.inv_header_id = ih.id
+                    AND lth.item_id = it.item_id
+                    AND lth.lot_master_id = lt.lot_id
+                    AND lth."action" = 'GI'
+                    AND lth.company_id = :cid
                 LEFT JOIN LATERAL (
                     SELECT ish.average_cost
                     FROM scm_inv_service.item_site_history ish
-                    WHERE ish.item_id     = it.item_id
-                      
-                      AND ish.company_id  = :cid
+                    WHERE ish.item_id = it.item_id
+                      AND ish.company_id = :cid
+                      AND ish.inv_header_id = ih.id
                     ORDER BY ish.create_date DESC
                     LIMIT 1
                 ) lh ON true
@@ -1170,26 +1170,27 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     lt.site_id,
                     lt.warehouse_id,
                     CASE
-               WHEN ih."transaction" = 'GI' THEN
-                    CASE
-                            WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                            WHEN lth.command = 'INCREASE' THEN lt.quantity
-                    END
-            END AS quantity,
+                       WHEN ih."transaction" = 'GI' THEN
+                            CASE
+                                    WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                                    WHEN lth.command = 'INCREASE' THEN lt.quantity
+                            END
+                    END AS quantity,
             
-            lh.unit_cost,
+                    lh.unit_cost,
             
-            CASE
-                    WHEN ih."transaction" = 'GI' THEN
                     CASE
-                            WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
-                            WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
-                    END
-            END AS thanh_tien,
+                        WHEN ih."transaction" = 'GI' THEN
+                            CASE
+                                    WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+                                    WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
+                            END
+                    END AS thanh_tien,
                     'Xuất hàng',
                     it.credit,
                     it.debit,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code AS ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
