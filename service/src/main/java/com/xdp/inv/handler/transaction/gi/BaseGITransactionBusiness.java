@@ -120,9 +120,22 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
 
-        if (ObjectUtils.isNotEmpty(configWarehouse) && !configWarehouse.equalsIgnoreCase(warehouseDTO.getType())) {
-            handleInfoMessages(showError, infoMessages, checkId, "warehouse",
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used, configWarehouse);
+        if (ObjectUtils.isNotEmpty(configWarehouse)) {
+            boolean isSameLocation = Objects.equals(locationId, warehouseId);
+
+            WarehouseDTO targetWarehouse = isSameLocation
+                    ? warehouseDTO
+                    : refResponse.getWarehouseDTOMap().getOrDefault(locationId, new WarehouseDTO());
+
+            String field = isSameLocation ? "warehouse" : "location";
+
+            if (!configWarehouse.equalsIgnoreCase(targetWarehouse.getType())) {
+                handleInfoMessages(
+                        showError, infoMessages, checkId, field,
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
+                        configWarehouse
+                );
+            }
         }
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
