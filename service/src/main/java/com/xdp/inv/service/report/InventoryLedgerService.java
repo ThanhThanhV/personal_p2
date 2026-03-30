@@ -8,11 +8,13 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.utils.RowMapperUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
@@ -44,28 +46,24 @@ public class InventoryLedgerService {
     // ENTRY POINT
     // =====================================================
     public List<InventoryByAccountResponse> getReport(Long companyId, String uid) {
-
-        // 1. Load dữ liệu gốc (giống CTE giao_dich)
+        // Load du lieu goc (Giong CTE giao_dich)
         List<InventoryByAccountResponse> rawList = loadAll(companyId);
         if (rawList.isEmpty())
             return List.of();
 
-        // 2. Gắn thông tin master (item, lot, site, warehouse, unit)
+        // Gan thong tin master (item, lot, site, warehouse, unit)
         enrichMaster(companyId, rawList, uid);
 
-        // 3. Xây dựng map tài khoản theo nhóm (item_id, ma_gd, lot_id)
+        // Build map Tai khoan theo nhom (item_id, ma_gd, lot_id)
         Map<String, AccountSum> accMap = buildAccountMapByGroup(rawList);
 
-        // 4. Xây dựng danh sách các tài khoản trong mỗi nhóm
-        Map<String, Set<String>> groupAccounts = buildGroupAccounts(rawList);
+        // Tao cac dong mo rong (Moi dong raw ghep voi moi tai khoan trong nhom)
+        List<InventoryByAccountResponse> expandedRows = expandRows(rawList, accMap);
 
-        // 5. Tạo các dòng mở rộng (mỗi dòng raw ghép với mọi tài khoản trong nhóm)
-        List<InventoryByAccountResponse> expandedRows = expandRows(rawList, groupAccounts, accMap);
-
-        // 6. Gom nhóm theo 11 cột (giống GROUP BY cuối cùng)
+        // Gom nhom theo cot (giong GROUP BY cuoi cung)
         Map<GroupKey, InventoryByAccountResponse> grouped = groupByDisplayColumns(expandedRows);
 
-        // 7. Sắp xếp và trả về
+        // Sap xep va tra ve du lieu
         List<InventoryByAccountResponse> result = new ArrayList<>(grouped.values());
         return sort(result);
     }
@@ -92,20 +90,23 @@ public class InventoryLedgerService {
 
     private InventoryByAccountResponse mapRow(Object[] r) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
-        d.setItemId(toLong(r, 0));
-        d.setTransactionCode(toStr(r, 1));
-        d.setDocumentNumber(toStr(r, 2));
-        d.setTransDate(toDateTime(r, 3));
-        d.setLotId(toLong(r, 4));
-        d.setSiteId(toLong(r, 5));
-        d.setWarehouseId(toLong(r, 6));
-        d.setQuantity(toBig(r, 7));
-        d.setUnitCost(toBig(r, 8));
-        d.setThanhTien(toBig(r, 9));
-        d.setTransactionType(toStr(r, 10));
-        d.setCredit(toStr(r, 11));
-        d.setDebit(toStr(r, 12));
-        d.setCanceled(toBool(r, 13));
+
+        d.setItemId(RowMapperUtils.getLong(r, 0));
+        d.setTransactionCode(RowMapperUtils.getString(r, 1));
+        d.setDocumentNumber(RowMapperUtils.getString(r, 2));
+        d.setTransDate(RowMapperUtils.getDateTime(r, 3));
+        d.setLotId(RowMapperUtils.getLong(r, 4));
+        d.setSiteId(RowMapperUtils.getLong(r, 5));
+        d.setWarehouseId(RowMapperUtils.getLong(r, 6));
+        d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
+        d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
+        d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
+        d.setTransactionType(RowMapperUtils.getString(r, 10));
+        d.setCredit(RowMapperUtils.getString(r, 11));
+        d.setDebit(RowMapperUtils.getString(r, 12));
+        d.setCanceled(RowMapperUtils.getBoolean(r, 13));
+        d.setRefCode(RowMapperUtils.getString(r, 14));
+
         return d;
     }
 
@@ -120,14 +121,15 @@ public class InventoryLedgerService {
     private String toStr(Object[] r, int i) {
         return toStr(get(r, i));
     }
-     private Boolean toBool(Object[] r, int i) {
+
+    private Boolean toBool(Object[] r, int i) {
         Object v = get(r, i);
         if (v == null) return false;
         if (v instanceof Boolean) return (Boolean) v;
         if (v instanceof Number) return ((Number) v).intValue() != 0;
         String s = v.toString().toLowerCase();
         return s.equals("true") || s.equals("1") || s.equals("yes");
-     }
+    }
 
     private BigDecimal toBig(Object[] r, int i) {
         return toBig(get(r, i));
@@ -191,16 +193,19 @@ public class InventoryLedgerService {
     // =====================================================
     private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
+
         for (InventoryByAccountResponse r : list) {
+            String key = buildGroupKey(r);
+
+            AccountSum sum = map.computeIfAbsent(key, k -> new AccountSum());
             if (r.getCredit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getCredit();
-                map.computeIfAbsent(key, k -> new AccountSum()).addCreditAmount(r.getThanhTien()); // creditAmount
+                sum.addCreditAmount(r.getThanhTien());
             }
             if (r.getDebit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getDebit();
-                map.computeIfAbsent(key, k -> new AccountSum()).addDebitAmount(r.getThanhTien()); // debitAmount
+                sum.addDebitAmount(r.getThanhTien());
             }
         }
+
         return map;
     }
 
@@ -221,51 +226,129 @@ public class InventoryLedgerService {
     // =====================================================
     // MỞ RỘNG DÒNG: mỗi dòng raw ghép với mọi tài khoản trong nhóm
     // =====================================================
-    private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
-                                                        Map<String, Set<String>> groupAccounts,
-                                                        Map<String, AccountSum> accMap) {
-        List<InventoryByAccountResponse> expanded = new ArrayList<>();
+    private List<InventoryByAccountResponse> expandRows(
+            List<InventoryByAccountResponse> rawList,
+            Map<String, AccountSum> accMap
+    ) {
+        Map<String, InventoryByAccountResponse> groupMap = new LinkedHashMap<>();
+
         for (InventoryByAccountResponse r : rawList) {
-            String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
-            Set<String> accounts = groupAccounts.get(groupKey);
-            if (accounts != null && !accounts.isEmpty()) {
-                for (String acc : accounts) {
-                    String accKey = groupKey + "|" + acc;
-                    AccountSum sum = accMap.getOrDefault(accKey, new AccountSum());
-                    expanded.add(createAccountRow(r, acc, sum));
-                }
-            } else {
-                // Dòng không có tài khoản
-                InventoryByAccountResponse noAccountRow = new InventoryByAccountResponse();
-                BeanUtils.copyProperties(r, noAccountRow, "ghiNo", "ghiCo", "accountName");
-                noAccountRow.setDebitAmount(BigDecimal.ZERO.abs());
-                noAccountRow.setCreditAmount(BigDecimal.ZERO.abs());
-                noAccountRow.setAccountName(null);
-                expanded.add(noAccountRow);
+            groupMap.putIfAbsent(buildGroupKey(r), r);
+        }
+
+        List<InventoryByAccountResponse> result = new ArrayList<>();
+
+        for (Map.Entry<String, InventoryByAccountResponse> entry : groupMap.entrySet()) {
+            String groupKey = entry.getKey();
+            InventoryByAccountResponse r = entry.getValue();
+
+            boolean hasAccount = false;
+
+            // Debit
+            if (ObjectUtils.isNotEmpty(r.getDebit())) {
+                result.add(buildAccountRow(r, groupKey, r.getDebit(), accMap, true));
+                hasAccount = true;
+            }
+
+            // Credit
+            if (ObjectUtils.isNotEmpty(r.getCredit())) {
+                result.add(buildAccountRow(r, groupKey, r.getCredit(), accMap, false));
+                hasAccount = true;
+            }
+
+            // Không có account
+            if (!hasAccount) {
+                result.add(buildNoAccountRow(r));
             }
         }
-        return expanded;
+
+        return result;
     }
 
-    private InventoryByAccountResponse createAccountRow(InventoryByAccountResponse source, String account, AccountSum sum) {
+    private InventoryByAccountResponse buildAccountRow(
+            InventoryByAccountResponse source,
+            String groupKey,
+            String account,
+            Map<String, AccountSum> accMap,
+            boolean isDebit
+    ) {
+        InventoryByAccountResponse clone = new InventoryByAccountResponse();
+
+        BeanUtils.copyProperties(source, clone, "accountName", "debitAmount", "creditAmount");
+
+        // Lấy sum đúng account
+        String accKey = groupKey + "|" + account;
+        AccountSum sum = accMap.get(accKey);
+
+        BigDecimal debit = BigDecimal.ZERO;
+        BigDecimal credit = BigDecimal.ZERO;
+
+        if (sum != null) {
+            if (isDebit) {
+                debit = safe(sum.debitAmount);
+            } else {
+                credit = safe(sum.creditAmount);
+            }
+        }
+
+        clone.setDebitAmount(debit);
+        clone.setCreditAmount(credit);
+
+        // Set account name
+        AccountDto accDto = accountMap.get(account);
+        clone.setAccountName(accDto != null
+                ? accDto.getCode() + " " + accDto.getName()
+                : account);
+
+        return clone;
+    }
+
+    private InventoryByAccountResponse buildNoAccountRow(InventoryByAccountResponse source) {
+        InventoryByAccountResponse clone = new InventoryByAccountResponse();
+
+        BeanUtils.copyProperties(source, clone, "accountName", "debitAmount", "creditAmount");
+
+        clone.setDebitAmount(BigDecimal.ZERO);
+        clone.setCreditAmount(BigDecimal.ZERO);
+        clone.setAccountName(null);
+
+        return clone;
+    }
+
+    private BigDecimal safe(BigDecimal value) {
+        return value == null ? BigDecimal.ZERO : value.abs();
+    }
+
+    /*private InventoryByAccountResponse createAccountRow(InventoryByAccountResponse source,
+                                                        String account,
+                                                        AccountSum sum,
+                                                        boolean isDebit
+    ) {
         InventoryByAccountResponse clone = new InventoryByAccountResponse();
         // Copy tất cả trừ các trường sẽ tính tổng
         BeanUtils.copyProperties(source, clone, "ghiNo", "ghiCo", "quantity", "unitCost", "thanhTien", "accountName");
         clone.setQuantity(source.getQuantity());
         clone.setUnitCost(source.getUnitCost());
         clone.setThanhTien(source.getThanhTien());
-        clone.setDebitAmount(sum.debitAmount.abs());
-        clone.setCreditAmount(sum.creditAmount.abs());
+
+        if (isDebit) {
+            clone.setDebitAmount(sum.debitAmount.abs());
+            clone.setCreditAmount(BigDecimal.ZERO);
+        } else {
+            clone.setCreditAmount(sum.creditAmount.abs());
+            clone.setDebitAmount(BigDecimal.ZERO);
+        }
 
         // Lấy tên tài khoản
         AccountDto accDto = accountMap.get(account);
         if (accDto != null) {
             clone.setAccountName(accDto.getCode() + " " + accDto.getName());
         } else {
-            clone.setAccountName(account); // fallback
+            clone.setAccountName(account);
         }
+
         return clone;
-    }
+    }*/
 
     // =====================================================
     // GROUP BY THEO 11 CỘT (giống SQL)
@@ -290,6 +373,10 @@ public class InventoryLedgerService {
             });
         }
         return grouped;
+    }
+
+    private String buildGroupKey(InventoryByAccountResponse r) {
+        return r.getItemId() + "|" + r.getTransactionCode();
     }
 
     // =====================================================
