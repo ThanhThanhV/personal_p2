@@ -8,6 +8,7 @@ import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.utils.RowMapperUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.AccessLevel;
@@ -89,20 +90,23 @@ public class InventoryLedgerService {
 
     private InventoryByAccountResponse mapRow(Object[] r) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
-        d.setItemId(toLong(r, 0));
-        d.setTransactionCode(toStr(r, 1));
-        d.setDocumentNumber(toStr(r, 2));
-        d.setTransDate(toDateTime(r, 3));
-        d.setLotId(toLong(r, 4));
-        d.setSiteId(toLong(r, 5));
-        d.setWarehouseId(toLong(r, 6));
-        d.setQuantity(toBig(r, 7));
-        d.setUnitCost(toBig(r, 8));
-        d.setThanhTien(toBig(r, 9));
-        d.setTransactionType(toStr(r, 10));
-        d.setCredit(toStr(r, 11));
-        d.setDebit(toStr(r, 12));
-        d.setCanceled(toBool(r, 13));
+
+        d.setItemId(RowMapperUtils.getLong(r, 0));
+        d.setTransactionCode(RowMapperUtils.getString(r, 1));
+        d.setDocumentNumber(RowMapperUtils.getString(r, 2));
+        d.setTransDate(RowMapperUtils.getDateTime(r, 3));
+        d.setLotId(RowMapperUtils.getLong(r, 4));
+        d.setSiteId(RowMapperUtils.getLong(r, 5));
+        d.setWarehouseId(RowMapperUtils.getLong(r, 6));
+        d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
+        d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
+        d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
+        d.setTransactionType(RowMapperUtils.getString(r, 10));
+        d.setCredit(RowMapperUtils.getString(r, 11));
+        d.setDebit(RowMapperUtils.getString(r, 12));
+        d.setCanceled(RowMapperUtils.getBoolean(r, 13));
+        d.setRefCode(RowMapperUtils.getString(r, 14));
+
         return d;
     }
 
