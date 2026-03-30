@@ -60,7 +60,7 @@ public class InventoryLedgerService {
         Map<String, Set<String>> groupAccounts = buildGroupAccounts(rawList);
 
         // 5. Tạo các dòng mở rộng (mỗi dòng raw ghép với mọi tài khoản trong nhóm)
-        List<InventoryByAccountResponse> expandedRows = expandRows(rawList, groupAccounts, accMap);
+        List<InventoryByAccountResponse> expandedRows = expandRowsByGroup(rawList, groupAccounts, accMap);
 
         // 6. Gom nhóm theo 11 cột (giống GROUP BY cuối cùng)
         Map<GroupKey, InventoryByAccountResponse> grouped = groupByDisplayColumns(expandedRows);
@@ -120,6 +120,7 @@ public class InventoryLedgerService {
     private String toStr(Object[] r, int i) {
         return toStr(get(r, i));
     }
+
     private Boolean toBool(Object[] r, int i) {
         Object v = get(r, i);
         if (v == null) return false;
@@ -189,7 +190,7 @@ public class InventoryLedgerService {
     // =====================================================
     // XÂY DỰNG MAP TÀI KHOẢN THEO NHÓM (item_id, ma_gd, lot_id)
     // =====================================================
-    private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+    /*private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
         Map<String, AccountSum> map = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
@@ -202,12 +203,40 @@ public class InventoryLedgerService {
             }
         }
         return map;
+    }*/
+
+    private Map<String, AccountSum> buildAccountMapByGroup(List<InventoryByAccountResponse> list) {
+        Map<String, AccountSum> map = new HashMap<>();
+
+        for (InventoryByAccountResponse r : list) {
+            String groupKey = buildGroupKey(r);
+
+            BigDecimal amount = safe(r.getThanhTien());
+
+            // Credit
+            if (r.getCredit() != null) {
+                String key = groupKey + "|" + r.getCredit();
+
+                map.computeIfAbsent(key, k -> new AccountSum())
+                        .addCreditAmount(amount);
+            }
+
+            // Debit
+            if (r.getDebit() != null) {
+                String key = groupKey + "|" + r.getDebit();
+
+                map.computeIfAbsent(key, k -> new AccountSum())
+                        .addDebitAmount(amount);
+            }
+        }
+
+        return map;
     }
 
     // =====================================================
     // XÂY DỰNG DANH SÁCH CÁC TÀI KHOẢN TRONG MỖI NHÓM
     // =====================================================
-    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+    /*private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
@@ -216,12 +245,34 @@ public class InventoryLedgerService {
             if (r.getDebit() != null) accounts.add(r.getDebit());
         }
         return groupAccounts;
+    }*/
+
+    private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
+        Map<String, Set<String>> groupAccounts = new HashMap<>();
+
+        for (InventoryByAccountResponse r : list) {
+            String groupKey = buildGroupKey(r);
+
+            Set<String> accounts = groupAccounts.computeIfAbsent(
+                    groupKey, k -> new LinkedHashSet<>()
+            );
+
+            if (r.getDebit() != null) {
+                accounts.add(r.getDebit());
+            }
+
+            if (r.getCredit() != null) {
+                accounts.add(r.getCredit());
+            }
+        }
+
+        return groupAccounts;
     }
 
     // =====================================================
     // MỞ RỘNG DÒNG: mỗi dòng raw ghép với mọi tài khoản trong nhóm
     // =====================================================
-    private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
+    /*private List<InventoryByAccountResponse> expandRows(List<InventoryByAccountResponse> rawList,
                                                         Map<String, Set<String>> groupAccounts,
                                                         Map<String, AccountSum> accMap) {
         List<InventoryByAccountResponse> expanded = new ArrayList<>();
@@ -245,6 +296,43 @@ public class InventoryLedgerService {
             }
         }
         return expanded;
+    }*/
+
+    private List<InventoryByAccountResponse> expandRowsByGroup(
+            List<InventoryByAccountResponse> rawList,
+            Map<String, Set<String>> groupAccounts,
+            Map<String, AccountSum> accMap
+    ) {
+        // 1. Lấy 1 dòng đại diện cho mỗi group
+        Map<String, InventoryByAccountResponse> groupBase = new HashMap<>();
+
+        for (InventoryByAccountResponse r : rawList) {
+            String groupKey = buildGroupKey(r);
+            groupBase.putIfAbsent(groupKey, r);
+        }
+
+        // 2. Expand theo group × account
+        List<InventoryByAccountResponse> result = new ArrayList<>();
+
+        for (Map.Entry<String, Set<String>> entry : groupAccounts.entrySet()) {
+            String groupKey = entry.getKey();
+            InventoryByAccountResponse base = groupBase.get(groupKey);
+
+            if (base == null) continue;
+
+            if (base.getTransactionCode().equalsIgnoreCase("GI-OTHER_20260329_00346")) {
+                System.out.println("Debug groupKey: " + groupKey);
+            }
+
+            for (String acc : entry.getValue()) {
+                String accKey = groupKey + "|" + acc;
+                AccountSum sum = accMap.getOrDefault(accKey, new AccountSum());
+
+                result.add(createAccountRow(base, acc, sum));
+            }
+        }
+
+        return result;
     }
 
     private InventoryByAccountResponse createAccountRow(InventoryByAccountResponse source, String account, AccountSum sum) {
@@ -290,6 +378,20 @@ public class InventoryLedgerService {
             });
         }
         return grouped;
+    }
+
+    private String buildGroupKey(InventoryByAccountResponse r) {
+        return safeKey(r.getItemId())
+                + "|" + safeKey(r.getTransactionCode())
+                + "|" + safeKey(r.getLotId());
+    }
+
+    private String safeKey(Object val) {
+        return val == null ? "NULL" : val.toString();
+    }
+
+    private BigDecimal safe(BigDecimal val) {
+        return val == null ? BigDecimal.ZERO : val;
     }
 
     // =====================================================
