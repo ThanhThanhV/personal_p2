@@ -39,7 +39,10 @@ public class InventoryByAccountResponse {
 
     String accountName; // tên tài khoản
     BigDecimal debitAmount = BigDecimal.ZERO; // số tiền ghi nợ
+    String debitName;
+
     BigDecimal creditAmount = BigDecimal.ZERO; // số tiền ghi có
+    String creditName;
 
     Boolean canceled; // đã bị hủy hay chưa
 
