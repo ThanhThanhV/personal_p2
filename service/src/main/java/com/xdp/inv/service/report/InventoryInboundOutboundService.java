@@ -84,7 +84,8 @@ public class InventoryInboundOutboundService {
                 toBigs(r[9]),
                 toStr(r[10]),
                 toBool(r[11]),
-                toStr(r[12])
+                toStr(r[12]),
+                toStr(r[13])
         );
     }
 

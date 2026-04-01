@@ -29,6 +29,7 @@ public class InventoryInboundOutboundRequest {
     String unitName;
     Boolean canceled; // da bi huy hay chua
     String refCode; // ma tham chieu (neu co)
+    String refType; // loai tham chieu (neu co)
 
     public InventoryInboundOutboundRequest(
             Long itemId,
@@ -43,7 +44,8 @@ public class InventoryInboundOutboundRequest {
             BigDecimal amount,
             String transactionType,
             Boolean canceled,
-            String refCode
+            String refCode,
+            String refType
     ){
         this.itemId = itemId;
         this.codeTransaction = codeTransaction;
@@ -58,6 +60,7 @@ public class InventoryInboundOutboundRequest {
         this.transactionType = transactionType;
         this.canceled = canceled;
         this.refCode = refCode;
+        this.refType = refType;
     }
 
 }

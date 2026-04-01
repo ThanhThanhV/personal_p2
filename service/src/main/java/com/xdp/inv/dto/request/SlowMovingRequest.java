@@ -27,4 +27,5 @@ public class SlowMovingRequest {
     private String transactionType;
     private Boolean canceled;
     private String refCode;
+    private String refType;
 }

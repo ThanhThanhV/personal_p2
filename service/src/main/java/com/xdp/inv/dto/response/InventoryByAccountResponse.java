@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 public class InventoryByAccountResponse {
 
     String refCode;
+    String refType;
 
     Long itemId; // hàng hóa
     String itemCode; // mã hàng hóa

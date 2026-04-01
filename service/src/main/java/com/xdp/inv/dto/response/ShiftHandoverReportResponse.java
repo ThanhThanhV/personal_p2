@@ -26,4 +26,6 @@ public class ShiftHandoverReportResponse {
     private BigDecimal totalUnitCost;
     private BigDecimal totalAmount;
     private Boolean canceled;
+    private String refCode;
+    private String refType;
 }

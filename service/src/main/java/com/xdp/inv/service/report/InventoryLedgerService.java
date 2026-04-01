@@ -110,6 +110,7 @@ public class InventoryLedgerService {
         d.setDebit(RowMapperUtils.getString(r, 12));
         d.setCanceled(RowMapperUtils.getBoolean(r, 13));
         d.setRefCode(RowMapperUtils.getString(r, 14));
+        d.setRefType(RowMapperUtils.getString(r, 15));
 
         return d;
     }

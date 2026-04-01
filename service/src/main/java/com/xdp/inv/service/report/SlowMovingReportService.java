@@ -303,6 +303,7 @@ public class SlowMovingReportService {
         }
         row.setCanceled(txn.getCanceled());
         row.setRefCode(txn.getRefCode());
+        row.setRefType(txn.getRefType());
         return row;
     }
 
@@ -329,6 +330,8 @@ public class SlowMovingReportService {
         response.setStorageDays(row.getStorageDays());
         response.setAvailable(row.getAvailable());
         response.setCanceled(row.getCanceled());
+        response.setRefCode(row.getRefCode());
+        response.setRefType(row.getRefType());
         return response;
     }
 
