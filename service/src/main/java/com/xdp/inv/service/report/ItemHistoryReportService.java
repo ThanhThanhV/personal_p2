@@ -7,7 +7,6 @@ import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
-import com.xdp.md.sdk.shared.UnitSharedService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,12 +20,11 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class ItemHistoryReportService {
+
     private final InvHeaderRepo invHeaderRepo;
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
-    private final UnitSharedService unitSharedService;
-    private final CategoryRepo categoryRepo;
     private final LotMasterRepo lotMasterRepo;
 
     public List<ItemHistoryReportServiceResponse> getInventoryReport(Long companyId) {
@@ -84,7 +82,8 @@ public class ItemHistoryReportService {
                         trans.getTransactionCode(),
                         trans.getDocumentNumber(),
                         trans.getTransDate(),
-                        trans.getCanceled()
+                        trans.getCanceled(),
+                        trans.getRefCode()
                 );
 
                 Accumulator acc = groupMap.computeIfAbsent(key, k -> new Accumulator());
@@ -113,6 +112,7 @@ public class ItemHistoryReportService {
                 dto.setUnitCost(acc.getUnitCostSum());
                 dto.setAmount(acc.getAmountSum());
                 dto.setCanceled(key.canceled);
+                dto.setRefCode(key.refCode);
 
                 result.add(dto);
             }
@@ -141,7 +141,8 @@ public class ItemHistoryReportService {
                 trans.getUnitCost() + "|" +
                 trans.getAmount() + "|" +
                 trans.getTransactionType() + "|" +
-                trans.getCanceled();
+                trans.getCanceled() + "|" +
+                trans.getRefCode();
     }
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
@@ -165,6 +166,7 @@ public class ItemHistoryReportService {
                 dto.setAmount(toBigDecimal(row[9]));
                 dto.setTransactionType(toString(row[10]));
                 dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
+                dto.setRefCode(toString(row[12]));
                 list.add(dto);
             } catch (Exception e) {
                 errorCount++;
@@ -258,9 +260,17 @@ public class ItemHistoryReportService {
             if (a != null) amountSum = amountSum.add(a);
         }
 
-        public BigDecimal getQuantitySum() { return quantitySum; }
-        public BigDecimal getUnitCostSum() { return unitCostSum; }
-        public BigDecimal getAmountSum() { return amountSum; }
+        public BigDecimal getQuantitySum() {
+            return quantitySum;
+        }
+
+        public BigDecimal getUnitCostSum() {
+            return unitCostSum;
+        }
+
+        public BigDecimal getAmountSum() {
+            return amountSum;
+        }
     }
 
     // GroupKey với LocalDateTime để giữ nguyên giờ, đã bổ sung documentNumber và canceled vào equals/hashCode
@@ -274,10 +284,11 @@ public class ItemHistoryReportService {
         private final String documentNumber;
         private final LocalDateTime transDateTime;
         private final Boolean canceled;
+        private final String refCode;
 
         GroupKey(String itemName, String siteName, String warehouseName,
                  String transactionType, String lotCode, String transactionCode,
-                 String documentNumber, LocalDateTime transDateTime, Boolean canceled) {
+                 String documentNumber, LocalDateTime transDateTime, Boolean canceled, String refCode) {
             this.itemName = itemName;
             this.siteName = siteName;
             this.warehouseName = warehouseName;
@@ -287,6 +298,7 @@ public class ItemHistoryReportService {
             this.documentNumber = documentNumber;
             this.transDateTime = transDateTime;
             this.canceled = canceled;
+            this.refCode = refCode;
         }
 
         @Override
@@ -302,13 +314,14 @@ public class ItemHistoryReportService {
                     Objects.equals(transactionCode, groupKey.transactionCode) &&
                     Objects.equals(documentNumber, groupKey.documentNumber) &&
                     Objects.equals(transDateTime, groupKey.transDateTime) &&
-                    Objects.equals(canceled, groupKey.canceled);
+                    Objects.equals(canceled, groupKey.canceled) &&
+                    Objects.equals(refCode, groupKey.refCode);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(itemName, siteName, warehouseName, transactionType,
-                    lotCode, transactionCode, documentNumber, transDateTime, canceled);
+                    lotCode, transactionCode, documentNumber, transDateTime, canceled, refCode);
         }
     }
 

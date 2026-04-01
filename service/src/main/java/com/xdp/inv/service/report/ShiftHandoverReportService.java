@@ -281,6 +281,7 @@ public class ShiftHandoverReportService {
         row.setUnitCost(txn.getUnitCost());
         row.setAmount(txn.getAmount());
         row.setCanceled(txn.getCanceled());
+        row.setRefCode(txn.getRefCode());
         return row;
     }
 
@@ -347,6 +348,7 @@ public class ShiftHandoverReportService {
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
     }
+
     private Boolean toBoolean(Object obj) {
         if (obj == null) return false;
         if (obj instanceof Boolean) {

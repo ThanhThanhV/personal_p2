@@ -688,7 +688,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE
                         WHEN ih."transaction" = 'GR' THEN 'Nhập hàng'
                     END AS loai_gd,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
@@ -1239,7 +1240,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng' ELSE 'Điều chỉnh giảm' END,
                     NULL,
                     NULL,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.inv_transaction it
                     ON ih.id = it.inv_header_id
@@ -1270,7 +1272,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ' ELSE 'Điều chuyển đến' END,
                     NULL,
                     NULL,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 LEFT JOIN scm_inv_service.lot_transaction lt
                     ON lt.inv_header_id = ih.id
@@ -1297,7 +1300,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm' ELSE 'Lô tách mới' END,
                     NULL,
                     NULL,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.lot_master lm
                     ON ih.id = lm.inv_header_id
@@ -1329,7 +1333,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng' ELSE 'Điều chỉnh giảm' END,
                     NULL,
                     NULL,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 INNER JOIN scm_inv_service.inv_audit ia
                     ON ih.ref_code = ia.code
@@ -1358,7 +1363,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     CASE WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm' ELSE 'Gộp lô tăng' END,
                     NULL,
                     NULL,
-                    ih.canceled
+                    ih.canceled,
+                    ih.ref_code
                 FROM scm_inv_service.inv_header ih
                 JOIN scm_inv_service.lot_master lm
                     ON ih.id = lm.inv_header_id
@@ -1377,30 +1383,31 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 2. Xuất kho – mặt hàng tính giá trung bình (AVERAGE) – thêm dấu âm
     @Query(value = """
             SELECT
-            it.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            ih.trans_date AS transDate,
-            lt.lot_id AS lotId,
-            lt.site_id AS siteId,
-            lt.warehouse_id AS warehouseId,
-            CASE
-                WHEN lth."action" = 'GI' THEN
-                    CASE
-                    WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                    WHEN lth.command = 'INCREASE' THEN lt.quantity
-                    END
-                END AS quantity,
+                it.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lt.lot_id AS lotId,
+                lt.site_id AS siteId,
+                lt.warehouse_id AS warehouseId,
+                CASE
+                    WHEN lth."action" = 'GI' THEN
+                        CASE
+                            WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                            WHEN lth.command = 'INCREASE' THEN lt.quantity
+                        END
+                    END AS quantity,
                 lh.average_cost,
                 CASE
-                WHEN lth."action" = 'GI' THEN
-                    CASE
-                      WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                      WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
-                    END
-                END AS thanh_tien,
-            'Xuất hàng' AS loaiGd,
-                    ih.canceled
+                    WHEN lth."action" = 'GI' THEN
+                        CASE
+                            WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
+                            WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        END
+                    END AS thanh_tien,
+                'Xuất hàng' AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1431,32 +1438,31 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 3. Xuất kho – mặt hàng không tính giá trung bình (FIFO, LIFO,...) – thêm dấu âm
     @Query(value = """
             SELECT
-            it.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            ih.trans_date AS transDate,
-            lt.lot_id AS lotId,
-            lt.site_id AS siteId,
-            lt.warehouse_id AS warehouseId,
-            CASE
-               WHEN ih."transaction" = 'GI' THEN
-                    CASE
+                it.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lt.lot_id AS lotId,
+                lt.site_id AS siteId,
+                lt.warehouse_id AS warehouseId,
+                CASE
+                    WHEN ih."transaction" = 'GI' THEN
+                        CASE
                             WHEN lth.command = 'DECREASE' THEN -lt.quantity
                             WHEN lth.command = 'INCREASE' THEN lt.quantity
-                    END
-            END AS quantity,
-            
-            lh.unit_cost,
-            
-            CASE
+                        END
+                    END AS quantity,
+                lh.unit_cost,
+                CASE
                     WHEN ih."transaction" = 'GI' THEN
-                    CASE
+                        CASE
                             WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
                             WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
-                    END
-            END AS thanh_tien,
-            'Xuất hàng' AS loaiGd,
-                    ih.canceled
+                        END
+                    END AS thanh_tien,
+                'Xuất hàng' AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1488,27 +1494,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 4. Điều chỉnh – thêm dấu âm cho trường hợp ADJ-OUT
     @Query(value = """
             SELECT
-            it.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            ih.trans_date AS transDate,
-            lt.lot_id AS lotId,
-            lt.site_id AS siteId,
-            lt.warehouse_id AS warehouseId,
-            CASE
-            WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
-            WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
-            END AS quantity,
-            it.unit_cost AS unitCost,
-            CASE
-            WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
-            WHEN ih.transaction = 'ADJ-OUT' THEN -it.total_amount
-            END AS thanhTien,
-            CASE
-            WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-            WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loaiGd,
-                    ih.canceled
+                it.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lt.lot_id AS lotId,
+                lt.site_id AS siteId,
+                lt.warehouse_id AS warehouseId,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
+                    WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
+                END AS quantity,
+                it.unit_cost AS unitCost,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN it.total_amount
+                    WHEN ih.transaction = 'ADJ-OUT' THEN -it.total_amount
+                END AS thanhTien,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             JOIN scm_inv_service.inv_transaction it
             ON ih.id = it.inv_header_id AND it.company_id = :companyId
@@ -1523,21 +1530,22 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 5. Điều chỉnh kiểm kê – KHÔNG dấu âm (giống CTE dieu_chinh_kk)
     @Query(value = """
             SELECT
-            lt.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            ih.trans_date AS transDate,
-            lt.lot_id AS lotId,
-            lt.site_id AS siteId,
-            lt.warehouse_id AS warehouseId,
-            lt.quantity AS quantity,
-            lt.unit_cost AS unitCost,
-            (lt.quantity * lt.unit_cost) AS thanhTien,
-            CASE
-            WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
-            WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
-            END AS loaiGd,
-                    ih.canceled
+                lt.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lt.lot_id AS lotId,
+                lt.site_id AS siteId,
+                lt.warehouse_id AS warehouseId,
+                lt.quantity AS quantity,
+                lt.unit_cost AS unitCost,
+                (lt.quantity * lt.unit_cost) AS thanhTien,
+                CASE
+                    WHEN ih.transaction = 'ADJ-IN' THEN 'Điều chỉnh tăng'
+                    WHEN ih.transaction = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
+                END AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt
@@ -1551,27 +1559,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 6. Điều chuyển – thêm dấu âm cho kho nguồn (source)
     @Query(value = """
             SELECT
-            lt.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            ih.trans_date AS transDate,
-            lt.lot_id AS lotId,
-            lt.site_id AS siteId,
-            lt.warehouse_id AS warehouseId,
-            CASE
-            WHEN lt.ref_type = 'source' THEN -lt.quantity
-            WHEN lt.ref_type = 'target' THEN lt.quantity
-            END AS quantity,
-            lt.unit_cost AS unitCost,
-            CASE
-            WHEN lt.ref_type = 'source' THEN -(lt.quantity * lt.unit_cost)
-            WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
-            END AS thanhTien,
-            CASE
-            WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
-            WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
-            END AS loaiGd,
-                    ih.canceled
+                lt.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                ih.trans_date AS transDate,
+                lt.lot_id AS lotId,
+                lt.site_id AS siteId,
+                lt.warehouse_id AS warehouseId,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN -lt.quantity
+                    WHEN lt.ref_type = 'target' THEN lt.quantity
+                END AS quantity,
+                lt.unit_cost AS unitCost,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN -(lt.quantity * lt.unit_cost)
+                    WHEN lt.ref_type = 'target' THEN (lt.quantity * lt.unit_cost)
+                END AS thanhTien,
+                CASE
+                    WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
+                    WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
+                END AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             LEFT JOIN scm_inv_service.lot_transaction lt
             ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
@@ -1584,27 +1593,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 7. Tách lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-            lh.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            lh.trans_date AS transDate,
-            lh.lot_master_id AS lotId,
-            lh.site_id AS siteId,
-            lh.warehouse_id AS warehouseId,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN -lh.quantity
-            WHEN lh.command = 'INCREASE' THEN lh.quantity
-            END AS quantity,
-            lh.unit_cost AS unitCost,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN -lh.total_amount
-            WHEN lh.command = 'INCREASE' THEN lh.total_amount
-            END AS thanhTien,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
-            WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
-            END AS loaiGd,
-                    ih.canceled
+                lh.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                lh.trans_date AS transDate,
+                lh.lot_master_id AS lotId,
+                lh.site_id AS siteId,
+                lh.warehouse_id AS warehouseId,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN -lh.quantity
+                    WHEN lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                lh.unit_cost AS unitCost,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+                    WHEN lh.command = 'INCREASE' THEN lh.total_amount
+                END AS thanhTien,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
+                    WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
+                END AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lm
             ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
@@ -1620,27 +1630,28 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     // 8. Gộp lô – thêm dấu âm cho lô giảm (DECREASE)
     @Query(value = """
             SELECT
-            lh.item_id AS itemId,
-            ih.code AS maGd,
-            ih.document_no AS soCt,
-            lh.trans_date AS transDate,
-            lh.lot_master_id AS lotId,
-            lh.site_id AS siteId,
-            lh.warehouse_id AS warehouseId,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN -lh.quantity
-            WHEN lh.command = 'INCREASE' THEN lh.quantity
-            END AS quantity,
-            lh.unit_cost AS unitCost,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN -lh.total_amount
-            WHEN lh.command = 'INCREASE' THEN lh.total_amount
-            END AS thanhTien,
-            CASE
-            WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
-            WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
-            END AS loaiGd,
-                    ih.canceled
+                lh.item_id AS itemId,
+                ih.code AS maGd,
+                ih.document_no AS soCt,
+                lh.trans_date AS transDate,
+                lh.lot_master_id AS lotId,
+                lh.site_id AS siteId,
+                lh.warehouse_id AS warehouseId,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN -lh.quantity
+                    WHEN lh.command = 'INCREASE' THEN lh.quantity
+                END AS quantity,
+                lh.unit_cost AS unitCost,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+                    WHEN lh.command = 'INCREASE' THEN lh.total_amount
+                END AS thanhTien,
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
+                    WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
+                END AS loaiGd,
+                ih.canceled,
+                ih.ref_code
             FROM scm_inv_service.inv_header ih
             INNER JOIN scm_inv_service.lot_master lm
             ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
@@ -1979,22 +1990,23 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             it.description,
             ih.create_by,
             CASE
-              WHEN lh."action" = 'GR' THEN
-            CASE
-                WHEN lh.command = 'DECREASE' THEN -lh.quantity
-                ELSE lh.quantity
-            END
+                WHEN lh."action" = 'GR' THEN
+                    CASE
+                        WHEN lh.command = 'DECREASE' THEN -lh.quantity
+                        ELSE lh.quantity
+                    END
             END AS quantity,
             lh.unit_cost,
             CASE
-            WHEN lh."action" = 'GR' THEN
-            CASE
-                WHEN lh.command = 'DECREASE' THEN -lh.total_amount
-                ELSE lh.total_amount
-            END
+                WHEN lh."action" = 'GR' THEN
+                CASE
+                    WHEN lh.command = 'DECREASE' THEN -lh.total_amount
+                    ELSE lh.total_amount
+                END
             END AS thanh_tien,
             'Nhập hàng' AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         JOIN scm_inv_service.lot_master lm ON it.lot_id = lm.id AND lm.company_id = :companyId
@@ -2021,20 +2033,21 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             CASE
                 WHEN lth."action" = 'GI' THEN
                     CASE
-                    WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                    WHEN lth.command = 'INCREASE' THEN lt.quantity
+                        WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                        WHEN lth.command = 'INCREASE' THEN lt.quantity
                     END
-                END AS quantity,
-                lh.average_cost,
-                CASE
+            END AS quantity,
+            lh.average_cost,
+            CASE
                 WHEN lth."action" = 'GI' THEN
                     CASE
-                      WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                      WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
+                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
                     END
-                END AS thanh_tien,
+            END AS thanh_tien,
             'Xuất hàng' AS loai_gd,
-             ih.canceled       
+             ih.canceled,
+             ih.ref_code     
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
@@ -2077,25 +2090,24 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             lt.location_id,
             it.description,
             ih.create_by,
-           CASE
-               WHEN ih."transaction" = 'GI' THEN
+            CASE
+                WHEN ih."transaction" = 'GI' THEN
                     CASE
-                            WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                            WHEN lth.command = 'INCREASE' THEN lt.quantity
+                        WHEN lth.command = 'DECREASE' THEN -lt.quantity
+                        WHEN lth.command = 'INCREASE' THEN lt.quantity
                     END
             END AS quantity,
-            
             lh.unit_cost,
-            
             CASE
-                    WHEN ih."transaction" = 'GI' THEN
-                    CASE
-                            WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
-                            WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
-                    END
+                WHEN ih."transaction" = 'GI' THEN
+                CASE
+                    WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+                    WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
+                END
             END AS thanh_tien,
             'Xuất hàng' AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
@@ -2141,7 +2153,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
                 WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
             END AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
         LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
@@ -2171,7 +2184,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHEN ih."transaction" = 'ADJ-IN' THEN 'Điều chỉnh tăng'
                 WHEN ih."transaction" = 'ADJ-OUT' THEN 'Điều chỉnh giảm'
             END AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         INNER JOIN scm_inv_service.inv_audit ia ON ih.ref_code = ia.code
         INNER JOIN scm_inv_service.lot_transaction lt ON ih.id = lt.inv_header_id AND lt.company_id = :companyId
@@ -2201,7 +2215,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHEN lt.ref_type = 'source' THEN 'Điều chuyển từ'
                 WHEN lt.ref_type = 'target' THEN 'Điều chuyển đến'
             END AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         LEFT JOIN scm_inv_service.lot_transaction lt ON lt.inv_header_id = ih.id AND lt.company_id = :companyId
         WHERE ih.company_id = :companyId
@@ -2230,7 +2245,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHEN lh.command = 'DECREASE' THEN 'Tách lô giảm'
                 WHEN lh.command = 'INCREASE' THEN 'Lô tách mới'
             END AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
         INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'SPLIT' AND lh.company_id = :companyId
@@ -2260,7 +2276,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 WHEN lh.command = 'DECREASE' THEN 'Gộp lô giảm'
                 WHEN lh.command = 'INCREASE' THEN 'Gộp lô tăng'
             END AS loai_gd,
-            ih.canceled
+            ih.canceled,
+            ih.ref_code
         FROM scm_inv_service.inv_header ih
         INNER JOIN scm_inv_service.lot_master lm ON ih.id = lm.inv_header_id AND lm.company_id = :companyId
         INNER JOIN scm_inv_service.lot_history lh ON lm.id = lh.lot_master_id AND lm.item_id = lh.item_id AND lh.action = 'MERGE' AND lh.company_id = :companyId

@@ -88,13 +88,14 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
 
     @Query(value = """
             SELECT
-                site_name AS "Tên nhà máy",
-                warehouse_name AS "Tên kho",
-                item_code AS "Mã HHVT",
-                item_name AS "Tên HHVT",
-                average_cost AS "Giá trung bình",
-                create_date AS "Ngày tạo",
-                code AS "Mã giao dịch"
+                site_name       AS "Tên nhà máy",
+                warehouse_name  AS "Tên kho",
+                item_code       AS "Mã HHVT",
+                item_name       AS "Tên HHVT",
+                average_cost    AS "Giá trung bình",
+                create_date     AS "Ngày tạo",
+                code            AS "Mã giao dịch",
+                ref_code        AS "Mã tham chiếu"
             FROM (
                 SELECT
                     s."name" AS site_name,
@@ -103,7 +104,8 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                     i."name" AS item_name,
                     ish.average_cost,
                     ish.create_date,
-                    ih.code
+                    ih.code,
+                    ih.ref_code
                 FROM scm_inv_service.item_site_history ish
                 INNER JOIN scm_inv_service.item_warehouse iw
                     ON iw.item_id = ish.item_id AND iw.company_id = :companyId

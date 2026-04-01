@@ -29,6 +29,7 @@ public class AverageCostByFactoryService {
                 .averageCost(row[4] != null ? ((Number) row[4]).doubleValue() : null)
                 .createdDate(row[5] != null ? (java.util.Date) row[5] : null)
                 .transactionCode((String) row[6])
+                .refCode((String) row[7])
                 .build();
     }
 
