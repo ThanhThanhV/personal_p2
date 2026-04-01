@@ -5,9 +5,11 @@ import com.xdp.inv.dto.request.AttributeRequest;
 import com.xdp.inv.dto.response.ItemAttributeResponse;
 import com.xdp.inv.model.Attribute;
 import com.xdp.inv.model.ItemAttribute;
+import com.xdp.inv.repository.AttributeRepo;
 import com.xdp.inv.repository.ItemAttributeRepo;
 import com.xdp.inv.utils.AttributeValueValidator;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.utils.SnowflakeId;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -29,9 +31,23 @@ import java.util.stream.Stream;
 public class ItemAttributeService {
 
     final ItemAttributeRepo itemAttributeRepo;
-    // final AttributeRepo attributeRepo;
+    final AttributeRepo attributeRepo;
 
     final ItemService itemService;
+
+    @Transactional
+    public void processCreate(RequestContext context, Long itemId, Long categoryId) {
+        try (Stream<ItemAttribute> itemAttributeStream = itemAttributeRepo.findByCompanyIdAndItemId(context.getCompanyId(), itemId)) {
+            if (ObjectUtils.isEmpty(itemAttributeStream.toList())) {
+                try (Stream<Attribute> attributeStream = attributeRepo.findByCompanyIdAndCategoryId(context.getCompanyId(), categoryId)) {
+                    List<ItemAttribute> listSave = attributeStream.map(a -> ItemAttribute.create(context, itemId, a)).toList();
+                    if (ObjectUtils.isNotEmpty(listSave)) {
+                        itemAttributeRepo.saveAll(listSave);
+                    }
+                }
+            }
+        }
+    }
 
     @Transactional(readOnly = true)
     public List<ItemAttributeResponse> getValues(RequestContext context) {
@@ -46,12 +62,15 @@ public class ItemAttributeService {
                      itemAttributeRepo.findByCompanyIdAndItemId(
                              context.getCompanyId(), itemId)) {
 
+            if (ObjectUtils.isEmpty(items)) {
+                return attributeRepo.findByCompanyIdAndCategoryId(
+                                context.getCompanyId(), categoryId)
+                        .map(this::toDTO)
+                        .toList();
+            }
+
             return items.map(this::toDTO).toList();
         }
-        /*return attributeRepo.findByCompanyIdAndCategoryId(
-                        context.getCompanyId(), categoryId)
-                .map(this::toDTO)
-                .toList();*/
     }
 
     @Transactional
@@ -86,12 +105,14 @@ public class ItemAttributeService {
 
     private AttributeDTO toDTO(Attribute d) {
         AttributeDTO dto = new AttributeDTO();
+        dto.setId(SnowflakeId.getInstance().nextId());
         dto.setAttributeId(d.getId());
         dto.setCode(d.getCode());
         dto.setName(d.getName());
         dto.setDataType(d.getDataType());
         dto.setValues(d.getValues());
         dto.setStatus(d.getStatus());
+        dto.setSuggest(true);
         return dto;
     }
 

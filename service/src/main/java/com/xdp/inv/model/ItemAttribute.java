@@ -60,6 +60,27 @@ public class ItemAttribute extends PersistableEntity<Long> {
     public static ItemAttribute create(
             RequestContext context,
             Long itemId,
+            Attribute entity
+    ) {
+        return ItemAttribute.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .itemId(itemId)
+                .code(entity.getCode())
+                .name(entity.getName())
+                .dataType(entity.getDataType())
+                .values(copy(entity.getValues()))
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .updateBy(context.getRequester())
+                .modifiedDate(context.getRequestTime())
+                .status(ApplicationConstants.STATUS_ACTIVE)
+                .build();
+    }
+
+    public static ItemAttribute create(
+            RequestContext context,
+            Long itemId,
             AttributeDTO dto
     ) {
 
