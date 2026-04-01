@@ -162,7 +162,12 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     @Override
     @Transactional
     public void create(RequestContext context, List<InvHeaderDTO> headerDTOs) {
-        Set<Long> headerIds = headerDTOs.stream().map(InvHeaderDTO::getId).collect(Collectors.toSet());
+        Set<Long> headerIds = new HashSet<>();
+        headerDTOs.forEach(headerDTO -> {
+            // Dau nay chua co API xu lieu nhieu, tam thoi for call service
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+            headerIds.add(headerDTO.getId());
+        });
         List<InvTransactionDTO> transactions = getInvTransactionService().getListDTOByHeaderIds(context, headerIds);
 
         if (ObjectUtils.isEmpty(transactions)) {
