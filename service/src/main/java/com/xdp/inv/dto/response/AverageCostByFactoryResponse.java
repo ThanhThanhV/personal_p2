@@ -12,6 +12,7 @@ import java.util.Date;
 @AllArgsConstructor
 @Builder
 public class AverageCostByFactoryResponse {
+
     private String siteName; // tên nhà máy
     private String warehouseName; // tên kho
     private String itemCode; // mã hàng hóa vật tư
@@ -19,6 +20,7 @@ public class AverageCostByFactoryResponse {
     private Double averageCost; // giá trung bình
     private Date createdDate; // ngày tạo
     private String transactionCode; // mã giao dịch
+    private String refCode; // mã tham chiếu (nếu có)
 
     private AverageCostByFactoryResponse mapToDto(Object[] row) {
         AverageCostByFactoryResponse dto = new AverageCostByFactoryResponse();
@@ -29,6 +31,7 @@ public class AverageCostByFactoryResponse {
         dto.setAverageCost(row[4] != null ? ((Number) row[4]).doubleValue() : null);
         dto.setCreatedDate(row[5] != null ? (java.util.Date) row[5] : null);
         dto.setTransactionCode((String) row[6]);
+        dto.setRefCode((String) row[7]);
         return dto;
     }
 }

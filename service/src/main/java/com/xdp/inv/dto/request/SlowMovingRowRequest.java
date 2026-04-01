@@ -32,4 +32,5 @@ public class SlowMovingRowRequest {
     private Long storageDays;
     private BigDecimal available;     // Số lượng tồn kho hiện tại của lô
     private Boolean canceled;
+    private String refCode;
 }

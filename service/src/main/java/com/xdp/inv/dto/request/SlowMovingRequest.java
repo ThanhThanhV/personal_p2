@@ -26,4 +26,5 @@ public class SlowMovingRequest {
     private BigDecimal amount;
     private String transactionType;
     private Boolean canceled;
+    private String refCode;
 }

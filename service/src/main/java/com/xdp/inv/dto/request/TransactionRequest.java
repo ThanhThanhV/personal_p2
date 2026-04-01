@@ -16,19 +16,32 @@ import java.util.Arrays;
 @Builder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionRequest {
+
     Long itemId;
+
     String transactionCode;
+
     String documentNumber;
+
     LocalDateTime transDate;
+
     Long lotId;
+
     Long siteId;
+
     Long warehouseId;
+
     BigDecimal quantity;
+
     BigDecimal unitCost;
+
     BigDecimal amount;
+
     String transactionType;
+
     Boolean canceled;
 
+    String refCode;
 
     public static TransactionRequest convertDTO(Object[] row) {
         TransactionRequest dto = new TransactionRequest();

@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @NoArgsConstructor
 public class InventoryInboundOutboundRequest {
+
     Long itemId;
     String codeTransaction; // ma giao dich
     String documentNumber; // so chung tu
@@ -27,6 +28,7 @@ public class InventoryInboundOutboundRequest {
     String warehouseName;
     String unitName;
     Boolean canceled; // da bi huy hay chua
+    String refCode; // ma tham chieu (neu co)
 
     public InventoryInboundOutboundRequest(
             Long itemId,
@@ -40,7 +42,8 @@ public class InventoryInboundOutboundRequest {
             BigDecimal unitCost,
             BigDecimal amount,
             String transactionType,
-            Boolean canceled
+            Boolean canceled,
+            String refCode
     ){
         this.itemId = itemId;
         this.codeTransaction = codeTransaction;
@@ -54,6 +57,7 @@ public class InventoryInboundOutboundRequest {
         this.amount = amount;
         this.transactionType = transactionType;
         this.canceled = canceled;
+        this.refCode = refCode;
     }
 
 }

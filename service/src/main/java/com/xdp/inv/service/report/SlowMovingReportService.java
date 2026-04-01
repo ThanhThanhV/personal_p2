@@ -105,15 +105,9 @@ public class SlowMovingReportService {
         }
 
         // 7. Chuyển đổi từng dòng chi tiết thành response
-        List<SlowMovingResponse> result = detailRows.stream()
-                .map(this::convertToResponse)
-                .collect(Collectors.toList());
-
-        // 8. Sắp xếp theo thời gian tồn kho giảm dần
-        result.sort(Comparator.comparing(SlowMovingResponse::getStorageDays,
-                Comparator.nullsLast(Comparator.reverseOrder())));
-
-        return result;
+        return detailRows.stream()
+                .map(this::convertToResponse).sorted(Comparator.comparing(SlowMovingResponse::getStorageDays,
+                        Comparator.nullsLast(Comparator.reverseOrder()))).collect(Collectors.toList());
     }
 
     // ========== CÁC HÀM HỖ TRỢ ==========
@@ -308,6 +302,7 @@ public class SlowMovingReportService {
             row.setStorageDays(null);
         }
         row.setCanceled(txn.getCanceled());
+        row.setRefCode(txn.getRefCode());
         return row;
     }
 
@@ -350,6 +345,7 @@ public class SlowMovingReportService {
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
     }
+
     private Boolean toBoolean(Object obj) {
         if (obj == null) return false;
         if (obj instanceof Boolean) {
