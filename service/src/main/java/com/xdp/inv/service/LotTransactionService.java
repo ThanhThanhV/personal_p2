@@ -403,8 +403,13 @@ public class LotTransactionService {
             targetDTO.setRefType(TransferType.TARGET.getValue());
             targetDTO.setSiteId(toSiteId);
             targetDTO.setWarehouseId(toWarehouseId);
-            targetDTO.setLocationId(locationId);
-            targetDTO.setLocationType(targetLocation.getType());
+            if (ObjectUtils.isEmpty(locationId)) {
+                targetDTO.setLocationId(toWarehouseId);
+                targetDTO.setLocationType(ApplicationConstants.WarehouseType.WAREHOUSE.getValue());
+            } else {
+                targetDTO.setLocationId(locationId);
+                targetDTO.setLocationType(targetLocation.getType());
+            }
             targetDTOs.add(targetDTO);
         });
 
