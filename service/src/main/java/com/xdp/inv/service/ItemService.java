@@ -111,7 +111,7 @@ public class ItemService {
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
         // Process ItemAttribute
-        itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId());
+        itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
         // Send event notification
         ItemDTO itemDTO = savedItem.toItemDto();
 
