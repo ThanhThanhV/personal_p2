@@ -1,7 +1,8 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.InventoryInboundOutboundRequest;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.report.request.InventoryInboundOutboundRequest;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
@@ -29,17 +30,18 @@ import java.util.stream.Collectors;
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryInboundOutboundService {
+
     private final InvHeaderRepo invHeaderRepo;
     private final ItemRepo itemRepo;
     private final WarehouseRepo warehouseRepo;
     private final SiteRepo siteRepo;
     private final LotMasterRepo lotMasterRepo;
     private final UnitSharedService unitSharedService;
-    public List<InventoryInboundOutboundRequest> getReport(Long companyId, InventoryReportFilter search){
 
+    public List<InventoryInboundOutboundRequest> getReport(Long companyId, InventoryReportFilter search) {
         List<InventoryInboundOutboundRequest> all = loadAllTransactions(companyId);
 
-        if(all.isEmpty())
+        if (all.isEmpty())
             return List.of();
 
         enrichMasterData(companyId, all);
@@ -50,8 +52,7 @@ public class InventoryInboundOutboundService {
     // =====================================================
     // LOAD DATA (UNION ALL)
     // =====================================================
-    private List<InventoryInboundOutboundRequest> loadAllTransactions(Long cid){
-
+    private List<InventoryInboundOutboundRequest> loadAllTransactions(Long cid) {
         List<InventoryInboundOutboundRequest> list = new ArrayList<>();
 
         list.addAll(map(invHeaderRepo.loadInbound(cid)));
@@ -66,50 +67,35 @@ public class InventoryInboundOutboundService {
         return list;
     }
 
-    private List<InventoryInboundOutboundRequest> map(List<Object[]> rows){
+    private List<InventoryInboundOutboundRequest> map(List<InvHeaderResponse> rows) {
         return rows.stream().map(this::mapRow).toList();
     }
 
-    private InventoryInboundOutboundRequest mapRow(Object[] r){
-        return new InventoryInboundOutboundRequest(
-                toLong(r[0]),
-                toStr(r[1]),
-                toStr(r[2]),
-                toDateTime(r[3]),
-                toLong(r[4]),
-                toLong(r[5]),
-                toLong(r[6]),
-                toBigs(r[7]),
-                toBigs(r[8]),
-                toBigs(r[9]),
-                toStr(r[10]),
-                toBool(r[11]),
-                toStr(r[12]),
-                toStr(r[13])
-        );
+    private InventoryInboundOutboundRequest mapRow(InvHeaderResponse response) {
+        return new InventoryInboundOutboundRequest(response);
     }
 
     // =====================================================
     // LOAD MASTER DATA 1 LẦN
     // =====================================================
-    private void enrichMasterData(Long cid, List<InventoryInboundOutboundRequest> list){
+    private void enrichMasterData(Long cid, List<InventoryInboundOutboundRequest> list) {
 
         Set<Long> itemIds = list.stream().map(InventoryInboundOutboundRequest::getItemId).collect(Collectors.toSet());
         Set<Long> lotIds = list.stream().map(InventoryInboundOutboundRequest::getLotId).filter(Objects::nonNull).collect(Collectors.toSet());
         Set<Long> siteIds = list.stream().map(InventoryInboundOutboundRequest::getSiteId).collect(Collectors.toSet());
         Set<Long> whIds = list.stream().map(InventoryInboundOutboundRequest::getWarehouseId).collect(Collectors.toSet());
 
-        Map<Long,Item> itemMap = itemRepo.findAllByCompanyIdAndIdIn(cid,itemIds)
-                .stream().collect(Collectors.toMap(Item::getId,e->e));
+        Map<Long, Item> itemMap = itemRepo.findAllByCompanyIdAndIdIn(cid, itemIds)
+                .stream().collect(Collectors.toMap(Item::getId, e -> e));
 
-        Map<Long,LotMaster> lotMap = lotMasterRepo.findAllByCompanyIdAndIdIn(cid,lotIds)
-                .stream().collect(Collectors.toMap(LotMaster::getId,e->e));
+        Map<Long, LotMaster> lotMap = lotMasterRepo.findAllByCompanyIdAndIdIn(cid, lotIds)
+                .stream().collect(Collectors.toMap(LotMaster::getId, e -> e));
 
-        Map<Long,Site> siteMap = siteRepo.findAllByCompanyIdAndIdIn(cid,siteIds)
-                .stream().collect(Collectors.toMap(Site::getId,e->e));
+        Map<Long, Site> siteMap = siteRepo.findAllByCompanyIdAndIdIn(cid, siteIds)
+                .stream().collect(Collectors.toMap(Site::getId, e -> e));
 
-        Map<Long,Warehouse> whMap = warehouseRepo.findAllByCompanyIdAndIdIn(cid,whIds)
-                .stream().collect(Collectors.toMap(Warehouse::getId,e->e));
+        Map<Long, Warehouse> whMap = warehouseRepo.findAllByCompanyIdAndIdIn(cid, whIds)
+                .stream().collect(Collectors.toMap(Warehouse::getId, e -> e));
 
         Set<String> unitCodes = itemMap.values().stream().map(Item::getUnit).collect(Collectors.toSet());
         Map<String, UnitInfo> unitMap = unitSharedService
@@ -121,28 +107,28 @@ public class InventoryInboundOutboundService {
                         (existing, replacement) -> existing
                 ));
 
-        for(InventoryInboundOutboundRequest t : list){
+        for (InventoryInboundOutboundRequest t : list) {
 
             Item item = itemMap.get(t.getItemId());
-            if(item != null){
+            if (item != null) {
                 t.setItemCode(item.getCode());
                 t.setItemName(item.getName());
 
                 UnitInfo u = unitMap.get(item.getUnit());
-                if(u != null)
+                if (u != null)
                     t.setUnitName(u.getName());
             }
 
             LotMaster lot = lotMap.get(t.getLotId());
-            if(lot!=null)
+            if (lot != null)
                 t.setLotCode(lot.getCode());
 
             Site s = siteMap.get(t.getSiteId());
-            if(s!=null)
+            if (s != null)
                 t.setSiteName(s.getName());
 
             Warehouse w = whMap.get(t.getWarehouseId());
-            if(w!=null)
+            if (w != null)
                 t.setWarehouseName(w.getName());
         }
     }
@@ -150,7 +136,7 @@ public class InventoryInboundOutboundService {
     // =====================================================
     // GROUP + SUM + SORT
     // =====================================================
-    private List<InventoryInboundOutboundRequest> groupAndSort(List<InventoryInboundOutboundRequest> list){
+    private List<InventoryInboundOutboundRequest> groupAndSort(List<InventoryInboundOutboundRequest> list) {
 
         record Key(
                 String warehouse,
@@ -158,15 +144,16 @@ public class InventoryInboundOutboundService {
                 String itemName,
                 String transactionType,
                 LocalDateTime date,
-                String soCt,
+                String documentNo,
                 String lotCode,
                 String unit,
                 String type
-        ){}
+        ) {
+        }
 
         Map<Key, InventoryInboundOutboundRequest> map = new LinkedHashMap<>();
 
-        for(InventoryInboundOutboundRequest t : list){
+        for (InventoryInboundOutboundRequest t : list) {
 
             Key key = new Key(
                     t.getWarehouseName(),
@@ -180,13 +167,23 @@ public class InventoryInboundOutboundService {
                     t.getTransactionType()
             );
 
-            map.compute(key,(k,v)->{
-                if(v==null)
+            map.compute(key, (k, v) -> {
+                if (v == null)
                     return t;
 
-                v.setQuantity(v.getQuantity().add(t.getQuantity()));
-                v.setUnitCost(v.getUnitCost().add(t.getUnitCost()));
-                v.setAmount(v.getAmount().add(t.getAmount()));
+                BigDecimal vQty = v.getQuantity() != null ? v.getQuantity() : BigDecimal.ZERO;
+                BigDecimal tQty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
+
+                BigDecimal vCost = v.getUnitCost() != null ? v.getUnitCost() : BigDecimal.ZERO;
+                BigDecimal tCost = t.getUnitCost() != null ? t.getUnitCost() : BigDecimal.ZERO;
+
+                BigDecimal vAmount = v.getAmount() != null ? v.getAmount() : BigDecimal.ZERO;
+                BigDecimal tAmount = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
+
+                v.setQuantity(vQty.add(tQty));
+                v.setUnitCost(vCost.add(tCost));
+                v.setAmount(vAmount.add(tAmount));
+
                 return v;
             });
         }
@@ -196,42 +193,43 @@ public class InventoryInboundOutboundService {
                 .toList();
     }
 
-    private Long toLong(Object o){
-        if(o == null) return null;
-        if(o instanceof Long l) return l;
-        if(o instanceof Integer i) return i.longValue();
-        if(o instanceof BigInteger b) return b.longValue();
+    private Long toLong(Object o) {
+        if (o == null) return null;
+        if (o instanceof Long l) return l;
+        if (o instanceof Integer i) return i.longValue();
+        if (o instanceof BigInteger b) return b.longValue();
         return Long.valueOf(o.toString());
     }
 
-    private String toStr(Object o){
+    private String toStr(Object o) {
         return o == null ? null : o.toString();
     }
-    private Boolean toBool(Object o){
-        if(o == null) return false;
-        if(o instanceof Boolean b) return b;
-        if(o instanceof Number n) return n.intValue() != 0;
+
+    private Boolean toBool(Object o) {
+        if (o == null) return false;
+        if (o instanceof Boolean b) return b;
+        if (o instanceof Number n) return n.intValue() != 0;
         String s = o.toString().toLowerCase();
         return s.equals("true") || s.equals("1") || s.equals("yes");
     }
 
-    private BigDecimal toBigs(Object o){
-        if(o == null) return BigDecimal.ZERO;
-        if(o instanceof BigDecimal b) return b;
-        if(o instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
+    private BigDecimal toBigs(Object o) {
+        if (o == null) return BigDecimal.ZERO;
+        if (o instanceof BigDecimal b) return b;
+        if (o instanceof Number n) return BigDecimal.valueOf(n.doubleValue());
         return new BigDecimal(o.toString());
     }
 
-    private LocalDateTime toDateTime(Object o){
-        if(o == null) return null;
+    private LocalDateTime toDateTime(Object o) {
+        if (o == null) return null;
 
-        if(o instanceof Timestamp t)
+        if (o instanceof Timestamp t)
             return t.toLocalDateTime();
 
-        if(o instanceof LocalDateTime ldt)
+        if (o instanceof LocalDateTime ldt)
             return ldt;
 
-        if(o instanceof Date d)
+        if (o instanceof Date d)
             return d.toInstant()
                     .atZone(ZoneId.systemDefault())
                     .toLocalDateTime();

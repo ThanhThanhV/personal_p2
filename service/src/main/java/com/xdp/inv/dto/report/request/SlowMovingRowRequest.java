@@ -1,16 +1,19 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
-@AllArgsConstructor
+@Setter
+@Getter
 @NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class SlowMovingRowRequest {
+
     private String siteName;
     private String warehouse;
     private String zone;
@@ -34,4 +37,5 @@ public class SlowMovingRowRequest {
     private Boolean canceled;
     private String refCode;
     private String refType;
+
 }

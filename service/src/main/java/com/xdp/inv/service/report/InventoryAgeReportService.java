@@ -1,6 +1,6 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.response.InventoryAgeReportResponse;
+import com.xdp.inv.dto.report.response.InventoryAgeReportResponse;
 import com.xdp.inv.repository.LotMasterRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

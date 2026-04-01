@@ -1,12 +1,17 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
+@Setter
+@Getter
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ItemHistoryReportServiceResponse {
+
     private String itemName; // tên hàng hóa
     private String siteName; // tên nhà máy
     private String warehouseName; // tên kho hàng
@@ -20,4 +25,5 @@ public class ItemHistoryReportServiceResponse {
     private Boolean canceled; // đã bị hủy hay chưa
     private String refCode; // mã tham chiếu (nếu có)
     private String refType; // loại tham chiếu (nếu có)
+
 }

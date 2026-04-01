@@ -1,12 +1,19 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.Data;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
+@Setter
+@Getter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ShiftHandoverReportRequest {
+
     private Long itemId;
     private String transactionCode; // mã giao dịch
     private String DocumentNumber; // số chứng từ
@@ -24,4 +31,5 @@ public class ShiftHandoverReportRequest {
     private Boolean canceled;
     private String refCode;
     private String refType;
+
 }
