@@ -21,6 +21,7 @@ public class AverageCostByFactoryResponse {
     private Date createdDate; // ngày tạo
     private String transactionCode; // mã giao dịch
     private String refCode; // mã tham chiếu (nếu có)
+    private String refType; // loại tham chiếu (nếu có)
 
     private AverageCostByFactoryResponse mapToDto(Object[] row) {
         AverageCostByFactoryResponse dto = new AverageCostByFactoryResponse();

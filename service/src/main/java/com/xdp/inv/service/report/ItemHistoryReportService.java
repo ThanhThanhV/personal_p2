@@ -83,7 +83,8 @@ public class ItemHistoryReportService {
                         trans.getDocumentNumber(),
                         trans.getTransDate(),
                         trans.getCanceled(),
-                        trans.getRefCode()
+                        trans.getRefCode(),
+                        trans.getRefType()
                 );
 
                 Accumulator acc = groupMap.computeIfAbsent(key, k -> new Accumulator());
@@ -113,6 +114,7 @@ public class ItemHistoryReportService {
                 dto.setAmount(acc.getAmountSum());
                 dto.setCanceled(key.canceled);
                 dto.setRefCode(key.refCode);
+                dto.setRefType(key.refType);
 
                 result.add(dto);
             }
@@ -142,7 +144,8 @@ public class ItemHistoryReportService {
                 trans.getAmount() + "|" +
                 trans.getTransactionType() + "|" +
                 trans.getCanceled() + "|" +
-                trans.getRefCode();
+                trans.getRefCode() + "|" +
+                trans.getRefType();
     }
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
@@ -167,6 +170,7 @@ public class ItemHistoryReportService {
                 dto.setTransactionType(toString(row[10]));
                 dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
                 dto.setRefCode(toString(row[12]));
+                dto.setRefType(toString(row[13]));
                 list.add(dto);
             } catch (Exception e) {
                 errorCount++;
@@ -285,10 +289,13 @@ public class ItemHistoryReportService {
         private final LocalDateTime transDateTime;
         private final Boolean canceled;
         private final String refCode;
+        private final String refType;
 
         GroupKey(String itemName, String siteName, String warehouseName,
                  String transactionType, String lotCode, String transactionCode,
-                 String documentNumber, LocalDateTime transDateTime, Boolean canceled, String refCode) {
+                 String documentNumber, LocalDateTime transDateTime, Boolean canceled,
+                 String refCode, String refType
+        ) {
             this.itemName = itemName;
             this.siteName = siteName;
             this.warehouseName = warehouseName;
@@ -299,6 +306,7 @@ public class ItemHistoryReportService {
             this.transDateTime = transDateTime;
             this.canceled = canceled;
             this.refCode = refCode;
+            this.refType = refType;
         }
 
         @Override
@@ -315,13 +323,14 @@ public class ItemHistoryReportService {
                     Objects.equals(documentNumber, groupKey.documentNumber) &&
                     Objects.equals(transDateTime, groupKey.transDateTime) &&
                     Objects.equals(canceled, groupKey.canceled) &&
-                    Objects.equals(refCode, groupKey.refCode);
+                    Objects.equals(refCode, groupKey.refCode) &&
+                    Objects.equals(refType, groupKey.refType);
         }
 
         @Override
         public int hashCode() {
             return Objects.hash(itemName, siteName, warehouseName, transactionType,
-                    lotCode, transactionCode, documentNumber, transDateTime, canceled, refCode);
+                    lotCode, transactionCode, documentNumber, transDateTime, canceled, refCode, refType);
         }
     }
 

@@ -95,7 +95,8 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                 average_cost    AS "Giá trung bình",
                 create_date     AS "Ngày tạo",
                 code            AS "Mã giao dịch",
-                ref_code        AS "Mã tham chiếu"
+                ref_code        AS "Mã tham chiếu",
+                ref_type        AS "Loại tham chiếu"
             FROM (
                 SELECT
                     s."name" AS site_name,
@@ -105,7 +106,8 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                     ish.average_cost,
                     ish.create_date,
                     ih.code,
-                    ih.ref_code
+                    ih.ref_code,
+                    ih.ref_type
                 FROM scm_inv_service.item_site_history ish
                 INNER JOIN scm_inv_service.item_warehouse iw
                     ON iw.item_id = ish.item_id AND iw.company_id = :companyId

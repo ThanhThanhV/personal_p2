@@ -42,6 +42,7 @@ public class TransactionRequest {
     Boolean canceled;
 
     String refCode;
+    String refType;
 
     public static TransactionRequest convertDTO(Object[] row) {
         TransactionRequest dto = new TransactionRequest();
@@ -71,6 +72,8 @@ public class TransactionRequest {
 
             dto.setTransactionType((String) row[10]);
             dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
+            dto.setRefCode((String) row[12]);
+            dto.setRefType((String) row[13]);
         } catch (Exception e) {
             throw new RuntimeException("Lỗi convert dữ liệu giao dịch tại dòng: " + Arrays.toString(row), e);
         }

@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -31,4 +32,6 @@ public class SlowMovingResponse {
     private Long storageDays;
     private BigDecimal available;     // Số lượng tồn kho hiện tại của lô
     private Boolean canceled;
+    private String refCode;
+    private String refType;
 }

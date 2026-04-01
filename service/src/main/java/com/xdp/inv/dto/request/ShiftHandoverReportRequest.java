@@ -23,4 +23,5 @@ public class ShiftHandoverReportRequest {
     private String transactionType; // loại giao dịch: nhập, xuất, điều chuyển, kiểm kê
     private Boolean canceled;
     private String refCode;
+    private String refType;
 }

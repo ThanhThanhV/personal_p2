@@ -19,4 +19,5 @@ public class ItemHistoryReportServiceResponse {
     private BigDecimal amount; // thành tiền
     private Boolean canceled; // đã bị hủy hay chưa
     private String refCode; // mã tham chiếu (nếu có)
+    private String refType; // loại tham chiếu (nếu có)
 }

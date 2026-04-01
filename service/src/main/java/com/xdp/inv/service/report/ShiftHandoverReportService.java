@@ -282,6 +282,7 @@ public class ShiftHandoverReportService {
         row.setAmount(txn.getAmount());
         row.setCanceled(txn.getCanceled());
         row.setRefCode(txn.getRefCode());
+        row.setRefType(txn.getRefType());
         return row;
     }
 
@@ -326,6 +327,8 @@ public class ShiftHandoverReportService {
         summary.setTotalUnitCost(BigDecimal.ZERO);
         summary.setTotalAmount(BigDecimal.ZERO);
         summary.setCanceled(row.getCanceled());
+        summary.setRefCode(row.getRefCode());
+        summary.setRefType(row.getRefType());
         return summary;
     }
 
