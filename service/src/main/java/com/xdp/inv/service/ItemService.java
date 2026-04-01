@@ -81,6 +81,7 @@ public class ItemService {
     private final CategoryService categoryService;
     private final CategoryInfoService categoryInfoService;
     private final CodeGeneratorService codeGeneratorService;
+    private final ItemAttributeService itemAttributeService;
     private final ItemExchangeRepo itemExchangeRepo;
     private final ItemWarehouseRepo itemWarehouseRepo;
     private final ItemExchangeService itemExchangeService;
@@ -109,6 +110,8 @@ public class ItemService {
         // Create and save item
         Item item = Item.of(context, request);
         Item savedItem = itemRepo.save(item);
+        // Process ItemAttribute
+        itemAttributeService.processCreate(context, savedItem.getId(), request.getGoodsGroupId(), request.getAttributes());
         // Send event notification
         ItemDTO itemDTO = savedItem.toItemDto();
 

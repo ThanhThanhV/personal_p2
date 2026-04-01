@@ -26,4 +26,6 @@ public class AttributeDTO extends XDPBaseDTO {
 
     List<Object> values;
 
+    boolean suggest;
+
 }
