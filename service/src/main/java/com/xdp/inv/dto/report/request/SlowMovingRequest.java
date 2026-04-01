@@ -1,16 +1,18 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class SlowMovingRequest {
+
     private Long itemId;
     private String transactionCode;
     private String documentNumber;
@@ -28,4 +30,5 @@ public class SlowMovingRequest {
     private Boolean canceled;
     private String refCode;
     private String refType;
+
 }

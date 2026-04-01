@@ -1,7 +1,8 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.TransactionRequest;
-import com.xdp.inv.dto.response.ItemHistoryReportServiceResponse;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.report.request.TransactionRequest;
+import com.xdp.inv.dto.report.response.ItemHistoryReportServiceResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
@@ -9,6 +10,7 @@ import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -149,35 +151,20 @@ public class ItemHistoryReportService {
     }
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
-    private List<TransactionRequest> convertToDTO(List<Object[]> rawList) {
-        if (rawList == null) return Collections.emptyList();
+    private List<TransactionRequest> convertToDTO(List<InvHeaderResponse> responses) {
+        if (ObjectUtils.isNotEmpty(responses)) return Collections.emptyList();
         List<TransactionRequest> list = new ArrayList<>();
         int errorCount = 0;
-        for (Object[] row : rawList) {
-            if (row == null) continue;
+        for (InvHeaderResponse response : responses) {
+            if (response == null) continue;
             try {
-                TransactionRequest dto = new TransactionRequest();
-                dto.setItemId(toLong(row[0]));
-                dto.setTransactionCode(toString(row[1]));
-                dto.setDocumentNumber(toString(row[2]));
-                dto.setTransDate(toLocalDateTime(row[3]));
-                dto.setLotId(toLong(row[4]));
-                dto.setSiteId(toLong(row[5]));
-                dto.setWarehouseId(toLong(row[6]));
-                dto.setQuantity(toBigDecimal(row[7]));
-                dto.setUnitCost(toBigDecimal(row[8]));
-                dto.setAmount(toBigDecimal(row[9]));
-                dto.setTransactionType(toString(row[10]));
-                dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
-                dto.setRefCode(toString(row[12]));
-                dto.setRefType(toString(row[13]));
-                list.add(dto);
+                list.add(TransactionRequest.convertDTO(response));
             } catch (Exception e) {
                 errorCount++;
-                log.warn("Error converting row to TransactionRequest: {}", Arrays.toString(row), e);
+                log.warn("Error converting row to TransactionRequest: {}", response, e);
             }
         }
-        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", rawList.size(), list.size(), errorCount);
+        log.info("convertToDTO: received {} rows, converted {} rows, errors {}", responses.size(), list.size(), errorCount);
         return list;
     }
 

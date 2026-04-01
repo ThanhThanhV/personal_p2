@@ -1,6 +1,6 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.service.report.*;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;

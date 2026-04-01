@@ -1,10 +1,10 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.ShiftHandoverReportRowRequest;
-import com.xdp.inv.dto.request.ShiftHandoverReportRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.response.ShiftHandoverReportResponse;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;

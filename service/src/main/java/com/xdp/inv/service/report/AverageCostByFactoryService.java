@@ -1,6 +1,6 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.response.AverageCostByFactoryResponse;
+import com.xdp.inv.dto.report.response.AverageCostByFactoryResponse;
 import com.xdp.inv.repository.ItemSiteHistoryRepo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class AverageCostByFactoryService {
+
     final ItemSiteHistoryRepo itemSiteHistoryRepo;
     public List<AverageCostByFactoryResponse> generateReport(Long companyId) {
         log.info("Fetching average cost for company: {}", companyId);

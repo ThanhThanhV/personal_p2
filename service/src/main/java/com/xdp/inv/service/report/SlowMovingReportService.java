@@ -1,10 +1,10 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.SlowMovingRequest;
-import com.xdp.inv.dto.request.SlowMovingRowRequest;
+import com.xdp.inv.dto.report.request.SlowMovingRequest;
+import com.xdp.inv.dto.report.request.SlowMovingRowRequest;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.response.SlowMovingResponse;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.response.SlowMovingResponse;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;

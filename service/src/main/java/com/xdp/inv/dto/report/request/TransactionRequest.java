@@ -1,5 +1,6 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Optional;
 
 @Data
 @AllArgsConstructor
@@ -43,6 +45,25 @@ public class TransactionRequest {
 
     String refCode;
     String refType;
+
+    public static TransactionRequest convertDTO(InvHeaderResponse response) {
+        return TransactionRequest.builder()
+                .itemId(response.getItemId())
+                .transactionCode(response.getTransactionCode())
+                .documentNumber(response.getDocumentNo())
+                .transDate(response.getTransDate())
+                .lotId(response.getLotId())
+                .siteId(response.getSiteId())
+                .warehouseId(response.getWarehouseId())
+                .quantity(response.getQuantity())
+                .unitCost(Optional.ofNullable(response.getUnitCost()).orElse(BigDecimal.ZERO))
+                .amount(response.getTotalAmount())
+                .transactionType(response.getTransactionType())
+                .canceled(response.getCanceled())
+                .refCode(response.getRefCode())
+                .refType(response.getRefType())
+                .build();
+    }
 
     public static TransactionRequest convertDTO(Object[] row) {
         TransactionRequest dto = new TransactionRequest();

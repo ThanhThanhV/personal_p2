@@ -1,21 +1,22 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class OpeningBalanceRequest {
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class OpeningBalanceSRequest {
     private Long itemId;
     private Long siteId;
     private Long warehouseId;
-    private Boolean canceled = false;
+    private Long LocationId;
+
     @Builder.Default
     private BigDecimal slNhapDk = BigDecimal.ZERO;
     @Builder.Default
@@ -57,15 +58,16 @@ public class OpeningBalanceRequest {
     @Builder.Default
     private BigDecimal gtGopTangDk = BigDecimal.ZERO;
 
-    // Constructor tiện lợi nếu muốn tạo đối tượng với 3 tham số chính
-    public OpeningBalanceRequest(Long itemId, Long siteId, Long warehouseId) {
+    // Constructor tiện lợi nếu muốn tạo đối tượng với 4 tham số chính
+    public OpeningBalanceSRequest(Long itemId, Long siteId, Long warehouseId, Long LocationId) {
         this.itemId = itemId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+        this.LocationId = LocationId;
         // Các BigDecimal đã có giá trị mặc định nhờ khai báo field
     }
 
-    public static OpeningBalanceRequest empty(Long itemId, Long siteId, Long warehouseId) {
-        return new OpeningBalanceRequest(itemId, siteId, warehouseId);
+    public static OpeningBalanceSRequest empty(Long itemId, Long siteId, Long warehouseId, Long LocationId) {
+        return new OpeningBalanceSRequest(itemId, siteId, warehouseId, LocationId);
     }
 }
