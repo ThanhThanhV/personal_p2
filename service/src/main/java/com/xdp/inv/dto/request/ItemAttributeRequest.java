@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.util.List;
+
 @Setter
 @Getter
 @Builder
@@ -18,5 +20,7 @@ public class ItemAttributeRequest {
     String code;    // code attribute
 
     String value;   // "1;2;3" hoặc "A;B"
+
+    List<Object> values;
 
 }
