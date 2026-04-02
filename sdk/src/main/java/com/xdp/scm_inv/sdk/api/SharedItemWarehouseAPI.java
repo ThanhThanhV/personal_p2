@@ -46,6 +46,17 @@ public class SharedItemWarehouseAPI extends XDPAbstractApiClient {
         );
     }
 
+    public List<ItemWarehouseDTO> getWarehouseAndStockUnits(RequestContext context, ItemWarehouseSearch search) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .path("/item-warehouse/get-list/stock-unit")
+                .toUriString();
+
+        return exchange(url, HttpMethod.POST, search, createHeader(context), new ParameterizedTypeReference<>() {
+                }, false
+        );
+    }
+
     public Map<String, ItemWarehouseDTO> getByMap(RequestContext context, ItemWarehouseSearch search) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
