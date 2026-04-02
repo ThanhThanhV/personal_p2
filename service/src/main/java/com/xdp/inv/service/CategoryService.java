@@ -58,7 +58,6 @@ public class CategoryService {
         }
     }
 
-
     private void valid(CategoryRequest request) {
         if (StringUtils.isEmpty(request.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
@@ -100,6 +99,9 @@ public class CategoryService {
 
         category.update(context, request);
         Category updatedCategory = repo.save(category);
+
+        // Cap nhap thuoc tinh va attribute cua hang hoa lien quan den category
+        updateCategoryWithConditions(context, category, request);
 
         // Cap nhap hang hoa -> Stock
         getItemService().updateStockByGoodsType(context, updatedCategory);
@@ -288,6 +290,64 @@ public class CategoryService {
     @Transactional(readOnly = true)
     public List<Category> getByLevel(RequestContext context, String type, Integer level) {
         return repo.findItemsByLevel(context.getCompanyId(), type, level);
+    }
+
+    @Transactional
+    public void updateCategoryWithConditions(RequestContext context,
+                                             Category category,
+                                             CategoryRequest request) {
+        if (category == null || request == null) return;
+
+        if (!ApplicationConstants.CategoryType.attribute.name().equals(request.getType())) return;
+
+        Map<String, Object> requestProps = request.getProps();
+        if (requestProps == null || requestProps.isEmpty()) return;
+
+        Object newDataTypeObj = requestProps.get("dataType");
+        if (!(newDataTypeObj instanceof String newDataType) || newDataType.isBlank()) return;
+
+        List<Category> categories = repo.getByType(
+                context.getCompanyId(),
+                ApplicationConstants.CategoryType.attribute.name(),
+                ApplicationConstants.STATUS_ACTIVE
+        );
+
+        if (categories == null || categories.isEmpty()) return;
+
+        List<Category> updatedCategories = new ArrayList<>();
+
+        for (Category conditionCategory : categories) {
+            Map<String, Object> props = conditionCategory.getProps();
+            if (props == null || props.isEmpty()) continue;
+
+            Object rawConditions = props.get("conditions");
+            if (!(rawConditions instanceof List<?> rawList) || rawList.isEmpty()) continue;
+
+            boolean updated = false;
+
+            for (Object item : rawList) {
+                if (!(item instanceof Map<?, ?> rawMap)) continue;
+
+                @SuppressWarnings("unchecked")
+                Map<String, Object> condition = (Map<String, Object>) rawMap;
+                Object oldDataType = condition.get("dataType");
+
+                if (!Objects.equals(newDataType, oldDataType)) {
+                    condition.put("dataType", newDataType);
+                    updated = true;
+                }
+            }
+
+            if (updated) {
+                conditionCategory.setProps(props);
+                updatedCategories.add(conditionCategory);
+            }
+        }
+
+        // Save
+        if (!updatedCategories.isEmpty()) {
+            repo.saveAll(updatedCategories);
+        }
     }
 
     @Transactional(readOnly = true)
