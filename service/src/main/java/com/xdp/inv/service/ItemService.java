@@ -10,7 +10,7 @@ import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.CostItemResponse;
 import com.xdp.inv.dto.response.ItemSuggestResponse;
-import com.xdp.inv.dto.response.ItemWarehouseResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
 import com.xdp.inv.dto.search.ItemSearch;

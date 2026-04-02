@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
