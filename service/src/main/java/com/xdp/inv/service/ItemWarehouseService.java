@@ -1,6 +1,5 @@
 package com.xdp.inv.service;
 
-import com.xdp.inv.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.ItemWarehouse;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -8,6 +7,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.ItemWarehouseSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -423,6 +423,18 @@ public class ItemWarehouseService {
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
                              context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
             return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> getWarehouseAndStockUnits(
+            RequestContext context,
+            ItemWarehouseSearch search
+    ) {
+        try (Stream<ItemWarehouseResponse> stream =
+                     itemWarehouseRepo.getItemWarehouseBy(
+                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+            return stream.map(ItemWarehouseDTO::toDTO).toList();
         }
     }
 

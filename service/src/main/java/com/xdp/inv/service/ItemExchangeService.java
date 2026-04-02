@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.ItemExchangeRequest;
-import com.xdp.inv.dto.response.ItemWarehouseResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.ItemExchange;

@@ -2,6 +2,7 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -60,6 +61,30 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     // So luong giu cua Xuat kho
     @Builder.Default
     Double allocatedGi = 0D;
+
+    @Builder.Default
+    List<Map<String, Object>> stockUnits = new ArrayList<>();
+
+    public static ItemWarehouseDTO toDTO(ItemWarehouseResponse response) {
+        return ItemWarehouseDTO.builder()
+                .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
+                .itemName(response.getItemName())
+                .unit(response.getUnit())
+                .siteId(response.getSiteId())
+                .siteCode(response.getSiteCode())
+                .siteName(response.getSiteName())
+                .warehouseId(response.getWarehouseId())
+                .warehouseCode(response.getWarehouseCode())
+                .warehouseName(response.getWarehouseName())
+                .available(response.getAvailable())
+                .onHand(response.getOnHand())
+                .allocated(response.getAllocated())
+                .allocatedGi(response.getAllocatedGi())
+                .allocatedSo(response.getAllocatedSo())
+                .stockUnits(response.getStockUnits())
+                .build();
+    }
 
     public ItemWarehouseDTO(Long id, Long warehouseId, Long locationId, String locationType,
                             Long siteId, Long itemId, String unit, Double available, Double onHand,
