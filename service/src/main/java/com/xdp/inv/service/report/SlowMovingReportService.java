@@ -1,10 +1,10 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.SlowMovingRequest;
-import com.xdp.inv.dto.request.SlowMovingRowRequest;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.report.request.SlowMovingRequest;
+import com.xdp.inv.dto.report.request.SlowMovingRowRequest;
+import com.xdp.inv.dto.report.response.SlowMovingResponse;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.response.SlowMovingResponse;
-import com.xdp.inv.dto.search.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
@@ -105,15 +105,9 @@ public class SlowMovingReportService {
         }
 
         // 7. Chuyển đổi từng dòng chi tiết thành response
-        List<SlowMovingResponse> result = detailRows.stream()
-                .map(this::convertToResponse)
-                .collect(Collectors.toList());
-
-        // 8. Sắp xếp theo thời gian tồn kho giảm dần
-        result.sort(Comparator.comparing(SlowMovingResponse::getStorageDays,
-                Comparator.nullsLast(Comparator.reverseOrder())));
-
-        return result;
+        return detailRows.stream()
+                .map(this::convertToResponse).sorted(Comparator.comparing(SlowMovingResponse::getStorageDays,
+                        Comparator.nullsLast(Comparator.reverseOrder()))).collect(Collectors.toList());
     }
 
     // ========== CÁC HÀM HỖ TRỢ ==========
@@ -308,6 +302,8 @@ public class SlowMovingReportService {
             row.setStorageDays(null);
         }
         row.setCanceled(txn.getCanceled());
+        row.setRefCode(txn.getRefCode());
+        row.setRefType(txn.getRefType());
         return row;
     }
 
@@ -334,6 +330,8 @@ public class SlowMovingReportService {
         response.setStorageDays(row.getStorageDays());
         response.setAvailable(row.getAvailable());
         response.setCanceled(row.getCanceled());
+        response.setRefCode(row.getRefCode());
+        response.setRefType(row.getRefType());
         return response;
     }
 
@@ -350,6 +348,7 @@ public class SlowMovingReportService {
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
     }
+
     private Boolean toBoolean(Object obj) {
         if (obj == null) return false;
         if (obj instanceof Boolean) {

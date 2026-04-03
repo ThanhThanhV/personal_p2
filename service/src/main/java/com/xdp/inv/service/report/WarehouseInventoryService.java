@@ -1,8 +1,9 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.TransactionRequest;
-import com.xdp.inv.dto.response.TransactionResponse;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
+import com.xdp.inv.dto.report.request.TransactionRequest;
+import com.xdp.inv.dto.report.response.TransactionResponse;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
@@ -17,7 +18,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -50,10 +50,10 @@ public class WarehouseInventoryService {
         // 2. Tách giao dịch trước kỳ và trong kỳ
         List<TransactionRequest> before = all.stream()
                 .filter(t -> t.getTransDate().toLocalDate().isBefore(startDate))
-                .collect(Collectors.toList());
+                .toList();
         List<TransactionRequest> during = all.stream()
                 .filter(t -> !t.getTransDate().toLocalDate().isBefore(startDate))
-                .collect(Collectors.toList());
+                .toList();
 
         log.info("Giao dịch trước kỳ: {}, trong kỳ: {}", before.size(), during.size());
 
@@ -181,20 +181,8 @@ public class WarehouseInventoryService {
                 .collect(Collectors.toList());
     }
 
-    private TransactionRequest mapToTransactionRequest(Object[] o) {
-        return TransactionRequest.builder()
-                .itemId(((Number) o[0]).longValue())
-                .transactionCode((String) o[1])
-                .documentNumber((String) o[2])
-                .transDate(((Timestamp) o[3]).toLocalDateTime())
-                .lotId(o[4] != null ? ((Number) o[4]).longValue() : null)
-                .siteId(o[5] != null ? ((Number) o[5]).longValue() : null)
-                .warehouseId(o[6] != null ? ((Number) o[6]).longValue() : null)
-                .quantity(o[7] != null ? new BigDecimal(o[7].toString()) : ZERO)
-                .unitCost(o[8] != null ? new BigDecimal(o[8].toString()) : ZERO)
-                .amount(o[9] != null ? new BigDecimal(o[9].toString()) : ZERO)
-                .transactionType((String) o[10])
-                .build();
+    private TransactionRequest mapToTransactionRequest(InvHeaderResponse response) {
+        return TransactionRequest.convertDTO(response);
     }
 
     // ===================== MASTER DATA =====================

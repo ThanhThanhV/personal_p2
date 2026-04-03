@@ -1,5 +1,6 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
+import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,38 +10,74 @@ import lombok.experimental.FieldDefaults;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.Optional;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class TransactionSRequest {
+public class TransactionRequest {
+
     Long itemId;
+
     String transactionCode;
+
     String documentNumber;
+
     LocalDateTime transDate;
+
     Long lotId;
+
     Long siteId;
+
     Long warehouseId;
-    Long locationId;                  // <-- thêm
+
     BigDecimal quantity;
+
     BigDecimal unitCost;
+
     BigDecimal amount;
+
     String transactionType;
 
-    public static TransactionSRequest convertDTO(Object[] row) {
-        TransactionSRequest dto = new TransactionSRequest();
+    Boolean canceled;
+
+    String refCode;
+    String refType;
+
+    public static TransactionRequest convertDTO(InvHeaderResponse response) {
+        return TransactionRequest.builder()
+                .itemId(response.getItemId())
+                .transactionCode(response.getTransactionCode())
+                .documentNumber(response.getDocumentNo())
+                .transDate(response.getTransDate())
+                .lotId(response.getLotId())
+                .siteId(response.getSiteId())
+                .warehouseId(response.getWarehouseId())
+                .quantity(response.getQuantity())
+                .unitCost(Optional.ofNullable(response.getUnitCost()).orElse(BigDecimal.ZERO))
+                .amount(response.getTotalAmount())
+                .transactionType(response.getTransactionType())
+                .canceled(response.getCanceled())
+                .refCode(response.getRefCode())
+                .refType(response.getRefType())
+                .build();
+    }
+
+    public static TransactionRequest convertDTO(Object[] row) {
+        TransactionRequest dto = new TransactionRequest();
         try {
-            dto.setItemId(row[0] != null ? ((Number) row[0]).longValue() : null);
+            dto.setItemId(((Number) row[0]).longValue());
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
+            // Xử lý ngày tháng
             Object transDateObj = row[3];
             if (transDateObj instanceof java.sql.Timestamp) {
                 dto.setTransDate(((java.sql.Timestamp) transDateObj).toLocalDateTime());
-            } else if (transDateObj instanceof LocalDateTime) {
-                dto.setTransDate((LocalDateTime) transDateObj);
+            } else if (transDateObj instanceof java.time.LocalDateTime) {
+                dto.setTransDate((java.time.LocalDateTime) transDateObj);
             } else {
                 dto.setTransDate(null);
             }
@@ -48,13 +85,16 @@ public class TransactionSRequest {
             dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
             dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
             dto.setWarehouseId(row[6] != null ? ((Number) row[6]).longValue() : null);
-            dto.setLocationId(row[7] != null ? ((Number) row[7]).longValue() : null); // Fix null
 
-            dto.setQuantity(convertToBigDecimal(row[8]));
-            dto.setUnitCost(convertToBigDecimal(row[9]));
-            dto.setAmount(convertToBigDecimal(row[10]));
+            // Xử lý số
+            dto.setQuantity(convertToBigDecimal(row[7]));
+            dto.setUnitCost(convertToBigDecimal(row[8]));
+            dto.setAmount(convertToBigDecimal(row[9]));
 
-            dto.setTransactionType((String) row[11]);
+            dto.setTransactionType((String) row[10]);
+            dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
+            dto.setRefCode((String) row[12]);
+            dto.setRefType((String) row[13]);
         } catch (Exception e) {
             throw new RuntimeException("Lỗi convert dữ liệu giao dịch tại dòng: " + Arrays.toString(row), e);
         }

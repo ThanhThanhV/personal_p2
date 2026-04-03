@@ -1,6 +1,6 @@
 package com.xdp.inv.model;
 
-import com.xdp.inv.dto.request.TransactionRequest;
+import com.xdp.inv.dto.report.request.TransactionRequest;
 
 import java.math.BigDecimal;
 

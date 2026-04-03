@@ -1,12 +1,11 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.OpeningBalanceSRequest;
-import com.xdp.inv.dto.request.PeriodTransactionSRequest;
-import com.xdp.inv.dto.request.TransactionRequest;
-import com.xdp.inv.dto.request.TransactionSRequest;
-import com.xdp.inv.dto.response.WarehouseTypeReportResponse;
+import com.xdp.inv.dto.report.request.OpeningBalanceSRequest;
+import com.xdp.inv.dto.report.request.PeriodTransactionSRequest;
+import com.xdp.inv.dto.report.request.TransactionSRequest;
+import com.xdp.inv.dto.report.response.WarehouseTypeReportResponse;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
 import com.xdp.inv.repository.InvHeaderRepo;
