@@ -104,51 +104,6 @@ public class RedisLockService {
         }
     }
 
-    public void executeVoid(String key, Runnable action) {
-        execute(key, () -> {
-            action.run();
-            return null;
-        });
-    }
-
-    public <T> T executeWithRetry(String key, Supplier<T> action, int retryTimes, long waitMillis) {
-        int attempt = 0;
-
-        while (true) {
-            try {
-                return execute(key, action);
-            } catch (Exception e) {
-                attempt++;
-
-                if (attempt > retryTimes) {
-                    log.error("LOCK FAILED after {} attempts: {}", retryTimes, key);
-                    throw e;
-                }
-
-                log.warn("Retry lock {} - attempt {}", key, attempt);
-
-                try {
-                    Thread.sleep(waitMillis);
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                    throw new BusinessException("Retry interrupted", ex);
-                }
-            }
-        }
-    }
-
-    public boolean tryLock(String key) {
-        RLock lock = redissonClient.getLock(key);
-        return lock.tryLock();
-    }
-
-    public void unlock(String key) {
-        RLock lock = redissonClient.getLock(key);
-        if (lock.isHeldByCurrentThread()) {
-            lock.unlock();
-        }
-    }
-
     public String buildKey(String... parts) {
         return "lock:" + String.join(":", parts);
     }
