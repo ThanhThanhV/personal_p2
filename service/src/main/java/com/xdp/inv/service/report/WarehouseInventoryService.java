@@ -147,7 +147,7 @@ public class WarehouseInventoryService {
             old.setInboundDuringPeriod(old.getInboundDuringPeriod().add(neu.getInboundDuringPeriod()));
             BigDecimal newOutbound = old.getOutboundDuringPeriod().add(neu.getOutboundDuringPeriod());
             old.setOutboundDuringPeriod(newOutbound.abs());
-            old.setEndingInventory(old.getEndingInventory().add(neu.getEndingInventory()));
+            old.setEndingInventory(old.getInboundDuringPeriod().subtract(old.getOutboundDuringPeriod()));
             return old;
         };
 
