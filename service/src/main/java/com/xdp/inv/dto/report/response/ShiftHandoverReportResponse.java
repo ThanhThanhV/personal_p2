@@ -1,12 +1,17 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.Data;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
+@Setter
+@Getter
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ShiftHandoverReportResponse {
+
     private String siteName;
     private String warehouse;
     private String zone;
@@ -26,4 +31,7 @@ public class ShiftHandoverReportResponse {
     private BigDecimal totalUnitCost;
     private BigDecimal totalAmount;
     private Boolean canceled;
+    private String refCode;
+    private String refType;
+
 }

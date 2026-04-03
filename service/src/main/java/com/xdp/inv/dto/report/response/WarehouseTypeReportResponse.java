@@ -1,14 +1,17 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
-@Data
+
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseTypeReportResponse {
+
     private String siteName; // tên nhà máy
     private String warehouse; // tên kho
     private String zone; // tên khu vực
@@ -22,4 +25,5 @@ public class WarehouseTypeReportResponse {
     private BigDecimal periodInQuantity; // số lượng nhập trong kỳ
     private BigDecimal periodOutQuantity; // số lượng xuất trong kỳ
     private BigDecimal closingQuantity; // số lượng tồn cuối kỳ
+
 }

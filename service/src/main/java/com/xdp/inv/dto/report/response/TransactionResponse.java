@@ -1,15 +1,17 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class TransactionResponse {
+
     Long itemId;
     String itemCode;
     String itemName;
@@ -29,4 +31,5 @@ public class TransactionResponse {
     BigDecimal inboundDuringPeriod; // Nhập trong kỳ
     BigDecimal outboundDuringPeriod; // Xuất trong kỳ
     BigDecimal endingInventory; // Tồn cuối kỳ
+
 }

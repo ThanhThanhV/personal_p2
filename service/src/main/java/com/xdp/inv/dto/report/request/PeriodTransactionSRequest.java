@@ -1,22 +1,23 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PeriodTransactionRequest {
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class PeriodTransactionSRequest {
     private Long itemId;
     private Long siteId;
     private Long warehouseId;
+    private Long locationId;
     private String period;
-    private Boolean Canceled = false;
+
     @Builder.Default
     private BigDecimal slNhapTk = BigDecimal.ZERO;
     @Builder.Default
@@ -59,10 +60,11 @@ public class PeriodTransactionRequest {
     private BigDecimal gtGopTangTk = BigDecimal.ZERO;
 
     // Constructor tiện lợi
-    public PeriodTransactionRequest(Long itemId, Long siteId, Long warehouseId, String period) {
+    public PeriodTransactionSRequest(Long itemId, Long siteId, Long warehouseId, Long locationId, String period) {
         this.itemId = itemId;
         this.siteId = siteId;
         this.warehouseId = warehouseId;
+        this.locationId = locationId;
         this.period = period;
     }
 }

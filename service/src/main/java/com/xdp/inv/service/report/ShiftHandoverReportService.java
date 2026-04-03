@@ -1,10 +1,10 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.request.ShiftHandoverReportRowRequest;
-import com.xdp.inv.dto.request.ShiftHandoverReportRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRowRequest;
+import com.xdp.inv.dto.report.request.ShiftHandoverReportRequest;
 import com.xdp.inv.dto.response.LocationResolved;
-import com.xdp.inv.dto.response.ShiftHandoverReportResponse;
-import com.xdp.inv.dto.search.InventoryReportFilter;
+import com.xdp.inv.dto.report.response.ShiftHandoverReportResponse;
+import com.xdp.inv.dto.report.filter.InventoryReportFilter;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
@@ -281,6 +281,8 @@ public class ShiftHandoverReportService {
         row.setUnitCost(txn.getUnitCost());
         row.setAmount(txn.getAmount());
         row.setCanceled(txn.getCanceled());
+        row.setRefCode(txn.getRefCode());
+        row.setRefType(txn.getRefType());
         return row;
     }
 
@@ -325,6 +327,8 @@ public class ShiftHandoverReportService {
         summary.setTotalUnitCost(BigDecimal.ZERO);
         summary.setTotalAmount(BigDecimal.ZERO);
         summary.setCanceled(row.getCanceled());
+        summary.setRefCode(row.getRefCode());
+        summary.setRefType(row.getRefType());
         return summary;
     }
 
@@ -347,6 +351,7 @@ public class ShiftHandoverReportService {
     private String toString(Object obj) {
         return obj == null ? null : obj.toString();
     }
+
     private Boolean toBoolean(Object obj) {
         if (obj == null) return false;
         if (obj instanceof Boolean) {

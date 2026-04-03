@@ -1,17 +1,18 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryReportResponse {
+
     private String transactionType; // loại giao dịch: nhập, xuất, điều chuyển, tách, gộp
     private String numberType; // loại số
     private String siteName;
@@ -24,4 +25,7 @@ public class InventoryReportResponse {
     private String period;
     private BigDecimal itemTypeTotalValue; // tổng giá trị của loại hàng (tính theo đơn giá)
     private Boolean canceled; // giao dịch đã bị hủy
+    private String refCode;
+    private String refType;
+
 }

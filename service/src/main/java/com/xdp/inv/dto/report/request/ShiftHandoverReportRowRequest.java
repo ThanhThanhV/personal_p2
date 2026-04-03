@@ -1,12 +1,19 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.Data;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
+@Setter
+@Getter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class ShiftHandoverReportRowRequest {
+
     private String siteName;
     private String warehouse;
     private String zone;
@@ -26,4 +33,7 @@ public class ShiftHandoverReportRowRequest {
     private BigDecimal unitCost; // đơn giá
     private BigDecimal amount; // thành tiền
     private Boolean canceled; // đã hủy hay chưa
+    private String refCode;
+    private String refType;
+
 }

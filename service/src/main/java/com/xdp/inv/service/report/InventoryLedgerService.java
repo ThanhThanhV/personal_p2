@@ -1,7 +1,7 @@
 package com.xdp.inv.service.report;
 
 import com.xdp.inv.dto.md.AccountDto;
-import com.xdp.inv.dto.response.InventoryByAccountResponse;
+import com.xdp.inv.dto.report.response.InventoryByAccountResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.inv.model.Site;
@@ -110,6 +110,7 @@ public class InventoryLedgerService {
         d.setDebit(RowMapperUtils.getString(r, 12));
         d.setCanceled(RowMapperUtils.getBoolean(r, 13));
         d.setRefCode(RowMapperUtils.getString(r, 14));
+        d.setRefType(RowMapperUtils.getString(r, 15));
 
         return d;
     }
