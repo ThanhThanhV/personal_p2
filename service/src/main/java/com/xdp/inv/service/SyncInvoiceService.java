@@ -33,6 +33,7 @@ import java.math.BigDecimal;
 import java.math.MathContext;
 import java.sql.Connection;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
 @Service
@@ -60,6 +61,7 @@ public class SyncInvoiceService {
     final SupportService supportService;
     final ItemSiteService itemSiteService;
     final ConfigService configService;
+    final RedisLockService redisLockService;
 
     final ItemClient itemClient;
 
@@ -67,91 +69,126 @@ public class SyncInvoiceService {
     @SuppressWarnings("unchecked")
     public Object processSync(EventRequest<Map<String, Object>> record, boolean isThrow) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
-        List<Map<String, Object>> payload = (List<Map<String, Object>>) record.getPayload();
+        Map<String, Object> payload = record.getPayload();
+        List<Map<String, Object>> rawHeaders = (List<Map<String, Object>>) payload.get("headers");
+
         Map<String, List<String>> errors = new HashMap<>();
+        List<Object> results = new ArrayList<>();
 
         try {
-            Set<Long> itemIds = new HashSet<>();
-            Set<Long> refIds = new HashSet<>();
-            Set<String> transCodes = new HashSet<>();
-
-            for (Map<String, Object> mapHeader : payload) {
-                InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
-
-                List<Map<String, Object>> transactions = (List<Map<String, Object>>) mapHeader.get("transactions");
-
-                if (ObjectUtils.isEmpty(transactions)) continue;
-
-                for (Map<String, Object> mapTran : transactions) {
-                    InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
-
-                    if (tran.getItemId() != null) itemIds.add(tran.getItemId());
-                    if (tran.getRefId() != null) refIds.add(tran.getRefId());
-                }
-
-                if (header.getTransCode() != null) transCodes.add(header.getTransCode());
+            for (Map<String, Object> mapHeader : rawHeaders) {
+                Object result = processHeader(context, mapHeader, isThrow, errors);
+                results.add(result);
             }
 
-            Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
-            Map<Long, LotMasterDTO> lotMasterMap = lotService.getLotMasterMapByRefIds(context, refIds);
-            Map<String, TransCoaDTO> transCoaMap = new HashMap<>();
-            for (String code : transCodes) {
-                transCoaMap.put(code, executeErpMdService.getTransByCode(context, code));
-            }
-            boolean isCompany = configService.isCompany(context);
+            return Map.of(
+                    "status", "success",
+                    "count", results.size(),
+                    "errors", errors
+            );
 
-            // PROCESS PHASE
-            Map<String, ItemWarehouseDTO> itemWarehouseMap = new HashMap<>();
-            List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
+        } catch (Exception e) {
+            log.error("---> SyncInvoiceService.processSync() ---> error: {}", e.getMessage(), e);
+            return Map.of("status", "error", "message", e.getMessage());
+        }
+    }
 
-            Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
-            List<ItemSiteHistoryDTO> itemSiteHistories = new ArrayList<>();
+    @SuppressWarnings("unchecked")
+    private Object processHeader(
+            RequestContext context,
+            Map<String, Object> mapHeader,
+            boolean isThrow,
+            Map<String, List<String>> errors
+    ) {
+        InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
-            Map<String, LotMasterDTO> lotMasterGlobalMap = new HashMap<>();
-            List<LotHistoryDTO> lotHistories = new ArrayList<>();
+        copyHeader(context, header, false);
+        header.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
 
-            List<InvHeaderDTO> headers = new ArrayList<>();
-            List<InvTransactionDTO> invTransactions = new ArrayList<>();
-            List<InvAccountingDTO> invAccountings = new ArrayList<>();
-            List<LotTransactionDTO> lotTransactions = new ArrayList<>();
+        // LOAD DATA
+        List<Map<String, Object>> rawTrans = (List<Map<String, Object>>) mapHeader.get("transactions");
 
-            Map<String, List<InvAccountingDTO>> accountingByHeader = new HashMap<>();
+        if (ObjectUtils.isEmpty(rawTrans)) {
+            return Map.of("status", "empty");
+        }
 
-            for (Map<String, Object> mapHeader : payload) {
-                InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
-                copyHeader(context, header, false);
-                header.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> refIds = new HashSet<>();
 
-                BigDecimal totalAmount = BigDecimal.ZERO;
+        for (Map<String, Object> mapTran : rawTrans) {
+            InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
+            if (tran.getSiteId() != null) siteIds.add(tran.getSiteId());
+            if (tran.getWarehouseId() != null) warehouseIds.add(tran.getWarehouseId());
+            if (tran.getItemId() != null) itemIds.add(tran.getItemId());
+            if (tran.getRefId() != null) refIds.add(tran.getRefId());
+        }
 
-                List<InvTransactionDTO> transList = new ArrayList<>();
-                List<InvAccountingDTO> accList = new ArrayList<>();
-                Map<Long, LotTransactionDTO> lotTranMap = new HashMap<>();
-                Map<Long, Double> lotRemainMap = new HashMap<>();
+        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
+        Map<Long, LotMasterDTO> lotMasterMap = lotService.getLotMasterMapByRefIds(context, refIds);
 
-                List<Map<String, Object>> rawTrans = (List<Map<String, Object>>) mapHeader.get("transactions");
+        Map<String, TransCoaDTO> transCoaMap = new HashMap<>();
+        if (header.getTransCode() != null) {
+            transCoaMap.put(header.getTransCode(),
+                    executeErpMdService.getTransByCode(context, header.getTransCode()));
+        }
 
-                if (ObjectUtils.isNotEmpty(rawTrans)) {
-                    for (Map<String, Object> mapTran : rawTrans) {
-                        InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
+        // Lay danh sach va Map ItemWarehouse
+        Map<String, ItemWarehouseDTO> itemWarehouseMap = itemWarehouseService
+                .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
+        // Lay danh sach va Map ItemSite
+        Map<String, ItemSiteDTO> itemSiteMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+
+        boolean isCompany = configService.isCompany(context);
+
+        // PREPARE RESULT
+        AtomicReference<BigDecimal> totalAmountRef = new AtomicReference<>(BigDecimal.ZERO);
+
+        List<InvTransactionDTO> transList = new ArrayList<>();
+        List<InvAccountingDTO> accList = new ArrayList<>();
+        Map<Long, LotTransactionDTO> lotTranMap = new HashMap<>();
+        Map<Long, Double> lotRemainMap = new HashMap<>();
+
+        List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
+
+        List<ItemSiteHistoryDTO> itemSiteHistories = new ArrayList<>();
+
+        List<LotHistoryDTO> lotHistories = new ArrayList<>();
+
+        // PROCESS TRANSACTION
+        for (Map<String, Object> mapTran : rawTrans) {
+            InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
+
+            Long itemId = tran.getItemId();
+            Long siteId = Optional.ofNullable(tran.getSiteId()).orElse(tran.getLocationId());
+            Long warehouseId = tran.getWarehouseId();
+
+            String itemSiteKey = RedisLockService.LockKeyBuilder.itemSite(
+                    context.getCompanyId(), itemId, siteId
+            );
+
+            String itemWhKey = RedisLockService.LockKeyBuilder.itemWarehouse(
+                    context.getCompanyId(), itemId, siteId, warehouseId
+            );
+
+            redisLockService.executeMultiLock(
+                    List.of(itemSiteKey, itemWhKey),
+                    () -> {
                         copyTransaction(context, header, tran, header.getCode(), true);
 
-                        totalAmount = totalAmount.add(
-                                Optional.ofNullable(tran.getAdjustDiffAmount()).orElse(BigDecimal.ZERO)
+                        totalAmountRef.updateAndGet(current ->
+                                current.add(Optional.ofNullable(tran.getAdjustDiffAmount()).orElse(BigDecimal.ZERO))
                         );
 
                         transList.add(tran);
 
-                        // Business
                         ItemDTO itemDTO = itemDTOMap.get(tran.getItemId());
                         if (ObjectUtils.isEmpty(itemDTO)) {
-                            ValidateUtils.handleErrorByKey(
-                                    errors,
-                                    header.getCode(),
-                                    ApplicationConstants.ValidationCode.item_validate_not_found,
-                                    isThrow
-                            );
-                            continue;
+                            ValidateUtils.handleErrorByKey(errors, header.getCode(),
+                                    ApplicationConstants.ValidationCode.item_validate_not_found, isThrow);
+                            return null;
                         }
 
                         double qty = ObjectUtils.defaultIfNull(tran.getQuantity(), 0D);
@@ -165,8 +202,8 @@ public class SyncInvoiceService {
                         }
 
                         processUpdateLotForInvoice(
-                                context, tran, baseUnit, qty, header, lotMasterMap,
-                                lotTranMap, lotRemainMap, errors, isThrow
+                                context, tran, baseUnit, qty, header,
+                                lotMasterMap, lotTranMap, lotRemainMap, errors, isThrow
                         );
 
                         TransCoaDTO transCoa = transCoaMap.get(header.getTransCode());
@@ -174,67 +211,53 @@ public class SyncInvoiceService {
                         invAccountingService.buildInvAccounting(
                                 context, header, tran, itemDTO, transCoa, accList
                         );
+
+                        return null;
                     }
-                }
-
-                header.setTotalAmount(totalAmount.doubleValue());
-
-                accountingByHeader.put(header.getCode(), accList);
-
-                // CALCULATION
-                processCalculation(
-                        context,
-                        header,
-                        new ArrayList<>(lotTranMap.values()),
-                        itemWarehouseMap,
-                        itemWarehouseHistories,
-                        itemSiteMap,
-                        itemSiteHistories,
-                        lotMasterGlobalMap,
-                        lotHistories,
-                        isCompany,
-                        isThrow,
-                        errors
-                );
-
-                headers.add(header);
-                invTransactions.addAll(transList);
-                invAccountings.addAll(accList);
-                lotTransactions.addAll(lotTranMap.values());
-            }
-
-            // SAVE
-            HeaderRequest request = HeaderRequest.builder()
-                    .headers(headers)
-                    .invTransactions(invTransactions)
-                    .invAccountings(invAccountings)
-                    .lotTransactions(lotTransactions)
-                    .itemWarehouses(new ArrayList<>(itemWarehouseMap.values()))
-                    .itemWarehouseHistories(itemWarehouseHistories)
-                    .itemSites(new ArrayList<>(itemSiteMap.values()))
-                    .itemSiteHistories(itemSiteHistories)
-                    .lotMasters(new ArrayList<>(lotMasterGlobalMap.values()))
-                    .lotHistories(lotHistories)
-                    .build();
-
-            saveBatchOptionAll(context, request);
-
-            // SYNC GL
-            for (InvHeaderDTO header : headers) {
-                List<InvAccountingDTO> invAccounts = accountingByHeader.get(header.getCode());
-
-                List<Long> ids = invAccounts.stream().map(InvAccountingDTO::getId).toList();
-                List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
-
-                integrationService.syncErpGL(context, header, invAccounts, elements);
-            }
-
-            return Map.of("status", "success", "count", headers.size());
-
-        } catch (Exception e) {
-            log.error("processSync error", e);
-            return Map.of("status", "error", "message", e.getMessage());
+            );
         }
+
+        header.setTotalAmount(totalAmountRef.get().doubleValue());
+
+        // CALCULATION
+        processCalculation(
+                context,
+                header,
+                new ArrayList<>(lotTranMap.values()),
+                itemWarehouseMap,
+                itemWarehouseHistories,
+                itemSiteMap,
+                itemSiteHistories,
+                lotMasterMap,
+                lotHistories,
+                isCompany,
+                isThrow,
+                errors
+        );
+
+        // SAVE
+        HeaderRequest request = HeaderRequest.builder()
+                .headers(List.of(header))
+                .invTransactions(transList)
+                .invAccountings(accList)
+                .lotTransactions(new ArrayList<>(lotTranMap.values()))
+                .itemWarehouses(new ArrayList<>(itemWarehouseMap.values()))
+                .itemWarehouseHistories(itemWarehouseHistories)
+                .itemSites(new ArrayList<>(itemSiteMap.values()))
+                .itemSiteHistories(itemSiteHistories)
+                .lotMasters(new ArrayList<>(lotMasterMap.values()))
+                .lotHistories(lotHistories)
+                .build();
+
+        saveBatchOptionAll(context, request);
+
+        // SYNC GL
+        List<Long> ids = accList.stream().map(InvAccountingDTO::getId).toList();
+        List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
+
+        integrationService.syncErpGL(context, header, accList, elements);
+
+        return Map.of("status", "success", "header", header.getCode());
     }
 
     private void processCalculation(
@@ -245,7 +268,7 @@ public class SyncInvoiceService {
             List<ItemWarehouseHistoryDTO> itemWarehouseHistories,
             Map<String, ItemSiteDTO> itemSiteMap,
             List<ItemSiteHistoryDTO> itemSiteHistories,
-            Map<String, LotMasterDTO> lotMasterMap,
+            Map<Long, LotMasterDTO> lotMasterMap,
             List<LotHistoryDTO> lotHistories,
             boolean isCompany,
             boolean isThrow,
@@ -349,11 +372,13 @@ public class SyncInvoiceService {
             // history
             lotHistories.add(
                     LotHistoryDTO.buildHistory(updated, old, header, tran,
-                            increase ? "INCREASE" : "DECREASE")
+                            increase
+                                    ? ApplicationConstants.Command.INCREASE.name()
+                                    : ApplicationConstants.Command.DECREASE.name())
             );
 
             // update global map
-            lotMasterMap.put(updated.buildKeyLotMaster(updated), updated);
+            lotMasterMap.put(updated.getId(), updated);
 
             // ITEM WAREHOUSE
             double adjustQtyWh = allowAdjust ? adjustQty : updated.getAvailable();
@@ -401,7 +426,7 @@ public class SyncInvoiceService {
         }
     }
 
-    public void processUpdateLotForInvoice(
+    private void processUpdateLotForInvoice(
             RequestContext context,
             InvTransactionDTO invTransaction,
             String baseUnit,
@@ -417,8 +442,6 @@ public class SyncInvoiceService {
         invTransaction.setHeaderCode(invHeader.getCode());
         invTransaction.setUnitBase(baseUnit);
 
-        double remainQuantity = baseQuantity;
-
         if (ObjectUtils.isEmpty(lotMasterDTOByMap)) {
             ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
                     ApplicationConstants.ValidationCode.lot_master_validate_not_found, isThrow);
@@ -429,70 +452,76 @@ public class SyncInvoiceService {
         List<LotMasterDTO> lots = new ArrayList<>(lotMasterDTOByMap.values());
         lots.sort(Comparator.comparing(LotMasterDTO::getCreateDate));
 
-        BigDecimal totalDiffValue = BigDecimal.ZERO;
-        double totalUsedQty = 0D;
+        AtomicReference<BigDecimal> totalDiffValueRef = new AtomicReference<>(BigDecimal.ZERO);
+        AtomicReference<Double> totalUsedQtyRef = new AtomicReference<>(0D);
+        AtomicReference<Double> remainQuantityRef = new AtomicReference<>(baseQuantity);
 
         for (LotMasterDTO lot : lots) {
-            if (remainQuantity <= 0) break;
-
-            double available = lotRemainMap.computeIfAbsent(
-                    lot.getId(),
-                    k -> Optional.ofNullable(lot.getAvailable()).orElse(0D)
+            String lotKey = RedisLockService.LockKeyBuilder.lot(
+                    context.getCompanyId(), lot.getId()
             );
 
-            if (available <= 0) continue;
+            redisLockService.execute(lotKey, () -> {
+                if (remainQuantityRef.get() <= 0) return null;
 
-            double deduct = Math.min(available, remainQuantity);
+                double available = lotRemainMap.computeIfAbsent(
+                        lot.getId(),
+                        k -> Optional.ofNullable(lot.getAvailable()).orElse(0D)
+                );
 
-            // update remain map ONLY (không đụng lotMasterDTO)
-            lotRemainMap.put(lot.getId(), available - deduct);
+                if (available <= 0) return null;
 
-            BigDecimal unitCost = BigDecimal.valueOf(
-                    Optional.ofNullable(lot.getUnitCost()).orElse(0D)
-            );
+                double deduct = Math.min(available, remainQuantityRef.get());
 
-            BigDecimal lineValue = unitCost.multiply(BigDecimal.valueOf(deduct));
+                lotRemainMap.put(lot.getId(), available - deduct);
 
-            totalDiffValue = totalDiffValue.add(lineValue);
-            totalUsedQty += deduct;
+                BigDecimal unitCost = BigDecimal.valueOf(
+                        Optional.ofNullable(lot.getUnitCost()).orElse(0D)
+                );
 
-            // create lot transaction
-            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
-                    context,
-                    invHeader.getId(),
-                    invHeader.getTransCode(),
-                    invHeader.getTransaction(),
-                    invTransaction,
-                    lot,
-                    deduct
-            );
+                BigDecimal lineValue = unitCost.multiply(BigDecimal.valueOf(deduct));
 
-            lotTransactionDTO.setUnitBase(baseUnit);
-            lotTransactionDTO.setTotalAmount(lineValue);
+                totalDiffValueRef.updateAndGet(v -> v.add(lineValue));
+                totalUsedQtyRef.updateAndGet(v -> v + deduct);
 
-            lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+                LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                        context,
+                        invHeader.getId(),
+                        invHeader.getTransCode(),
+                        invHeader.getTransaction(),
+                        invTransaction,
+                        lot,
+                        deduct
+                );
 
-            invTransaction.setLotId(lot.getId());
+                lotTransactionDTO.setUnitBase(baseUnit);
+                lotTransactionDTO.setTotalAmount(lineValue);
 
-            remainQuantity -= deduct;
+                lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+                invTransaction.setLotId(lot.getId());
+
+                remainQuantityRef.updateAndGet(v -> v - deduct);
+
+                return null;
+            });
         }
 
-        if (remainQuantity > 0) {
+        if (remainQuantityRef.get() > 0) {
             ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
                     ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
-
             return;
         }
 
         // COST (weighted)
-        if (totalUsedQty > 0) {
+        if (totalUsedQtyRef.get() > 0) {
             BigDecimal adjustDiffAmount = Optional.ofNullable(invTransaction.getAdjustDiffAmount())
                     .orElse(BigDecimal.ZERO);
 
-            BigDecimal finalValue = totalDiffValue.add(adjustDiffAmount);
+            BigDecimal finalValue = totalDiffValueRef.get().add(adjustDiffAmount);
 
             BigDecimal avgCost = finalValue.divide(
-                    BigDecimal.valueOf(totalUsedQty),
+                    BigDecimal.valueOf(totalUsedQtyRef.get()),
                     MathContext.DECIMAL128
             );
 
@@ -613,7 +642,7 @@ public class SyncInvoiceService {
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
         header.setVersion(0L);
-        header.setApplication(ApplicationConstants.Application.scm_po_service.getValue());
+        header.setApplication(ApplicationConstants.Application.scm_invoice_service.getValue());
         header.setCreateDate(context.getRequestTime());
         header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
