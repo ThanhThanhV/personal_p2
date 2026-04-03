@@ -184,8 +184,8 @@ public class InventoryWarehouseTypeReportService {
             list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getGIAverageTransactions(companyId))
             list.add(TransactionSRequest.convertDTO(row));
-        for (Object[] row : invHeaderRepo.getGIOtherTransactions(companyId))
-            list.add(TransactionSRequest.convertDTO(row));
+//        for (Object[] row : invHeaderRepo.getGIOtherTransactions(companyId))
+//            list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getAdjTransactions(companyId))
             list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getAdjAuditTransactions(companyId))
