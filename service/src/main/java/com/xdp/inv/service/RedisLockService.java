@@ -41,40 +41,65 @@ public class RedisLockService {
         }
     }
 
-    public <T> T executeMultiLock(List<String> keys, Supplier<T> action) {
-        // SORT de tranh deadlock
-        List<String> sortedKeys = keys.stream()
-                .sorted()
-                .toList();
+    public <T> T executeMultiLock(
+            List<String> keys,
+            Supplier<T> action,
+            int retryTimes,
+            long waitMillis
+    ) {
 
-        List<RLock> locks = new ArrayList<>();
+        int attempt = 0;
 
-        try {
-            // acquire all locks
-            for (String key : sortedKeys) {
-                RLock lock = redissonClient.getLock(key);
-                boolean locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+        while (true) {
+            List<RLock> locks = new ArrayList<>();
+            try {
+                // Sort keys to ensure consistent lock order and prevent deadlocks
+                List<String> sortedKeys = keys.stream().sorted().toList();
 
-                if (!locked) {
-                    throw new BusinessException("---> Cannot acquire lock: " + key);
+                for (String key : sortedKeys) {
+                    RLock lock = redissonClient.getLock(key);
+
+                    boolean locked = lock.tryLock(WAIT_TIME, LEASE_TIME, TimeUnit.SECONDS);
+
+                    if (!locked) {
+                        throw new BusinessException("---> Cannot acquire lock: " + key);
+                    }
+
+                    locks.add(lock);
                 }
 
-                locks.add(lock);
-            }
+                // all locks acquired
+                return action.get();
 
-            return action.get();
+            } catch (Exception e) {
+                attempt++;
 
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new BusinessException("Lock interrupted", e);
+                log.warn("MultiLock retry {} / {} for keys {}", attempt, retryTimes, keys);
 
-        } finally {
-            // release reverse order
-            Collections.reverse(locks);
-            for (RLock lock : locks) {
-                if (lock.isHeldByCurrentThread()) {
-                    lock.unlock();
+                // Release in reverse order to avoid potential deadlocks
+                Collections.reverse(locks);
+                for (RLock lock : locks) {
+                    try {
+                        if (lock.isHeldByCurrentThread()) {
+                            lock.unlock();
+                        }
+                    } catch (Exception ex) {
+                        log.error("Unlock error", ex);
+                    }
                 }
+
+                if (attempt > retryTimes) {
+                    log.error("---> MultiLock FAILED after {} attempts: {}", retryTimes, keys);
+                    throw new BusinessException("---> MultiLock FAILED after " + retryTimes + " attempts: " + keys, e);
+                }
+
+                try {
+                    Thread.sleep(waitMillis);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    throw new BusinessException("---> Retry interrupted", ex);
+                }
+
             }
         }
     }

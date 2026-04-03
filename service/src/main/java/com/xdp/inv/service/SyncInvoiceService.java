@@ -152,9 +152,7 @@ public class SyncInvoiceService {
         Map<Long, Double> lotRemainMap = new HashMap<>();
 
         List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
-
         List<ItemSiteHistoryDTO> itemSiteHistories = new ArrayList<>();
-
         List<LotHistoryDTO> lotHistories = new ArrayList<>();
 
         // PROCESS TRANSACTION
@@ -213,7 +211,9 @@ public class SyncInvoiceService {
                         );
 
                         return null;
-                    }
+                    },
+                    3, // retry
+                    500 // wait ms
             );
         }
 
@@ -377,7 +377,7 @@ public class SyncInvoiceService {
                                     : ApplicationConstants.Command.DECREASE.name())
             );
 
-            // update global map
+            // Update map
             lotMasterMap.put(updated.getId(), updated);
 
             // ITEM WAREHOUSE
