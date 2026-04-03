@@ -2417,6 +2417,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM scm_inv_service.item_site_history ish
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
+                  AND ish.inv_header_id = ih.id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
