@@ -143,7 +143,7 @@ public class InventoryWarehouseTypeReportService {
                     .add(safe.apply(pt.getSlGopGiamTk()));
 
             // Tính tồn cuối
-            BigDecimal tonCuoi = tonDau.add(nhapTk).add(xuatTk);
+            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk.abs());
 
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
