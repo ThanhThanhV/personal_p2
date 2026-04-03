@@ -1,21 +1,20 @@
-package com.xdp.inv.dto.request;
+package com.xdp.inv.dto.report.request;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class TransactionRequest {
+public class TransactionSRequest {
+
     Long itemId;
     String transactionCode;
     String documentNumber;
@@ -23,26 +22,24 @@ public class TransactionRequest {
     Long lotId;
     Long siteId;
     Long warehouseId;
+    Long locationId;                  // <-- thêm
     BigDecimal quantity;
     BigDecimal unitCost;
     BigDecimal amount;
     String transactionType;
-    Boolean canceled;
 
-
-    public static TransactionRequest convertDTO(Object[] row) {
-        TransactionRequest dto = new TransactionRequest();
+    public static TransactionSRequest convertDTO(Object[] row) {
+        TransactionSRequest dto = new TransactionSRequest();
         try {
-            dto.setItemId(((Number) row[0]).longValue());
+            dto.setItemId(row[0] != null ? ((Number) row[0]).longValue() : null);
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
-            // Xử lý ngày tháng
             Object transDateObj = row[3];
             if (transDateObj instanceof java.sql.Timestamp) {
                 dto.setTransDate(((java.sql.Timestamp) transDateObj).toLocalDateTime());
-            } else if (transDateObj instanceof java.time.LocalDateTime) {
-                dto.setTransDate((java.time.LocalDateTime) transDateObj);
+            } else if (transDateObj instanceof LocalDateTime) {
+                dto.setTransDate((LocalDateTime) transDateObj);
             } else {
                 dto.setTransDate(null);
             }
@@ -50,14 +47,13 @@ public class TransactionRequest {
             dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
             dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
             dto.setWarehouseId(row[6] != null ? ((Number) row[6]).longValue() : null);
+            dto.setLocationId(row[7] != null ? ((Number) row[7]).longValue() : null); // Fix null
 
-            // Xử lý số
-            dto.setQuantity(convertToBigDecimal(row[7]));
-            dto.setUnitCost(convertToBigDecimal(row[8]));
-            dto.setAmount(convertToBigDecimal(row[9]));
+            dto.setQuantity(convertToBigDecimal(row[8]));
+            dto.setUnitCost(convertToBigDecimal(row[9]));
+            dto.setAmount(convertToBigDecimal(row[10]));
 
-            dto.setTransactionType((String) row[10]);
-            dto.setCanceled(row[11] != null ? (Boolean) row[11] : false);
+            dto.setTransactionType((String) row[11]);
         } catch (Exception e) {
             throw new RuntimeException("Lỗi convert dữ liệu giao dịch tại dòng: " + Arrays.toString(row), e);
         }

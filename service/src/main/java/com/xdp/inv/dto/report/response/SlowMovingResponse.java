@@ -1,15 +1,18 @@
-package com.xdp.inv.dto.response;
+package com.xdp.inv.dto.report.response;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-@Data
+
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class SlowMovingResponse {
+
     private String siteName;
     private String warehouse;
     private String zone;
@@ -31,4 +34,7 @@ public class SlowMovingResponse {
     private Long storageDays;
     private BigDecimal available;     // Số lượng tồn kho hiện tại của lô
     private Boolean canceled;
+    private String refCode;
+    private String refType;
+
 }

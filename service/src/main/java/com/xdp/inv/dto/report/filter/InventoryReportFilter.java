@@ -1,17 +1,18 @@
-package com.xdp.inv.dto.search;
+package com.xdp.inv.dto.report.filter;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Date;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryReportFilter {
+
     private String warehouseName;
     private String itemCode;
     private String itemName;
@@ -21,4 +22,5 @@ public class InventoryReportFilter {
     private LocalDate endDate;
     private LocalDateTime fromDate;
     private LocalDateTime toDate;
+
 }
