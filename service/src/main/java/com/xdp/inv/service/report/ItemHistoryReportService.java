@@ -152,7 +152,7 @@ public class ItemHistoryReportService {
 
     // Hàm chuyển đổi từ Object[] của native query sang TransactionRequest
     private List<TransactionRequest> convertToDTO(List<InvHeaderResponse> responses) {
-        if (ObjectUtils.isNotEmpty(responses)) return Collections.emptyList();
+        if (ObjectUtils.isEmpty(responses)) return Collections.emptyList();
         List<TransactionRequest> list = new ArrayList<>();
         int errorCount = 0;
         for (InvHeaderResponse response : responses) {

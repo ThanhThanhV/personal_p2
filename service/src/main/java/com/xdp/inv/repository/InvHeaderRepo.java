@@ -1724,109 +1724,160 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             """)
     List<Object[]> getGRTransactions(@Param("companyId") Long companyId);
 
-    // Xuất kho theo phương pháp trung bình (GI - AVERAGE)
-    @Query(nativeQuery = true, value = """
+    // Xuất kho theo phương pháp trung bình (GI - AVERAGE) + phương pháp khác (GI - không AVERAGE)
+    @Query(nativeQuery = true,
+            value = """
+
+                    WITH base AS (
+                SELECT
+                    it.item_id,
+                    ih.code AS ma_gd,
+                    ih.document_no AS so_ct,
+                    ih.trans_date,
+                    lt.lot_id,
+                    lt.site_id,
+                    lt.warehouse_id,
+                    lt.location_id,
+                    i2.pricing_method,
+                    lth.command,
+                    lt.quantity,
+                   \s
+                    -- cost theo từng loại
+                    CASE\s
+                        WHEN i2.pricing_method = 'AVERAGE' THEN ish.average_cost
+                        ELSE lh1.unit_cost
+                    END AS cost,
+            
+                    ROW_NUMBER() OVER (
+                        PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
+                        ORDER BY lth.create_date DESC
+                    ) AS rn
+            
+                FROM scm_inv_service.inv_header ih
+                JOIN scm_inv_service.inv_transaction it\s
+                    ON ih.id = it.inv_header_id AND it.company_id = :companyId
+                LEFT JOIN scm_inv_service.lot_transaction lt\s
+                    ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+                JOIN scm_inv_service.item i2\s
+                    ON i2.id = it.item_id AND i2.company_id = :companyId
+            
+                -- lot_history chính (có thể gây duplicate)
+                JOIN scm_inv_service.lot_history lth
+                    ON lth.inv_header_id = ih.id
+                    AND lth.item_id = it.item_id
+                    AND lth.action = 'GI'
+                    AND lth.company_id = :companyId
+            
+                -- average cost
+                LEFT JOIN LATERAL (
+                    SELECT ish.average_cost
+                    FROM scm_inv_service.item_site_history ish
+                    WHERE ish.item_id = it.item_id
+                      AND ish.inv_header_id = ih.id
+                      AND ish.company_id = :companyId
+                    ORDER BY ish.create_date DESC
+                    LIMIT 1
+                ) ish ON true
+            
+                -- unit cost
+                LEFT JOIN LATERAL (
+                    SELECT lh1.unit_cost
+                    FROM scm_inv_service.lot_history lh1
+                    WHERE lh1.lot_master_id = it.lot_id
+                      AND lh1.item_id = it.item_id
+                      AND lh1.trans_date <= ih.trans_date
+                      AND lh1.company_id = :companyId
+                    ORDER BY lh1.trans_date DESC
+                    LIMIT 1
+                ) lh1 ON true
+            
+                WHERE ih.company_id = :companyId
+                  AND ih.status = 1
+                  AND ih.transaction = 'GI'
+            )
+            
             SELECT
-                it.item_id,
-                ih.code AS ma_gd,
-                ih.document_no AS so_ct,
-                ih.trans_date,
-                lt.lot_id,
-                lt.site_id,
-                lt.warehouse_id,
-                lt.location_id,
+                item_id,
+                ma_gd,
+                so_ct,
+                trans_date,
+                lot_id,
+                site_id,
+                warehouse_id,
+                location_id,
+            
                 CASE
-                  WHEN lth."action" = 'GI' THEN
-                      CASE
-                      WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                      WHEN lth.command = 'INCREASE' THEN lt.quantity
-                      END
-                  END AS quantity,
-                  lh.average_cost,
-                  CASE
-                  WHEN lth."action" = 'GI' THEN
-                      CASE
-                        WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.average_cost)
-                        WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.average_cost)
-                      END
-                  END AS thanh_tien,
-                CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
-            FROM scm_inv_service.inv_header ih
-            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method = 'AVERAGE' AND i2.company_id = :companyId
-            JOIN scm_inv_service.lot_history lth
-                ON lth.inv_header_id = ih.id
-                AND lth.item_id = it.item_id
-                AND lth."action" = 'GI'
-                AND lth.company_id = :companyId
-            LEFT JOIN LATERAL (
-                SELECT ish.average_cost
-                FROM scm_inv_service.item_site_history ish
-                WHERE ish.item_id = it.item_id
-                  AND ish.company_id = :companyId
-                ORDER BY ish.create_date DESC
-                LIMIT 1
-            ) lh ON true
-            WHERE ih.company_id = :companyId
-              AND ih.status = 1
-              AND ih.transaction = 'GI'
+                    WHEN command = 'DECREASE' THEN -quantity
+                    WHEN command = 'INCREASE' THEN quantity
+                END AS quantity,
+            
+                cost,
+            
+                CASE
+                    WHEN command = 'DECREASE' THEN -(quantity * cost)
+                    WHEN command = 'INCREASE' THEN  (quantity * cost)
+                END AS thanh_tien,
+            
+                'Xuất hàng' AS loai_gd
+            
+            FROM base
+            WHERE rn = 1;
             """)
     List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
 
-    // Xuất kho các phương pháp khác (GI - không AVERAGE)
-    @Query(nativeQuery = true, value = """
-            SELECT
-                it.item_id,
-                ih.code AS ma_gd,
-                ih.document_no AS so_ct,
-                ih.trans_date,
-                lt.lot_id,
-                lt.site_id,
-                lt.warehouse_id,
-                lt.location_id,
-                CASE
-                   WHEN ih."transaction" = 'GI' THEN
-                        CASE
-                                WHEN lth.command = 'DECREASE' THEN -lt.quantity
-                                WHEN lth.command = 'INCREASE' THEN lt.quantity
-                        END
-                END AS quantity,
-                
-                lh.unit_cost,
-                
-                CASE
-                        WHEN ih."transaction" = 'GI' THEN
-                        CASE
-                                WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
-                                WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
-                        END
-                END AS thanh_tien,
-                CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
-            FROM scm_inv_service.inv_header ih
-            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
-            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
-            JOIN scm_inv_service.lot_history lth
-                ON lth.inv_header_id = ih.id
-                AND lth.item_id = it.item_id
-                AND lth."action" = 'GI'
-                AND lth.company_id = :companyId
-            LEFT JOIN LATERAL (
-                SELECT lh1.unit_cost
-                FROM scm_inv_service.lot_history lh1
-                WHERE lh1.lot_master_id = it.lot_id
-                  AND lh1.item_id = it.item_id
-                  AND lh1.trans_date <= ih.trans_date
-                  AND lh1.company_id = :companyId
-                ORDER BY lh1.trans_date DESC
-                LIMIT 1
-            ) lh ON true
-            WHERE ih.company_id = :companyId
-              AND ih.status = 1
-              AND ih.transaction = 'GI'
-            """)
-    List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
+//    // Xuất kho các phương pháp khác (GI - không AVERAGE)
+//    @Query(nativeQuery = true, value = """
+//            SELECT
+//                it.item_id,
+//                ih.code AS ma_gd,
+//                ih.document_no AS so_ct,
+//                ih.trans_date,
+//                lt.lot_id,
+//                lt.site_id,
+//                lt.warehouse_id,
+//                lt.location_id,
+//                CASE
+//                   WHEN ih."transaction" = 'GI' THEN
+//                        CASE
+//                                WHEN lth.command = 'DECREASE' THEN -lt.quantity
+//                                WHEN lth.command = 'INCREASE' THEN lt.quantity
+//                        END
+//                END AS quantity,
+//
+//                lh.unit_cost,
+//
+//                CASE
+//                        WHEN ih."transaction" = 'GI' THEN
+//                        CASE
+//                                WHEN lth.command = 'DECREASE' THEN -(lt.quantity * lh.unit_cost)
+//                                WHEN lth.command = 'INCREASE' THEN  (lt.quantity * lh.unit_cost)
+//                        END
+//                END AS thanh_tien,
+//                CASE WHEN ih.transaction = 'GI' THEN 'Xuất hàng' END AS loai_gd
+//            FROM scm_inv_service.inv_header ih
+//            JOIN scm_inv_service.inv_transaction it ON ih.id = it.inv_header_id AND it.company_id = :companyId
+//            LEFT JOIN scm_inv_service.lot_transaction lt ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+//            JOIN scm_inv_service.item i2 ON i2.id = it.item_id AND i2.pricing_method <> 'AVERAGE' AND i2.company_id = :companyId
+//            JOIN scm_inv_service.lot_history lth
+//                ON lth.inv_header_id = ih.id
+//                AND lth.item_id = it.item_id
+//                AND lth."action" = 'GI'
+//                AND lth.company_id = :companyId
+//            LEFT JOIN LATERAL (
+//                SELECT lh1.unit_cost
+//                FROM scm_inv_service.lot_history lh1
+//                WHERE lh1.lot_master_id = it.lot_id
+//                  AND lh1.item_id = it.item_id
+//                  AND lh1.trans_date <= ih.trans_date
+//                  AND lh1.company_id = :companyId
+//                ORDER BY lh1.trans_date DESC
+//                LIMIT 1
+//            ) lh ON true
+//            WHERE ih.company_id = :companyId
+//              AND ih.status = 1
+//              AND ih.transaction = 'GI'
+//            """)
+//    List<Object[]> getGIOtherTransactions(@Param("companyId") Long companyId);
 
     // Điều chỉnh (ADJ-IN, ADJ-OUT) từ bảng inv_transaction
     @Query(nativeQuery = true, value = """
@@ -2417,6 +2468,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 FROM scm_inv_service.item_site_history ish
                 WHERE ish.item_id = it.item_id
                   AND ish.company_id = :companyId
+                  AND ish.inv_header_id = ih.id
                 ORDER BY ish.create_date DESC
                 LIMIT 1
             ) lh ON true
