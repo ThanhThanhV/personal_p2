@@ -143,7 +143,7 @@ public class InventoryWarehouseTypeReportService {
                     .add(safe.apply(pt.getSlGopGiamTk()));
 
             // Tính tồn cuối
-            BigDecimal tonCuoi = tonDau.add(nhapTk).add(xuatTk);
+            BigDecimal tonCuoi = tonDau.add(nhapTk).subtract(xuatTk.abs());
 
             WarehouseTypeReportResponse dto = new WarehouseTypeReportResponse();
             dto.setSiteName(site != null ? site.getName() : "");
@@ -184,8 +184,8 @@ public class InventoryWarehouseTypeReportService {
             list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getGIAverageTransactions(companyId))
             list.add(TransactionSRequest.convertDTO(row));
-        for (Object[] row : invHeaderRepo.getGIOtherTransactions(companyId))
-            list.add(TransactionSRequest.convertDTO(row));
+//        for (Object[] row : invHeaderRepo.getGIOtherTransactions(companyId))
+//            list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getAdjTransactions(companyId))
             list.add(TransactionSRequest.convertDTO(row));
         for (Object[] row : invHeaderRepo.getAdjAuditTransactions(companyId))
