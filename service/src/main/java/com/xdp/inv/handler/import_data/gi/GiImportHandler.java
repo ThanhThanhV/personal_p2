@@ -1,6 +1,7 @@
 package com.xdp.inv.handler.import_data.gi;
 
 import com.xdp.inv.dto.response.RefTransactionResponse;
+import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.import_data.AbstractImportHandler;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
 import com.xdp.lib.dto.RequestContext;
@@ -14,8 +15,6 @@ import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -103,11 +102,26 @@ public class GiImportHandler extends AbstractImportHandler {
     ) {
         Set<Long> siteIds = idCollector.getSiteIds();
         Set<Long> itemIds = idCollector.getItemIds();
-        Set<Long> warehouseIds = idCollector.getWarehouseIds();
-        Set<Long> lotIds = ConcurrentHashMap.newKeySet();
+        Set<Long> warehouseIds = new HashSet<>();
+        Set<Long> lotIds = new HashSet<>();
+
+        Set<Long> locationIds = headers.stream()
+                .filter(Objects::nonNull)
+                .map(InvHeaderDTO::getTransactions)
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .map(InvTransactionDTO::getLocationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
+                ? warehouseService
+                .findWarehouseByIds(context, locationIds)
+                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                : new HashMap<>();
 
         // Gan du lieu va Validate
-        headers.parallelStream().forEach(dto -> {
+        headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
                 if (ObjectUtils.isNotEmpty(transaction.getLotMasterDTOs())) {
                     transaction.getLotMasterDTOs().stream()
@@ -115,15 +129,27 @@ public class GiImportHandler extends AbstractImportHandler {
                             .filter(ObjectUtils::isNotEmpty)
                             .forEach(lotIds::add);
                 }
+
+                Long locationId = transaction.getLocationId();
+                if (ObjectUtils.isNotEmpty(locationId)) {
+                    warehouseIds.add(locationId);
+                }
+
+                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+                if (ObjectUtils.isNotEmpty(warehouseResponse)) {
+                    Long warehouseId = warehouseResponse.getId();
+                    transaction.setWarehouseId(warehouseId);
+                    warehouseIds.add(warehouseId);
+                }
             });
         });
 
-        if (lotIds.isEmpty()) lotIds.add(-1L);
+        if (ObjectUtils.isEmpty(lotIds)) lotIds.add(-1L);
 
         // Load LotMasterDTOs và map
-        List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
+        List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
+        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo
+                .getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
                         LotMasterDTO::getId,
@@ -133,19 +159,14 @@ public class GiImportHandler extends AbstractImportHandler {
         response.setLotMasterDTOs(lotMasterDTOs);
         response.setLotMasterDTOMap(lotMasterMap);
 
-        // Lau du lieu ItemWarehouse
-        /*Map<String, ItemWarehouseDTO> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        response.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));*/
-
         // Lay du lieu ItemSite
         Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
-        response.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
+        response.setItemSiteDTOMap(new HashMap<>(itemSiteByMap));
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-            response.setWarehouseDTOMap(new ConcurrentHashMap<>(warehouseDTOMap));
+            response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
     }
 
