@@ -199,6 +199,56 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         });
     }
 
+    public static ItemWarehouseDTO processItemWarehouse(
+            String key,
+            InvHeaderDTO invHeaderDTO,
+            LotMasterDTO lotMasterDTO,
+            LotTransactionDTO lotTransactionDTO,
+            Double quantity, // null = thi dung lotMasterDTO.getAvailable()
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
+            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
+            boolean increase // Tang
+    ) {
+        double qty = Optional.ofNullable(quantity)
+                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
+
+        double operand = qty * (increase ? 1 : -1);
+
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
+            if (ObjectUtils.isEmpty(existing)) {
+                // Tao moi
+                ItemWarehouseDTO dto = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
+                dto.setId(SnowflakeId.getInstance().nextId());
+                dto.setVersion(0L);
+                dto.setAllocated(0D);
+                dto.setStatus(ApplicationConstants.STATE_ACTIVE);
+
+                dto.setAvailable(operand);
+                dto.setOnHand(operand);
+
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(dto, invHeaderDTO, lotTransactionDTO));
+                return dto;
+            } else {
+                // History truoc update
+                ItemWarehouseDTO oldHistory = MapperUtils.copy(existing, new ItemWarehouseDTO());
+
+                // Update
+                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+
+                double newOnHand = oldOnHand + operand;
+                double newAvailable = newOnHand - oldAllocated;
+
+                existing.setOnHand(newOnHand);
+                existing.setAvailable(newAvailable);
+
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(oldHistory, existing, invHeaderDTO, lotTransactionDTO, increase));
+
+                return existing;
+            }
+        });
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;

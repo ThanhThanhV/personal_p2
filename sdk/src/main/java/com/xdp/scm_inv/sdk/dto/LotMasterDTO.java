@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -253,6 +254,33 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .updateBy(transactionDTO.getUpdateBy())
                 .isNew(true)
                 .build();
+    }
+
+    public String buildKeyLotMaster(LotMasterDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildKeyItemWarehouse(LotMasterDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnit(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
 }

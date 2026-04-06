@@ -58,6 +58,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     Double lastCost;
 
+    Double averageCost;
+
     // So ngay mua toi thieu cua hang hoa don vi tinh ngay
     Integer leadTime;
 
@@ -76,13 +78,13 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     // Muc ton kho lon nhat
     Integer maxOnHand;
 
-    // Tai khoan hach toan
+    // Tai khoan ke toan
     String accountId;
 
-    Double averageCost;
-
+    // Tai khoan doanh thu
     String revenueAccount;
 
+    // Tai khoan ke toan
     String cogsAccount;
 
     Map<String, Double> convertedQuantities;

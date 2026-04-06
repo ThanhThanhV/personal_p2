@@ -164,4 +164,26 @@ public class ValidateUtils {
         }
     }
 
+    public static void handleErrorByKey(
+            Map<String, List<String>> errors,
+            String key,
+            ApplicationConstants.ValidationCode validationCode,
+            boolean isThrow
+    ) {
+        if (isThrow) {
+            throw new BusinessException(validationCode);
+        } else {
+            String message = MessageContext.getMessage(validationCode.getMsg());
+
+            errors.computeIfAbsent(key, k -> new ArrayList<>())
+                    .add(message);
+        }
+    }
+
+    public static void throwIfHasErrors(Map<String, List<String>> errors) {
+        if (errors != null && !errors.isEmpty()) {
+            throw new BusinessException("Validation error: " + errors);
+        }
+    }
+
 }
