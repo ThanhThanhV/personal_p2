@@ -792,6 +792,28 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum ItemAccountType {
+        ACCOUNT("ACCOUNT"),   // accountId, Tai khoan ke toan
+        REVENUE("REVENUE"),   // revenueAccount, tai khoan doanh thu
+        COGS("COGS");      // cogsAccount, tai khoan gia von
+
+        private final String value;
+
+        ItemAccountType(String value) {
+            this.value = value;
+        }
+
+        public static ItemAccountType fromValue(String value) {
+            for (ItemAccountType type : ItemAccountType.values()) {
+                if (type.getValue().equalsIgnoreCase(value)) {
+                    return type;
+                }
+            }
+            throw new IllegalArgumentException("Không tìm thấy Item Account Type cho giá trị: " + value);
+        }
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation
     }

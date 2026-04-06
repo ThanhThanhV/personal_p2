@@ -19,6 +19,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemAccountType;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -51,6 +53,7 @@ public class SyncInvoiceService {
     final ItemSiteCustomRepo itemSiteCustomRepo;
     final ItemSiteHistoryCustomRepo itemSiteHistoryCustomRepo;
 
+    final LogSyncDataService logSyncDataService;
     final ItemExchangeService itemExchangeService;
     final LotService lotService;
     final ItemWarehouseService itemWarehouseService;
@@ -77,8 +80,21 @@ public class SyncInvoiceService {
 
         try {
             for (Map<String, Object> mapHeader : rawHeaders) {
-                Object result = processHeader(context, mapHeader, isThrow, errors);
-                results.add(result);
+                InvHeaderDTO rawHeader = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
+
+                String refCode = Optional.ofNullable(rawHeader.getRefCode()).orElse(rawHeader.getCode());
+
+                logSyncDataService.logProcess(
+                        context,
+                        refCode,
+                        "SyncInvoiceService.processSync",
+                        ApplicationConstants.AdjustType.INVOICE.getValue(),
+                        () -> {
+                            Object result = processHeader(context, mapHeader, isThrow, errors);
+                            results.add(result);
+                        },
+                        isThrow
+                );
             }
 
             return Map.of(
@@ -207,7 +223,7 @@ public class SyncInvoiceService {
                         TransCoaDTO transCoa = transCoaMap.get(header.getTransCode());
 
                         invAccountingService.buildInvAccounting(
-                                context, header, tran, itemDTO, transCoa, accList
+                                context, header, tran, itemDTO, transCoa, accList, ItemAccountType.COGS
                         );
 
                         return null;
@@ -448,86 +464,83 @@ public class SyncInvoiceService {
             return;
         }
 
-        // sort FIFO
-        List<LotMasterDTO> lots = new ArrayList<>(lotMasterDTOByMap.values());
-        lots.sort(Comparator.comparing(LotMasterDTO::getCreateDate));
-
-        AtomicReference<BigDecimal> totalDiffValueRef = new AtomicReference<>(BigDecimal.ZERO);
-        AtomicReference<Double> totalUsedQtyRef = new AtomicReference<>(0D);
-        AtomicReference<Double> remainQuantityRef = new AtomicReference<>(baseQuantity);
-
-        for (LotMasterDTO lot : lots) {
-            String lotKey = RedisLockService.LockKeyBuilder.lot(
-                    context.getCompanyId(), lot.getId()
-            );
-
-            redisLockService.execute(lotKey, () -> {
-                if (remainQuantityRef.get() <= 0) return null;
-
-                double available = lotRemainMap.computeIfAbsent(
-                        lot.getId(),
-                        k -> Optional.ofNullable(lot.getAvailable()).orElse(0D)
-                );
-
-                if (available <= 0) return null;
-
-                double deduct = Math.min(available, remainQuantityRef.get());
-
-                lotRemainMap.put(lot.getId(), available - deduct);
-
-                BigDecimal unitCost = BigDecimal.valueOf(
-                        Optional.ofNullable(lot.getUnitCost()).orElse(0D)
-                );
-
-                BigDecimal lineValue = unitCost.multiply(BigDecimal.valueOf(deduct));
-
-                totalDiffValueRef.updateAndGet(v -> v.add(lineValue));
-                totalUsedQtyRef.updateAndGet(v -> v + deduct);
-
-                LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
-                        context,
-                        invHeader.getId(),
-                        invHeader.getTransCode(),
-                        invHeader.getTransaction(),
-                        invTransaction,
-                        lot,
-                        deduct
-                );
-
-                lotTransactionDTO.setUnitBase(baseUnit);
-                lotTransactionDTO.setTotalAmount(lineValue);
-
-                lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
-
-                invTransaction.setLotId(lot.getId());
-
-                remainQuantityRef.updateAndGet(v -> v - deduct);
-
-                return null;
-            });
-        }
-
-        if (remainQuantityRef.get() > 0) {
+        LotMasterDTO lotMasterDTO = lotMasterDTOByMap.get(invTransaction.getRefId());
+        if (ObjectUtils.isEmpty(lotMasterDTO)) {
             ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
-                    ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
+                    ApplicationConstants.ValidationCode.lot_master_validate_not_found, isThrow);
             return;
         }
 
-        // COST (weighted)
-        if (totalUsedQtyRef.get() > 0) {
-            BigDecimal adjustDiffAmount = Optional.ofNullable(invTransaction.getAdjustDiffAmount())
-                    .orElse(BigDecimal.ZERO);
+        String lotKey = RedisLockService.LockKeyBuilder.lot(
+                context.getCompanyId(), lotMasterDTO.getId()
+        );
 
-            BigDecimal finalValue = totalDiffValueRef.get().add(adjustDiffAmount);
-
-            BigDecimal avgCost = finalValue.divide(
-                    BigDecimal.valueOf(totalUsedQtyRef.get()),
-                    MathContext.DECIMAL128
+        redisLockService.execute(lotKey, () -> {
+            double currentAvailable = lotRemainMap.computeIfAbsent(
+                    lotMasterDTO.getId(),
+                    k -> Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D)
             );
 
-            invTransaction.setUnitCost(avgCost.doubleValue());
-            invTransaction.setTotalAmount(finalValue);
-        }
+            if (currentAvailable <= 0) {
+                ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
+                return null;
+            }
+
+            double deduct = Math.min(currentAvailable, baseQuantity);
+
+            // update remain
+            lotRemainMap.put(lotMasterDTO.getId(), currentAvailable - deduct);
+
+            double currentUnitCost = Optional.ofNullable(lotMasterDTO.getUnitCost()).orElse(0D);
+
+            BigDecimal adjustDiffAmount = invTransaction.getAdjustDiffAmount();
+            if (ObjectUtils.isEmpty(adjustDiffAmount)) {
+                ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
+                        ApplicationConstants.ValidationCode.transaction_validate_not_found_unit_cost_adjust, isThrow);
+                return null;
+            }
+
+            double inputQuantity = Optional.ofNullable(invTransaction.getQuantity()).orElse(0.0);
+
+            BigDecimal adjustedValue = BigDecimal.valueOf(inputQuantity * currentUnitCost);
+            BigDecimal differentialValue = adjustedValue.add(adjustDiffAmount);
+
+            // Don gia dieu chinh
+            BigDecimal adjustUnitCost =
+                    BigDecimal.valueOf(currentUnitCost)
+                            .multiply(BigDecimal.valueOf(currentAvailable))
+                            .add(differentialValue)
+                            .divide(BigDecimal.valueOf(currentAvailable), RoundingMode.HALF_UP);
+
+            // Gan du lieu
+            invTransaction.setUnitCost(adjustUnitCost.doubleValue());
+            invTransaction.setTotalAmount(differentialValue);
+
+            LotTransactionDTO lotTransactionDTO = LotTransactionDTO.create(
+                    context,
+                    invHeader.getId(),
+                    invHeader.getTransCode(),
+                    invHeader.getTransaction(),
+                    invTransaction,
+                    lotMasterDTO,
+                    deduct
+            );
+
+            lotTransactionDTO.setUnitBase(baseUnit);
+            lotTransactionDTO.setTotalAmount(differentialValue);
+
+            lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
+
+            invTransaction.setLotId(lotMasterDTO.getId());
+
+            if (baseQuantity > currentAvailable) {
+                ValidateUtils.handleErrorByKey(errors, invHeader.getCode(),
+                        ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity, isThrow);
+            }
+
+            return null;
+        });
     }
 
     public static ItemSiteDTO processItemSiteForAdjust(

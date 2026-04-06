@@ -13,11 +13,15 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
-import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AccountType;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -322,6 +326,119 @@ public class InvAccountingService {
         } else {
             transactionDTO.setCredit(accountingMainDTO.getAccounting());
             transactionDTO.setDebit(accountingOppositeDTO.getAccounting());
+        }
+    }
+
+    public void buildInvAccounting(
+            RequestContext context,
+            InvHeaderDTO headerDTO,
+            InvTransactionDTO transactionDTO,
+            ItemDTO itemDTO,
+            TransCoaDTO transCoaDTO,
+            List<InvAccountingDTO> invAccountingDTOs,
+            ApplicationConstants.ItemAccountType itemAccountType
+    ) {
+        if (transCoaDTO == null) return;
+
+        // Gan thong tin Item
+        enrichItemInfo(transactionDTO, itemDTO);
+
+        // Xac dinh chieu hach toan: GR, ADJ-IN => CREDIT; con lai DEBIT
+        boolean isCredit = isCreditTransaction(headerDTO);
+
+        String typeMain = isCredit ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
+        String typeOpposite = isCredit ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
+
+        transactionDTO.setCoaId(transCoaDTO.getCoaId());
+        transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
+
+        // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
+        String accountId = getAccountFromCoa(transCoaDTO, isCredit);
+
+        // Lay account doi ung tu item
+        String itemAccountId = getItemAccountByType(itemDTO, itemAccountType);
+
+        Long transactionId = transactionDTO.getId();
+
+        String descMain = buildDescription(transactionId, typeMain);
+        String descOpp = buildDescription(transactionId, typeOpposite);
+
+        // Ghi so chinh
+        InvAccountingDTO mainDTO = InvAccountingDTO.create(
+                context, transactionDTO, typeMain, accountId, descMain);
+
+        InvAccountingDTO oppositeDTO = InvAccountingDTO.create(
+                context, transactionDTO, typeOpposite, itemAccountId, descOpp);
+
+        invAccountingDTOs.add(mainDTO);
+        invAccountingDTOs.add(oppositeDTO);
+
+        // Set Debit/Credit
+        applyDebitCredit(transactionDTO, mainDTO, oppositeDTO, isCredit);
+    }
+
+    private void enrichItemInfo(InvTransactionDTO transactionDTO, ItemDTO itemDTO) {
+        if (ObjectUtils.isEmpty(itemDTO)) return;
+
+        transactionDTO.setItemId(itemDTO.getId());
+        transactionDTO.setItemCode(itemDTO.getCode());
+        transactionDTO.setItemName(itemDTO.getName());
+    }
+
+    private boolean isCreditTransaction(InvHeaderDTO headerDTO) {
+        return switch (ApplicationConstants.TransactionType.fromValue(headerDTO.getTransaction())) {
+            case GR, ADJ_IN -> true;
+            default -> false;
+        };
+    }
+
+    private String getAccountFromCoa(TransCoaDTO transCoaDTO, boolean isCredit) {
+        int refType = isCredit
+                ? AccountType.CREDIT.getValue()
+                : AccountType.DEBIT.getValue();
+
+        return transCoaDTO.getItems()
+                .stream()
+                .filter(i -> Objects.equals(i.getAccountRefType(), refType))
+                .map(AccountRefDTO::getAccountCode)
+                .findFirst()
+                .orElse(StringUtils.EMPTY);
+    }
+
+    private String getItemAccountByType(ItemDTO itemDTO, ApplicationConstants.ItemAccountType type) {
+        if (ObjectUtils.isEmpty(itemDTO) || type == null) {
+            return ApplicationConstants.STATE.ERROR.name();
+        }
+
+        return switch (type) {
+            case ACCOUNT -> defaultIfBlank(itemDTO.getAccountId());
+            case REVENUE -> defaultIfBlank(itemDTO.getRevenueAccount());
+            case COGS -> defaultIfBlank(itemDTO.getCogsAccount());
+        };
+    }
+
+    private String defaultIfBlank(String value) {
+        return ObjectUtils.isEmpty(value)
+                ? ApplicationConstants.STATE.ERROR.name()
+                : value;
+    }
+
+    private String buildDescription(Long transactionId, String type) {
+        return "Auto create accounting for transaction: " + transactionId + ", type: " + type;
+    }
+
+    private void applyDebitCredit(
+            InvTransactionDTO transactionDTO,
+            InvAccountingDTO mainDTO,
+            InvAccountingDTO oppositeDTO,
+            boolean isCredit
+    ) {
+        if (isCredit) {
+            transactionDTO.setCredit(mainDTO.getAccounting());
+            transactionDTO.setDebit(oppositeDTO.getAccounting());
+        } else {
+            transactionDTO.setDebit(mainDTO.getAccounting());
+            transactionDTO.setCredit(oppositeDTO.getAccounting());
         }
     }
 
