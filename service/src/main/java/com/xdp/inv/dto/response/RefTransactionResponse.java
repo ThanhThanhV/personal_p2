@@ -10,12 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.*;
 
 @Setter
 @Getter
@@ -71,33 +66,17 @@ public class RefTransactionResponse {
     @Builder.Default
     Map<String, CheckPeriodDTO> checkPeriodDTOMap = new HashMap<>();
 
-    // Map code → itemId (Phuc vu quy doi ve cho GR)
-    // @Builder.Default
-    // Map<String, ItemBaseDTO> itemBaseDTOMap = new HashMap<>();
-
-    // @Builder.Default
-    // Map<String, Double> updateQuantityOtherMap = new HashMap<>();
-
-    // @Builder.Default
-    // Map<String, Double> updateOtherByMap = new HashMap<>();
-
-    // @Builder.Default
-    // Map<Long, Double> lotAvailableByMap = new HashMap<>();
-
-    // @Builder.Default
-    // Map<String, Double> lotAvailableKeyByMap = new HashMap<>();
+    @Builder.Default
+    List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
 
     @Builder.Default
-    List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
+    List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
     @Builder.Default
-    List<InvAccountingDTO> invAccountingDTOs = new CopyOnWriteArrayList<>();
+    Set<Long> headerIds = new HashSet<>();
 
     @Builder.Default
-    Set<Long> headerIds = ConcurrentHashMap.newKeySet();
-
-    @Builder.Default
-    Set<Long> deleteTransactionIds = ConcurrentHashMap.newKeySet();
+    Set<Long> deleteTransactionIds = new HashSet<>();
 
     @Builder.Default
     BigDecimal totalAmount = BigDecimal.ZERO;

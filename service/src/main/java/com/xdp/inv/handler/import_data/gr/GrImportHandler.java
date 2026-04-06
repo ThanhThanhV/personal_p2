@@ -81,7 +81,7 @@ public class GrImportHandler extends AbstractImportHandler {
         Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
 
         // Gan du lieu va Validate
-        headers.parallelStream().forEach(dto -> {
+        headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
                 Long locationId = transaction.getLocationId();
                 if (ObjectUtils.isNotEmpty(locationId)) {
@@ -100,7 +100,7 @@ public class GrImportHandler extends AbstractImportHandler {
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
-            response.setWarehouseDTOMap(new ConcurrentHashMap<>(warehouseDTOMap));
+            response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
     }
 
