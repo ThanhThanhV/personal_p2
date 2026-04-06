@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -16,6 +17,25 @@ import java.util.*;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class HeaderRequest {
 
+    // ===== INPUT PRELOAD =====
+    @Builder.Default
+    Map<Long, ItemDTO> itemMap = new HashMap<>();
+
+    @Builder.Default
+    Map<Long, LotMasterDTO> lotMasterMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, TransCoaDTO> transCoaMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, ItemWarehouseDTO> itemWarehouseMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
+
+    boolean isCompany;
+
+    // ===== OUTPUT COLLECT =====
     InvHeaderDTO header;
 
     @Builder.Default
@@ -50,5 +70,15 @@ public class HeaderRequest {
 
     @Builder.Default
     Set<Long> refIds = new HashSet<>();
+
+    @Builder.Default
+    Map<Long, Double> lotRemainMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, List<InvAccountingDTO>> accountingByHeaderCodeMap = new HashMap<>();
+
+    // ===== ERROR =====
+    @Builder.Default
+    Map<String, List<String>> errors = new HashMap<>();
 
 }
