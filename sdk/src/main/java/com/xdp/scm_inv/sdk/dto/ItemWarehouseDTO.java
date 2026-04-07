@@ -2,6 +2,7 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -60,6 +61,30 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     // So luong giu cua Xuat kho
     @Builder.Default
     Double allocatedGi = 0D;
+
+    @Builder.Default
+    List<Map<String, Object>> stockUnits = new ArrayList<>();
+
+    public static ItemWarehouseDTO toDTO(ItemWarehouseResponse response) {
+        return ItemWarehouseDTO.builder()
+                .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
+                .itemName(response.getItemName())
+                .unit(response.getUnit())
+                .siteId(response.getSiteId())
+                .siteCode(response.getSiteCode())
+                .siteName(response.getSiteName())
+                .warehouseId(response.getWarehouseId())
+                .warehouseCode(response.getWarehouseCode())
+                .warehouseName(response.getWarehouseName())
+                .available(response.getAvailable())
+                .onHand(response.getOnHand())
+                .allocated(response.getAllocated())
+                .allocatedGi(response.getAllocatedGi())
+                .allocatedSo(response.getAllocatedSo())
+                .stockUnits(response.getStockUnits())
+                .build();
+    }
 
     public ItemWarehouseDTO(Long id, Long warehouseId, Long locationId, String locationType,
                             Long siteId, Long itemId, String unit, Double available, Double onHand,
@@ -169,6 +194,56 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                         .buildHistoryGR(headerDTO, existing, lotMasterDTO, lotWithTransactionByMap);
                 itemWarehouseHistoryDTO.setOldData(oldData);
                 itemWarehouseHistoryDTOs.add(itemWarehouseHistoryDTO);
+                return existing;
+            }
+        });
+    }
+
+    public static ItemWarehouseDTO processItemWarehouse(
+            String key,
+            InvHeaderDTO invHeaderDTO,
+            LotMasterDTO lotMasterDTO,
+            LotTransactionDTO lotTransactionDTO,
+            Double quantity, // null = thi dung lotMasterDTO.getAvailable()
+            Map<String, ItemWarehouseDTO> itemWareHouseDTOByMap,
+            List<ItemWarehouseHistoryDTO> itemWarehouseHistoryDTOs,
+            boolean increase // Tang
+    ) {
+        double qty = Optional.ofNullable(quantity)
+                .orElse(Optional.ofNullable(lotMasterDTO.getAvailable()).orElse(0D));
+
+        double operand = qty * (increase ? 1 : -1);
+
+        return itemWareHouseDTOByMap.compute(key, (k, existing) -> {
+            if (ObjectUtils.isEmpty(existing)) {
+                // Tao moi
+                ItemWarehouseDTO dto = MapperUtils.copy(lotMasterDTO, new ItemWarehouseDTO());
+                dto.setId(SnowflakeId.getInstance().nextId());
+                dto.setVersion(0L);
+                dto.setAllocated(0D);
+                dto.setStatus(ApplicationConstants.STATE_ACTIVE);
+
+                dto.setAvailable(operand);
+                dto.setOnHand(operand);
+
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(dto, invHeaderDTO, lotTransactionDTO));
+                return dto;
+            } else {
+                // History truoc update
+                ItemWarehouseDTO oldHistory = MapperUtils.copy(existing, new ItemWarehouseDTO());
+
+                // Update
+                double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);
+                double oldAllocated = Optional.ofNullable(existing.getAllocated()).orElse(0D);
+
+                double newOnHand = oldOnHand + operand;
+                double newAvailable = newOnHand - oldAllocated;
+
+                existing.setOnHand(newOnHand);
+                existing.setAvailable(newAvailable);
+
+                itemWarehouseHistoryDTOs.add(ItemWarehouseHistoryDTO.buildHistoryChange(oldHistory, existing, invHeaderDTO, lotTransactionDTO, increase));
+
                 return existing;
             }
         });

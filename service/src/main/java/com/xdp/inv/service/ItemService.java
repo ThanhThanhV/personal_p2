@@ -2,18 +2,18 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
-import com.xdp.inv.dto.condition.ConditionConstants;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.CostItemResponse;
-import com.xdp.inv.dto.response.ItemSuggestResponse;
-import com.xdp.inv.dto.response.ItemWarehouseResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
-import com.xdp.inv.dto.search.ItemSearch;
+import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemAttributeRepo;
@@ -476,6 +476,18 @@ public class ItemService {
         return new PageImpl<>(items, Pageable.ofSize(items.size()), items.size());
     }
 
+    @Transactional(readOnly = true)
+    public List<ItemDTO> getItemWithInfoExchanges(
+            RequestContext context,
+            ItemSearch search
+    ) {
+        try (Stream<ItemSuggestResponse> stream =
+                     itemRepo.getItemWithInfoExchanges(
+                             context.getCompanyId(), search.getItemIds())) {
+            return stream.map(ItemDTO::toDTO).toList();
+        }
+    }
+
     // =============== Code Generation ===============
 
     /**
@@ -493,7 +505,7 @@ public class ItemService {
             // params.put("name", request.getName());
             // params.put("unit", request.getUnit());
             // Direct call to CodeGeneratorService
-            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, null, params);
             // return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getName(), e);
@@ -505,7 +517,7 @@ public class ItemService {
         try {
             CategoryInfo categoryInfo = categoryInfoService.buildCategoryInfo(item, categoryMap);
             Map<String, Object> params = categoryInfo.createPatternParams();
-            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, null, params);
         } catch (Exception e) {
             log.error("---> Failed to generate item code for: {}", item.getName(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);

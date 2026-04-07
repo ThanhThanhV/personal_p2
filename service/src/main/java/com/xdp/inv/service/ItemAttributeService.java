@@ -1,7 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.AttributeDTO;
-import com.xdp.inv.dto.condition.ConditionConstants;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants;
 import com.xdp.inv.dto.request.AttributeRequest;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
 import com.xdp.inv.dto.response.ItemAttributeResponse;

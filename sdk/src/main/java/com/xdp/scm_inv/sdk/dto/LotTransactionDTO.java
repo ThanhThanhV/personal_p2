@@ -4,6 +4,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -176,6 +177,7 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         this.warehouseId = warehouseId;
         this.quantity = quantity;
     }
+
     public LotTransactionDTO(
             Long lotId,
             Long invTransactionId,
@@ -238,6 +240,23 @@ public class LotTransactionDTO extends BaseTransactionDTO {
         Double quantity = Optional.ofNullable(this.getQuantity()).orElse(0.0);
         Double unitCost = Optional.ofNullable(this.getUnitCost()).orElse(0.0);
         this.setTotalAmount(BigDecimal.valueOf(quantity * unitCost));
+    }
+
+    public String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public String buildKeyLotTransaction(LotTransactionDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
     }
 
 }

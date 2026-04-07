@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.search;
+package com.xdp.scm_inv.sdk.dto.search;
 
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -69,10 +69,14 @@ public class LotSearch {
     Set<String> locationCodes = Set.of("#");
 
     @Builder.Default
+    Set<String> refHeaderCodes = Set.of("#");
+
+    @Builder.Default
     BigDecimal fromUnitCost = BigDecimal.valueOf(-1);
 
     @Builder.Default
     BigDecimal toUnitCost = BigDecimal.valueOf(-1);
+
 
     public Long getSiteId() {
         if (siteId == null) {
