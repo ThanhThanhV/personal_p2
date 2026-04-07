@@ -1,10 +1,12 @@
 package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
 import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -22,6 +24,8 @@ import java.util.Map;
 // Hang hoa
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @CacheIndex(name = "code", priority = 10)
     String code;
@@ -95,12 +99,14 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     List<Map<String, Object>> stockUnits;
 
     public static ItemDTO toDTO(ItemSuggestResponse response) {
+        List<Map<String, Object>> stockUnits = StringUtils.parseToList(response.getStockUnits());
+
         return ItemDTO.builder()
                 .id(response.getId())
                 .code(response.getCode())
                 .name(response.getName())
                 .unit(response.getUnit())
-                .stockUnits(response.getStockUnits())
+                .stockUnits(stockUnits)
                 .build();
     }
 
