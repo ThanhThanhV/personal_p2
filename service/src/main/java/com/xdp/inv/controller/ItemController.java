@@ -3,7 +3,7 @@ package com.xdp.inv.controller;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.search.CostItemSearch;
-import com.xdp.inv.dto.search.ItemSearch;
+import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.inv.service.ItemService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -180,6 +180,20 @@ public class ItemController {
             return ResponseUtils.handlerSuccess(itemService.findItemGoodsIssues(RequestContext.of(companyId, requester), id));
         } catch (Exception ex) {
             return ResponseUtils.handlerException(ex);
+        }
+    }
+
+    @PostMapping("/get-with-info-exchanges")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getItemWithInfoExchanges(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody ItemSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(itemService.getItemWithInfoExchanges(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
         }
     }
 

@@ -1,6 +1,6 @@
 package com.xdp.inv.utils;
 
-import com.xdp.inv.dto.condition.ConditionConstants.DataType;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.DataType;
 import com.xdp.lib.exceptions.BusinessException;
 
 import java.math.BigDecimal;

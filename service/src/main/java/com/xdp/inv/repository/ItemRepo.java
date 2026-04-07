@@ -1,7 +1,7 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemStatisticResponse;
-import com.xdp.inv.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
@@ -87,7 +87,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
-            
+                        
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
                 inner join Category  c on c.id=i.goodsGroupId
@@ -212,12 +212,71 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
 
     @Query(value = """
             SELECT
+                i.id        AS id,
+                i.code      AS code,
+                i.name      AS name,
+                i.unit      AS unit,
+
+                jsonb_agg(
+                    jsonb_build_object(
+                        'unit', u.unit_key,
+                        'rate', u.rate
+                    )
+                    ORDER BY u.priority
+                ) AS stockUnits
+
+            FROM scm_inv_service.item i
+
+            LEFT JOIN LATERAL (
+
+                SELECT DISTINCT ON (unit_key)
+                    unit_key,
+                    rate,
+                    priority
+                FROM (
+                    SELECT
+                        i.unit AS unit_key,
+                        1      AS rate,
+                        1      AS priority
+
+                    UNION ALL
+                    SELECT
+                        e.from_unit AS unit_key,
+                        e.rate,
+                        2 AS priority
+                    FROM scm_inv_service.item_exchange e
+                    WHERE
+                        e.item_id = i.id
+                        AND e.company_id = i.company_id
+
+                ) x
+                ORDER BY unit_key, priority
+
+            ) u ON TRUE
+
+            WHERE
+                i.company_id = :cid
+                AND i.status = 1
+                AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
+
+            GROUP BY
+                i.id, i.code, i.name, i.unit
+
+            ORDER BY i.code DESC;
+                    """,
+            nativeQuery = true)
+    Stream<ItemSuggestResponse> getItemWithInfoExchanges(
+            @Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds
+    );
+
+    @Query(value = """
+            SELECT
                 i.id                         AS id,
                 i.pricing_method             AS pricingMethod,
                 c.account_id                 AS accountId,
                 c.cogs_account               AS cogsAccount,
                 c.revenue_account            AS revenueAccount,
-                c.code                       AS goodsGroupCode,
                 i.code                       AS code,
                 i.name                       AS name,
                 i.unit                       AS unit,
@@ -245,7 +304,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
               AND i.status = 1
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
-            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, c.code, i.code, i.name, i.unit, ct.item_type
+            GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account ,c.revenue_account , i.code, i.name, i.unit, ct.item_type
             ORDER BY i.code DESC
             """,
             countQuery = """
@@ -278,7 +337,6 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                c.account_id                                            AS accountId,
                c.revenue_account                                       AS revenueAccount,
                c.cogs_account                                          AS cogsAccount,
-               c.code                                                  AS goodsGroupCode,
                i.code                                                  AS code,
                i.name                                                  AS name,
                i.unit                                                  AS unit,
@@ -332,7 +390,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
-                        c.revenue_account, c.cogs_account, c.code, i.code, i.name, i.unit, ct.item_type, 
+                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
                         warehouse.site, warehouse.warehouse_availability, location.location_availability
             ORDER BY i.code DESC
             """,
@@ -475,11 +533,13 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE i.id = :id
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code,i.status, i.name, i.unit, ct.item_type, c.code
             """, nativeQuery = true)
-    Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id")Long id);
+    Optional<ItemSuggestResponse> getByIdForSyncCouchDB(@Param("id") Long id);
 
     Long id(Long id);
 
     List<Item> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
+
     List<Item> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);
+
     List<Item> findByCompanyId(Long companyId);
 }

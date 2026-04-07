@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
+import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -90,6 +91,18 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     Map<String, Double> convertedQuantities;
 
     List<ItemExchangeDTO> exchanges;
+
+    List<Map<String, Object>> stockUnits;
+
+    public static ItemDTO toDTO(ItemSuggestResponse response) {
+        return ItemDTO.builder()
+                .id(response.getId())
+                .code(response.getCode())
+                .name(response.getName())
+                .unit(response.getUnit())
+                .stockUnits(response.getStockUnits())
+                .build();
+    }
 
     // Co cac thong tin o trong danh muc Category: goodsGroupCode, itemType...
     public ItemDTO(Long id, String code, String sku, String name, String description, String unit, Long goodsTypeId,

@@ -1,7 +1,6 @@
-package com.xdp.inv.dto.search;
+package com.xdp.scm_inv.sdk.dto.search;
 
-import com.xdp.inv.dto.condition.ConditionTreeDTO;
-import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionTreeDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -64,6 +63,9 @@ public class ItemSearch extends BasicSearch {
 
     @Builder.Default
     Set<String> units = Set.of("#");
+
+    @Builder.Default
+    Set<Long> itemIds = Set.of(-1L);
 
     ConditionTreeDTO conditions;
 

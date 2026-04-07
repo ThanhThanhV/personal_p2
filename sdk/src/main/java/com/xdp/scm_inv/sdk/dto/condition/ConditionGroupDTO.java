@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.condition;
+package com.xdp.scm_inv.sdk.dto.condition;
 
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -13,15 +13,11 @@ import java.util.List;
 @AllArgsConstructor
 @SuperBuilder
 @FieldDefaults(level = AccessLevel.PROTECTED)
-public class ConditionLeafDTO {
-
-    String code;
-
-    String operator;
+public class ConditionGroupDTO {
 
     String logic; // AND | OR
 
     @Builder.Default
-    List<Object> values = new ArrayList<>();
+    List<ConditionLeafDTO> conditions = new ArrayList<>();
 
 }

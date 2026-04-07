@@ -4,7 +4,7 @@ import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.dto.request.LotSplitRequest;
 import com.xdp.inv.dto.request.LotTransferRequest;
 import com.xdp.inv.dto.search.LotItemSearch;
-import com.xdp.inv.dto.search.LotSearch;
+import com.xdp.scm_inv.sdk.dto.search.LotSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.service.GoodsIssueService;
 import com.xdp.inv.service.LotService;
@@ -12,7 +12,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
+import com.xdp.policy.utils.Permission;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
@@ -225,6 +225,20 @@ public class LotController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(lotService.searchExtra(RequestContext.of(cid, uid), search, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/lot-inventory")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getLotInventory(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody LotSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(lotService.getLotInventory(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
