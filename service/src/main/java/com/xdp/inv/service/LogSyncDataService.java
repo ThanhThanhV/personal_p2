@@ -5,6 +5,7 @@ import com.xdp.inv.dto.LogSyncDataRecord;
 import com.xdp.inv.model.LogSyncData;
 import com.xdp.inv.repository.LogSyncDataRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.LogSyncDataStatus;
@@ -67,7 +68,7 @@ public class LogSyncDataService {
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
 
             if (throwOnError) {
-                throw e;
+                throw new BusinessException(e.getMessage());
             }
         } finally {
             Date end = new Date();

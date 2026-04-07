@@ -13,6 +13,7 @@ dependencies {
     implementation 'com.xdp:md-sdk'
     implementation 'com.xdp:scm-po-sdk'
     implementation 'com.xdp:scm-so-sdk'
+    implementation 'com.xdp:scm-invoice-sdk'
     implementation 'com.xdp:workflow-sdk'
 
     implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
