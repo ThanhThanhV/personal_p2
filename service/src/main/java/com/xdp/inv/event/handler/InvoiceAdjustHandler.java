@@ -18,7 +18,7 @@ import java.util.Map;
 
 @Slf4j
 @Service
-public class InvoiceAdjustHandler extends AbstractHandler<List<InventoryAdjustmentRequest>> {
+public class InvoiceAdjustHandler extends AbstractHandler<List<Map<String, Object>>> {
 
     private SyncInvoiceService getSyncInvoiceService() {
         return StaticContextAccessor.getBean(SyncInvoiceService.class);
@@ -31,14 +31,14 @@ public class InvoiceAdjustHandler extends AbstractHandler<List<InventoryAdjustme
     }
 
     @Override
-    public Object process(EventRequest<List<InventoryAdjustmentRequest>> record) {
+    public Object process(EventRequest<List<Map<String, Object>>> record) {
         if (ObjectUtils.isEmpty(record)) {
             return null;
         }
         Long cid = record.getCompanyId();
         try {
             setTenant(cid);
-            List<InventoryAdjustmentRequest> payload = record.getPayload();
+            List<Map<String, Object>> payload = record.getPayload();
             if (ObjectUtils.isNotEmpty(payload)) {
                 log.info("---> InvoiceAdjustHandler.process() ---> Processing...");
                 return getSyncInvoiceService().processSync(record, false);

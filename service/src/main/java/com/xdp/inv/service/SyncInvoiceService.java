@@ -21,7 +21,6 @@ import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemAccountType;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
-import com.xdp.scm_invoice.sdk.dto.InventoryAdjustmentRequest;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -70,15 +69,15 @@ public class SyncInvoiceService {
     final ItemClient itemClient;
 
     @Transactional
-    public Object processSync(EventRequest<List<InventoryAdjustmentRequest>> record, boolean isThrow) {
+    public Object processSync(EventRequest<List<Map<String, Object>>> record, boolean isThrow) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
 
-        List<InventoryAdjustmentRequest> rawHeaders = record.getPayload();
+        List<Map<String, Object>> rawHeaders = record.getPayload();
 
         HeaderRequest request = prepareData(context, rawHeaders);
 
-        for (InventoryAdjustmentRequest rawHeader : rawHeaders) {
-            String refCode = Optional.ofNullable(rawHeader.getRefCode()).orElse("UNKNOWN_CODE");
+        for (Map<String, Object> rawHeader : rawHeaders) {
+            String refCode = (String) Optional.ofNullable(rawHeader.get("refCode")).orElse("UNKNOWN_CODE");
 
             logSyncDataService.logProcess(
                     context,
@@ -118,7 +117,7 @@ public class SyncInvoiceService {
     @SuppressWarnings("unchecked")
     private HeaderRequest prepareData(
             RequestContext context,
-            List<InventoryAdjustmentRequest> rawHeaders
+            List<Map<String, Object>> rawHeaders
     ) {
         // COLLECT IDS
         Set<Long> itemIds = new HashSet<>();
@@ -127,7 +126,7 @@ public class SyncInvoiceService {
         Set<Long> refIds = new HashSet<>();
         Map<String, TransCoaDTO> transCoaMap = new HashMap<>();
 
-        for (InventoryAdjustmentRequest mapHeader : rawHeaders) {
+        for (Map<String, Object> mapHeader : rawHeaders) {
             InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
             if (header.getTransCode() != null) {
@@ -135,11 +134,13 @@ public class SyncInvoiceService {
                         executeErpMdService.getTransByCode(context, header.getTransCode()));
             }
 
-            List<InventoryAdjustmentRequest.InventoryAdjustmentTransaction> trans = mapHeader.getTransactions();
+            List<Map<String, Object>> trans = mapHeader.get("transactions") instanceof List<?> list
+                    ? (List<Map<String, Object>>) list
+                    : Collections.emptyList();
 
             if (ObjectUtils.isEmpty(trans)) continue;
 
-            for (InventoryAdjustmentRequest.InventoryAdjustmentTransaction t : trans) {
+            for (Map<String, Object> t : trans) {
                 InvTransactionDTO dto = JsonObject.mapFrom(t).mapTo(InvTransactionDTO.class);
 
                 Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
@@ -176,9 +177,10 @@ public class SyncInvoiceService {
                 .build();
     }
 
+    @SuppressWarnings("unchecked")
     private void processHeader(
             RequestContext context,
-            InventoryAdjustmentRequest mapHeader,
+            Map<String, Object> mapHeader,
             HeaderRequest request,
             boolean isThrow
     ) {
@@ -188,7 +190,9 @@ public class SyncInvoiceService {
         header.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
 
         // LOAD DATA
-        List<InventoryAdjustmentRequest.InventoryAdjustmentTransaction> rawTrans = mapHeader.getTransactions();
+        List<Map<String, Object>> rawTrans = mapHeader.get("transactions") instanceof List<?> list
+                ? (List<Map<String, Object>>) list
+                : Collections.emptyList();
 
         if (ObjectUtils.isEmpty(rawTrans)) {
             ValidateUtils.handleErrorByKey(
@@ -212,7 +216,7 @@ public class SyncInvoiceService {
         List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
         // PROCESS TRANSACTION
-        for (InventoryAdjustmentRequest.InventoryAdjustmentTransaction mapTran : rawTrans) {
+        for (Map<String, Object> mapTran : rawTrans) {
             InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
             // Khong dieu chinh so luong
             tran.setQuantity(0.0);
