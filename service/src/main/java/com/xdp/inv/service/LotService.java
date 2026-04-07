@@ -171,6 +171,7 @@ public class LotService {
             return supportService.generateCode(
                     context,
                     ApplicationConstants.EntityType.lot,
+                    null,
                     request
             );
             // return codeGeneratorService.generateCode(context, "Lot", null, request);

@@ -528,7 +528,7 @@ public class InvHeaderService {
 
         boolean isCancelDocument = ValidateUtils.isCancelDocument(entity.getTransaction(), entity.getRefType());
         if (isCancelDocument) {
-           entity.resetRef();
+            entity.resetRef();
         }
 
         return !isCancelDocument;
@@ -835,6 +835,16 @@ public class InvHeaderService {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
+                null,
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+        );
+    }
+
+    public String generateCancelCode(RequestContext context, InvHeaderDTO dto) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                "cancel",
                 Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
     }
@@ -843,7 +853,8 @@ public class InvHeaderService {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                "document_no"
+                "document_no",
+                null
         );
     }
 
