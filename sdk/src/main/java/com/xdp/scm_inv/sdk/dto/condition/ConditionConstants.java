@@ -1,4 +1,4 @@
-package com.xdp.inv.dto.condition;
+package com.xdp.scm_inv.sdk.dto.condition;
 
 import lombok.Getter;
 

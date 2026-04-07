@@ -1,6 +1,5 @@
-package com.xdp.inv.dto.condition;
+package com.xdp.scm_inv.sdk.dto.condition;
 
-import com.xdp.inv.dto.condition.ConditionConstants.DataType;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,9 +15,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
-
-import static com.xdp.inv.dto.condition.ConditionConstants.Operator;
-import static com.xdp.inv.dto.condition.ConditionConstants.Scope;
 
 @Component
 @Slf4j
@@ -45,7 +41,7 @@ public class ConditionSqlBuilder {
             StringBuilder sql,
             MapSqlParameterSource params,
             ConditionTreeDTO tree,
-            Scope scope,
+            ConditionConstants.Scope scope,
             String rootAlias
     ) {
         if (tree == null || ObjectUtils.isEmpty(tree.getGroups())) return;
@@ -79,7 +75,7 @@ public class ConditionSqlBuilder {
             ConditionLeafDTO leaf,
             MapSqlParameterSource params,
             int idx,
-            Scope scope,
+            ConditionConstants.Scope scope,
             String rootAlias
     ) {
         String alias = "v" + idx;
@@ -103,7 +99,7 @@ public class ConditionSqlBuilder {
     }
 
     private String wrapExists(
-            Scope scope,
+            ConditionConstants.Scope scope,
             String alias,
             String codeParam,
             String valueCondition,
@@ -138,7 +134,7 @@ public class ConditionSqlBuilder {
             MapSqlParameterSource params,
             int idx
     ) {
-        Operator op = c.getResolvedOperator();
+        ConditionConstants.Operator op = c.getResolvedOperator();
         List<Object> values = c.getDefaultValue();
 
         // SAFE CAST: chi cast khi value la number, neu khong thi tra ve null (ko match)
@@ -166,7 +162,7 @@ public class ConditionSqlBuilder {
             return "1=0";
         }
 
-        if (op == Operator.IN || (op == Operator.EQ && parsedValues.size() > 1)) {
+        if (op == ConditionConstants.Operator.IN || (op == ConditionConstants.Operator.EQ && parsedValues.size() > 1)) {
             String p = "num_" + idx;
             params.addValue(p, parsedValues);
             return safeNumeric + " IN (:" + p + ")";
@@ -181,14 +177,14 @@ public class ConditionSqlBuilder {
             MapSqlParameterSource params,
             int idx
     ) {
-        Operator op = c.getResolvedOperator();
+        ConditionConstants.Operator op = c.getResolvedOperator();
         String expr = "LOWER(" + valExpr + ")";
         List<String> values = c.getDefaultValue()
                 .stream()
                 .map(v -> v.toString().toLowerCase())
                 .toList();
 
-        if (op == Operator.IN) {
+        if (op == ConditionConstants.Operator.IN) {
             params.addValue("str_" + idx, values);
             return expr + " IN (:str_" + idx + ")";
         }
@@ -202,11 +198,11 @@ public class ConditionSqlBuilder {
             MapSqlParameterSource params,
             int idx
     ) {
-        Operator op = c.getResolvedOperator();
+        ConditionConstants.Operator op = c.getResolvedOperator();
         String base = "(" + valExpr + ")::date";
         List<Object> values = c.getDefaultValue();
 
-        if (op == Operator.BETWEEN) {
+        if (op == ConditionConstants.Operator.BETWEEN) {
             if (values.size() != 2) {
                 throw new IllegalArgumentException("BETWEEN requires exactly 2 values");
             }
@@ -240,7 +236,7 @@ public class ConditionSqlBuilder {
 
     private String buildMultiValue(
             String baseExpr,
-            Operator op,
+            ConditionConstants.Operator op,
             List<?> values,
             String paramPrefix,
             MapSqlParameterSource params
@@ -274,9 +270,9 @@ public class ConditionSqlBuilder {
         };
     }
 
-    private DataType detectDataType(List<Object> values) {
+    private ConditionConstants.DataType detectDataType(List<Object> values) {
         if (ObjectUtils.isEmpty(values)) {
-            return DataType.STRING;
+            return ConditionConstants.DataType.STRING;
         }
 
         boolean allNumber = true;
@@ -298,12 +294,12 @@ public class ConditionSqlBuilder {
             }
 
             if (!allNumber && !allDate) {
-                return DataType.STRING;
+                return ConditionConstants.DataType.STRING;
             }
         }
 
-        if (allNumber) return DataType.NUMBER;
-        return DataType.DATE;
+        if (allNumber) return ConditionConstants.DataType.NUMBER;
+        return ConditionConstants.DataType.DATE;
     }
 
     private boolean isValidDate(String s) {

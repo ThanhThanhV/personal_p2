@@ -1,6 +1,6 @@
 package com.xdp.inv.dto;
 
-import com.xdp.inv.dto.condition.ConditionConstants.DataType;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.DataType;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
