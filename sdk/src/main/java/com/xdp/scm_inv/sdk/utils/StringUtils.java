@@ -1,16 +1,31 @@
 package com.xdp.scm_inv.sdk.utils;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Arrays;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.Symbol;
 
 public class StringUtils extends org.apache.commons.lang3.StringUtils {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    public static List<Map<String, Object>> parseToList(String json) {
+        if (ObjectUtils.isEmpty(json)) {
+            return Collections.emptyList();
+        }
+
+        try {
+            return MAPPER.readValue(json, new TypeReference<>() {
+            });
+        } catch (Exception e) {
+            throw new RuntimeException("---> Parse stockUnits error: " + json, e);
+        }
+    }
 
     public static String toEntityName(Class<?> clazz) {
         return clazz.getSimpleName()

@@ -61,7 +61,6 @@ public interface ItemWarehouseResponse {
 
     Double getUnitCost();
 
-    @Value("#{T(com.fasterxml.jackson.databind.ObjectMapper).newInstance().readValue(target.stockUnits, T(java.util.List))}")
-    List<Map<String, Object>> getStockUnits();
+    String getStockUnits();
 
 }

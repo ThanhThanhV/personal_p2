@@ -1,11 +1,11 @@
 package com.xdp.inv.repository;
 
 import com.xdp.inv.dto.response.ItemStatisticResponse;
-import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -15,7 +15,10 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.Date;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
@@ -223,9 +226,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         'rate', u.rate
                     )
                     ORDER BY u.priority
-                ) AS stockUnits
+                )::text AS stockUnits
 
-            FROM scm_inv_service.item i
+            FROM {h-schema}item i
 
             LEFT JOIN LATERAL (
 
@@ -244,7 +247,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         e.from_unit AS unit_key,
                         e.rate,
                         2 AS priority
-                    FROM scm_inv_service.item_exchange e
+                    FROM {h-schema}item_exchange e
                     WHERE
                         e.item_id = i.id
                         AND e.company_id = i.company_id

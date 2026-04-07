@@ -4,6 +4,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -66,6 +67,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     List<Map<String, Object>> stockUnits = new ArrayList<>();
 
     public static ItemWarehouseDTO toDTO(ItemWarehouseResponse response) {
+        List<Map<String, Object>> stockUnits = StringUtils.parseToList(response.getStockUnits());
+
         return ItemWarehouseDTO.builder()
                 .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
@@ -82,7 +85,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 .allocated(response.getAllocated())
                 .allocatedGi(response.getAllocatedGi())
                 .allocatedSo(response.getAllocatedSo())
-                .stockUnits(response.getStockUnits())
+                .stockUnits(stockUnits)
                 .build();
     }
 
