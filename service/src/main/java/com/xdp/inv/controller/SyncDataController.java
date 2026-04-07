@@ -5,6 +5,7 @@ import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.scm_invoice.sdk.dto.InventoryAdjustmentRequest;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
@@ -14,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
+import java.util.List;
 
 @Slf4j
 @RestController
@@ -31,12 +32,12 @@ public class SyncDataController {
     public ResponseEntity<?> invoiceAdjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Request") @RequestBody Map<String, Object> request
+            @Parameter(description = "Payload Requests") @RequestBody List<InventoryAdjustmentRequest> requests
     ) {
         try {
-            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            EventRequest<List<InventoryAdjustmentRequest>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(cid);
-            eventRequest.setPayload(request);
+            eventRequest.setPayload(requests);
             return ResponseUtils.handlerSuccess(syncInvoiceService.processSync(eventRequest, true));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
