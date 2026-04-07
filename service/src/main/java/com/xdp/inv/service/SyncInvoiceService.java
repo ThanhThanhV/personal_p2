@@ -673,8 +673,8 @@ public class SyncInvoiceService {
         String uid = header.getCreateBy();
         if (ObjectUtils.isNotEmpty(uid)) context.setRequester(uid);
         header.setId(SnowflakeId.getInstance().nextId());
-        header.setCode(isKeepCode ? header.getCode() : supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), header.getTransType())));
-        header.setDocumentNo(supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no"));
+        header.setCode(isKeepCode ? header.getCode() : supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, null, Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), header.getTransType())));
+        header.setDocumentNo(supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
