@@ -493,7 +493,7 @@ public class ItemService {
             // params.put("name", request.getName());
             // params.put("unit", request.getUnit());
             // Direct call to CodeGeneratorService
-            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, null, params);
             // return codeGeneratorService.generateCode(context, "Item", dynamicKey, params);
         } catch (Exception e) {
             log.error("Failed to generate item code for: {}", request.getName(), e);
@@ -505,7 +505,7 @@ public class ItemService {
         try {
             CategoryInfo categoryInfo = categoryInfoService.buildCategoryInfo(item, categoryMap);
             Map<String, Object> params = categoryInfo.createPatternParams();
-            return supportService.generateCode(context, ApplicationConstants.EntityType.item, params);
+            return supportService.generateCode(context, ApplicationConstants.EntityType.item, null, params);
         } catch (Exception e) {
             log.error("---> Failed to generate item code for: {}", item.getName(), e);
             throw new RuntimeException("Failed to generate item code: " + e.getMessage(), e);

@@ -325,6 +325,7 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_transaction,
+                null,
                 Map.of("INV_HEADER", entity.getCode())
         );
     }

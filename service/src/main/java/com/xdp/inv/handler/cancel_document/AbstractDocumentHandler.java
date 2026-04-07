@@ -239,7 +239,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             InvHeader cancelHeader = InvHeader.ofDocumentCancel(context, headerDTO);
 
             // Gen Code
-            cancelHeader.setCode(getInvHeaderService().generateCode(context, headerDTO));
+            cancelHeader.setCode(getInvHeaderService().generateCancelCode(context, headerDTO));
 
             result.getHeaders().add(cancelHeader);
 
