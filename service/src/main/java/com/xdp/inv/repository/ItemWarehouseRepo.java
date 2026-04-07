@@ -368,7 +368,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         'available', u.unit_value,
                         'rate', u.rate
                     )
-                ) AS stockUnits
+                )::text AS stockUnits
             FROM (
                 SELECT
                     wh.item_id,
@@ -381,7 +381,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     SUM(wh.allocated_so)   AS allocated_so,
                     SUM(wh.on_hand)        AS on_hand
                         
-                FROM scm_inv_service.item_warehouse wh
+                FROM {h-schema}item_warehouse wh
                 WHERE
                     wh.company_id = :cid
                     AND wh.available > 0
@@ -395,15 +395,15 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         
             ) base
                         
-            JOIN scm_inv_service.item i
+            JOIN {h-schema}item i
                 ON i.id = base.item_id
                 AND i.company_id = :cid
                 AND i.status = 1
                         
-            LEFT JOIN scm_inv_service.site s
+            LEFT JOIN {h-schema}site s
                 ON s.id = base.site_id
                         
-            LEFT JOIN scm_inv_service.warehouse w
+            LEFT JOIN {h-schema}warehouse w
                 ON w.id = base.warehouse_id
                         
             LEFT JOIN LATERAL (
@@ -428,7 +428,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         base.available / NULLIF(e.rate, 0) AS unit_value,
                         e.rate,
                         2 AS priority
-                    FROM scm_inv_service.item_exchange e
+                    FROM {h-schema}item_exchange e
                     WHERE
                         e.item_id = i.id
                         AND e.company_id = i.company_id
