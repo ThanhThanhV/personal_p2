@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -32,10 +33,10 @@ public class SyncDataController {
     public ResponseEntity<?> invoiceAdjust(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Payload Requests") @RequestBody List<InventoryAdjustmentRequest> requests
+            @Parameter(description = "Payload Requests") @RequestBody List<Map<String, Object>> requests
     ) {
         try {
-            EventRequest<List<InventoryAdjustmentRequest>> eventRequest = new EventRequest<>();
+            EventRequest<List<Map<String, Object>>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(cid);
             eventRequest.setPayload(requests);
             return ResponseUtils.handlerSuccess(syncInvoiceService.processSync(eventRequest, true));
