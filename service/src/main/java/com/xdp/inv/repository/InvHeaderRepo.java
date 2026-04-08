@@ -57,8 +57,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -133,8 +133,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -223,8 +223,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -298,8 +298,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -458,8 +458,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -489,8 +489,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1
@@ -520,8 +520,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.updateBy, ih.version, ih.status,
                 CASE
                     WHEN ih.status = 1
-                        AND (ih.application IS NULL OR ih.application = 'scm-inv-service')
-                        AND ih.transType NOT IN ('GR-PO', 'GI-SO')
+                        AND (ih.application IS NULL OR ih.application IN ('scm-inv-service', 'scm-po-service'))
+                        AND ih.transType NOT IN ('GI-SO')
                         AND (ih.refType IS NULL OR ih.refType <> 'DOCUMENT-CANCEL')
                         AND NOT EXISTS (
                             SELECT 1

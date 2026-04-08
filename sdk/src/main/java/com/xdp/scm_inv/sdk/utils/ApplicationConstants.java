@@ -68,6 +68,7 @@ public class ApplicationConstants extends Constants {
 
     @Getter
     public enum Application {
+        scm_inv_service("scm-inv-service"),
         scm_po_service("scm-po-service"),
         scm_so_service("scm-so-service"),
         scm_invoice_service("scm-invoice-service");

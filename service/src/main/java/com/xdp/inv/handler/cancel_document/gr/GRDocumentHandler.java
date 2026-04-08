@@ -11,6 +11,7 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -199,6 +200,14 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         resp.setLotTransactionGroupMap(lotTransactionGroupMap);
     }
 
+    @Override
+    public void saveBatchOtherAll(RequestContext context, Set<Long> headerIds, List<InvHeaderDTO> headers, DocumentResult result) {
+        // Thuc hien huy giao dich da su dung ben PO
+        if (ObjectUtils.isNotEmpty(result.getPoRefUsages())) {
+            sharedRefUsagePoAPI.processCancelOther(context, result.getPoRefUsages());
+        }
+    }
+
     private DocumentResult processApproved(
             RequestContext context,
             BasicInfoResponse resp
@@ -238,6 +247,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
         updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
+
+        buildPoRefUsage(headerDTO, transaction, result);
     }
 
     private void updateLot(
@@ -276,6 +287,35 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         oldItemWarehouseDTO
                 )
         );
+    }
+
+    private void buildPoRefUsage(InvHeaderDTO headerDTO,
+                                 InvTransactionDTO transaction,
+                                 DocumentResult result
+    ) {
+        if (!Objects.equals(headerDTO.getApplication(), ApplicationConstants.Application.scm_po_service.name())) {
+            return;
+        }
+
+        RefUsagePoDTO refUsagePoDTO = buildPORefUsage(transaction);
+        result.getPoRefUsages().add(refUsagePoDTO);
+    }
+
+    private RefUsagePoDTO buildPORefUsage(InvTransactionDTO dto) {
+        return RefUsagePoDTO.builder()
+                // Nguon du lieu
+                .sourceType(ApplicationConstants.TransactionType.GR.getValue())
+                .sourceCode(dto.getRefHeaderCode())
+                .sourceTransId(dto.getRefId())
+                // Dich du lieu
+                .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
+                .targetCode(dto.getHeaderCode())
+                .targetTransId(dto.getId())
+                .targetItemId(dto.getItemId())
+                // Thong tin du lieu Dich
+                .quantity(dto.getQuantity())
+                .unit(dto.getUnit())
+                .build();
     }
 
     protected void recalculateItemSite(

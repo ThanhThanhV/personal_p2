@@ -5,6 +5,7 @@ import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.LotTransaction;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -48,5 +49,8 @@ public class DocumentResult {
 
     @Builder.Default
     List<LotHistoryDTO> lotHistories = new ArrayList<>();
+
+    @Builder.Default
+    List<RefUsagePoDTO> poRefUsages = new ArrayList<>();
 
 }
