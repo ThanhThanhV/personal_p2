@@ -161,6 +161,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
+                null,
                 Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
         );
     }
@@ -169,7 +170,8 @@ public abstract class BaseSyncHandler implements SyncHandler {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
-                "document_no"
+                "document_no",
+                null
         );
     }
 

@@ -6,7 +6,7 @@ import com.xdp.inv.dto.response.LotBasicResponse;
 import com.xdp.inv.dto.response.LotMasterResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.dto.search.LotItemSearch;
-import com.xdp.inv.dto.search.LotSearch;
+import com.xdp.scm_inv.sdk.dto.search.LotSearch;
 import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.ItemWarehouseRepo;
@@ -18,6 +18,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.LotInventoryResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.GenCodeType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
@@ -171,6 +172,7 @@ public class LotService {
             return supportService.generateCode(
                     context,
                     ApplicationConstants.EntityType.lot,
+                    null,
                     request
             );
             // return codeGeneratorService.generateCode(context, "Lot", null, request);
@@ -1644,6 +1646,18 @@ public class LotService {
                 search.getItemIds(), search.getLocationIds(),
                 search.getStatus(), pageable
         );
+    }
+
+    @Transactional(readOnly = true)
+    public List<LotInventoryDTO> getLotInventory(
+            RequestContext context,
+            LotSearch search
+    ) {
+        try (Stream<LotInventoryResponse> stream =
+                     lotMasterRepo.getLotInventory(
+                             context.getCompanyId(), search.getRefHeaderCodes())) {
+            return stream.map(LotInventoryDTO::toDTO).toList();
+        }
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {

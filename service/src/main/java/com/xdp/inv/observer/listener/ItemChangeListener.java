@@ -1,6 +1,5 @@
 package com.xdp.inv.observer.listener;
 
-import com.xdp.inv.dto.response.ItemSuggestResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemRepo;

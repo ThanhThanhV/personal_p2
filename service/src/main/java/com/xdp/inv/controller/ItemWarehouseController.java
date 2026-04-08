@@ -79,6 +79,20 @@ public class ItemWarehouseController {
         }
     }
 
+    @PostMapping("/get-list/stock-unit")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> getWarehouseAndStockUnits(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody ItemWarehouseSearch search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getWarehouseAndStockUnits(RequestContext.of(cid, uid), search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/get-by-map")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> getItemWarehouseDTOByMap(

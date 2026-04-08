@@ -380,10 +380,7 @@ public class InvAuditService {
     }
 
     public String generateCode(RequestContext context) {
-        return supportService.generateCode(
-                context,
-                ApplicationConstants.EntityType.inv_audit
-        );
+        return supportService.generateCode(context, ApplicationConstants.EntityType.inv_audit, null, null);
     }
 
 }

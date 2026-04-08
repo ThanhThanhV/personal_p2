@@ -7,6 +7,7 @@ import com.xdp.inv.dto.response.LotWarehouseStatistic;
 import com.xdp.inv.model.LotMaster;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.dto.response.LotInventoryResponse;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -669,6 +670,98 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("locationIds") Set<Long> locationIds,
             @Param("status") Integer status,
             Pageable pageable
+    );
+
+    @Query(value = """
+            WITH filtered_transaction AS (
+                SELECT
+                    id,
+                    ref_id,
+                    inv_header_id,
+                    site_id,
+                    warehouse_id,
+                    item_id,
+                    ref_header_code,
+                    lot_id
+                FROM scm_inv_service.inv_transaction
+                WHERE company_id = :cid
+                  AND ref_header_code IN (:refHeaderCodes)
+            ),
+                        
+            gr_header AS (
+                SELECT id, code, company_id
+                FROM scm_inv_service.inv_header
+                WHERE company_id = :cid
+                  AND application = 'scm-po-service'
+            ),
+                        
+            lot_ids AS (
+                SELECT DISTINCT lot_id
+                FROM filtered_transaction
+                WHERE lot_id IS NOT NULL
+            ),
+                        
+            lot_summary AS (
+                SELECT
+                    lh.lot_master_id,
+                        
+                    -- GR
+                    SUM(CASE WHEN lh.action = 'GR' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS gr_quantity,
+                    -- GI
+                    SUM(CASE WHEN lh.action = 'GI' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS gi_quantity,
+                    -- MERGE
+                    SUM(CASE WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS merge_in,
+                    SUM(CASE WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS merge_out,
+                    -- SPLIT
+                    SUM(CASE WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS split_in,
+                    SUM(CASE WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS split_out,
+                    -- ADJUST
+                    SUM(CASE WHEN lh.action = 'ADJ-IN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS adjust_in,
+                    SUM(CASE WHEN lh.action = 'ADJ-OUT' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS adjust_out,
+                    -- TRANSFER
+                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'INCREASE' THEN lh.quantity ELSE 0 END) AS transfer_in,
+                    SUM(CASE WHEN lh.action = 'TRN' AND lh.command = 'DECREASE' THEN lh.quantity ELSE 0 END) AS transfer_out
+                        
+                FROM scm_inv_service.lot_history lh
+                JOIN lot_ids li
+                    ON li.lot_id = lh.lot_master_id
+                GROUP BY lh.lot_master_id
+            )
+                        
+            SELECT
+                it.ref_id           AS transactionId,
+                it.site_id          AS siteId,
+                it.warehouse_id     AS warehouseId,
+                it.item_id          AS itemId,
+                        
+                gh.id               AS grHeaderId,
+                gh.code             AS grCode,
+                gh.company_id       AS companyId,
+                        
+                it.lot_id           AS lotId,
+                lm.unit             AS unit,
+                lm.quantity         AS initQuantity,
+                lm.available        AS availableQuantity,
+                        
+                COALESCE(ls.gr_quantity, 0)     AS grQuantity,
+                COALESCE(ls.gi_quantity, 0)     AS giQuantity,
+                COALESCE(ls.merge_in, 0)        AS mergeIn,
+                COALESCE(ls.merge_out, 0)       AS mergeOut,
+                COALESCE(ls.split_in, 0)        AS splitIn,
+                COALESCE(ls.split_out, 0)       AS splitOut,
+                COALESCE(ls.adjust_in, 0)       AS adjustIn,
+                COALESCE(ls.adjust_out, 0)      AS adjustOut,
+                COALESCE(ls.transfer_in, 0)     AS transferIn,
+                COALESCE(ls.transfer_out, 0)    AS transferOut
+                        
+            FROM filtered_transaction it
+            JOIN gr_header gh ON gh.code = it.ref_header_code
+            LEFT JOIN scm_inv_service.lot_master lm ON lm.id = it.lot_id
+            LEFT JOIN lot_summary ls ON ls.lot_master_id = it.lot_id;
+            """, nativeQuery = true)
+    Stream<LotInventoryResponse> getLotInventory(
+            @Param("cid") Long cid,
+            @Param("refHeaderCodes") Set<String> refHeaderCodes
     );
 
     List<LotMaster> findAllByCompanyIdAndIdIn(Long companyId, Set<Long> ids);

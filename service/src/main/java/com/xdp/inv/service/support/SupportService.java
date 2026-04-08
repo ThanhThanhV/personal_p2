@@ -70,19 +70,7 @@ public class SupportService {
         masterDataService.checkPeriodIsOpen(context, ApplicationConstants.MODULE_ID.ALL.name(), checkDate, true);
         masterDataService.checkPeriodIsOpen(context, moduleId.name(), checkDate, true);
     }
-
-    public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType) {
-        return generateCode(context, entityType, null, null);
-    }
-
-    public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType, Map<String, Object> dataReplace) {
-        return generateCode(context, entityType, null, dataReplace);
-    }
-
-    public String generateCode(RequestContext context, ApplicationConstants.EntityType entityType, String type) {
-        return generateCode(context, entityType, type, null);
-    }
-
+    
     public String generateCode(
             RequestContext context,
             ApplicationConstants.EntityType entityType,
