@@ -26,6 +26,17 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
 
     @Query(
             value = """
+                    WITH cfg AS (
+                        SELECT
+                            COALESCE((
+                                SELECT config::jsonb ->> 'type'
+                                FROM scm_inv_service.config
+                                WHERE company_id = :cid
+                                  AND type = 'item_site'
+                                  AND status = 1
+                                LIMIT 1
+                            ), 'COMPANY') AS pricing_type
+                    )
                     SELECT 
                         iw.id               AS id,
                         -- Warehouse
@@ -53,7 +64,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
 
-                        isite.last_cost     AS lastCost
+                        isite.last_cost     AS lastCost,
+                        isite.average_cost  AS averageCost
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -61,9 +73,15 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     LEFT JOIN {h-schema}warehouse l 
                         ON l.id = iw.location_id
                         AND l.id = iw.warehouse_id
-                    LEFT JOIN {h-schema}item_site isite 
-                        ON isite.item_id = iw.item_id 
-                        AND isite.site_id = iw.site_id
+                    LEFT JOIN cfg ON TRUE
+                    LEFT JOIN {h-schema}item_site isite
+                        ON isite.item_id = iw.item_id
+                        AND isite.site_id = (
+                            CASE
+                                WHEN cfg.pricing_type = 'COMPANY' THEN 0
+                                ELSE iw.site_id
+                            END
+                        )
                     WHERE iw.company_id = :cid
                         AND (
                             LOWER(CONCAT(
