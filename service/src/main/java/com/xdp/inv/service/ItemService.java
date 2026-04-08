@@ -2,18 +2,14 @@ package com.xdp.inv.service;
 
 import com.xdp.inv.dto.CategoryInfo;
 import com.xdp.inv.dto.ItemWithCategoryInfo;
-import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemAttributeRequest;
 import com.xdp.inv.dto.request.ItemCostRequest;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
 import com.xdp.inv.dto.request.ItemRequest;
 import com.xdp.inv.dto.response.CostItemResponse;
-import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
-import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.inv.dto.response.ItemWarehouseSuggestResponse;
 import com.xdp.inv.dto.search.CostItemSearch;
-import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.inv.model.*;
 import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemAttributeRepo;
@@ -40,9 +36,15 @@ import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants;
+import com.xdp.scm_inv.sdk.dto.response.ItemSuggestResponse;
+import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import com.xdp.scm_inv.sdk.utils.TextSanitizer;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -104,6 +106,11 @@ public class ItemService {
         validate(context, request, null);
         // Generate code using new architecture
         String code = ObjectUtils.isNotEmpty(request.getCode()) ? request.getCode() : generateItemCode(context, request);
+
+        // Validate Code format
+        code = CodeValidator.validateAndNormalize(code);
+        code = TextSanitizer.clean(code);
+
         request.setCode(code);
         // Check code uniqueness after generation
         checkCodeExists(context, request);
@@ -632,18 +639,30 @@ public class ItemService {
         List<ItemAttribute> attributeList = new ArrayList<>();
 
         for (ItemRequest req : items) {
-            Item item = existItems.get(req.getCode());
+            String code = ObjectUtils.isNotEmpty(req.getCode())
+                    ? req.getCode()
+                    : (autoCode ? generateItemCode(context, req) : null);
 
-            if (item != null) {
+            String errorMsg = CodeValidator.checkValidate(code);
+
+            if (ObjectUtils.isNotEmpty(errorMsg)) {
+                errors.put(req.getId(), Map.of("code", errorMsg));
+                continue;
+            }
+
+            // clean + normalize
+            code = TextSanitizer.clean(code);
+            req.setCode(code);
+
+            Item item = existItems.get(code);
+
+            if (ObjectUtils.isNotEmpty(item)) {
                 item.updateFrom(context, req);
                 updateList.add(item);
                 updatedIds.add(item.getId());
             } else {
                 item = Item.of(context, req);
                 item.setDescription("IMPORT FROM FUNCTION");
-                if (autoCode) {
-                    item.setCode(generateItemCode(context, item, categoryMap));
-                }
                 insertList.add(item);
             }
 
@@ -780,8 +799,12 @@ public class ItemService {
             error.put("code", getMessage(ValidationCode.item_code_exists));
         }
 
-        if (StringUtils.isBlank(item.getName())) {
+        String name = item.getName();
+        if (ObjectUtils.isEmpty(name)) {
             error.put("name", getMessage(ValidationCode.item_validate_required_name));
+        } else {
+            name = TextSanitizer.clean(name);
+            item.setName(name);
         }
     }
 
@@ -1050,9 +1073,14 @@ public class ItemService {
     private void validateBase(ItemRequest request) {
         boolean isAsset = Set.of("asset", "service").contains(request.getItemType());
 
-        if (StringUtils.isEmpty(request.getName())) {
+        String name = request.getName();
+        if (StringUtils.isEmpty(name)) {
             throw new BusinessException(ValidationCode.item_name_required);
+        } else {
+            name = TextSanitizer.clean(name);
+            request.setName(name);
         }
+
         if (StringUtils.isEmpty(request.getUnit())) {
             throw new BusinessException(ValidationCode.item_unit_required);
         }
