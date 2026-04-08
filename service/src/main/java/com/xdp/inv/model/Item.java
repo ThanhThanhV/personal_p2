@@ -157,6 +157,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     }
 
     public void updateFrom(RequestContext context, ItemRequest request) {
+        // this.setCode(request.getCode());
         this.setName(request.getName());
         this.setDescription(request.getDescription());
         this.setUnit(request.getUnit());
