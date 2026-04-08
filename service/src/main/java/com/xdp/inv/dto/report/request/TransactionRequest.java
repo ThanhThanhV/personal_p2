@@ -45,6 +45,8 @@ public class TransactionRequest {
 
     String refCode;
     String refType;
+    String credit;
+    String debit;
 
     public static TransactionRequest convertDTO(InvHeaderResponse response) {
         return TransactionRequest.builder()
@@ -62,6 +64,8 @@ public class TransactionRequest {
                 .canceled(response.getCanceled())
                 .refCode(response.getRefCode())
                 .refType(response.getRefType())
+                .credit(response.getCredit())
+                .debit(response.getDebit())
                 .build();
     }
 
