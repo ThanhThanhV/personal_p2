@@ -198,18 +198,28 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     }
 
     protected void validateHeader(InvHeaderDTO headerDTO, BasicInfoResponse resp, boolean isCreate) {
-        TransactionTypeDTO transactionTypeDTO =
-                Optional.ofNullable(resp.getTransactionTypeMap().get(headerDTO.getTransCode()))
-                        .filter(t -> Objects.equals(t.getModuleId(), ApplicationConstants.MODULE_ID.INV.v()))
-                        .orElseThrow(() -> new BusinessException(
-                                ValidationCode.inv_header_validate_not_action_transaction_only_warehouse));
+        TransactionTypeDTO transactionTypeDTO = resp.getTransactionTypeMap().get(headerDTO.getTransCode());
         if (ObjectUtils.isEmpty(transactionTypeDTO)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
         }
 
-        if (isCreate && ObjectUtils.isNotEmpty(headerDTO.getRefCode())
+        Long expectedModuleId = Objects.equals(
+                headerDTO.getApplication(),
+                ApplicationConstants.Application.scm_po_service.getValue()
+        )
+                ? ApplicationConstants.MODULE_ID.PO.v()
+                : ApplicationConstants.MODULE_ID.INV.v();
+
+        if (!Objects.equals(transactionTypeDTO.getModuleId(), expectedModuleId)) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_only_warehouse);
+        }
+
+        if (isCreate
+                && ObjectUtils.isNotEmpty(headerDTO.getRefCode())
                 && Objects.equals(headerDTO.getRefType(), RefType.DOCUMENT_CANCEL.getValue())) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_canceled);
+
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_not_action_transaction_canceled);
         }
     }
 
