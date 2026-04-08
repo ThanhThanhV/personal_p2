@@ -22,6 +22,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,6 +93,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
     protected IntegrationService integrationService;
+
+    @Autowired
+    protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     protected InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -660,6 +664,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 integrationService.syncCancelErpGL(context, header);
             });
 
+            // Luu khac
+            saveBatchOtherAll(context, headerIds, headers, result);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
@@ -668,6 +675,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
+
+    public abstract void saveBatchOtherAll(
+            RequestContext context,
+            Set<Long> headerIds,
+            List<InvHeaderDTO> headers,
+            DocumentResult result
+    );
 
     public static String buildKeyItemSite(
             boolean isCompany,

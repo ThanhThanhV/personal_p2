@@ -18,6 +18,7 @@ import lombok.experimental.SuperBuilder;
 
 import java.util.Date;
 import java.util.Map;
+import java.util.Optional;
 
 
 @Entity
@@ -152,7 +153,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.STATUS_NEW)
-                .application(dto.getApplication())
+                .application(Optional.ofNullable(dto.getApplication()).orElse(ApplicationConstants.Application.scm_inv_service.getValue()))
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
