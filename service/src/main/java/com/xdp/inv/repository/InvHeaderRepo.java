@@ -670,6 +670,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     it.lot_id       AS lotId,
                     it.site_id      AS siteId,
                     it.warehouse_id AS warehouseId,
+                    it.credit      AS credit,
+                    it.debit        AS debit,
                     CASE
                         WHEN lh."action" = 'GR' THEN
                         CASE
@@ -720,6 +722,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lt.lot_id           AS lotId,
                 lt.site_id          AS siteId,
                 lt.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                       CASE
@@ -779,6 +783,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lt.lot_id           AS lotId,
                 lt.site_id          AS siteId,
                 lt.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                 WHEN ih."transaction" = 'GI' THEN
                     CASE
@@ -839,6 +845,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lt.lot_id           AS lotId,
                 lt.site_id          AS siteId,
                 lt.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN lt.quantity
@@ -878,6 +886,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lt.lot_id           AS lotId,
                 lt.site_id          AS siteId,
                 lt.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN ih.transaction = 'ADJ-IN' THEN lt.quantity
                     WHEN ih.transaction = 'ADJ-OUT' THEN -lt.quantity
@@ -895,6 +905,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_code AS refCode,
                 ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :companyId
             INNER JOIN scm_inv_service.inv_audit ia
                 ON ih.ref_code = ia.code
             INNER JOIN scm_inv_service.lot_transaction lt
@@ -915,7 +928,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.trans_date       AS transDate,
                 lt.lot_id           AS lotId,
                 lt.site_id          AS siteId,
-                lt.warehouse_id         AS warehouseId,
+                lt.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN lt.ref_type = 'source' THEN lt.quantity
                     WHEN lt.ref_type = 'target' THEN lt.quantity
@@ -933,6 +948,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_code AS refCode,
                 ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :companyId
             LEFT JOIN scm_inv_service.lot_transaction lt
                 ON lt.inv_header_id = ih.id
                 AND lt.company_id = :companyId
@@ -952,6 +970,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lh.lot_master_id    AS lotId,
                 lh.site_id          AS siteId,
                 lh.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN lh.action = 'SPLIT' AND lh.command = 'DECREASE' THEN lh.quantity
                     WHEN lh.action = 'SPLIT' AND lh.command = 'INCREASE' THEN lh.quantity
@@ -969,6 +989,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_code AS refCode,
                 ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :companyId
             INNER JOIN scm_inv_service.lot_master lm
                 ON ih.id = lm.inv_header_id
                 AND lm.company_id = :companyId
@@ -993,6 +1016,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 lh.lot_master_id    AS lotId,
                 lh.site_id          AS siteId,
                 lh.warehouse_id     AS warehouseId,
+                it.credit          AS credit,
+                it.debit            AS debit,
                 CASE
                     WHEN lh.action = 'MERGE' AND lh.command = 'DECREASE' THEN lh.quantity
                     WHEN lh.action = 'MERGE' AND lh.command = 'INCREASE' THEN lh.quantity
@@ -1010,6 +1035,9 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.ref_code AS refCode,
                 ih.ref_type AS refType
             FROM scm_inv_service.inv_header ih
+            JOIN scm_inv_service.inv_transaction it
+                ON ih.id = it.inv_header_id
+                AND it.company_id = :companyId
             INNER JOIN scm_inv_service.lot_master lm
                 ON ih.id = lm.inv_header_id
                 AND lm.company_id = :companyId
