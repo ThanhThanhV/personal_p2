@@ -35,4 +35,8 @@ public interface InvHeaderResponse {
 
     String getRefType();
 
+    String getCredit();
+
+    String getDebit();
+
 }

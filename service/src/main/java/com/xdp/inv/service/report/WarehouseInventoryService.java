@@ -4,6 +4,9 @@ import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import com.xdp.inv.dto.report.request.TransactionRequest;
 import com.xdp.inv.dto.report.response.TransactionResponse;
 import com.xdp.inv.dto.report.filter.InventoryReportFilter;
+import com.xdp.inv.dto.response.InputItemsResponse;
+import com.xdp.inv.dto.response.InputReportsByAccountResponse;
+import com.xdp.inv.dto.response.InputWarehouseResponse;
 import com.xdp.inv.model.Category;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.Site;
@@ -11,6 +14,7 @@ import com.xdp.inv.model.Warehouse;
 import com.xdp.inv.repository.*;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -384,5 +388,188 @@ public class WarehouseInventoryService {
             Map<String, String> units,
             Map<Long, String> categories
     ) {
+    }
+
+    public List<InputReportsByAccountResponse> reportByAccount(Long companyId, InventoryReportFilter search) {
+        LocalDateTime now = LocalDateTime.now();
+        List<Long> itemIds = search.getItemIds();
+        LocalDateTime fromDate = search.getFromDate() != null ? search.getFromDate() : DateUtils.startOfYear(now);
+        LocalDateTime toDate = search.getToDate() != null ? search.getToDate() : DateUtils.endOfYear(now);
+        List<TransactionRequest> all = loadAll(companyId).stream()
+                .filter(t -> itemIds == null || itemIds.isEmpty() || itemIds.contains(t.getItemId()))
+                .filter(t -> t.getTransDate() != null && !t.getTransDate().isAfter(toDate))
+                .toList();
+
+        Set<Long> itemIdsSet = all.stream()
+                .map(TransactionRequest::getItemId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> warehouseIdsSet = all.stream()
+                .map(TransactionRequest::getWarehouseId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Set<Long> siteIdsSet = all.stream()
+                .map(TransactionRequest::getSiteId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        MasterData masterData = loadMasterData(companyId, itemIdsSet, siteIdsSet, warehouseIdsSet);
+
+        // ===== GROUP: account → warehouse → item =====
+        Map<String, Map<Long, Map<Long, List<TransactionRequest>>>> grouped =
+                all.stream().collect(Collectors.groupingBy(
+                        t -> t.getDebit() == null ? "UNKNOWN" : t.getDebit(),
+                        Collectors.groupingBy(
+                                TransactionRequest::getWarehouseId,
+                                Collectors.groupingBy(TransactionRequest::getItemId)
+                        )
+                ));
+
+        List<InputReportsByAccountResponse> result = new ArrayList<>();
+
+        for (var accEntry : grouped.entrySet()) {
+
+            String debit = accEntry.getKey();
+            Map<Long, Map<Long, List<TransactionRequest>>> warehouseMap = accEntry.getValue();
+
+            InputReportsByAccountResponse accRes = new InputReportsByAccountResponse();
+            accRes.setAccountId(debit);
+            accRes.setAccountCode(debit);
+            accRes.setAccountName("Tài khoản " + debit);
+
+            List<InputWarehouseResponse> warehouseResponses = new ArrayList<>();
+
+            for (var whEntry : warehouseMap.entrySet()) {
+
+                Long warehouseId = whEntry.getKey();
+                Map<Long, List<TransactionRequest>> itemMap = whEntry.getValue();
+
+                InputWarehouseResponse whRes = new InputWarehouseResponse();
+                Warehouse wh = masterData.warehouses.get(warehouseId);
+                if (wh != null) {
+                    whRes.setWarehouseCode(wh.getCode());
+                    whRes.setWarehouseName(wh.getName());
+                }
+                whRes.setWarehouseId(warehouseId);
+                List<InputItemsResponse> itemResponses = new ArrayList<>();
+
+                for (var itemEntry : itemMap.entrySet()) {
+
+                    Long itemId = itemEntry.getKey();
+                    List<TransactionRequest> trans = itemEntry.getValue();
+
+                    List<TransactionRequest> before = trans.stream()
+                            .filter(t -> t.getTransDate().isBefore(fromDate))
+                            .toList();
+
+                    List<TransactionRequest> during = trans.stream()
+                            .filter(t -> !t.getTransDate().isBefore(fromDate)
+                                    && !t.getTransDate().isAfter(toDate))
+                            .toList();
+
+                    TonDau td = before.stream().collect(TonDau.collector());
+                    TrongKy tk = during.stream().collect(TrongKy.collector());
+
+                    BigDecimal slTonDau = td.slNhapDk.subtract(td.slXuatDk)
+                            .add(td.slDcTangDk).subtract(td.slDcGiamDk)
+                            .subtract(td.slDcTuDk).add(td.slDcDenDk)
+                            .subtract(td.slTachGiamDk).add(td.slTachTangDk)
+                            .subtract(td.slGopGiamDk).add(td.slGopTangDk);
+
+                    BigDecimal slNhap = tk.slNhapTk
+                            .add(tk.slDcTangTk)
+                            .add(tk.slDcDenTk)
+                            .add(tk.slTachTangTk)
+                            .add(tk.slGopTangTk);
+
+                    BigDecimal slXuat = tk.slXuatTk
+                            .add(tk.slDcGiamTk)
+                            .add(tk.slDcTuTk)
+                            .add(tk.slTachGiamTk)
+                            .add(tk.slGopGiamTk);
+
+                    BigDecimal slTonCuoi = slTonDau.add(slNhap).subtract(slXuat);
+
+                    BigDecimal gtTonDau = calcAmount(before);
+                    BigDecimal gtNhap = calcAmountIn(during);
+                    BigDecimal gtXuat = calcAmountOut(during);
+                    BigDecimal gtTonCuoi = gtTonDau.add(gtNhap).subtract(gtXuat);
+
+                    InputItemsResponse itemRes = new InputItemsResponse();
+                    Item item = masterData.items().get(itemId);
+                    if (item != null) {
+                        itemRes.setItemCode(item.getCode());
+                        itemRes.setItemName(item.getName());
+                        itemRes.setUnit(masterData.units().get(item.getUnit()));
+                    }
+                    itemRes.setItemId(String.valueOf(itemId));
+                    itemRes.setSlTonDau(zero(slTonDau));
+                    itemRes.setGtTonDau(zero(gtTonDau));
+                    itemRes.setSlNhapTk(zero(slNhap));
+                    itemRes.setGtNhapTk(zero(gtNhap));
+                    itemRes.setSlXuatTk(zero(slXuat));
+                    itemRes.setGtXuatTk(zero(gtXuat));
+                    itemRes.setSlTonCuoi(zero(slTonCuoi));
+                    itemRes.setGtTonCuoi(zero(gtTonCuoi));
+
+                    itemResponses.add(itemRes);
+                }
+
+                whRes.setInputItems(itemResponses);
+                warehouseResponses.add(whRes);
+            }
+
+            accRes.setInputWarehouses(warehouseResponses);
+            result.add(accRes);
+        }
+
+        return result;
+    }
+
+    private BigDecimal calcAmount(List<TransactionRequest> list) {
+        return list.stream()
+                .map(t -> safe(t.getAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal calcAmountIn(List<TransactionRequest> list) {
+        return list.stream()
+                .filter(this::isTang)
+                .map(t -> safe(t.getAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal calcAmountOut(List<TransactionRequest> list) {
+        return list.stream()
+                .filter(this::isGiam)
+                .map(t -> safe(t.getAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+    private boolean isTang(TransactionRequest t) {
+        String loai = t.getTransactionType();
+        return switch (loai) {
+            case "Nhập hàng", "Điều chỉnh tăng", "Điều chuyển đến",
+                    "Lô tách mới", "Gộp lô tăng" -> true;
+            default -> false;
+        };
+    }
+
+    private boolean isGiam(TransactionRequest t) {
+        String loai = t.getTransactionType();
+        return switch (loai) {
+            case "Xuất hàng", "Điều chỉnh giảm", "Điều chuyển từ",
+                    "Tách lô giảm", "Gộp lô giảm" -> true;
+            default -> false;
+        };
+    }
+
+    private BigDecimal zero(BigDecimal val) {
+        return val == null ? BigDecimal.ZERO : val;
+    }
+
+    private BigDecimal safe(BigDecimal val) {
+        return val == null ? BigDecimal.ZERO : val;
     }
 }
