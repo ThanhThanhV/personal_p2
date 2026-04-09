@@ -364,7 +364,13 @@ public class InvAccountingService {
 
         if (ObjectUtils.isEmpty(itemAccountId)) {
             ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow);
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeOpposite);
+            return;
+        }
+
+        if (ObjectUtils.isEmpty(accountId)) {
+            ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeMain);
             return;
         }
 
