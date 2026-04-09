@@ -89,6 +89,14 @@ public class SyncInvoiceService {
             );
         }
 
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            return Map.of(
+                    "status", "error",
+                    "count", request.getHeaders().size(),
+                    "errors", request.getErrors()
+            );
+        }
+
         return Map.of(
                 "status", "success",
                 "count", request.getHeaders().size(),
@@ -280,6 +288,10 @@ public class SyncInvoiceService {
             );
         }
 
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            throw new BusinessException("---> Errors: " + request.getErrors());
+        }
+
         request.getAccountingByHeaderCodeMap().put(header.getCode(), invAccountings);
         header.setTotalAmount(totalAmountRef.get().doubleValue());
         headers.add(header);
@@ -306,6 +318,10 @@ public class SyncInvoiceService {
         request.setInvTransactions(invTransactions);
         request.setInvAccountings(invAccountings);
         request.setLotTransactions(lotTransactions);
+
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            throw new BusinessException("---> Errors: " + request.getErrors());
+        }
 
         // Luu batch
         saveBatchOptionAll(context, header, request);

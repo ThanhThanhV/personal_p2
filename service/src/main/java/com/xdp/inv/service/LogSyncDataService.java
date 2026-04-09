@@ -46,8 +46,8 @@ public class LogSyncDataService {
                            String method,
                            String type,
                            Runnable runnable,
-                           boolean throwOnError) {
-
+                           boolean throwOnError
+    ) {
         Date start = new Date();
 
         LogSyncData logSyncData = LogSyncData.of(
