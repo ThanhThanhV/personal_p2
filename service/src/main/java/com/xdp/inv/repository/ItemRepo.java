@@ -52,6 +52,15 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                                        @Param("goodsTypeId") Long goodsTypeId);
 
     @Query("""
+                SELECT it
+                FROM Item it
+                WHERE it.companyId = :cid
+                AND it.goodsGroupId = :goodsGroupId
+            """)
+    Stream<Item> findItemByGoodsGroupId(@Param("cid") Long cid,
+                                        @Param("goodsGroupId") Long goodsGroupId);
+
+    @Query("""
                 SELECT MAX(it.modifiedDate)
                 FROM Item it
                 WHERE it.companyId = :cid
