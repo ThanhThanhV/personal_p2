@@ -174,12 +174,12 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         ));
 
         // Extract headerIds thuc te tu history
-        Set<Long> historyHeaderIds =
+        /*Set<Long> historyHeaderIds =
                 itemSiteHistoryGroupMap.values().stream()
                         .flatMap(List::stream)
                         .map(ItemSiteHistoryDTO::getInvHeaderId)
                         .filter(Objects::nonNull)
-                        .collect(Collectors.toSet());
+                        .collect(Collectors.toSet());*/
 
         // Chi query khi thuc su co du lieu
         /*List<InvTransactionDTO> refTransactions = ObjectUtils.isNotEmpty(historyHeaderIds)
@@ -485,6 +485,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 }
 
                 // Update
+                current.setAvailable(current.getAvailable() - cancelQty.doubleValue());
                 current.setAverageCost(newAvgCost.doubleValue());
                 current.setStandardCost(newAvgCost.doubleValue());
                 current.setUpdateBy(context.getRequester());
@@ -496,6 +497,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
 
                 history.setQuantity(cancelQty.doubleValue());
+                history.setAvailable(history.getAvailable() - cancelQty.doubleValue());
+
                 history.setTransactionIds(
                         transactionDTOs.stream()
                                 .filter(tx -> key.equals(buildKeyItemSite(resp.isCompany(), tx)))
