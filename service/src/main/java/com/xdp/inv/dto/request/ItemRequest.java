@@ -7,7 +7,6 @@ import lombok.experimental.FieldDefaults;
 
 import java.io.Serializable;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 @Data
@@ -55,7 +54,15 @@ public class ItemRequest implements Serializable {
     Integer minOnHand;
     Integer maxOnHand;
 
+    // Tai khoan ke toan
     String accountId;
+
+    // Tai khoan doanh thu
+    String revenueAccount;
+
+    // Tai khoan ke toan
+    String cogsAccount;
+
     Double standardCost;
 
     List<ItemAttributeRequest> attributes;
