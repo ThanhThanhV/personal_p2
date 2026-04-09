@@ -384,6 +384,7 @@ public class ItemService {
         if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
             Category category = categoryService.findById(context, item.get().getGoodsTypeId());
             updateStockByGoodsType(context, category);
+            updateAccountByGoodsGroup(context, category);
         }
     }
 
