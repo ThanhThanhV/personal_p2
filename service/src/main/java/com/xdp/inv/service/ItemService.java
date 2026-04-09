@@ -168,6 +168,9 @@ public class ItemService {
         // Gan du lieu cho DTO
         itemDTO.setItemType(request.getItemType());
         itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
+        itemDTO.setAccountId(request.getAccountId());
+        itemDTO.setRevenueAccount(request.getRevenueAccount());
+        itemDTO.setCogsAccount(request.getCogsAccount());
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
@@ -1131,6 +1134,9 @@ public class ItemService {
             if (found.containsKey(request.getGoodsGroupId())) {
                 CategoryDTO category = found.get(request.getGoodsGroupId());
                 request.setGoodsGroupCode(category.getCode());
+                request.setAccountId(category.getAccountId());
+                request.setRevenueAccount(category.getRevenueAccount());
+                request.setCogsAccount(category.getCogsAccount());
             }
             categoryIds.removeAll(found.keySet());
 
@@ -1256,7 +1262,7 @@ public class ItemService {
 
     @Transactional
     public void updateAccountByGoodsGroup(RequestContext context,
-                                        Category category) {
+                                          Category category) {
         if (ObjectUtils.isEmpty(category)) return;
 
         // Chi xu ly cho goods-group + item
