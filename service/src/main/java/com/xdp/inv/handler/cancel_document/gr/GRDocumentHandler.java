@@ -182,22 +182,22 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         .collect(Collectors.toSet());
 
         // Chi query khi thuc su co du lieu
-        List<InvTransactionDTO> refTransactions = ObjectUtils.isNotEmpty(historyHeaderIds)
+        /*List<InvTransactionDTO> refTransactions = ObjectUtils.isNotEmpty(historyHeaderIds)
                 ? invTransactionRepo
                 .findByHeaderIds(context.getCompanyId(), historyHeaderIds)
                 .toList()
-                : Collections.emptyList();
+                : Collections.emptyList();*/
 
-        Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap =
+        /*Map<Long, List<LotTransactionDTO>> lotTransactionGroupMap =
                 lotTransactionRepo.findTransactionByLotIds(context.getCompanyId(), resp.getLotIds())
                         .collect(Collectors.groupingBy(
                                 LotTransactionDTO::getInvTransactionId
-                        ));
+                        ));*/
 
         resp.setHeaderRefMap(headerRefMap);
-        resp.setRefTransactions(refTransactions);
+        // resp.setRefTransactions(refTransactions);
         resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
-        resp.setLotTransactionGroupMap(lotTransactionGroupMap);
+        // resp.setLotTransactionGroupMap(lotTransactionGroupMap);
     }
 
     @Override
@@ -318,7 +318,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 .build();
     }
 
-    protected void recalculateItemSite(
+    /*protected void recalculateItemSite(
             RequestContext context,
             BasicInfoResponse resp,
             DocumentResult result
@@ -401,6 +401,107 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
 
                 history.setTransactionIds(transactionIds);
                 history.setQuantity(quantity.doubleValue());
+
+                result.getItemSiteHistories().add(history);
+            }
+        }
+    }*/
+
+    protected void recalculateItemSite(
+            RequestContext context,
+            BasicInfoResponse resp,
+            DocumentResult result
+    ) {
+        List<InvHeaderDTO> cancelHeaders = resp.getHeaderMap().values()
+                .stream()
+                .sorted(Comparator.comparing(InvHeaderDTO::getCreateDate))
+                .toList();
+
+        if (ObjectUtils.isEmpty(cancelHeaders)) return;
+
+        // BUILD STATE: warehouse → item_site (item + site)
+        Map<String, BigDecimal> availableMap =
+                resp.getItemWarehouseMap().values().stream()
+                        .collect(Collectors.groupingBy(
+                                x -> buildKeyItemSite(resp.isCompany(), x),
+                                Collectors.mapping(
+                                        iw -> BigDecimal.valueOf(
+                                                Optional.ofNullable(iw.getAvailable()).orElse(0D)
+                                        ),
+                                        Collectors.reducing(BigDecimal.ZERO, BigDecimal::add)
+                                )
+                        ));
+
+        // PROCESS từng cancel header
+        for (InvHeaderDTO cancelHeader : cancelHeaders) {
+            List<InvTransactionDTO> transactionDTOs =
+                    resp.getTransactionGroupMap()
+                            .getOrDefault(cancelHeader.getId(), Collections.emptyList());
+
+            if (transactionDTOs.isEmpty()) continue;
+
+            // BUILD DELTA từ transaction (O(n))
+            Map<String, BigDecimal> cancelAmountMap = new HashMap<>();
+            Map<String, BigDecimal> cancelQtyMap = new HashMap<>();
+
+            for (InvTransactionDTO tx : transactionDTOs) {
+                String key = buildKeyItemSite(resp.isCompany(), tx);
+
+                BigDecimal qty = getBaseQuantity(context, resp, tx);
+                BigDecimal cost = BigDecimal.valueOf(
+                        Optional.ofNullable(tx.getUnitCost()).orElse(0D)
+                );
+
+                BigDecimal amount = qty.multiply(cost);
+
+                cancelAmountMap.merge(key, amount, BigDecimal::add);
+                cancelQtyMap.merge(key, qty, BigDecimal::add);
+            }
+
+            // UPDATE item_site
+            for (String key : cancelAmountMap.keySet()) {
+                ItemSiteDTO current = resp.getItemSiteMap().get(key);
+                if (current == null) continue;
+
+                ItemSiteDTO old = MapperUtils.copy(current, new ItemSiteDTO());
+
+                BigDecimal cancelAmount = cancelAmountMap.getOrDefault(key, BigDecimal.ZERO);
+                BigDecimal cancelQty = cancelQtyMap.getOrDefault(key, BigDecimal.ZERO);
+
+                // Lay ton kho tu Warehouse
+                BigDecimal newAvailable = availableMap.getOrDefault(key, BigDecimal.ZERO);
+
+                BigDecimal currentAvgCost = BigDecimal.valueOf(
+                        Optional.ofNullable(current.getAverageCost()).orElse(0D)
+                );
+
+                // Tinh lai amount dua tren state
+                BigDecimal oldAmount = (cancelQty.add(newAvailable)).multiply(currentAvgCost);
+                BigDecimal newAmount = oldAmount.subtract(cancelAmount);
+
+                BigDecimal newAvgCost = BigDecimal.ZERO;
+                if (newAvailable.compareTo(BigDecimal.ZERO) > 0) {
+                    newAvgCost = newAmount.divide(newAvailable, MathContext.DECIMAL128);
+                }
+
+                // Update
+                current.setAverageCost(newAvgCost.doubleValue());
+                current.setStandardCost(newAvgCost.doubleValue());
+                current.setUpdateBy(context.getRequester());
+
+                resp.getItemSiteMap().put(key, current);
+
+                // History
+                ItemSiteHistoryDTO history =
+                        ItemSiteHistoryDTO.buildHistoryCancelGR(cancelHeader, current, old);
+
+                history.setQuantity(cancelQty.doubleValue());
+                history.setTransactionIds(
+                        transactionDTOs.stream()
+                                .filter(tx -> key.equals(buildKeyItemSite(resp.isCompany(), tx)))
+                                .map(InvTransactionDTO::getId)
+                                .toList()
+                );
 
                 result.getItemSiteHistories().add(history);
             }

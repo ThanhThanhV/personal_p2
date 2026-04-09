@@ -703,6 +703,16 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
+    public static String buildKeyItemSite(
+            boolean isCompany,
+            ItemWarehouseDTO dto
+    ) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
     public static <T extends BaseTransactionDTO> String buildKeyItemSite(
             boolean isCompany,
             T dto
@@ -716,6 +726,16 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     public static <T extends BaseTransactionDTO> String buildKeyItemWarehouse(T dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public static String buildKeyItemWarehouse(ItemWarehouseDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),
