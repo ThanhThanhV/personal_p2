@@ -16,6 +16,8 @@ import com.xdp.scm_inv.sdk.client.CategoryClient;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.CodeValidator;
+import com.xdp.scm_inv.sdk.utils.TextSanitizer;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -62,8 +64,24 @@ public class CategoryService {
         if (StringUtils.isEmpty(request.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_type_required);
         }
-        if (StringUtils.isEmpty(request.getCode())) {
+
+        String code = request.getCode();
+        if (StringUtils.isEmpty(code)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.category_code_required);
+        } else {
+            // Validate Code format
+            code = CodeValidator.validateAndNormalize(code);
+            code = TextSanitizer.clean(code);
+            request.setCode(code);
+        }
+
+        String name = request.getName();
+        if (StringUtils.isEmpty(name)) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.category_name_required);
+        } else {
+            // Validate Code format
+            name = TextSanitizer.clean(name);
+            request.setName(name);
         }
 
         // Lay itemType

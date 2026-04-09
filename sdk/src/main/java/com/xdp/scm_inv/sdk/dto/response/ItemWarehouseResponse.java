@@ -61,6 +61,8 @@ public interface ItemWarehouseResponse {
 
     Double getUnitCost();
 
+    Double getAverageCost();
+
     String getStockUnits();
 
 }

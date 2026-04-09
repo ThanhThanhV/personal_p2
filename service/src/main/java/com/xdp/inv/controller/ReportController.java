@@ -196,4 +196,18 @@ public class ReportController {
             return ResponseUtils.handlerException(e);
         }
     }
+    // Báo cáo trạng thái tồn theo kho
+    @PostMapping("/reports-exist-by-account")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> reportsExistByAccount(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Search") @RequestBody InventoryReportFilter search
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(warehouseInventoryService.reportByAccount(cid, search));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
