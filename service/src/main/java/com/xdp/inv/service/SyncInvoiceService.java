@@ -267,7 +267,8 @@ public class SyncInvoiceService {
                         TransCoaDTO transCoa = request.getTransCoaMap().get(header.getTransCode());
 
                         invAccountingService.buildInvAccounting(
-                                context, header, tran, itemDTO, transCoa, invAccountings, ItemAccountType.COGS
+                                context, request, header, tran, itemDTO, transCoa,
+                                invAccountings, ItemAccountType.COGS, isThrow
                         );
 
                         invTransactions.add(tran);
