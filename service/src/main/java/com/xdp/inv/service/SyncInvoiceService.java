@@ -129,6 +129,9 @@ public class SyncInvoiceService {
         for (Map<String, Object> mapHeader : rawHeaders) {
             InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
+            // Transaction -> TransCode mapping
+            setTransCode(header);
+
             if (header.getTransCode() != null) {
                 transCoaMap.put(header.getTransCode(),
                         executeErpMdService.getTransByCode(context, header.getTransCode()));
@@ -671,12 +674,7 @@ public class SyncInvoiceService {
         return itemSiteDTO;
     }
 
-    private void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
-        // Normalize dates
-        if (ObjectUtils.isEmpty(header.getDocumentDate())) {
-            header.setDocumentDate(header.getTransDate());
-        }
-
+    private void setTransCode(InvHeaderDTO header) {
         // Transaction -> TransCode mapping
         String transaction = header.getTransaction();
         if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_IN.getValue())) {
@@ -684,6 +682,16 @@ public class SyncInvoiceService {
         } else if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
             header.setTransCode("INV-24");
         }
+    }
+
+    private void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
+        // Normalize dates
+        if (ObjectUtils.isEmpty(header.getDocumentDate())) {
+            header.setDocumentDate(header.getTransDate());
+        }
+
+        // Transaction -> TransCode mapping
+        setTransCode(header);
 
         // Context + user
         String uid = header.getCreateBy();
@@ -699,7 +707,7 @@ public class SyncInvoiceService {
             header.setExchangeRate(1.0);
         }
 
-        header.setTransType(Optional.ofNullable(transaction).orElse(header.getTransType()));
+        header.setTransType(Optional.ofNullable(header.getTransaction()).orElse(header.getTransType()));
 
         // Static fields
         String invoiceType = ApplicationConstants.AdjustType.INVOICE.getValue();
