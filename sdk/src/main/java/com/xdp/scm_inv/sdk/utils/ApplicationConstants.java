@@ -954,6 +954,7 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_unit_gr_with_inv("3303", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
         transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
         transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
+        transaction_validate_check_duplicate_site_for_header("3306", "transaction.validate.check_duplicate.site_for_header", "transaction.validate.check_duplicate.site_for_header"),
         // Lot Transaction
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),

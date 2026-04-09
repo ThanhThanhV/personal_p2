@@ -217,15 +217,30 @@ public class SyncInvoiceService {
         List<InvTransactionDTO> invTransactions = new ArrayList<>();
         List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
+        Set<Long> seenSiteIds = new HashSet<>();
+
         // PROCESS TRANSACTION
         for (Map<String, Object> mapTran : rawTrans) {
             InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
+
+            Long siteId = tran.getSiteId();
+            Long warehouseId = tran.getWarehouseId();
+            Long itemId = tran.getItemId();
+
+            if (seenSiteIds.contains(siteId)) {
+                ValidateUtils.handleErrorByKey(request.getErrors(), header.getCode(),
+                        ApplicationConstants.ValidationCode.transaction_validate_check_duplicate_site_for_header, isThrow);
+                return;
+            }
+            seenSiteIds.add(tran.getSiteId());
+
+            if (ObjectUtils.isEmpty(header.getSiteId())) {
+                // Gan site
+                header.setSiteId(tran.getSiteId());
+            }
+
             // Khong dieu chinh so luong
             tran.setQuantity(0.0);
-
-            Long itemId = tran.getItemId();
-            Long siteId = Optional.ofNullable(tran.getSiteId()).orElse(tran.getLocationId());
-            Long warehouseId = tran.getWarehouseId();
 
             String itemSiteKey = RedisLockService.LockKeyBuilder.itemSite(
                     context.getCompanyId(), itemId, siteId
