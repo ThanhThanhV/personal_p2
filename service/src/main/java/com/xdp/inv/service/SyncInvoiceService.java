@@ -89,24 +89,6 @@ public class SyncInvoiceService {
             );
         }
 
-        for (Map.Entry<String, List<InvAccountingDTO>> entry : request.getAccountingByHeaderCodeMap().entrySet()) {
-            List<InvAccountingDTO> invAccountings = entry.getValue();
-            if (ObjectUtils.isEmpty(invAccountings)) continue;
-
-            List<Long> ids = invAccountings.stream()
-                    .map(InvAccountingDTO::getId)
-                    .toList();
-
-            List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
-
-            InvHeaderDTO header = request.getHeaders().stream()
-                    .filter(h -> h.getCode().equals(entry.getKey()))
-                    .findFirst()
-                    .orElse(null);
-
-            integrationService.syncErpGL(context, header, invAccountings, elements);
-        }
-
         return Map.of(
                 "status", "success",
                 "count", request.getHeaders().size(),
@@ -132,9 +114,11 @@ public class SyncInvoiceService {
             // Transaction -> TransCode mapping
             setTransCode(header);
 
-            if (header.getTransCode() != null) {
-                transCoaMap.put(header.getTransCode(),
-                        executeErpMdService.getTransByCode(context, header.getTransCode()));
+            if (ObjectUtils.isNotEmpty(header.getTransCode())) {
+                transCoaMap.computeIfAbsent(
+                        header.getTransCode(),
+                        code -> executeErpMdService.getTransByCode(context, code)
+                );
             }
 
             List<Map<String, Object>> trans = mapHeader.get("transactions") instanceof List<?> list
@@ -323,7 +307,7 @@ public class SyncInvoiceService {
         request.setLotTransactions(lotTransactions);
 
         // Luu batch
-        saveBatchOptionAll(context, request);
+        saveBatchOptionAll(context, header, request);
     }
 
     private void processCalculation(
@@ -810,7 +794,7 @@ public class SyncInvoiceService {
         }
     }
 
-    private void saveBatchOptionAll(RequestContext context, HeaderRequest req) {
+    private void saveBatchOptionAll(RequestContext context, InvHeaderDTO header, HeaderRequest req) {
         List<LotMasterDTO> lotMasters = new ArrayList<>(req.getLotMasterMap().values());
         List<ItemWarehouseDTO> itemWarehouses = new ArrayList<>(req.getItemWarehouseMap().values());
         List<ItemSiteDTO> itemSites = new ArrayList<>(req.getItemSiteMap().values());
@@ -852,9 +836,12 @@ public class SyncInvoiceService {
             // Save Header
             invHeaderCustomRepo.processSaveAll(conn, context, req.getHeaders());
 
+            // Process Sync GL
+            syncGL(context, header, req.getInvAccountings());
+
             conn.commit();
         } catch (Exception e) {
-            log.error("---> saveBatchOptionAll error", e);
+            log.error("---> SyncInvoiceService.saveBatchOptionAll() ---> error: {}", e.getMessage(), e);
             try {
                 if (conn != null) conn.rollback();
             } catch (Exception ex) {
@@ -863,6 +850,14 @@ public class SyncInvoiceService {
         } finally {
             DataSourceUtils.releaseConnection(conn, ds);
         }
+    }
+
+    public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
+        List<Long> ids = invAccountings.stream()
+                .map(InvAccountingDTO::getId)
+                .toList();
+        List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
+        integrationService.syncErpGL(context, header, invAccountings, elements);
     }
 
     public DataSource getDataSource(RequestContext context) {
