@@ -1254,6 +1254,37 @@ public class ItemService {
         }
     }
 
+    @Transactional
+    public void updateAccountByGoodsGroup(RequestContext context,
+                                        Category category) {
+        if (ObjectUtils.isEmpty(category)) return;
+
+        // Chi xu ly cho goods-group + item
+        if (!"goods-group".equalsIgnoreCase(category.getType())) {
+            return;
+        }
+
+        try (Stream<Item> stream =
+                     itemRepo.findItemByGoodsGroupId(context.getCompanyId(), category.getId())) {
+
+            List<ItemDTO> cacheItems = itemClient.getByIds(
+                    context,
+                    stream.map(Item::getId).filter(Objects::nonNull).collect(Collectors.toSet())
+            );
+
+            if (ObjectUtils.isNotEmpty(cacheItems)) {
+                // Gan vao cache
+                List<ItemDTO> itemDTOs = cacheItems.stream().peek(item -> {
+                    item.setAccountId(category.getAccountId());
+                    item.setRevenueAccount(category.getRevenueAccount());
+                    item.setCogsAccount(category.getCogsAccount());
+
+                }).toList();
+                itemClient.putCache(context, itemDTOs);
+            }
+        }
+    }
+
 // =============== Event Publishing ===============
 
     private void sendItemEvent(RequestContext context, Item item, String action) {

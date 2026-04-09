@@ -124,6 +124,9 @@ public class CategoryService {
         // Cap nhap hang hoa -> Stock
         getItemService().updateStockByGoodsType(context, updatedCategory);
 
+        // Cap nhap Tai khoan -> Account
+        getItemService().updateAccountByGoodsGroup(context, updatedCategory);
+
         // Gui event den MD de dong bo
         sendMd(context, updatedCategory, ApplicationConstants.CMD_UPDATE);
 
@@ -403,6 +406,8 @@ public class CategoryService {
 
         // Cap nhap hang hoa -> Stock
         getItemService().updateStockByGoodsType(context, category.get());
+        // Cap nhap Tai khoan -> Account
+        getItemService().updateAccountByGoodsGroup(context, category.get());
     }
 
 
