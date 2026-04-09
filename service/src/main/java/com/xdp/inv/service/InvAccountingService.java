@@ -356,11 +356,15 @@ public class InvAccountingService {
         transactionDTO.setCoaId(transCoaDTO.getCoaId());
         transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
 
+        Long transactionId = transactionDTO.getId();
+
         // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
         String accountId = getAccountFromCoa(transCoaDTO, isCredit);
+        log.info("---> buildInvAccounting() ---> Found accountId: {} for transactionId: {}, typeMain: {}", accountId, transactionDTO.getId(), typeMain);
 
         // Lay account doi ung tu item
         String itemAccountId = getItemAccountByType(itemDTO, itemAccountType);
+        log.info("---> buildInvAccounting() ---> Found itemAccountId: {} for transactionId: {}, typeOpposite: {}", itemAccountId, transactionDTO.getId(), typeOpposite);
 
         if (ObjectUtils.isEmpty(itemAccountId)) {
             ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
@@ -373,8 +377,6 @@ public class InvAccountingService {
                     ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeMain);
             return;
         }
-
-        Long transactionId = transactionDTO.getId();
 
         String descMain = buildDescription(transactionId, typeMain);
         String descOpp = buildDescription(transactionId, typeOpposite);
