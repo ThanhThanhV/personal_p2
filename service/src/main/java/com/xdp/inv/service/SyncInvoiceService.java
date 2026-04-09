@@ -187,7 +187,6 @@ public class SyncInvoiceService {
         InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
         copyHeader(context, header, false);
-        header.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
 
         // LOAD DATA
         List<Map<String, Object>> rawTrans = mapHeader.get("transactions") instanceof List<?> list
@@ -673,27 +672,70 @@ public class SyncInvoiceService {
     }
 
     private void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
+        // Normalize dates
+        if (ObjectUtils.isEmpty(header.getDocumentDate())) {
+            header.setDocumentDate(header.getTransDate());
+        }
+
+        // Transaction -> TransCode mapping
+        String transaction = header.getTransaction();
+        if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_IN.getValue())) {
+            header.setTransCode("INV-05");
+        } else if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
+            header.setTransCode("INV-24");
+        }
+
+        // Context + user
         String uid = header.getCreateBy();
-        if (ObjectUtils.isNotEmpty(uid)) context.setRequester(uid);
+        if (ObjectUtils.isNotEmpty(uid)) {
+            context.setRequester(uid);
+        }
+
+        // 4. Default values
         header.setId(SnowflakeId.getInstance().nextId());
-        header.setCode(isKeepCode ? header.getCode() : supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, null, Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), header.getTransType())));
-        header.setDocumentNo(supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
-        header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
+
+        if ("VND".equals(header.getCurrency())) {
+            header.setExchangeRate(1.0);
+        }
+
+        header.setTransType(Optional.ofNullable(transaction).orElse(header.getTransType()));
+
+        // Static fields
+        String invoiceType = ApplicationConstants.AdjustType.INVOICE.getValue();
+        header.setRefType(invoiceType);
+        header.setType(invoiceType);
+
         header.setNew(true);
         header.setVersion(0L);
         header.setApplication(ApplicationConstants.Application.scm_invoice_service.getValue());
+
+        // Audit fields
         header.setCreateDate(context.getRequestTime());
         header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
         header.setUpdateBy(uid);
-        header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
+
+        header.setStatus(header.isSyncAuto()
+                ? ApplicationConstants.STATUS_APPROVED
+                : ApplicationConstants.STATUS_NEW);
+
+        // Code generation
+        if (!isKeepCode) {
+            header.setCode(generateCode(context, header));
+        }
+        header.setDocumentNo(generateDocumentCode(context));
     }
 
     private void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO tran, String refHeaderCode, boolean keepRef) {
         if (!keepRef) {
             tran.setRefId(tran.getId());
             tran.setRefCode(tran.getCode());
+        }
+        if (Objects.equals(header.getTransaction(), ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
+            if (tran.getAdjustDiffAmount().compareTo(BigDecimal.ZERO) < 0) {
+                tran.setAdjustDiffAmount(tran.getAdjustDiffAmount().abs());
+            }
         }
         tran.setRefHeaderCode(Optional.ofNullable(refHeaderCode).orElse(header.getCode()));
         tran.setId(SnowflakeId.getInstance().nextId());
@@ -809,6 +851,19 @@ public class SyncInvoiceService {
             log.error("---> SyncInvoiceService.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
         return null;
+    }
+
+    private String generateCode(RequestContext context, InvHeaderDTO dto) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                null,
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+        );
+    }
+
+    private String generateDocumentCode(RequestContext context) {
+        return supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null);
     }
 
 }
