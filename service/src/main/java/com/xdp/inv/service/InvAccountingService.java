@@ -356,7 +356,7 @@ public class InvAccountingService {
 
         // Lay thong tin AccountID
         String accountId = getAccountFromCoa(transCoaDTO, isCredit);
-        String itemAccountId = itemDTO.getAccountId();
+        String itemAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.ACCOUNT);
         String cogsAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.COGS);
 
         log.info("AccountID: {}, ItemAccountID: {}, CogsAccountID: {}, transactionId: {}",
