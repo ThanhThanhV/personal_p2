@@ -168,6 +168,9 @@ public class ItemService {
         // Gan du lieu cho DTO
         itemDTO.setItemType(request.getItemType());
         itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
+        itemDTO.setAccountId(request.getAccountId());
+        itemDTO.setRevenueAccount(request.getRevenueAccount());
+        itemDTO.setCogsAccount(request.getCogsAccount());
 
         log.info("Updated item: {}", id);
         itemClient.putCache(context, List.of(itemDTO));
@@ -381,6 +384,10 @@ public class ItemService {
         if (ObjectUtils.isNotEmpty(item.get().getGoodsTypeId())) {
             Category category = categoryService.findById(context, item.get().getGoodsTypeId());
             updateStockByGoodsType(context, category);
+        }
+        if (ObjectUtils.isNotEmpty(item.get().getGoodsGroupId())) {
+            Category category = categoryService.findById(context, item.get().getGoodsGroupId());
+            updateAccountByGoodsGroup(context, category);
         }
     }
 
@@ -1131,6 +1138,9 @@ public class ItemService {
             if (found.containsKey(request.getGoodsGroupId())) {
                 CategoryDTO category = found.get(request.getGoodsGroupId());
                 request.setGoodsGroupCode(category.getCode());
+                request.setAccountId(category.getAccountId());
+                request.setRevenueAccount(category.getRevenueAccount());
+                request.setCogsAccount(category.getCogsAccount());
             }
             categoryIds.removeAll(found.keySet());
 
@@ -1248,6 +1258,37 @@ public class ItemService {
                     }
 
                     return itemDTO;
+                }).toList();
+                itemClient.putCache(context, itemDTOs);
+            }
+        }
+    }
+
+    @Transactional
+    public void updateAccountByGoodsGroup(RequestContext context,
+                                          Category category) {
+        if (ObjectUtils.isEmpty(category)) return;
+
+        // Chi xu ly cho goods-group + item
+        if (!"goods-group".equalsIgnoreCase(category.getType())) {
+            return;
+        }
+
+        try (Stream<Item> stream =
+                     itemRepo.findItemByGoodsGroupId(context.getCompanyId(), category.getId())) {
+
+            List<ItemDTO> cacheItems = itemClient.getByIds(
+                    context,
+                    stream.map(Item::getId).filter(Objects::nonNull).collect(Collectors.toSet())
+            );
+
+            if (ObjectUtils.isNotEmpty(cacheItems)) {
+                // Gan vao cache
+                List<ItemDTO> itemDTOs = cacheItems.stream().peek(item -> {
+                    item.setAccountId(category.getAccountId());
+                    item.setRevenueAccount(category.getRevenueAccount());
+                    item.setCogsAccount(category.getCogsAccount());
+
                 }).toList();
                 itemClient.putCache(context, itemDTOs);
             }
