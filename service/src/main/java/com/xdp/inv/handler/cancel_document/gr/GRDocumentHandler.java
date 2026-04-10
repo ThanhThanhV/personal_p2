@@ -11,6 +11,8 @@ import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.dto.RefUsagePoDTO;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
@@ -44,7 +46,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             InvTransactionDTO transaction,
             BasicInfoResponse resp
     ) {
+        // Validate giao dich
         validateTransaction(context, count, header, transaction, resp);
+
+        // Validate thong tin Hoa don
+        validateTransactionInvoice(count, transaction, resp);
     }
 
     @Override
@@ -122,6 +128,25 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse_enough_available,
                     itemWarehouseDTO.getWarehouseId()
+            );
+        }
+    }
+
+    protected void validateTransactionInvoice(
+            int count,
+            InvTransactionDTO invTransactionDTO,
+            BasicInfoResponse resp
+    ) {
+        String refKey = StringUtils.buildMultiKey(
+                invTransactionDTO.getRefHeaderCode(),
+                invTransactionDTO.getRefId()
+        );
+
+        ApInvoiceTransactionDTO apInvoiceTransactionDTO = resp.getApInvoiceTransactionMap().get(refKey);
+        if (ObjectUtils.isNotEmpty(apInvoiceTransactionDTO)) {
+            throw new BusinessException(
+                    ValidationCode.inv_transaction_validate_not_found_check_row_has_invoice_ap,
+                    count, refKey
             );
         }
     }

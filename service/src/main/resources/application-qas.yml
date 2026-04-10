@@ -265,6 +265,13 @@ nspace:
       cache:
         expires: 5
         expiresAfter: write
+    scm-invoice:
+      headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
+      key: ${API_KEY}
+      URL: ${ROUTE_CONTEXT}/scm-invoice
+      cache:
+        expires: 5
+        expiresAfter: write
 
 otel:
   service:

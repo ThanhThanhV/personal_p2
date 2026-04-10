@@ -22,6 +22,8 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
+import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -97,6 +99,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     @Autowired
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
+    @Autowired
+    protected SharedInvoiceAPI sharedInvoiceAPI;
+
     protected InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
     }
@@ -166,19 +171,25 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     @Override
     @Transactional
     public void create(RequestContext context, List<InvHeaderDTO> headerDTOs) {
-        Set<Long> headerIds = new HashSet<>();
+        Set<Long> ids = new HashSet<>();
+        Set<String> codes = new HashSet<>();
+        Set<String> transCodes = new HashSet<>();
+
         headerDTOs.forEach(headerDTO -> {
             // Dau nay chua co API xu lieu nhieu, tam thoi for call service
             supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-            headerIds.add(headerDTO.getId());
+            Optional.ofNullable(headerDTO.getId()).ifPresent(ids::add);
+            Optional.ofNullable(headerDTO.getCode()).ifPresent(codes::add);
+            Optional.ofNullable(headerDTO.getTransCode()).ifPresent(transCodes::add);
         });
-        List<InvTransactionDTO> transactions = getInvTransactionService().getListDTOByHeaderIds(context, headerIds);
+
+        List<InvTransactionDTO> transactions = getInvTransactionService().getListDTOByHeaderIds(context, ids);
 
         if (ObjectUtils.isEmpty(transactions)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction);
         }
 
-        BasicInfoResponse resp = buildBasicInfoResponse(context, headerDTOs, transactions);
+        BasicInfoResponse resp = buildBasicInfoResponse(context, codes, transCodes, transactions);
 
         DocumentResult result = processBuild(context, headerDTOs, resp);
 
@@ -329,11 +340,39 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     private BasicInfoResponse buildBasicInfoResponse(
             RequestContext context,
+            Set<String> codes,
+            Set<String> transCodes,
+            Collection<InvTransactionDTO> transactionDTOs
+    ) {
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+    }
+
+    private BasicInfoResponse buildBasicInfoResponse(
+            RequestContext context,
             Collection<InvHeaderDTO> headerDTOs,
             Collection<InvTransactionDTO> transactionDTOs
     ) {
-        // Kiem tra du lieu tham chieu
-        Set<String> codes = headerDTOs.stream().map(InvHeaderDTO::getCode).collect(Collectors.toSet());
+        Set<String> codes = new HashSet<>();
+        Set<String> transCodes = new HashSet<>();
+
+        headerDTOs.forEach(headerDTO -> {
+            codes.add(headerDTO.getCode());
+            transCodes.add(headerDTO.getTransCode());
+        });
+
+        return baseBuilddBasicInfoResponse(context, codes, transCodes, transactionDTOs);
+    }
+
+    private BasicInfoResponse baseBuilddBasicInfoResponse(
+            RequestContext context,
+            Set<String> codes,
+            Set<String> transCodes,
+            Collection<InvTransactionDTO> transactionDTOs
+    ) {
+        if (ObjectUtils.isEmpty(codes) || ObjectUtils.isEmpty(transCodes)) {
+            throw new BusinessException(ValidationCode.request_required);
+        }
+
         boolean exists = invHeaderRepo.existsAllByCompanyIdAndRefCodeInAndStatusIn(
                 context.getCompanyId(), codes, ApplicationConstants.ALLOW_STATUS
         );
@@ -346,6 +385,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> transactionIds = new HashSet<>();
         Set<Long> lotIds = new HashSet<>();
+        Set<String> refHeaderCodes = new HashSet<>();
 
         transactionDTOs.forEach(transaction -> {
             transactionIds.add(transaction.getId());
@@ -353,6 +393,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             Optional.ofNullable(transaction.getItemId()).ifPresent(itemIds::add);
             Optional.ofNullable(transaction.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(transaction.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(transaction.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
         });
 
         // Thong tin Lo
@@ -380,17 +421,30 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .findTransactionByLotIds(context.getCompanyId(), lotIds)
                 .collect(Collectors.groupingBy(LotTransactionDTO::getInvTransactionId));
 
+        // Thong tin ton kho
         Map<String, ItemWarehouseDTO> itemWarehouseMap = getItemWarehouseService()
                 .getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+
+        // Thong tin Hoa don
+        Map<String, ApInvoiceTransactionDTO> apInvoiceTransactionMap =
+                Optional.ofNullable(sharedInvoiceAPI.getApInvoiceTransactionByGR(context, refHeaderCodes))
+                        .orElse(Collections.emptyList())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                m -> StringUtils.buildMultiKey(m.getGrHeaderCode(), m.getRefTransactionId()),
+                                Function.identity(),
+                                (a, b) -> a
+                        ));
 
         return BasicInfoResponse.builder()
                 .transactionByHeader(transactionByHeader)
                 .accountGroupMap(accountGroupMap)
                 .lotMasterMap(lotMasterMap)
                 .itemMap(itemMap)
-                .transactionTypeMap(getTransactionTypeMap(context, headerDTOs.stream().toList()))
+                .transactionTypeMap(getTransactionTypeMap(context, transCodes))
                 .lotTransactionGroupMap(lotTransactionGroupMap)
                 .itemWarehouseMap(itemWarehouseMap)
+                .apInvoiceTransactionMap(apInvoiceTransactionMap)
                 .itemIds(itemIds)
                 .siteIds(siteIds)
                 .warehouseIds(warehouseIds)
@@ -604,13 +658,6 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         );
 
         return BigDecimal.valueOf(baseQty);
-    }
-
-    protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
-            RequestContext context, List<InvHeaderDTO> headerDTOs
-    ) {
-        Set<String> transCodes = headerDTOs.stream().map(InvHeaderDTO::getTransCode).collect(Collectors.toSet());
-        return supportService.getTransactionTypeMap(context, transCodes);
     }
 
     protected Map<String, TransactionTypeDTO> getTransactionTypeMap(
