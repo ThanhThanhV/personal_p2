@@ -22,6 +22,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
+import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,6 +93,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
     protected IntegrationService integrationService;
+
+    @Autowired
+    protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     protected InvHeaderService getInvHeaderService() {
         return StaticContextAccessor.getBean(InvHeaderService.class);
@@ -194,18 +198,28 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     }
 
     protected void validateHeader(InvHeaderDTO headerDTO, BasicInfoResponse resp, boolean isCreate) {
-        TransactionTypeDTO transactionTypeDTO =
-                Optional.ofNullable(resp.getTransactionTypeMap().get(headerDTO.getTransCode()))
-                        .filter(t -> Objects.equals(t.getModuleId(), ApplicationConstants.MODULE_ID.INV.v()))
-                        .orElseThrow(() -> new BusinessException(
-                                ValidationCode.inv_header_validate_not_action_transaction_only_warehouse));
+        TransactionTypeDTO transactionTypeDTO = resp.getTransactionTypeMap().get(headerDTO.getTransCode());
         if (ObjectUtils.isEmpty(transactionTypeDTO)) {
             throw new BusinessException(ValidationCode.inv_header_validate_not_found_transaction_type);
         }
 
-        if (isCreate && ObjectUtils.isNotEmpty(headerDTO.getRefCode())
+        Long expectedModuleId = Objects.equals(
+                headerDTO.getApplication(),
+                ApplicationConstants.Application.scm_po_service.getValue()
+        )
+                ? ApplicationConstants.MODULE_ID.PO.v()
+                : ApplicationConstants.MODULE_ID.INV.v();
+
+        if (!Objects.equals(transactionTypeDTO.getModuleId(), expectedModuleId)) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_only_warehouse);
+        }
+
+        if (isCreate
+                && ObjectUtils.isNotEmpty(headerDTO.getRefCode())
                 && Objects.equals(headerDTO.getRefType(), RefType.DOCUMENT_CANCEL.getValue())) {
-            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_canceled);
+
+            throw new BusinessException(
+                    ValidationCode.inv_header_validate_not_action_transaction_canceled);
         }
     }
 
@@ -660,6 +674,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 integrationService.syncCancelErpGL(context, header);
             });
 
+            // Luu khac
+            saveBatchOtherAll(context, headerIds, headers, result);
+
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
@@ -669,9 +686,26 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         }
     }
 
+    public abstract void saveBatchOtherAll(
+            RequestContext context,
+            Set<Long> headerIds,
+            List<InvHeaderDTO> headers,
+            DocumentResult result
+    );
+
     public static String buildKeyItemSite(
             boolean isCompany,
             ItemSiteHistoryDTO dto
+    ) {
+        // Group by unit + itemId + siteId
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+    }
+
+    public static String buildKeyItemSite(
+            boolean isCompany,
+            ItemWarehouseDTO dto
     ) {
         // Group by unit + itemId + siteId
         return isCompany
@@ -692,6 +726,16 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     public static <T extends BaseTransactionDTO> String buildKeyItemWarehouse(T dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
+                dto.getItemId(),
+                dto.getSiteId(),
+                dto.getWarehouseId(),
+                dto.getLocationId()
+        );
+    }
+
+    public static String buildKeyItemWarehouse(ItemWarehouseDTO dto) {
+        return StringUtils.buildKey(
+                dto.getUnit(),
                 dto.getItemId(),
                 dto.getSiteId(),
                 dto.getWarehouseId(),

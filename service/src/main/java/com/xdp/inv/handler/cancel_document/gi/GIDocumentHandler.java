@@ -39,6 +39,11 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
     }
 
     @Override
+    public void saveBatchOtherAll(RequestContext context, Set<Long> headerIds, List<InvHeaderDTO> headers, DocumentResult result) {
+
+    }
+
+    @Override
     protected boolean isIncrease() {
         // Huy xuat thi ghi nhan Tang len
         return true;
