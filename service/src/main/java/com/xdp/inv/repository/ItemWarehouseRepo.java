@@ -65,7 +65,9 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_gi     AS allocatedGi,
 
                         isite.last_cost     AS lastCost,
-                        isite.average_cost  AS averageCost
+                        isite.average_cost  AS averageCost,
+                        COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
+                        
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -192,7 +194,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
 
-                        isite.last_cost     AS lastCost
+                        isite.last_cost     AS lastCost,
+                        isite.average_cost  AS averageCost,
+                        COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
+                        
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id
@@ -291,7 +296,10 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
 
-                        isite.last_cost     AS lastCost
+                        isite.last_cost     AS lastCost,
+                        isite.average_cost  AS averageCost,
+                        COALESCE(isite.average_cost, 0) * COALESCE(iw.available, 0) AS totalAmount
+                        
                     FROM {h-schema}item_warehouse iw
                     JOIN {h-schema}item i ON i.id = iw.item_id
                     JOIN {h-schema}site s ON s.id = iw.site_id

@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto.response;
 
 import org.springframework.beans.factory.annotation.Value;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -57,11 +58,13 @@ public interface ItemWarehouseResponse {
 
     Double getAllocatedGi();
 
-    Double getLastCost();
+    BigDecimal getLastCost();
 
-    Double getUnitCost();
+    BigDecimal getUnitCost();
 
-    Double getAverageCost();
+    BigDecimal getAverageCost();
+
+    BigDecimal getTotalAmount();
 
     String getStockUnits();
 
