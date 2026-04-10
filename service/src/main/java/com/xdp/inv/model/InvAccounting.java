@@ -33,6 +33,7 @@ import java.util.List;
 @Table(indexes = {
         @Index(name = "inv_accounting_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "inv_accounting_idx_type", columnList = "companyId, type"),
+        @Index(name = "inv_accounting_idx_ref_type", columnList = "companyId, refType"),
         @Index(name = "inv_accounting_idx_accounting", columnList = "companyId, accounting"),
         @Index(name = "inv_accounting_idx_segment_id", columnList = "companyId, segmentId")
 })
@@ -53,6 +54,9 @@ public class InvAccounting extends PersistableEntity<Long> {
 
     // Debit, credit
     String type;
+
+    // Gia von...
+    String refType;
 
     // He thong tai khoan
     Long coaId;
@@ -80,6 +84,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .hash(createHash(context, dto))
                 .segmentId(dto.getSegmentId())
                 .type(dto.getType())
+                .refType(dto.getRefType())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .amount(dto.getAmount())
@@ -101,6 +106,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .hash(createHash(context, accountResponse))
                 .segmentId(accountResponse.getSegmentId())
                 .type(accountResponse.getType())
+                .refType(accountResponse.getRefType())
                 .coaId(accountResponse.getCoaId())
                 .sobId(accountResponse.getSobId())
                 .amount(accountResponse.getAmount().negate())
@@ -113,28 +119,6 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .status(Constants.ENTITY_ACTIVE)
                 .build();
     }
-
-    /*public static InvAccounting of(
-            RequestContext context, Long invTransactionId, Long coaId, String type,
-            String accounting, BigDecimal amount, String description
-    ) {
-        return InvAccounting.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .invTransactionId(invTransactionId)
-                .accounting(accounting)
-                .hash(createHash(context.getCompanyId(), invTransactionId, type, accounting, null))
-                .type(type)
-                .coaId(coaId)
-                .amount(amount)
-                .description(description)
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
-                .build();
-    }*/
 
     public void update(RequestContext context, InvAccountingDTO dto) {
         setUpdateBy(context.getRequester());
@@ -153,6 +137,9 @@ public class InvAccounting extends PersistableEntity<Long> {
         }
         if (dto.getType() != null) {
             this.type = dto.getType();
+        }
+        if (dto.getRefType() != null) {
+            this.refType = dto.getRefType();
         }
         if (dto.getAmount() != null) {
             this.amount = dto.getAmount();

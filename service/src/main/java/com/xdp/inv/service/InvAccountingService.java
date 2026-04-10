@@ -388,6 +388,19 @@ public class InvAccountingService {
         InvAccountingDTO oppositeDTO = InvAccountingDTO.create(
                 context, transactionDTO, typeOpposite, itemAccountId, descOpp);
 
+        if (Objects.equals(itemAccountType, ApplicationConstants.ItemAccountType.COGS)) {
+            // Clone mainDTO de tao Ref - Hoa don don Gia von, RefType = ItemAccountType
+            InvAccountingDTO mainRefDTO = InvAccountingDTO.createCogs(
+                    context, transactionDTO, typeMain, accountId, descMain);
+
+            // Clone oppositeDTO de tao Ref - Hoa don don Gia von, RefType = ItemAccountType
+            InvAccountingDTO oppositeRefDTO = InvAccountingDTO.createCogs(
+                    context, transactionDTO, typeOpposite, itemAccountId, descOpp);
+
+            invAccountingDTOs.add(mainRefDTO);
+            invAccountingDTOs.add(oppositeRefDTO);
+        }
+
         invAccountingDTOs.add(mainDTO);
         invAccountingDTOs.add(oppositeDTO);
 

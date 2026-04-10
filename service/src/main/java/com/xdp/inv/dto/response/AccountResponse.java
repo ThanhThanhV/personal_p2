@@ -17,6 +17,8 @@ public interface AccountResponse {
 
     String getType();
 
+    String getRefType();
+
     BigDecimal getAmount();
 
     Long getItemId();
