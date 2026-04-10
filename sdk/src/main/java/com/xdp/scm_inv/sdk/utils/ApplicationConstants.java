@@ -1065,6 +1065,7 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
         inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        inv_transaction_validate_invalid_avg_cost_negative("9006", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
         // Inv Accounting
         inv_accounting_validate_not_found_account("9100", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
         // Inv Audi

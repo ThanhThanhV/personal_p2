@@ -484,6 +484,10 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                     newAvgCost = newAmount.divide(newAvailable, MathContext.DECIMAL128);
                 }
 
+                if (newAvgCost.compareTo(BigDecimal.ZERO) < 0) {
+                    throw new BusinessException(ApplicationConstants.ValidationCode.inv_transaction_validate_invalid_avg_cost_negative);
+                }
+
                 // Update
                 current.setAvailable(current.getAvailable() - cancelQty.doubleValue());
                 current.setAverageCost(newAvgCost.doubleValue());
