@@ -5,12 +5,14 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.Date;
+import java.util.Objects;
 import java.util.function.Function;
 
 @Setter
@@ -87,7 +89,8 @@ public class InvAccountingDTO extends XDPBaseDTO {
             InvTransactionDTO invTransactionDTO,
             String type,
             String accounting,
-            String description
+            String description,
+            String transactionType
     ) {
         return createInternal(
                 context,
@@ -96,7 +99,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 ApplicationConstants.ItemAccountType.COGS.getValue(),
                 accounting,
                 description,
-                InvTransactionDTO::getAdjustCogsDiffAmount
+                dto -> applySign(dto.getAdjustCogsDiffAmount(), transactionType)
         );
     }
 
@@ -142,12 +145,22 @@ public class InvAccountingDTO extends XDPBaseDTO {
                 .build();
     }
 
+    private static BigDecimal applySign(BigDecimal amount, String transactionType) {
+        if (amount == null) return BigDecimal.ZERO;
+
+        if (Objects.equals(ApplicationConstants.TransactionType.ADJ_OUT.getValue(), transactionType)) {
+            return amount.negate();
+        }
+
+        return amount;
+    }
+
     private static String buildHash(Long companyId, Long invTransactionId, String type, String refType,
                                     String accounting, Long coaId, Long sobId) {
         return String.join("#",
                 String.valueOf(companyId),
                 String.valueOf(invTransactionId),
-                refType,
+                refType == null ? StringUtils.EMPTY : refType,
                 type,
                 accounting,
                 String.valueOf(coaId),
