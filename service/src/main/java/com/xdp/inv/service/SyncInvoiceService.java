@@ -277,7 +277,7 @@ public class SyncInvoiceService {
 
                         invAccountingService.buildInvAccounting(
                                 context, request, header, tran, itemDTO, transCoa,
-                                invAccountings, ItemAccountType.COGS, isThrow
+                                invAccountings, isThrow
                         );
 
                         invTransactions.add(tran);
