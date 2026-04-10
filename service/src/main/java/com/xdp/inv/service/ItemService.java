@@ -124,7 +124,11 @@ public class ItemService {
 
         // Gan du lieu cho DTO
         itemDTO.setItemType(request.getItemType());
+        itemDTO.setItemType(request.getItemType());
         itemDTO.setGoodsGroupCode(request.getGoodsGroupCode());
+        itemDTO.setAccountId(request.getAccountId());
+        itemDTO.setRevenueAccount(request.getRevenueAccount());
+        itemDTO.setCogsAccount(request.getCogsAccount());
 
         if (request.getExchanges() != null) {
             List<ItemExchange> exchanges = createExchange(context, item, request.getExchanges());
@@ -363,7 +367,12 @@ public class ItemService {
             if (goodsType != null) dto.setItemType(goodsType.getItemType());
 
             CategoryDTO goodsGroup = categoryMap.get(dto.getGoodsGroupId());
-            if (goodsGroup != null) dto.setGoodsGroupCode(goodsGroup.getCode());
+            if (goodsGroup != null) {
+                dto.setGoodsGroupCode(goodsGroup.getCode());
+                dto.setAccountId(goodsGroup.getAccountId());
+                dto.setRevenueAccount(goodsGroup.getRevenueAccount());
+                dto.setCogsAccount(goodsGroup.getCogsAccount());
+            }
         });
     }
 
@@ -1250,6 +1259,9 @@ public class ItemService {
                     CategoryDTO goodGroup = goodsGroupByMap.get(item.getGoodsGroupId());
                     if (ObjectUtils.isNotEmpty(goodGroup)) {
                         itemDTO.setGoodsGroupCode(goodGroup.getCode());
+                        itemDTO.setAccountId(goodGroup.getAccountId());
+                        itemDTO.setRevenueAccount(goodGroup.getRevenueAccount());
+                        itemDTO.setCogsAccount(goodGroup.getCogsAccount());
                     }
 
                     List<ItemExchangeDTO> exchangeDTOs = exchangeByItemId.get(item.getId());
