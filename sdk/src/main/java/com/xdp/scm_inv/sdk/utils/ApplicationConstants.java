@@ -1065,9 +1065,12 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
         inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
-        inv_transaction_validate_invalid_avg_cost_negative("9006", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
+        inv_transaction_validate_not_found_check_row_has_invoice_ap("9007", "inv_transaction.validate.not_found.check_row.has_invoice_ap", "inv_transaction.validate.not_found.check_row.has_invoice_ap"),
+        inv_transaction_validate_invalid_avg_cost_negative("9100", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
         // Inv Accounting
-        inv_accounting_validate_not_found_account("9100", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
+        inv_accounting_validate_not_found_account("9200", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
+        inv_accounting_validate_not_found_account_credit("9201", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
+        inv_accounting_validate_not_found_account_debit("9202", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse

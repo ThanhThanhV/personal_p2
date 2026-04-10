@@ -2,6 +2,7 @@ package com.xdp.inv.dto.response;
 
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -55,6 +56,9 @@ public class BasicInfoResponse {
 
     @Builder.Default
     Map<String, TransactionTypeDTO> transactionTypeMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, ApInvoiceTransactionDTO> apInvoiceTransactionMap = new HashMap<>();
 
     @Builder.Default
     List<InvTransactionDTO> refTransactions = new ArrayList<>();
