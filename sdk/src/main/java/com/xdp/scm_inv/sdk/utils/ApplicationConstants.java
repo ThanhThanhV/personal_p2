@@ -1068,6 +1068,8 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_invalid_avg_cost_negative("9006", "inv_transaction.validate.invalid.avg_cost.negative", "inv_transaction.validate.invalid.avg_cost.negative"),
         // Inv Accounting
         inv_accounting_validate_not_found_account("9100", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
+        inv_accounting_validate_not_found_account_credit("9101", "inv_accounting.validate.not_found.account.credit", "inv_accounting.validate.not_found.account.credit"),
+        inv_accounting_validate_not_found_account_debit("9102", "inv_accounting.validate.not_found.account.debit", "inv_accounting.validate.not_found.account.debit"),
         // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse
