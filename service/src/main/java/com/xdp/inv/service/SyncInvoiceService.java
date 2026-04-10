@@ -69,44 +69,32 @@ public class SyncInvoiceService {
     final ItemClient itemClient;
 
     @Transactional
-    @SuppressWarnings("unchecked")
-    public Object processSync(EventRequest<Map<String, Object>> record, boolean isThrow) {
+    public Object processSync(EventRequest<List<Map<String, Object>>> record, boolean isThrow) {
         RequestContext context = RequestContext.of(record.getCompanyId(), "system");
-        List<Map<String, Object>> rawHeaders = (List<Map<String, Object>>) record.getPayload().get("headers");
+
+        List<Map<String, Object>> rawHeaders = record.getPayload();
 
         HeaderRequest request = prepareData(context, rawHeaders);
 
-        for (Map<String, Object> mapHeader : rawHeaders) {
-            InvHeaderDTO rawHeader = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
-
-            String refCode = Optional.ofNullable(rawHeader.getRefCode()).orElse(rawHeader.getCode());
+        for (Map<String, Object> rawHeader : rawHeaders) {
+            String refCode = (String) Optional.ofNullable(rawHeader.get("refCode")).orElse("UNKNOWN_CODE");
 
             logSyncDataService.logProcess(
                     context,
                     refCode,
                     "SyncInvoiceService.processSync",
                     ApplicationConstants.AdjustType.INVOICE.getValue(),
-                    () -> processHeader(context, mapHeader, request, isThrow),
+                    () -> processHeader(context, rawHeader, request, isThrow),
                     isThrow
             );
         }
 
-        for (Map.Entry<String, List<InvAccountingDTO>> entry : request.getAccountingByHeaderCodeMap().entrySet()) {
-            List<InvAccountingDTO> invAccountings = entry.getValue();
-            if (ObjectUtils.isEmpty(invAccountings)) continue;
-
-            List<Long> ids = invAccountings.stream()
-                    .map(InvAccountingDTO::getId)
-                    .toList();
-
-            List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
-
-            InvHeaderDTO header = request.getHeaders().stream()
-                    .filter(h -> h.getCode().equals(entry.getKey()))
-                    .findFirst()
-                    .orElse(null);
-
-            integrationService.syncErpGL(context, header, invAccountings, elements);
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            return Map.of(
+                    "status", "error",
+                    "count", request.getHeaders().size(),
+                    "errors", request.getErrors()
+            );
         }
 
         return Map.of(
@@ -131,13 +119,19 @@ public class SyncInvoiceService {
         for (Map<String, Object> mapHeader : rawHeaders) {
             InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
-            if (header.getTransCode() != null) {
-                transCoaMap.put(header.getTransCode(),
-                        executeErpMdService.getTransByCode(context, header.getTransCode()));
+            // Transaction -> TransCode mapping
+            setTransCode(header);
+
+            if (ObjectUtils.isNotEmpty(header.getTransCode())) {
+                transCoaMap.computeIfAbsent(
+                        header.getTransCode(),
+                        code -> executeErpMdService.getTransByCode(context, code)
+                );
             }
 
-            List<Map<String, Object>> trans =
-                    (List<Map<String, Object>>) mapHeader.get("transactions");
+            List<Map<String, Object>> trans = mapHeader.get("transactions") instanceof List<?> list
+                    ? (List<Map<String, Object>>) list
+                    : Collections.emptyList();
 
             if (ObjectUtils.isEmpty(trans)) continue;
 
@@ -188,10 +182,11 @@ public class SyncInvoiceService {
         InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
         copyHeader(context, header, false);
-        header.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
 
         // LOAD DATA
-        List<Map<String, Object>> rawTrans = (List<Map<String, Object>>) mapHeader.get("transactions");
+        List<Map<String, Object>> rawTrans = mapHeader.get("transactions") instanceof List<?> list
+                ? (List<Map<String, Object>>) list
+                : Collections.emptyList();
 
         if (ObjectUtils.isEmpty(rawTrans)) {
             ValidateUtils.handleErrorByKey(
@@ -214,13 +209,30 @@ public class SyncInvoiceService {
         List<InvTransactionDTO> invTransactions = new ArrayList<>();
         List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
+        Set<Long> seenSiteIds = new HashSet<>();
+
         // PROCESS TRANSACTION
         for (Map<String, Object> mapTran : rawTrans) {
             InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
 
-            Long itemId = tran.getItemId();
-            Long siteId = Optional.ofNullable(tran.getSiteId()).orElse(tran.getLocationId());
+            Long siteId = tran.getSiteId();
             Long warehouseId = tran.getWarehouseId();
+            Long itemId = tran.getItemId();
+
+            if (seenSiteIds.contains(siteId)) {
+                ValidateUtils.handleErrorByKey(request.getErrors(), header.getCode(),
+                        ApplicationConstants.ValidationCode.transaction_validate_check_duplicate_site_for_header, isThrow);
+                return;
+            }
+            seenSiteIds.add(tran.getSiteId());
+
+            if (ObjectUtils.isEmpty(header.getSiteId())) {
+                // Gan site
+                header.setSiteId(tran.getSiteId());
+            }
+
+            // Khong dieu chinh so luong
+            tran.setQuantity(0.0);
 
             String itemSiteKey = RedisLockService.LockKeyBuilder.itemSite(
                     context.getCompanyId(), itemId, siteId
@@ -263,7 +275,8 @@ public class SyncInvoiceService {
                         TransCoaDTO transCoa = request.getTransCoaMap().get(header.getTransCode());
 
                         invAccountingService.buildInvAccounting(
-                                context, header, tran, itemDTO, transCoa, invAccountings, ItemAccountType.COGS
+                                context, request, header, tran, itemDTO, transCoa,
+                                invAccountings, ItemAccountType.COGS, isThrow
                         );
 
                         invTransactions.add(tran);
@@ -273,6 +286,10 @@ public class SyncInvoiceService {
                     3, // retry
                     500 // wait ms
             );
+        }
+
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            throw new BusinessException("---> Errors: " + request.getErrors());
         }
 
         request.getAccountingByHeaderCodeMap().put(header.getCode(), invAccountings);
@@ -302,8 +319,12 @@ public class SyncInvoiceService {
         request.setInvAccountings(invAccountings);
         request.setLotTransactions(lotTransactions);
 
+        if (ObjectUtils.isNotEmpty(request.getErrors())) {
+            throw new BusinessException("---> Errors: " + request.getErrors());
+        }
+
         // Luu batch
-        saveBatchOptionAll(context, request);
+        saveBatchOptionAll(context, header, request);
     }
 
     private void processCalculation(
@@ -669,28 +690,76 @@ public class SyncInvoiceService {
         return itemSiteDTO;
     }
 
+    private void setTransCode(InvHeaderDTO header) {
+        // Transaction -> TransCode mapping
+        String transaction = header.getTransaction();
+        if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_IN.getValue())) {
+            header.setTransCode("INV-05");
+        } else if (Objects.equals(transaction, ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
+            header.setTransCode("INV-24");
+        }
+    }
+
     private void copyHeader(RequestContext context, InvHeaderDTO header, boolean isKeepCode) {
+        // Normalize dates
+        if (ObjectUtils.isEmpty(header.getDocumentDate())) {
+            header.setDocumentDate(header.getTransDate());
+        }
+
+        // Transaction -> TransCode mapping
+        setTransCode(header);
+
+        // Context + user
         String uid = header.getCreateBy();
-        if (ObjectUtils.isNotEmpty(uid)) context.setRequester(uid);
+        if (ObjectUtils.isNotEmpty(uid)) {
+            context.setRequester(uid);
+        }
+
+        // 4. Default values
         header.setId(SnowflakeId.getInstance().nextId());
-        header.setCode(isKeepCode ? header.getCode() : supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, null, Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), header.getTransType())));
-        header.setDocumentNo(supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null));
         header.setCurrency(Optional.ofNullable(header.getCurrency()).orElse("VND"));
-        header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
+
+        if ("VND".equals(header.getCurrency())) {
+            header.setExchangeRate(1.0);
+        }
+
+        header.setTransType(Optional.ofNullable(header.getTransaction()).orElse(header.getTransType()));
+
+        // Static fields
+        String invoiceType = ApplicationConstants.AdjustType.INVOICE.getValue();
+        header.setRefType(invoiceType);
+        header.setType(invoiceType);
+
         header.setNew(true);
         header.setVersion(0L);
         header.setApplication(ApplicationConstants.Application.scm_invoice_service.getValue());
+
+        // Audit fields
         header.setCreateDate(context.getRequestTime());
         header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
         header.setUpdateBy(uid);
-        header.setStatus(header.isSyncAuto() ? ApplicationConstants.STATUS_APPROVED : ApplicationConstants.STATUS_NEW);
+
+        header.setStatus(header.isSyncAuto()
+                ? ApplicationConstants.STATUS_APPROVED
+                : ApplicationConstants.STATUS_NEW);
+
+        // Code generation
+        if (!isKeepCode) {
+            header.setCode(generateCode(context, header));
+        }
+        header.setDocumentNo(generateDocumentCode(context));
     }
 
     private void copyTransaction(RequestContext context, InvHeaderDTO header, InvTransactionDTO tran, String refHeaderCode, boolean keepRef) {
         if (!keepRef) {
             tran.setRefId(tran.getId());
             tran.setRefCode(tran.getCode());
+        }
+        if (Objects.equals(header.getTransaction(), ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
+            if (tran.getAdjustDiffAmount().compareTo(BigDecimal.ZERO) < 0) {
+                tran.setAdjustDiffAmount(tran.getAdjustDiffAmount().abs());
+            }
         }
         tran.setRefHeaderCode(Optional.ofNullable(refHeaderCode).orElse(header.getCode()));
         tran.setId(SnowflakeId.getInstance().nextId());
@@ -742,7 +811,7 @@ public class SyncInvoiceService {
         }
     }
 
-    private void saveBatchOptionAll(RequestContext context, HeaderRequest req) {
+    private void saveBatchOptionAll(RequestContext context, InvHeaderDTO header, HeaderRequest req) {
         List<LotMasterDTO> lotMasters = new ArrayList<>(req.getLotMasterMap().values());
         List<ItemWarehouseDTO> itemWarehouses = new ArrayList<>(req.getItemWarehouseMap().values());
         List<ItemSiteDTO> itemSites = new ArrayList<>(req.getItemSiteMap().values());
@@ -784,9 +853,12 @@ public class SyncInvoiceService {
             // Save Header
             invHeaderCustomRepo.processSaveAll(conn, context, req.getHeaders());
 
+            // Process Sync GL
+            syncGL(context, header, req.getInvAccountings());
+
             conn.commit();
         } catch (Exception e) {
-            log.error("---> saveBatchOptionAll error", e);
+            log.error("---> SyncInvoiceService.saveBatchOptionAll() ---> error: {}", e.getMessage(), e);
             try {
                 if (conn != null) conn.rollback();
             } catch (Exception ex) {
@@ -795,6 +867,14 @@ public class SyncInvoiceService {
         } finally {
             DataSourceUtils.releaseConnection(conn, ds);
         }
+    }
+
+    public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
+        List<Long> ids = invAccountings.stream()
+                .map(InvAccountingDTO::getId)
+                .toList();
+        List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
+        integrationService.syncErpGL(context, header, invAccountings, elements);
     }
 
     public DataSource getDataSource(RequestContext context) {
@@ -806,6 +886,19 @@ public class SyncInvoiceService {
             log.error("---> SyncInvoiceService.getDataSource() ---> Error: {}", e.getMessage(), e);
         }
         return null;
+    }
+
+    private String generateCode(RequestContext context, InvHeaderDTO dto) {
+        return supportService.generateCode(
+                context,
+                ApplicationConstants.EntityType.inv_header,
+                null,
+                Map.of(ApplicationConstants.GenCodeType.TRANSTYPE.getValue(), dto.getTransType())
+        );
+    }
+
+    private String generateDocumentCode(RequestContext context) {
+        return supportService.generateCode(context, ApplicationConstants.EntityType.inv_header, "document_no", null);
     }
 
 }

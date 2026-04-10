@@ -9,6 +9,7 @@ import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
+import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
@@ -19,6 +20,7 @@ import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
+import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.AccountType;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -331,12 +333,14 @@ public class InvAccountingService {
 
     public void buildInvAccounting(
             RequestContext context,
+            HeaderRequest request,
             InvHeaderDTO headerDTO,
             InvTransactionDTO transactionDTO,
             ItemDTO itemDTO,
             TransCoaDTO transCoaDTO,
             List<InvAccountingDTO> invAccountingDTOs,
-            ApplicationConstants.ItemAccountType itemAccountType
+            ApplicationConstants.ItemAccountType itemAccountType,
+            boolean isThrow
     ) {
         if (transCoaDTO == null) return;
 
@@ -352,13 +356,27 @@ public class InvAccountingService {
         transactionDTO.setCoaId(transCoaDTO.getCoaId());
         transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
 
+        Long transactionId = transactionDTO.getId();
+
         // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
         String accountId = getAccountFromCoa(transCoaDTO, isCredit);
+        log.info("---> buildInvAccounting() ---> Found accountId: {} for transactionId: {}, typeMain: {}", accountId, transactionDTO.getId(), typeMain);
 
         // Lay account doi ung tu item
         String itemAccountId = getItemAccountByType(itemDTO, itemAccountType);
+        log.info("---> buildInvAccounting() ---> Found itemAccountId: {} for transactionId: {}, typeOpposite: {}", itemAccountId, transactionDTO.getId(), typeOpposite);
 
-        Long transactionId = transactionDTO.getId();
+        if (ObjectUtils.isEmpty(itemAccountId)) {
+            ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeOpposite);
+            return;
+        }
+
+        if (ObjectUtils.isEmpty(accountId)) {
+            ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeMain);
+            return;
+        }
 
         String descMain = buildDescription(transactionId, typeMain);
         String descOpp = buildDescription(transactionId, typeOpposite);
@@ -407,7 +425,7 @@ public class InvAccountingService {
 
     private String getItemAccountByType(ItemDTO itemDTO, ApplicationConstants.ItemAccountType type) {
         if (ObjectUtils.isEmpty(itemDTO) || type == null) {
-            return ApplicationConstants.STATE.ERROR.name();
+            return null; // ApplicationConstants.STATE.ERROR.name()
         }
 
         return switch (type) {

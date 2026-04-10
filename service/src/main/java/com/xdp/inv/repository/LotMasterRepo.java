@@ -734,8 +734,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                 it.warehouse_id     AS warehouseId,
                 it.item_id          AS itemId,
                         
-                gh.id               AS grHeaderId,
-                gh.code             AS grCode,
+                gh.id               AS headerId,
+                gh.code             AS headerCode,
                 gh.company_id       AS companyId,
                         
                 it.lot_id           AS lotId,
