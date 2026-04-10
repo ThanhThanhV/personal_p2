@@ -1442,7 +1442,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHEN lth.command = 'INCREASE' THEN lt.quantity
                         END
                     END AS quantity,
-                lh.average_cost AS averageCost,
+                lh.average_cost     AS averageCost,
+                lh.average_cost     AS unitCost,
                 CASE
                     WHEN lth."action" = 'GI' THEN
                         CASE
