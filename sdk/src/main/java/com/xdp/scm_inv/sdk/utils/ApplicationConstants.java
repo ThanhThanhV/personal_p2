@@ -954,6 +954,7 @@ public class ApplicationConstants extends Constants {
         transaction_validate_check_unit_gr_with_inv("3303", "transaction.validate.check_unit.gr.with.inv", "transaction.validate.check_unit.gr.with.inv"),
         transaction_validate_check_adjust_unit_cost_bigger_origin("3304", "transaction.validate.check_adjust.unit_cost.bigger.origin", "transaction.validate.check_adjust.unit_cost.bigger.origin"),
         transaction_validate_check_adjust_unit_cost_smaller_origin("3305", "transaction.validate.check_adjust.unit_cost.smaller.origin", "transaction.validate.check_adjust.unit_cost.smaller.origin"),
+        transaction_validate_check_duplicate_site_for_header("3306", "transaction.validate.check_duplicate.site_for_header", "transaction.validate.check_duplicate.site_for_header"),
         // Lot Transaction
         lot_transaction_not_blank_item_id("4000", "lot_transaction.validate.not_blank.item_id", "lot_transaction.validate.not_blank.item_id"),
         lot_transaction_not_blank_site_id("4001", "lot_transaction.validate.not_blank.site_id", "lot_transaction.validate.not_blank.site_id"),
@@ -1063,6 +1064,8 @@ public class ApplicationConstants extends Constants {
         inv_transaction_validate_not_found_check_row_warehouse("9005", "inv_transaction.validate.not_found.check_row.warehouse", "inv_transaction.validate.not_found.check_row.warehouse"),
         inv_transaction_validate_not_found_check_row_warehouse_enough_available("9006", "inv_transaction.validate.not_found.check_row.warehouse.enough_available", "inv_transaction.validate.not_found.check_row.warehouse.enough_available"),
         inv_transaction_validate_not_found_check_row_header_used("9006", "inv_transaction.validate.not_found.check_row.header_used", "inv_transaction.validate.not_found.check_row.header_used"),
+        // Inv Accounting
+        inv_accounting_validate_not_found_account("9100", "inv_accounting.validate.not_found.account", "inv_accounting.validate.not_found.account"),
         // Inv Audi
         inv_audit_validate_not_found("10000", "inv_audit.validate.not_found", "inv_audit.validate.not_found"),
         // Warehouse

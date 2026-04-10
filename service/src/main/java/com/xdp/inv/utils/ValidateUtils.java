@@ -168,15 +168,15 @@ public class ValidateUtils {
             Map<String, List<String>> errors,
             String key,
             ApplicationConstants.ValidationCode validationCode,
-            boolean isThrow
+            boolean isThrow,
+            Object... args
     ) {
         if (isThrow) {
             throw new BusinessException(validationCode);
         } else {
-            String message = MessageContext.getMessage(validationCode.getMsg());
+            String message = MessageContext.getMessage(validationCode.getMsg(), args);
 
-            errors.computeIfAbsent(key, k -> new ArrayList<>())
-                    .add(message);
+            errors.computeIfAbsent(key, k -> new ArrayList<>()).add(message);
         }
     }
 
