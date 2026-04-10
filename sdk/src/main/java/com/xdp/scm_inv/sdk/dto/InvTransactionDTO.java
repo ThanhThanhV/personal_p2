@@ -96,6 +96,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // Gia tri chenh lech dung cho Dieu chinh
     BigDecimal adjustDiffAmount;
 
+    // Dieu chinh Hang hoa Hoa don day sang (TK: 156)
+    BigDecimal adjustInvDiffAmount;
+
+    // Dieu chinh Gia von Hoa don day sang (TK: 632)
+    BigDecimal adjustCogsDiffAmount;
+
     String state;
 
     String description;

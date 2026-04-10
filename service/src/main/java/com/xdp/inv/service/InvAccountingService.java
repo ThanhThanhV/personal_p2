@@ -338,61 +338,80 @@ public class InvAccountingService {
             InvTransactionDTO transactionDTO,
             ItemDTO itemDTO,
             TransCoaDTO transCoaDTO,
-            List<InvAccountingDTO> invAccountingDTOs,
-            ApplicationConstants.ItemAccountType itemAccountType,
+            List<InvAccountingDTO> results,
             boolean isThrow
     ) {
         if (transCoaDTO == null) return;
 
-        // Gan thong tin Item
         enrichItemInfo(transactionDTO, itemDTO);
 
-        // Xac dinh chieu hach toan: GR, ADJ-IN => CREDIT; con lai DEBIT
         boolean isCredit = isCreditTransaction(headerDTO);
-
         String typeMain = isCredit ? AccountType.CREDIT.name() : AccountType.DEBIT.name();
-        String typeOpposite = isCredit ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
+        String typeOpp = isCredit ? AccountType.DEBIT.name() : AccountType.CREDIT.name();
 
         transactionDTO.setCoaId(transCoaDTO.getCoaId());
         transactionDTO.setSobId(transCoaDTO.getSetOfBooksId());
 
         Long transactionId = transactionDTO.getId();
 
-        // Tim kiem accountRef theo type (1 = DEBIT, 2 = CREDIT)
+        // Lay thong tin AccountID
         String accountId = getAccountFromCoa(transCoaDTO, isCredit);
-        log.info("---> buildInvAccounting() ---> Found accountId: {} for transactionId: {}, typeMain: {}", accountId, transactionDTO.getId(), typeMain);
+        String itemAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.ACCOUNT);
+        String cogsAccountId = getItemAccountByType(itemDTO, ApplicationConstants.ItemAccountType.COGS);
 
-        // Lay account doi ung tu item
-        String itemAccountId = getItemAccountByType(itemDTO, itemAccountType);
-        log.info("---> buildInvAccounting() ---> Found itemAccountId: {} for transactionId: {}, typeOpposite: {}", itemAccountId, transactionDTO.getId(), typeOpposite);
+        log.info("AccountID: {}, ItemAccountID: {}, CogsAccountID: {}, transactionId: {}",
+                accountId, itemAccountId, cogsAccountId, transactionId);
 
-        if (ObjectUtils.isEmpty(itemAccountId)) {
-            ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeOpposite);
-            return;
-        }
-
-        if (ObjectUtils.isEmpty(accountId)) {
-            ValidateUtils.handleErrorByKey(request.getErrors(), headerDTO.getCode(),
-                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account, isThrow, typeMain);
-            return;
-        }
+        // Validate
+        if (isInvalid(accountId, typeMain, request, headerDTO, isThrow)) return;
+        if (isInvalid(itemAccountId, typeOpp, request, headerDTO, isThrow)) return;
+        if (isInvalid(cogsAccountId, typeOpp, request, headerDTO, isThrow)) return;
 
         String descMain = buildDescription(transactionId, typeMain);
-        String descOpp = buildDescription(transactionId, typeOpposite);
+        String descOpp = buildDescription(transactionId, typeOpp);
 
-        // Ghi so chinh
+        // Build Account
         InvAccountingDTO mainDTO = InvAccountingDTO.create(
-                context, transactionDTO, typeMain, accountId, descMain);
+                context, transactionDTO, typeMain, accountId, descMain
+        );
 
         InvAccountingDTO oppositeDTO = InvAccountingDTO.create(
-                context, transactionDTO, typeOpposite, itemAccountId, descOpp);
+                context, transactionDTO, typeOpp, itemAccountId, descOpp
+        );
 
-        invAccountingDTOs.add(mainDTO);
-        invAccountingDTOs.add(oppositeDTO);
+        // Build Account COGS
+        InvAccountingDTO mainCogs = InvAccountingDTO.createCogs(
+                context, transactionDTO, typeMain, accountId, descMain, headerDTO.getTransaction()
+        );
 
-        // Set Debit/Credit
+        InvAccountingDTO oppositeCogs = InvAccountingDTO.createCogs(
+                context, transactionDTO, typeOpp, cogsAccountId, descOpp, headerDTO.getTransaction()
+        );
+
+        // Add result
+        results.add(mainDTO);
+        results.add(oppositeDTO);
+        results.add(mainCogs);
+        results.add(oppositeCogs);
+
         applyDebitCredit(transactionDTO, mainDTO, oppositeDTO, isCredit);
+    }
+
+    private boolean isInvalid(String accountId, String type,
+                              HeaderRequest request,
+                              InvHeaderDTO headerDTO,
+                              boolean isThrow) {
+        if (ObjectUtils.isEmpty(accountId)) {
+            ValidateUtils.handleErrorByKey(
+                    request.getErrors(),
+                    headerDTO.getCode(),
+                    ApplicationConstants.ValidationCode.inv_accounting_validate_not_found_account,
+                    isThrow,
+                    String.format("%s%s", type, accountId)
+            );
+            return true;
+        }
+        return false;
     }
 
     private void enrichItemInfo(InvTransactionDTO transactionDTO, ItemDTO itemDTO) {

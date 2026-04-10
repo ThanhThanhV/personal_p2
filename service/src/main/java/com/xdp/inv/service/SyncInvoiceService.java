@@ -36,6 +36,7 @@ import java.math.RoundingMode;
 import java.sql.Connection;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -248,7 +249,7 @@ public class SyncInvoiceService {
                         copyTransaction(context, header, tran, header.getCode(), true);
 
                         totalAmountRef.updateAndGet(current ->
-                                current.add(Optional.ofNullable(tran.getAdjustDiffAmount()).orElse(BigDecimal.ZERO))
+                                current.add(Optional.ofNullable(tran.getAdjustInvDiffAmount()).orElse(BigDecimal.ZERO))
                         );
 
                         ItemDTO itemDTO = request.getItemMap().get(tran.getItemId());
@@ -276,7 +277,7 @@ public class SyncInvoiceService {
 
                         invAccountingService.buildInvAccounting(
                                 context, request, header, tran, itemDTO, transCoa,
-                                invAccountings, ItemAccountType.COGS, isThrow
+                                invAccountings, isThrow
                         );
 
                         invTransactions.add(tran);
@@ -292,7 +293,6 @@ public class SyncInvoiceService {
             throw new BusinessException("---> Errors: " + request.getErrors());
         }
 
-        request.getAccountingByHeaderCodeMap().put(header.getCode(), invAccountings);
         header.setTotalAmount(totalAmountRef.get().doubleValue());
         headers.add(header);
 
@@ -539,8 +539,8 @@ public class SyncInvoiceService {
 
             double currentUnitCost = Optional.ofNullable(lotMasterDTO.getUnitCost()).orElse(0D);
 
-            BigDecimal adjustDiffAmount = invTransaction.getAdjustDiffAmount();
-            if (ObjectUtils.isEmpty(adjustDiffAmount)) {
+            BigDecimal adjustInvDiffAmount = invTransaction.getAdjustInvDiffAmount();
+            if (ObjectUtils.isEmpty(adjustInvDiffAmount)) {
                 ValidateUtils.handleErrorByKey(request.getErrors(), invHeader.getCode(),
                         ApplicationConstants.ValidationCode.transaction_validate_not_found_unit_cost_adjust, isThrow);
                 return null;
@@ -549,7 +549,7 @@ public class SyncInvoiceService {
             double inputQuantity = Optional.ofNullable(invTransaction.getQuantity()).orElse(0.0);
 
             BigDecimal adjustedValue = BigDecimal.valueOf(inputQuantity * currentUnitCost);
-            BigDecimal differentialValue = adjustedValue.add(adjustDiffAmount);
+            BigDecimal differentialValue = adjustedValue.add(adjustInvDiffAmount);
 
             // Don gia dieu chinh
             BigDecimal adjustUnitCost =
@@ -757,8 +757,8 @@ public class SyncInvoiceService {
             tran.setRefCode(tran.getCode());
         }
         if (Objects.equals(header.getTransaction(), ApplicationConstants.TransactionType.ADJ_OUT.getValue())) {
-            if (tran.getAdjustDiffAmount().compareTo(BigDecimal.ZERO) < 0) {
-                tran.setAdjustDiffAmount(tran.getAdjustDiffAmount().abs());
+            if (tran.getAdjustInvDiffAmount().compareTo(BigDecimal.ZERO) < 0) {
+                tran.setAdjustInvDiffAmount(tran.getAdjustInvDiffAmount().abs());
             }
         }
         tran.setRefHeaderCode(Optional.ofNullable(refHeaderCode).orElse(header.getCode()));
@@ -862,6 +862,7 @@ public class SyncInvoiceService {
             try {
                 if (conn != null) conn.rollback();
             } catch (Exception ex) {
+                log.error("---> SyncInvoiceService.saveBatchOptionAll() ---> rollback error: {}", ex.getMessage(), ex);
             }
             throw new BusinessException(e.getMessage(), e);
         } finally {
@@ -870,11 +871,28 @@ public class SyncInvoiceService {
     }
 
     public void syncGL(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> invAccountings) {
-        List<Long> ids = invAccountings.stream()
+        Map<Boolean, List<InvAccountingDTO>> partitioned = invAccountings.stream()
+                .collect(Collectors.partitioningBy(acc ->
+                        Objects.equals(ApplicationConstants.ItemAccountType.COGS.getValue(), acc.getRefType())
+                ));
+
+        List<InvAccountingDTO> cogsAccounts = partitioned.get(true);
+        List<InvAccountingDTO> normalAccounts = partitioned.get(false);
+
+        syncByType(context, header, normalAccounts);
+        syncByType(context, header, cogsAccounts);
+    }
+
+    private void syncByType(RequestContext context, InvHeaderDTO header, List<InvAccountingDTO> accounts) {
+        if (accounts == null || accounts.isEmpty()) return;
+
+        List<Long> ids = accounts.stream()
                 .map(InvAccountingDTO::getId)
                 .toList();
+
         List<CoElement> elements = coElementService.getByInvAccountIds(context, ids);
-        integrationService.syncErpGL(context, header, invAccountings, elements);
+
+        integrationService.syncErpGL(context, header, accounts, elements);
     }
 
     public DataSource getDataSource(RequestContext context) {
