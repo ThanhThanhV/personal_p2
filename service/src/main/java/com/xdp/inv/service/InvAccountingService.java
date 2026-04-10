@@ -533,20 +533,28 @@ public class InvAccountingService {
     }
 
     @Transactional(readOnly = true)
-    public Stream<AccountResponse> getInvAccountByHeader(RequestContext requestContext, InvHeader invHeader) {
-        return invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), invHeader.getId());
+    public Stream<AccountResponse> getInvAccountByHeader(RequestContext context, InvHeader invHeader) {
+        return invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), invHeader.getId());
     }
 
     @Transactional(readOnly = true)
-    public List<AccountResponse> getInvAccountByHeader(RequestContext requestContext, Long headerId) {
-        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(requestContext.getCompanyId(), headerId)) {
+    public List<AccountResponse> getInvAccountByHeader(RequestContext context, Long headerId) {
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountByHeader(context.getCompanyId(), headerId)) {
             return stream.toList();
         }
     }
 
     @Transactional(readOnly = true)
-    public Stream<AccountResponse> getAccountByTransactionIds(RequestContext requestContext, Set<Long> transactionIds) {
-        return invAccountingRepo.getInvAccountByTransactionIds(requestContext.getCompanyId(), transactionIds);
+    public List<AccountResponse> getInvAccountBy(RequestContext context, Long headerId, String refType) {
+        refType = Optional.ofNullable(refType).orElse("#");
+        try (Stream<AccountResponse> stream = invAccountingRepo.getInvAccountBy(context.getCompanyId(), headerId, refType)) {
+            return stream.toList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<AccountResponse> getAccountByTransactionIds(RequestContext context, Set<Long> transactionIds) {
+        return invAccountingRepo.getInvAccountByTransactionIds(context.getCompanyId(), transactionIds);
     }
 
     /**
