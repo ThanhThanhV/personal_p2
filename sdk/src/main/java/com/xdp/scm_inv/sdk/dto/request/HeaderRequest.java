@@ -74,9 +74,6 @@ public class HeaderRequest {
     @Builder.Default
     Map<Long, Double> lotRemainMap = new HashMap<>();
 
-    @Builder.Default
-    Map<String, List<InvAccountingDTO>> accountingByHeaderCodeMap = new HashMap<>();
-
     // ===== ERROR =====
     @Builder.Default
     Map<String, List<String>> errors = new HashMap<>();
