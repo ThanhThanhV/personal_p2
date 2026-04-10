@@ -6,6 +6,7 @@ import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
@@ -126,6 +127,24 @@ public class InvAccountingController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invAccountingService.getInvAccountByHeader(RequestContext.of(cid, uid), headerId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/by-header/cogs/{headerId}")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getByHeaderIdAndCogs(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable HeaderID") @PathVariable Long headerId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(
+                    invAccountingService.getInvAccountBy(
+                            RequestContext.of(cid, uid), headerId, ApplicationConstants.ItemAccountType.COGS.getValue()
+                    )
+            );
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
