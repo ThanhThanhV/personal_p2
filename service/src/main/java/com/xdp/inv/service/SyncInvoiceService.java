@@ -121,7 +121,7 @@ public class SyncInvoiceService {
             InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
 
             // Transaction -> TransCode mapping
-            setTransCode(header);
+            // setTransCode(header);
 
             if (ObjectUtils.isNotEmpty(header.getTransCode())) {
                 transCoaMap.computeIfAbsent(
@@ -707,7 +707,7 @@ public class SyncInvoiceService {
         }
 
         // Transaction -> TransCode mapping
-        setTransCode(header);
+        // setTransCode(header);
 
         // Context + user
         String uid = header.getCreateBy();
