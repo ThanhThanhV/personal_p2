@@ -150,7 +150,7 @@ nspace:
   sync-handler:
     topic-sync:
       inventory:
-        po: 'scm-inv-service-sync-po'
+        po: 'scm-inv-service-sync-po-test'
         so: 'scm-inv-service-sync-so-test'
         gl: 'scm-inv-service-sync-gl'
         invoice: 'scm-inv-service-sync-invoice'
