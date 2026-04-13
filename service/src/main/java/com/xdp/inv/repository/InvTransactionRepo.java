@@ -6,6 +6,7 @@ import com.xdp.inv.dto.response.WarehouseTransactionStatsDTO;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
@@ -721,5 +722,34 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("period") String period);
+
+    @Query(value = """
+                SELECT
+                    it.item_id              AS sourceItemId,
+                    it.ref_header_code      AS sourceCode,
+                    it.ref_id               AS sourceTransId,
+                    'GR'                    AS sourceType,
+                    it.ref_header_code      AS targetCode,
+                    it.id                   AS targetTransId,
+                    'INV_GR'                AS targetType,
+                    it.item_id              AS targetItemId,
+                    it.unit                 AS unit,
+                    it.quantity             AS quantity
+                FROM {h-schema}inv_header ih
+                INNER JOIN {h-schema}inv_transaction it
+                    ON it.inv_header_id = ih.id
+                WHERE ih.company_id = :cid
+                  AND (ih.code IN :codes)
+                  AND (ih.application = 'scm-po-service')
+                  AND EXISTS (
+                        SELECT 1
+                        FROM {h-schema}inv_header ihc
+                        WHERE ihc.ref_code = ih.code
+                  )
+            """, nativeQuery = true)
+    Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
+            Long cid,
+            Set<String> codes
+    );
 
 }

@@ -9,6 +9,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -161,7 +162,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         BasicInfoResponse resp = buildBasicInfoResponse(context, headers);
 
         // Load them thong tin
-        buildBasicInfoResponse(context, resp);
+        // buildBasicInfoResponse(context, resp);
 
         // Xu ly phe duyet
         DocumentResult result = processApproved(context, resp);
@@ -185,6 +186,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         InvHeaderDTO::getId,
                         Function.identity()
                 ));
+        resp.setHeaderRefMap(headerRefMap);
 
         // Load history theo item + site
         Map<String, List<ItemSiteHistoryDTO>> itemSiteHistoryGroupMap =
@@ -197,6 +199,11 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                         .collect(Collectors.groupingBy(
                                 h -> buildKeyItemSite(isCompany, h)
                         ));
+        resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
+
+        List<RefUsageProjection> refUsageProjections = invTransactionRepo
+                .getInfoCancelDocumentByRefUsageGRPO(context.getCompanyId(), resp.getRefHeaderCodes()).toList();
+        resp.setRefUsageProjections(refUsageProjections);
 
         // Extract headerIds thuc te tu history
         /*Set<Long> historyHeaderIds =
@@ -219,9 +226,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                                 LotTransactionDTO::getInvTransactionId
                         ));*/
 
-        resp.setHeaderRefMap(headerRefMap);
+
         // resp.setRefTransactions(refTransactions);
-        resp.setItemSiteHistoryGroupMap(itemSiteHistoryGroupMap);
         // resp.setLotTransactionGroupMap(lotTransactionGroupMap);
     }
 
@@ -246,6 +252,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 processTransaction(context, headerDTO, transaction, resp, result);
             }
         });
+
+        // Xu ly du lieu huy GR-PO
+        buildPoRefUsage(resp, result);
 
         // Xu ly tinh toan ItemSite
         recalculateItemSite(context, resp, result);
@@ -272,8 +281,6 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         updateLot(context, headerDTO, transaction, restoreQty, resp, result);
 
         updateItemWarehouse(context, headerDTO, transaction, restoreQty, resp, result);
-
-        buildPoRefUsage(headerDTO, transaction, result);
     }
 
     private void updateLot(
@@ -314,32 +321,31 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         );
     }
 
-    private void buildPoRefUsage(InvHeaderDTO headerDTO,
-                                 InvTransactionDTO transaction,
-                                 DocumentResult result
-    ) {
-        if (!Objects.equals(headerDTO.getApplication(), ApplicationConstants.Application.scm_po_service.name())) {
-            return;
-        }
+    private void buildPoRefUsage(BasicInfoResponse resp, DocumentResult result) {
+        List<RefUsageProjection> refUsageProjections = resp.getRefUsageProjections();
 
-        RefUsagePoDTO refUsagePoDTO = buildPORefUsage(transaction);
-        result.getPoRefUsages().add(refUsagePoDTO);
+        if (ObjectUtils.isNotEmpty(refUsageProjections)) {
+            for (RefUsageProjection refUsage : refUsageProjections) {
+                RefUsagePoDTO refUsagePoDTO = buildPORefUsage(refUsage);
+                result.getPoRefUsages().add(refUsagePoDTO);
+            }
+        }
     }
 
-    private RefUsagePoDTO buildPORefUsage(InvTransactionDTO dto) {
+    private RefUsagePoDTO buildPORefUsage(RefUsageProjection p) {
         return RefUsagePoDTO.builder()
                 // Nguon du lieu
-                .sourceType(ApplicationConstants.TransactionType.GR.getValue())
-                .sourceCode(dto.getRefHeaderCode())
-                .sourceTransId(dto.getRefId())
+                .sourceType(p.getSourceType())
+                .sourceCode(p.getSourceCode())
+                .sourceTransId(p.getSourceTransId())
                 // Dich du lieu
-                .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
-                .targetCode(dto.getHeaderCode())
-                .targetTransId(dto.getId())
-                .targetItemId(dto.getItemId())
+                .targetType(p.getTargetType())
+                .targetCode(p.getTargetCode())
+                .targetTransId(p.getTargetTransId())
+                .targetItemId(p.getTargetItemId())
                 // Thong tin du lieu Dich
-                .quantity(dto.getQuantity())
-                .unit(dto.getUnit())
+                .quantity(p.getQuantity())
+                .unit(p.getUnit())
                 .build();
     }
 

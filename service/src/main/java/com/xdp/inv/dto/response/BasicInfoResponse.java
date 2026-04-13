@@ -2,6 +2,7 @@ package com.xdp.inv.dto.response;
 
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.dto.response.RefUsageProjection;
 import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -67,10 +68,16 @@ public class BasicInfoResponse {
     Map<String, Double> restoreQtyByMap = new HashMap<>();
 
     @Builder.Default
+    List<RefUsageProjection> refUsageProjections = new ArrayList<>();
+
+    @Builder.Default
     Set<Long> headerIds = new HashSet<>();
 
     @Builder.Default
     Set<String> headerCodes = new HashSet<>();
+
+    @Builder.Default
+    Set<String> refHeaderCodes = new HashSet<>();
 
     @Builder.Default
     Set<Long> siteIds = new HashSet<>();
