@@ -474,10 +474,13 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
         Set<Long> itemIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> siteIds = new HashSet<>();
+        Set<String> refHeaderCodes = new HashSet<>();
 
         // boolean isCompany = configService.isCompany(context);
 
         for (InvTransactionDTO transaction : transactions) {
+            Optional.ofNullable(transaction.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
+
             // Group by header
             transactionGroupMap
                     .computeIfAbsent(transaction.getInvHeaderId(), k -> new ArrayList<>())
@@ -518,6 +521,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
                 .isCompany(configService.isCompany(context))
                 .headerIds(headerIds)
                 .headerCodes(headerCodes)
+                .refHeaderCodes(refHeaderCodes)
                 .siteIds(siteIds)
                 .warehouseIds(warehouseIds)
                 .itemIds(itemIds)
