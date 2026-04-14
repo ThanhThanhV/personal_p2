@@ -243,7 +243,11 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                     lot.available AS quantity,
                     la.unit AS unit,
                     item.pricingMethod AS pricingMethod,
-                    la.unitCostAtTime AS unitCost,
+                    CASE
+                        WHEN item.pricingMethod = 'AVERAGE'
+                            THEN COALESCE(is.averageCost, la.unitCostAtTime)
+                        ELSE la.unitCostAtTime
+                    END AS unitCost,
                     la.quantity AS pick,
                     la.expiredDate AS expiredDate
                 FROM LotTransaction la
