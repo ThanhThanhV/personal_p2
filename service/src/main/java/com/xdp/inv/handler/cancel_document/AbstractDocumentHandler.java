@@ -24,6 +24,7 @@ import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_invoice.sdk.api.SharedInvoiceAPI;
 import com.xdp.scm_invoice.sdk.dto.ApInvoiceTransactionDTO;
+import com.xdp.scm_po.sdk.api.SharedGrHeaderAPI;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -98,6 +99,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
     @Autowired
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
+
+    @Autowired
+    protected SharedGrHeaderAPI sharedGrHeaderAPI;
 
     @Autowired
     protected SharedInvoiceAPI sharedInvoiceAPI;
@@ -720,13 +724,14 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
             // Xu ly cap nhap trang thai, danh dau da huy
             getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+
+            // Luu khac
+            saveBatchOtherAll(context, headerIds, headers, result);
+
             // Dong bo du lieu sang ERP-GL
             headers.forEach(header -> {
                 integrationService.syncCancelErpGL(context, header);
             });
-
-            // Luu khac
-            saveBatchOtherAll(context, headerIds, headers, result);
 
             connection.commit();
         } catch (Exception e) {
