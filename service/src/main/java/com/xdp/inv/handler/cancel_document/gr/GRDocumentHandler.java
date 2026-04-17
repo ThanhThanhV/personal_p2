@@ -238,7 +238,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             sharedRefUsagePoAPI.processCancelOther(context, result.getPoRefUsages());
 
             // Huy du lieu ben GR-PO & FM
-            Set<String> grHeaderCodes = headers.stream().map(InvHeaderDTO::getCode).collect(Collectors.toSet());
+            Set<String> grHeaderCodes = headers.stream().map(InvHeaderDTO::getRefCode).collect(Collectors.toSet());
             sharedGrHeaderAPI.cancelDataWithInvAndFM(context, grHeaderCodes);
         }
     }

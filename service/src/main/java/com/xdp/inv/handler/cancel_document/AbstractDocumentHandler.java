@@ -724,13 +724,14 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
             // Xu ly cap nhap trang thai, danh dau da huy
             getInvHeaderService().cancelDocuments(context, headerIds, ApplicationConstants.STATUS_APPROVED);
+
+            // Luu khac
+            saveBatchOtherAll(context, headerIds, headers, result);
+
             // Dong bo du lieu sang ERP-GL
             headers.forEach(header -> {
                 integrationService.syncCancelErpGL(context, header);
             });
-
-            // Luu khac
-            saveBatchOtherAll(context, headerIds, headers, result);
 
             connection.commit();
         } catch (Exception e) {
