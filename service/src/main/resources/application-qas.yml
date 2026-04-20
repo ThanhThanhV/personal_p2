@@ -4,7 +4,7 @@ DB_HOST: 172.16.101.43
 DB_PORT: 5432
 DB_USERNAME: xdp
 DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
-DB_NAME: masterise #pvcollege #masterise #nspace #/maruni
+DB_NAME: maruni #pvcollege #masterise #nspace #/maruni
 DB_URL: jdbc:postgresql://${DB_HOST:172.16.101.43}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified&characterEncoding=UTF-8
 DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssZ"
 TZ: "Asia/Ho_Chi_Minh"
@@ -152,8 +152,9 @@ nspace:
       inventory:
         po: 'scm-inv-service-sync-po-test'
         so: 'scm-inv-service-sync-so-test'
-        gl: 'scm-inv-service-sync-gl'
-        invoice: 'scm-inv-service-sync-invoice'
+        gl: 'scm-inv-service-sync-gl-test'
+        invoice: 'scm-inv-service-sync-invoice-test'
+        invoice-allocation: 'scm-inv-service-sync-invoice-allocation'
   error:
     prefix: SCM-INV
   zip-expiry:
