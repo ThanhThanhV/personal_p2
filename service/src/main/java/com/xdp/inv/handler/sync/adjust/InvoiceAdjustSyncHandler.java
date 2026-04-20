@@ -52,6 +52,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         boolean syncAuto = headerDTO.isSyncAuto();
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, false);
+        headerDTO.setApplication(ApplicationConstants.Application.scm_invoice_service.getValue());
         headerDTO.setType(ApplicationConstants.AdjustType.INVOICE.getValue());
         if (ObjectUtils.isEmpty(headerDTO.getTransaction())) {
             headerDTO.setTransaction(headerDTO.getTransType());

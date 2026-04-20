@@ -134,10 +134,11 @@ nspace:
   sync-handler:
     topic-sync:
       inventory:
-        po: 'scm-inv-service-sync-po'
-        so: 'scm-inv-service-sync-so'
-        gl: 'scm-inv-service-sync-gl'
-        invoice: 'scm-inv-service-sync-invoice'
+        po: 'scm-inv-service-sync-po-test'
+        so: 'scm-inv-service-sync-so-test'
+        gl: 'scm-inv-service-sync-gl-test'
+        invoice: 'scm-inv-service-sync-invoice-test'
+        invoice-allocation: 'scm-inv-service-sync-invoice-allocation-test'
   error:
     prefix: SCM-INV
   zip-expiry:

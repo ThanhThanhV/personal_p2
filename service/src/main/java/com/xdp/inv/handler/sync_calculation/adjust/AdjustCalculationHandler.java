@@ -197,7 +197,7 @@ public class AdjustCalculationHandler
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
-                ? lotService.getLotMasterDTOs(context, lotIds)
+                ? lotService.getLotMasterDTOsByIds(context, lotIds)
                 : lotService.getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {

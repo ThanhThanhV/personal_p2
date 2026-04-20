@@ -1,6 +1,7 @@
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.SyncInvoiceService;
+import com.xdp.inv.service.SyncTransactionService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.annotation.ActionMapping;
@@ -27,6 +28,24 @@ import java.util.Map;
 public class SyncDataController {
 
     final SyncInvoiceService syncInvoiceService;
+    final SyncTransactionService syncTransactionService;
+
+    @PostMapping("/invoice/allocation")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> invoiceAllocation(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @RequestBody Map<String, Object> request
+    ) {
+        try {
+            EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
+            eventRequest.setCompanyId(cid);
+            eventRequest.setPayload(request);
+            return ResponseUtils.handlerSuccess(syncTransactionService.processSync(eventRequest));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 
     @PostMapping("/invoice/adjust")
     @ActionMapping(action = ApplicationPermission.CREATE)

@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class InvoiceListener extends BaseListener {
 
-    @Value("${nspace.sync-handler.topic-sync.inventory.invoice:scm-inv-service-sync-invoice}")
+    @Value("${nspace.sync-handler.topic-sync.inventory.invoice-allocation:scm-inv-service-sync-invoice-allocation}")
     private String topic;
 
     @Override
