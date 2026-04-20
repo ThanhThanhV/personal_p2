@@ -231,6 +231,7 @@ public class AdjustCalculationHandler
             // Dieu chinh Don gia
             double adjustUnitCost = Optional.ofNullable(tranDTO.getUnitCost())
                     .orElse(0D);
+
             if (adjustUnitCost > 0) {
                 dto.setUnitCost(adjustUnitCost);
             }

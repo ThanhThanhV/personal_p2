@@ -1490,7 +1490,7 @@ public class LotService {
                      )) {
 
             return stream.collect(Collectors.toMap(
-                    this::buildLotGroupKey,
+                    this::buildLotGroupKeyV2,
                     Function.identity(),
                     (oldVal, newVal) -> oldVal
             ));
@@ -1658,6 +1658,17 @@ public class LotService {
                              context.getCompanyId(), search.getRefHeaderCodes())) {
             return stream.map(LotInventoryDTO::toDTO).toList();
         }
+    }
+
+    private String buildLotGroupKeyV2(LotMasterDTO lot) {
+        return StringUtils.buildKey(
+                lot.getId(),
+                lot.getUnit(),
+                lot.getItemId(),
+                lot.getSiteId(),
+                lot.getWarehouseId(),
+                lot.getLocationId()
+        );
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {
