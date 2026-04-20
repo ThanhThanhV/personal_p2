@@ -1585,7 +1585,17 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, LotMasterDTO> getLotMasterDTOsByIds(
+    public List<LotMasterDTO> getLotMasterDTOsByIds(RequestContext context, Set<Long> lotIds) {
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, -1)) {
+            return stream.toList();
+        } catch (Exception e) {
+            log.error("---> Error fetching LotMasterDTO list for lotIds={}", lotIds, e);
+            return Collections.emptyList();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, LotMasterDTO> getLotMasterDTOsByMap(
             RequestContext context,
             Set<Long> lotIds
     ) {
