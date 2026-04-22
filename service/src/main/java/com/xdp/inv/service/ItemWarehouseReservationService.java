@@ -15,6 +15,7 @@ import com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ReservationPolicy;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ReservationState;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ValidationCode;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -313,11 +314,12 @@ public class ItemWarehouseReservationService {
         }
 
         List<ItemWarehouseReservation> reservations =
-                reservationRepo.findByCompanyIdAndHeaderIdInAndTransactionIdInAndType(
+                reservationRepo.findReservations(
                         cid,
                         headerIds,
                         transactionIds,
-                        ApplicationConstants.ReservationType.SO.getValue()
+                        ApplicationConstants.ReservationType.SO.getValue(),
+                        Set.of(ReservationState.CANCELLED.name(), ReservationState.RELEASED.name())
                 ).toList();
 
         if (ObjectUtils.isEmpty(reservations)) {
@@ -377,8 +379,7 @@ public class ItemWarehouseReservationService {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, ItemWarehouseReservation> soReservationMap =
-                getReservationByMap(context, refTransactionIds);
+        Map<Long, ItemWarehouseReservation> soReservationMap = getReservationByMap(context, refTransactionIds);
 
         if (ObjectUtils.isEmpty(soReservationMap)) {
             return;
@@ -440,10 +441,12 @@ public class ItemWarehouseReservationService {
         }
 
         List<ItemWarehouseReservation> doReservations = reservationRepo
-                .findByCompanyIdAndTransactionIdInAndType(
+                .findReservations(
                         cid,
+                        Set.of(-1L),
                         doTransactionIds,
-                        ApplicationConstants.ReservationType.DO.getValue()
+                        ApplicationConstants.ReservationType.DO.getValue(),
+                        Set.of(ReservationState.CANCELLED.name(), ReservationState.RELEASED.name())
                 ).toList();
 
         if (ObjectUtils.isEmpty(doReservations)) {
@@ -908,18 +911,18 @@ public class ItemWarehouseReservationService {
 
         // FULLY USED
         if (isZero(remaining)) {
-            r.setState(ApplicationConstants.ReservationState.RELEASED.name());
+            r.setState(ReservationState.RELEASED.name());
             return;
         }
 
         // NOT USED
         if (isZero(executed)) {
-            r.setState(ApplicationConstants.ReservationState.HOLD.name());
+            r.setState(ReservationState.HOLD.name());
             return;
         }
 
         // PARTIAL
-        r.setState(ApplicationConstants.ReservationState.CONFIRMED.name());
+        r.setState(ReservationState.CONFIRMED.name());
     }
 
     private double convertToBase(
@@ -962,7 +965,7 @@ public class ItemWarehouseReservationService {
                              context.getCompanyId(),
                              transactionIds,
                              type,
-                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
+                             Set.of(ReservationState.CANCELLED.name())
                      )) {
 
             return s.collect(Collectors.toMap(
@@ -974,22 +977,22 @@ public class ItemWarehouseReservationService {
 
     public Map<Long, ItemWarehouseReservationDTO> getReservationDTOByMap(
             RequestContext context,
-            Set<Long> transactionIds
+            Set<Long> ids
     ) {
-        if (ObjectUtils.isEmpty(transactionIds)) {
+        if (ObjectUtils.isEmpty(ids)) {
             return Map.of();
         }
 
         try (Stream<ItemWarehouseReservationDTO> s =
-                     reservationRepo.getItemWarehouseReservationDTOsBy(
+                     reservationRepo.getItemWarehouseReservationDTOsByIDs(
                              context.getCompanyId(),
-                             transactionIds,
+                             ids,
                              ApplicationConstants.Symbol.HASHTAG.getValue(),
-                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
+                             Set.of(ReservationState.CANCELLED.name())
                      )) {
 
             return s.collect(Collectors.toMap(
-                    ItemWarehouseReservationDTO::getTransactionId,
+                    ItemWarehouseReservationDTO::getId,
                     Function.identity()
             ));
         }
@@ -1004,11 +1007,12 @@ public class ItemWarehouseReservationService {
         }
 
         try (Stream<ItemWarehouseReservation> s =
-                     reservationRepo.findByCompanyIdAndTransactionIdInAndTypeAndStateNotIn(
+                     reservationRepo.findReservations(
                              context.getCompanyId(),
+                             Set.of(-1L),
                              transactionIds,
                              ApplicationConstants.ReservationType.SO.getValue(),
-                             Set.of(ApplicationConstants.ReservationState.CANCELLED.name())
+                             Set.of(ReservationState.CANCELLED.name(), ReservationState.RELEASED.name())
                      )) {
 
             return s.collect(Collectors.toMap(
@@ -1023,7 +1027,7 @@ public class ItemWarehouseReservationService {
                      reservationRepo.findByCompanyIdAndHeaderIdAndState(
                              context.getCompanyId(),
                              headerId,
-                             ApplicationConstants.ReservationState.HOLD.name()
+                             ReservationState.HOLD.name()
                      )) {
             return s.toList();
         }

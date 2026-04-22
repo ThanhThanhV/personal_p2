@@ -16,16 +16,21 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
 
     Stream<ItemWarehouseReservation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
 
-    Stream<ItemWarehouseReservation> findByCompanyIdAndTransactionIdInAndTypeAndStateNotIn(
-            Long cid, Set<Long> transactionIds, String type, Set<String> ignoreStates
-    );
-
-    Stream<ItemWarehouseReservation> findByCompanyIdAndHeaderIdInAndTransactionIdInAndType(
-            Long cid, Set<Long> headerIds, Set<Long> transactionIds, String type
-    );
-
-    Stream<ItemWarehouseReservation> findByCompanyIdAndTransactionIdInAndType(
-            Long cid, Set<Long> transactionIds, String type
+    @Query("""
+                SELECT r
+                FROM ItemWarehouseReservation r
+                WHERE r.companyId = :cid
+                  AND (-1 IN :headerIds OR r.headerId IN :headerIds)
+                  AND r.transactionId IN :transactionIds
+                  AND r.type = :type
+                  AND r.status NOT IN :ignoreStates
+            """)
+    Stream<ItemWarehouseReservation> findReservations(
+            @Param("cid") Long cid,
+            @Param("headerIds") Set<Long> headerIds,
+            @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
     );
 
     Stream<ItemWarehouseReservation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
@@ -66,6 +71,29 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
     Stream<ItemWarehouseReservationDTO> getItemWarehouseReservationDTOsBy(
             @Param("cid") Long cid,
             @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO(
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
+                iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
+                iwhr.updateBy, iwhr.version, iwhr.status
+            )
+            FROM ItemWarehouseReservation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.id IN :ids)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseReservationDTO> getItemWarehouseReservationDTOsByIDs(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids,
             @Param("type") String type,
             @Param("ignoreStates") Set<String> ignoreStates
     );

@@ -12,7 +12,6 @@ import com.xdp.inv.repository.custom.ItemWarehouseCustomRepo;
 import com.xdp.inv.service.*;
 import com.xdp.inv.service.external.ExecuteErpMdService;
 import com.xdp.inv.service.support.SupportService;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
@@ -23,6 +22,8 @@ import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 import com.xdp.scm_po.sdk.api.SharedGrTransactionAPI;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -118,7 +119,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         header.setExchangeRate(Objects.equals(header.getCurrency(), "VND") ? 1 : header.getExchangeRate());
         header.setNew(true);
         header.setVersion(0L);
-        header.setApplication(ApplicationConstants.Application.scm_po_service.getValue());
+        header.setApplication(getApplication(header.getTransType()));
         header.setCreateDate(context.getRequestTime());
         header.setCreateBy(uid);
         header.setModifiedDate(context.getRequestTime());
@@ -157,6 +158,26 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setTotalAmount(quantity.multiply(unitCost));
     }
 
+    private String getApplication(String transType) {
+        String application = ApplicationConstants.Application.scm_po_service.getValue();
+        if (Set.of(
+                TransactionType.GI_SO.getValue(),
+                TransactionType.SR.getValue(),
+                TransactionType.SI.getValue()
+        ).contains(transType)) {
+            application = ApplicationConstants.Application.scm_so_service.getValue();
+        }
+
+        if (Set.of(
+                TransactionType.GR_PO.getValue(),
+                TransactionType.GI_RET.getValue()
+        ).contains(transType)) {
+            application = ApplicationConstants.Application.scm_so_service.getValue();
+        }
+
+        return application;
+    }
+
     private String generateCode(RequestContext context, InvHeaderDTO dto) {
         return supportService.generateCode(
                 context,
@@ -178,7 +199,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
     protected Map<String, Object> handleProcess(
             RequestContext context,
             boolean syncAuto,
-            ApplicationConstants.TransactionType transactionType,
+            TransactionType transactionType,
             HeaderRequest request
     ) {
         Map<String, Object> result = new HashMap<>();
