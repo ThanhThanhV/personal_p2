@@ -20,6 +20,16 @@ public interface ItemWarehouseReservationRepo extends BaseRepo<ItemWarehouseRese
             Long cid, Set<Long> transactionIds, String type, Set<String> ignoreStates
     );
 
+    Stream<ItemWarehouseReservation> findByCompanyIdAndHeaderIdInAndTransactionIdInAndType(
+            Long cid, Set<Long> headerIds, Set<Long> transactionIds, String type
+    );
+
+    Stream<ItemWarehouseReservation> findByCompanyIdAndTransactionIdInAndType(
+            Long cid, Set<Long> transactionIds, String type
+    );
+
+    Stream<ItemWarehouseReservation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+
     @Query("""
             SELECT r.refId as refId,
                    SUM(r.reservedQuantity) AS reservedQuantity

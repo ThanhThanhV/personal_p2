@@ -278,6 +278,94 @@ public class ItemWarehouseReservationService {
     }
 
     @Transactional
+    public void processCancelSO(
+            RequestContext context,
+            String policy,
+            List<BaseTransactionDTO> DTOs
+    ) {
+        if (ObjectUtils.isEmpty(DTOs)) {
+            return;
+        }
+
+        ReservationPolicy reservationPolicy = ReservationPolicy.fromValue(policy);
+        if (reservationPolicy != ReservationPolicy.AUTO) {
+            return; // NO / MANUAL -> khong reserve thi cung khong can cancel reserve
+        }
+
+        Long cid = context.getCompanyId();
+
+        Set<Long> transactionIds = new HashSet<>();
+        Set<Long> headerIds = new HashSet<>();
+        Set<Long> itemIds = new HashSet<>();
+        Set<Long> siteIds = new HashSet<>();
+        Set<Long> warehouseIds = new HashSet<>();
+
+        for (BaseTransactionDTO so : DTOs) {
+            headerIds.add(so.getHeaderId());
+            transactionIds.add(so.getId());
+            itemIds.add(so.getItemId());
+            siteIds.add(so.getSiteId());
+            warehouseIds.add(so.getWarehouseId());
+        }
+
+        if (ObjectUtils.isEmpty(transactionIds)) {
+            return;
+        }
+
+        List<ItemWarehouseReservation> reservations =
+                reservationRepo.findByCompanyIdAndHeaderIdInAndTransactionIdInAndType(
+                        cid,
+                        headerIds,
+                        transactionIds,
+                        ApplicationConstants.ReservationType.SO.getValue()
+                ).toList();
+
+        if (ObjectUtils.isEmpty(reservations)) {
+            return;
+        }
+
+        Map<String, ItemWarehouse> itemWarehouseMap =
+                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+
+        for (ItemWarehouseReservation reservation : reservations) {
+            String key = itemWarehouseService.buildItemWarehouseKey(
+                    reservation.getItemId(),
+                    reservation.getWarehouseId(),
+                    reservation.getWarehouseId(),
+                    reservation.getSiteId()
+            );
+
+            ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);
+
+            if (ObjectUtils.isEmpty(itemWarehouse)) {
+                throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+            }
+
+            // So luong ban dau
+            double reserved = nvl(reservation.getReservedQuantity());
+            double remaining = nvl(reservation.getRemainingQuantity());
+
+            if (remaining - reserved < 0) {
+                throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_enough);
+            }
+
+            cancelWarehouseReservation(
+                    itemWarehouse,
+                    ApplicationConstants.ReservationType.SO,
+                    reserved
+            );
+
+            // Update trang thai
+            reservation.updateStateCanceled(context);
+        }
+
+        itemWarehouseRepo.saveAll(itemWarehouseMap.values());
+
+        // Neu he thong cua ban can luu audit thi nen doi status thay vi delete cung
+        reservationRepo.saveAll(reservations);
+    }
+
+    @Transactional
     public void processDO(
             RequestContext context,
             List<BaseTransactionDTO> DTOs
@@ -291,6 +379,10 @@ public class ItemWarehouseReservationService {
 
         Map<Long, ItemWarehouseReservation> soReservationMap =
                 getReservationByMap(context, refTransactionIds);
+
+        if (ObjectUtils.isEmpty(soReservationMap)) {
+            return;
+        }
 
         List<ItemWarehouseReservation> newReservations = new ArrayList<>();
         List<ItemWarehouseReservation> updatedSoReservations = new ArrayList<>();
@@ -326,6 +418,88 @@ public class ItemWarehouseReservationService {
         }
         if (ObjectUtils.isNotEmpty(newReservations)) {
             reservationRepo.saveAll(newReservations);
+        }
+    }
+
+    @Transactional
+    public void processCancelDO(
+            RequestContext context,
+            List<BaseTransactionDTO> DTOs
+    ) {
+        if (ObjectUtils.isEmpty(DTOs)) return;
+
+        Long cid = context.getCompanyId();
+
+        Set<Long> doTransactionIds = DTOs.stream()
+                .map(BaseTransactionDTO::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isEmpty(doTransactionIds)) {
+            return;
+        }
+
+        List<ItemWarehouseReservation> doReservations = reservationRepo
+                .findByCompanyIdAndTransactionIdInAndType(
+                        cid,
+                        doTransactionIds,
+                        ApplicationConstants.ReservationType.DO.getValue()
+                ).toList();
+
+        if (ObjectUtils.isEmpty(doReservations)) {
+            return;
+        }
+
+        Set<Long> soReservationIds = doReservations.stream()
+                .map(ItemWarehouseReservation::getRefId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (ObjectUtils.isEmpty(soReservationIds)) {
+            return;
+        }
+
+        Map<Long, ItemWarehouseReservation> soReservationMap = reservationRepo
+                .findByCompanyIdAndIdIn(cid, soReservationIds)
+                .collect(Collectors.toMap(ItemWarehouseReservation::getId, Function.identity()));
+
+        List<ItemWarehouseReservation> updatedSoReservations = new ArrayList<>();
+        List<ItemWarehouseReservation> updatedDoReservations = new ArrayList<>();
+
+        for (ItemWarehouseReservation doReservation : doReservations) {
+            ItemWarehouseReservation soReservation = soReservationMap.get(doReservation.getRefId());
+
+            if (ObjectUtils.isEmpty(soReservation)) {
+                throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_found);
+            }
+
+            double qty = nvl(doReservation.getReservedQuantity());
+
+            double executed = nvl(soReservation.getExecutedQuantity());
+            double remaining = nvl(soReservation.getRemainingQuantity());
+
+            if (executed < qty - EPS) {
+                throw new BusinessException(ValidationCode.item_warehouse_reservation_validate_not_enough);
+            }
+
+            soReservation.setExecutedQuantity(executed - qty);
+            soReservation.setRemainingQuantity(remaining + qty);
+
+            updateReservationState(soReservation);
+
+            updatedSoReservations.add(soReservation);
+
+            // Update du lieu
+            doReservation.updateStateCanceled(context);
+            updatedDoReservations.add(doReservation);
+        }
+
+        if (ObjectUtils.isNotEmpty(updatedSoReservations)) {
+            reservationRepo.saveAll(updatedSoReservations);
+        }
+
+        if (ObjectUtils.isNotEmpty(updatedDoReservations)) {
+            reservationRepo.saveAll(updatedDoReservations);
         }
     }
 
@@ -681,6 +855,32 @@ public class ItemWarehouseReservationService {
         switch (type) {
             case SO -> so += qty;
             case GI -> gi += qty;
+        }
+
+        so = Math.max(0, so);
+        gi = Math.max(0, gi);
+
+        w.setAllocatedSo(so);
+        w.setAllocatedGi(gi);
+
+        double allocated = so + gi;
+
+        w.setAllocated(allocated);
+        w.setAvailable(onHand - allocated);
+    }
+
+    private void cancelWarehouseReservation(
+            ItemWarehouse w,
+            ApplicationConstants.ReservationType type,
+            double qty
+    ) {
+        double so = nvl(w.getAllocatedSo());
+        double gi = nvl(w.getAllocatedGi());
+        double onHand = nvl(w.getOnHand());
+
+        switch (type) {
+            case SO -> so -= qty;
+            case GI -> gi -= qty;
         }
 
         so = Math.max(0, so);

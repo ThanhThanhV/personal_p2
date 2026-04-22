@@ -39,6 +39,16 @@ public class SharedItemWarehouseReservationAPI extends XDPAbstractApiClient {
         }, false);
     }
 
+    public void processCancelSO(RequestContext context, String policy, List<BaseTransactionDTO> DTOs) {
+        String url = UriComponentsBuilder
+                .fromHttpUrl(this.scmInvServiceURL)
+                .pathSegment("item-warehouse-reservation", "process-cancel", "so", policy)
+                .toUriString();
+
+        exchange(url, HttpMethod.POST, DTOs, createHeader(context), new ParameterizedTypeReference<>() {
+        }, false);
+    }
+
     public void processDO(RequestContext context, List<BaseTransactionDTO> DTOs) {
         String url = UriComponentsBuilder
                 .fromHttpUrl(this.scmInvServiceURL)
