@@ -65,6 +65,7 @@ public class GICalculationHandler
                 .map(InvTransactionDTO::getId)
                 .collect(Collectors.toSet());
 
+        // RefId cua InvTransaction se la TransactionId trong ItemWarehouseReservation
         Set<Long> doTransactionIds = invTransactions.stream()
                 .map(InvTransactionDTO::getRefId)
                 .filter(Objects::nonNull)
@@ -328,7 +329,8 @@ public class GICalculationHandler
             Map<Long, ItemWarehouseReservationDTO> doReservationMap,
             Map<Long, ItemWarehouseReservationDTO> soReservationMap,
             Map<Long, Double> remainingReservationGi,
-            Map<Long, Double> remainingReservationSo
+            Map<Long, Double> remainingReservationDo,
+            Map<Long, Double> usedReservationSo
     ) {
         if (tran == null) {
             return;
@@ -379,12 +381,12 @@ public class GICalculationHandler
             return;
         }
 
-        remainingReservationSo.computeIfAbsent(
+        remainingReservationDo.computeIfAbsent(
                 refId,
                 k -> Optional.ofNullable(doReservation.getRemainingQuantity()).orElse(0D)
         );
 
-        double remain = remainingReservationSo.get(refId);
+        double remain = remainingReservationDo.get(refId);
 
         if (remain <= 0) {
             return;
@@ -394,7 +396,7 @@ public class GICalculationHandler
 
         remain -= consume;
 
-        remainingReservationSo.put(refId, remain);
+        remainingReservationDo.put(refId, remain);
 
         updateReservationQuantity(doReservation, consume);
 
@@ -402,11 +404,13 @@ public class GICalculationHandler
         Long soRefId = doReservation.getRefId();
 
         if (soRefId != null) {
-            ItemWarehouseReservationDTO soReservation =
-                    soReservationMap.get(soRefId);
+            ItemWarehouseReservationDTO soReservation = soReservationMap.get(soRefId);
 
             if (soReservation != null) {
-                updateReservationQuantity(soReservation, consume);
+                double soRemain = Optional.ofNullable(soReservation.getRemainingQuantity()).orElse(0D);
+                if (soRemain == 0) {
+                    updateReservationState(soReservation);
+                }
             }
         }
 
@@ -556,7 +560,8 @@ public class GICalculationHandler
 
         Map<Long, LotMasterDTO> updateLotMasterDTOByMap = new HashMap<>();
         Map<Long, Double> remainingReservationGi = new HashMap<>();
-        Map<Long, Double> remainingReservationSo = new HashMap<>();
+        Map<Long, Double> remainingReservationDo = new HashMap<>();
+        Map<Long, Double> usedReservationSo = new HashMap<>();
         Map<Long, BigDecimal> invTransactionTotalAmountMap = new HashMap<>();
 
         lotTransactionWarehouseMap.forEach((itemWarehouseKey, listDTO) -> {
@@ -632,7 +637,8 @@ public class GICalculationHandler
                             doReservationMap,
                             soReservationMap,
                             remainingReservationGi,
-                            remainingReservationSo
+                            remainingReservationDo,
+                            usedReservationSo
                     );
                 }
 
@@ -1141,13 +1147,15 @@ public class GICalculationHandler
 
             invHeaderCustomRepo.processSave(connection, context, header);
         } else {
-            // Cap nhap du lieu Ton kho
-            itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+            invHeaderCustomRepo.updateStatus(connection, context, header);
+        }
 
+        // Cap nhap du lieu Ton kho
+        itemWarehouseCustomRepo.processSaveAll(connection, context, rs.getItemWarehouses());
+
+        if (ObjectUtils.isNotEmpty(rs.getItemWarehouseReservations())) {
             // Cap nhap du lieu dat hang truoc
             itemWarehouseReservationCustomRepo.processSaveAll(connection, context, rs.getItemWarehouseReservations());
-
-            invHeaderCustomRepo.updateStatus(connection, context, header);
         }
 
         // Luu du lieu ghi nhan So luong

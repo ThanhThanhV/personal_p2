@@ -288,9 +288,11 @@ public class ApplicationConstants extends Constants {
         TRN("TRN"),
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
-        GR_PO("GR-PO"),
-        GI_SO("GI-SO"),
-        GI_RET("GI-RET"),
+        // Mua hang
+        GR_PO("GR-PO"), // Nhap hang ve kho
+        GI_RET("GI-RET"), // Tra hang ve kho
+        // Ban hang
+        GI_SO("GI-SO"), // Xuat ban hang
         SI("SI"), // Xuat kho ban hang
         SR("SR"); // Nhap hang ban tra lai
 

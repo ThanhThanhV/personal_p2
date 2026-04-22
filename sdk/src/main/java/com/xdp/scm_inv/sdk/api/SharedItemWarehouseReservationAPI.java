@@ -31,7 +31,7 @@ public class SharedItemWarehouseReservationAPI extends XDPAbstractApiClient {
 
     public void processSO(RequestContext context, String policy, List<BaseTransactionDTO> DTOs) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .pathSegment("item-warehouse-reservation", "process", "so", policy)
                 .toUriString();
 
@@ -41,7 +41,7 @@ public class SharedItemWarehouseReservationAPI extends XDPAbstractApiClient {
 
     public void processCancelSO(RequestContext context, String policy, List<BaseTransactionDTO> DTOs) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .pathSegment("item-warehouse-reservation", "process-cancel", "so", policy)
                 .toUriString();
 
@@ -51,8 +51,18 @@ public class SharedItemWarehouseReservationAPI extends XDPAbstractApiClient {
 
     public void processDO(RequestContext context, List<BaseTransactionDTO> DTOs) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/item-warehouse-reservation/process/do")
+                .toUriString();
+
+        exchange(url, HttpMethod.POST, DTOs, createHeader(context), new ParameterizedTypeReference<>() {
+        }, false);
+    }
+
+    public void processCancelDO(RequestContext context, List<BaseTransactionDTO> DTOs) {
+        String url = UriComponentsBuilder
+                .fromUriString(this.scmInvServiceURL)
+                .path("/item-warehouse-reservation/process-cancel/do")
                 .toUriString();
 
         exchange(url, HttpMethod.POST, DTOs, createHeader(context), new ParameterizedTypeReference<>() {
