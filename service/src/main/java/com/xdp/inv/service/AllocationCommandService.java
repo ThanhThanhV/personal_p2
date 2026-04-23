@@ -15,13 +15,13 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
-public class ReservationCommandService {
+public class AllocationCommandService {
 
     private static final int RETRY = 2;   // seconds
     private static final long WAIT_TIME = 200; // seconds
 
     RedisLockService redisLockService;
-    ItemWarehouseReservationService itemWarehouseReservationService;
+    ItemWarehouseAllocationService itemWarehouseAllocationService;
 
     public void processSO(
             RequestContext context,
@@ -35,7 +35,7 @@ public class ReservationCommandService {
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
         redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseReservationService.processSO(context, policy, DTOs);
+            itemWarehouseAllocationService.processSO(context, policy, DTOs);
             return null;
         }, RETRY, WAIT_TIME);
     }
@@ -52,7 +52,7 @@ public class ReservationCommandService {
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
         redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseReservationService.processCancelSO(context, policy, DTOs);
+            itemWarehouseAllocationService.processCancelSO(context, policy, DTOs);
             return null;
         }, RETRY, WAIT_TIME);
     }
@@ -68,7 +68,7 @@ public class ReservationCommandService {
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
         redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseReservationService.processDO(context, DTOs);
+            itemWarehouseAllocationService.processDO(context, DTOs);
             return null;
         }, RETRY, WAIT_TIME);
     }
@@ -84,7 +84,7 @@ public class ReservationCommandService {
         List<String> lockKeys = buildWarehouseLockKeys(context, dtos);
 
         redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseReservationService.processCancelDO(context, dtos);
+            itemWarehouseAllocationService.processCancelDO(context, dtos);
             return null;
         }, RETRY, WAIT_TIME);
     }

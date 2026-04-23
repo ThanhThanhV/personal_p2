@@ -24,7 +24,7 @@ public class CalculationResult {
     List<ItemWarehouseDTO> itemWarehouses = new ArrayList<>();
 
     @Builder.Default
-    List<ItemWarehouseReservationDTO> itemWarehouseReservations = new ArrayList<>();
+    List<ItemWarehouseAllocationDTO> itemWarehouseAllocations = new ArrayList<>();
 
     @Builder.Default
     List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
@@ -51,12 +51,12 @@ public class CalculationResult {
     List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> giReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> doReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> doAllocationMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> soReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> soAllocationMap = new HashMap<>();
 
 }

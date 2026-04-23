@@ -1,6 +1,5 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import jakarta.persistence.Column;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -14,7 +13,7 @@ import java.util.Date;
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Hang hoa trong kho giu cho
-public class ItemWarehouseReservationDTO extends XDPBaseDTO {
+public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
 
     Long refId;
 
@@ -60,13 +59,13 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
     // HOLD / CONFIRMED / RELEASED / CANCELLED
     String state;
 
-    public ItemWarehouseReservationDTO(Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId,
-                                       Long locationId, String locationType, Long itemId,
-                                       String type, Long headerId, Long transactionId,
-                                       Double reservedQuantity, Double executedQuantity,
-                                       Double remainingQuantity, String state,
-                                       Long companyId, Date createDate, String createBy, Date modifiedDate,
-                                       String updateBy, Long version, Integer status) {
+    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId, Long siteId, Long warehouseId,
+                                      Long locationId, String locationType, Long itemId,
+                                      String type, Long headerId, Long transactionId,
+                                      Double reservedQuantity, Double executedQuantity,
+                                      Double remainingQuantity, String state,
+                                      Long companyId, Date createDate, String createBy, Date modifiedDate,
+                                      String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;
@@ -86,16 +85,16 @@ public class ItemWarehouseReservationDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public ItemWarehouseReservationDTO(Long id, Long refId, Long itemWarehouseId,
-                                       Long siteId, String siteCode, String siteName,
-                                       Long warehouseId, String warehouseCode, String warehouseName,
-                                       Long locationId, String locationCode, String locationType, String locationName,
-                                       Long itemId, String itemCode, String itemName,
-                                       String type, Long headerId, Long transactionId,
-                                       Double reservedQuantity, Double executedQuantity,
-                                       Double remainingQuantity, String state,
-                                       Long companyId, Date createDate, String createBy, Date modifiedDate,
-                                       String updateBy, Long version, Integer status) {
+    public ItemWarehouseAllocationDTO(Long id, Long refId, Long itemWarehouseId,
+                                      Long siteId, String siteCode, String siteName,
+                                      Long warehouseId, String warehouseCode, String warehouseName,
+                                      Long locationId, String locationCode, String locationType, String locationName,
+                                      Long itemId, String itemCode, String itemName,
+                                      String type, Long headerId, Long transactionId,
+                                      Double reservedQuantity, Double executedQuantity,
+                                      Double remainingQuantity, String state,
+                                      Long companyId, Date createDate, String createBy, Date modifiedDate,
+                                      String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;
         this.itemWarehouseId = itemWarehouseId;

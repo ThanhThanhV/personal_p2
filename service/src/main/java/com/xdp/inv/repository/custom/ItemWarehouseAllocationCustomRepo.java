@@ -1,7 +1,7 @@
 package com.xdp.inv.repository.custom;
 
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseReservationDTO;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
@@ -19,17 +19,17 @@ import java.util.Optional;
 @RequiredArgsConstructor
 @Slf4j
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
+public class ItemWarehouseAllocationCustomRepo extends AbstractSqlProvider {
 
     public String getName() {
-        return ItemWarehouseReservationCustomRepo.class.getSimpleName();
+        return ItemWarehouseAllocationCustomRepo.class.getSimpleName();
     }
 
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
         String textSymbol = "(" + StringUtils.generateSymbolByQuantity(22, "?") + ")";
-        sql.append("INSERT INTO {db_schema}.item_warehouse_reservation( \n");
+        sql.append("INSERT INTO {db_schema}.item_warehouse_allocation( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
         sql.append("id, ref_id, item_warehouse_id, warehouse_id, location_id, location_type, site_id, item_id, \n");
         sql.append("type, header_id, transaction_id, reserved_quantity, executed_quantity, remaining_quantity, state) \n");
@@ -41,7 +41,7 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getUpdateSql() {
         String sql = """
-                UPDATE {db_schema}.item_warehouse_reservation SET \s
+                UPDATE {db_schema}.item_warehouse_allocation SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, \s
                 ref_id = ?, item_warehouse_id = ?, warehouse_id = ?, location_id = ?, \s
                 location_type = ?, site_id = ?, item_id = ?, \s
@@ -55,7 +55,7 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
 
     @Override
     public StringBuilder getDeleteSql() {
-        String sql = "DELETE FROM {db_schema}.item_warehouse_reservation WHERE company_id = ? AND id = ?";
+        String sql = "DELETE FROM {db_schema}.item_warehouse_allocation WHERE company_id = ? AND id = ?";
         return new StringBuilder(sql.replace("{db_schema}", getDBSchema()));
     }
 
@@ -64,7 +64,7 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
         return null;
     }
 
-    public void processSaveAll(Connection connection, RequestContext context, List<ItemWarehouseReservationDTO> records) {
+    public void processSaveAll(Connection connection, RequestContext context, List<ItemWarehouseAllocationDTO> records) {
         XDPBaseBatchSaver.processSaveAll(
                 connection,
                 context,
@@ -73,12 +73,12 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
                 this,
                 this::insertPrePared,
                 this::updatePrePared,
-                ItemWarehouseReservationDTO::isNew, // Kiem tra dieu kien tao moi
+                ItemWarehouseAllocationDTO::isNew, // Kiem tra dieu kien tao moi
                 record -> record.setId(Optional.ofNullable(record.getId()).orElse(snowflakeId.nextId())) // Bo sung them cua Insert neu chua co ID tu tao ID
         );
     }
 
-    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseReservationDTO dto) throws SQLException {
+    private void insertPrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseAllocationDTO dto) throws SQLException {
         Timestamp createdAt = new Timestamp(System.currentTimeMillis());
         Timestamp updatedAt = new Timestamp(createdAt.getTime() + 1);
 
@@ -106,7 +106,7 @@ public class ItemWarehouseReservationCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(22, dto.getState());
     }
 
-    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseReservationDTO dto) throws SQLException {
+    private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemWarehouseAllocationDTO dto) throws SQLException {
         preparedStatement.setObject(1, context.getRequester());
         preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
