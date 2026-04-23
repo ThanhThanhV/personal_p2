@@ -1,6 +1,6 @@
 package com.xdp.inv.controller;
 
-import com.xdp.inv.service.ReservationCommandService;
+import com.xdp.inv.service.AllocationCommandService;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
@@ -20,18 +20,18 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("item-warehouse-reservation")
+@RequestMapping("item-warehouse-allocation")
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-@Tag(name = "ItemWarehouseReservationController", description = "Item Warehouse Reservation Controller")
-public class ItemWarehouseReservationController {
+@Tag(name = "ItemWarehouseAllocationController", description = "Item Warehouse Allocation Controller")
+public class ItemWarehouseAllocationController {
 
-    final ReservationCommandService service;
+    final AllocationCommandService service;
 
     @PostMapping("/process/so/{policy}")
     @Operation(
             summary = "Process inventory by SO Transaction",
-            description = "Process inventory reservation based on Sales Order transaction details"
+            description = "Process inventory allocation based on Sales Order transaction details"
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processSO(
@@ -51,7 +51,7 @@ public class ItemWarehouseReservationController {
     @PostMapping("/process-cancel/so/{policy}")
     @Operation(
             summary = "Process cancel inventory by SO Transaction",
-            description = "Process cancel inventory reservation based on Sales Order transaction details"
+            description = "Process cancel inventory allocation based on Sales Order transaction details"
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processCancelSO(
@@ -71,7 +71,7 @@ public class ItemWarehouseReservationController {
     @PostMapping("/process/do")
     @Operation(
             summary = "Process inventory by DO Transaction",
-            description = "Process inventory reservation based on Sales Order transaction details"
+            description = "Process inventory allocation based on Sales Order transaction details"
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processDO(
@@ -90,7 +90,7 @@ public class ItemWarehouseReservationController {
     @PostMapping("/process-cancel/do")
     @Operation(
             summary = "Process cancel inventory by DO Transaction",
-            description = "Process cancel inventory reservation based on Sales Order transaction details"
+            description = "Process cancel inventory allocation based on Sales Order transaction details"
     )
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> processCancelDO(
