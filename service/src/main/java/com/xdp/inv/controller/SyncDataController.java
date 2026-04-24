@@ -1,12 +1,13 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.SyncInvoiceService;
 import com.xdp.inv.service.SyncTransactionService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.annotation.ActionMapping;
+import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
-import com.xdp.scm_invoice.sdk.dto.InventoryAdjustmentRequest;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @RestController
@@ -29,6 +31,7 @@ public class SyncDataController {
 
     final SyncInvoiceService syncInvoiceService;
     final SyncTransactionService syncTransactionService;
+    final PoReceivingBalanceService poReceivingBalanceService;
 
     @PostMapping("/invoice/allocation")
     @ActionMapping(action = ApplicationPermission.CREATE)
@@ -59,6 +62,21 @@ public class SyncDataController {
             eventRequest.setCompanyId(cid);
             eventRequest.setPayload(requests);
             return ResponseUtils.handlerSuccess(syncInvoiceService.processSync(eventRequest, true));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/po-receiving-balance")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> syncFromGrHeaderCodes(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload GrHeaderCodes") @RequestBody Set<String> grHeaderCodes
+    ) {
+        try {
+            poReceivingBalanceService.syncFromGrHeaderCodes(RequestContext.of(cid, uid), grHeaderCodes);
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

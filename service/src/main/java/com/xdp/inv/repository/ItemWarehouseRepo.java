@@ -63,6 +63,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.quantity_po      AS quantityPo,
+                        iw.quantity_pp      AS quantityPp,
 
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
@@ -193,6 +195,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.quantity_po      AS quantityPo,
+                        iw.quantity_pp      AS quantityPp,
 
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
@@ -295,6 +299,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                         iw.allocated        AS allocated,
                         iw.allocated_so     AS allocatedSo,
                         iw.allocated_gi     AS allocatedGi,
+                        iw.quantity_po      AS quantityPo,
+                        iw.quantity_pp      AS quantityPp,
 
                         isite.last_cost     AS lastCost,
                         isite.average_cost  AS averageCost,
@@ -420,6 +426,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.allocated,
                 base.allocated_gi   AS allocatedGi,
                 base.allocated_so   AS allocatedSo,
+                base.quantity_po    AS quantityPo,
+                base.quantity_pp    AS quantityPp,
                 base.on_hand        AS onHand,
                         
                 jsonb_agg(
@@ -439,6 +447,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     SUM(wh.allocated)      AS allocated,
                     SUM(wh.allocated_gi)   AS allocated_gi,
                     SUM(wh.allocated_so)   AS allocated_so,
+                    SUM(wh.quantity_po)    AS quantity_po,
+                    SUM(wh.quantity_pp)    AS quantity_pp,
                     SUM(wh.on_hand)        AS on_hand
                         
                 FROM {h-schema}item_warehouse wh
@@ -507,6 +517,8 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                 base.allocated,
                 base.allocated_gi,
                 base.allocated_so,
+                base.quantity_po,
+                base.quantity_pp,
                 base.on_hand
                         
             ORDER BY i.code DESC;
@@ -538,6 +550,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseDTO(
                     iwh.id, iwh.warehouseId, iwh.locationId, iwh.locationType, iwh.siteId, iwh.itemId,
                     iwh.unit, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -562,6 +575,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
                     iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )
@@ -587,6 +601,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                     iwh.siteId, st.code, st.name, iwh.itemId, it.code, it.name,
                     iwh.unit, iwh.available, iwh.onHand, it.minOnHand, it.maxOnHand,
                     iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                    iwh.quantityPo, iwh.quantityPp,
                     iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                     iwh.updateBy, iwh.version, iwh.status
                 )

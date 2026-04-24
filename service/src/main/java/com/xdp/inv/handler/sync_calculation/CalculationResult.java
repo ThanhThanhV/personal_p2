@@ -4,10 +4,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Setter
 @Getter
@@ -58,5 +55,8 @@ public class CalculationResult {
 
     @Builder.Default
     Map<Long, ItemWarehouseAllocationDTO> soAllocationMap = new HashMap<>();
+
+    @Builder.Default
+    Set<String> refHeaderCodes = new HashSet<>();
 
 }
