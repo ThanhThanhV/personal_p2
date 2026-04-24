@@ -98,6 +98,9 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
     protected IntegrationService integrationService;
 
     @Autowired
+    protected PoReceivingBalanceService poReceivingBalanceService;
+
+    @Autowired
     protected SharedRefUsagePoAPI sharedRefUsagePoAPI;
 
     @Autowired

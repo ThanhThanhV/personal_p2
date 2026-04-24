@@ -141,6 +141,7 @@ public class GRCalculationHandler
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         Set<Long> itemIds = new HashSet<>();
+        Set<String> refHeaderCodes = new HashSet<>();
 
         // Lay danh sach va Map Item tu InvTransaction
         Map<String, List<InvTransactionDTO>> invTransactionDTOGroupByMap = new HashMap<>();
@@ -153,6 +154,7 @@ public class GRCalculationHandler
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
+            Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
             Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
             Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
             Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
@@ -277,6 +279,7 @@ public class GRCalculationHandler
         result.setLots(processLotMasters);
         result.setLotHistories(processLotHistories);
         result.setInvTransactions(invTransactions);
+        result.setRefHeaderCodes(refHeaderCodes);
     }
 
     private void processQuantityGRPO(
