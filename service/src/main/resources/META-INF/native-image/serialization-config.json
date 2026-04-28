@@ -1,24 +1,24 @@
 [
   {
-    "name": "com.xdp.taskcenter.model.Task"
+    "name": "com.xdp.inv.model.Task"
   },
   {
-    "name": "com.xdp.taskcenter.model.WorkLog"
+    "name": "com.xdp.inv.model.WorkLog"
   },
   {
-    "name": "com.xdp.taskcenter.model.TaskMetric"
+    "name": "com.xdp.inv.model.TaskMetric"
   },
   {
-    "name": "com.xdp.taskcenter.model.EmployeeMetricSummary"
+    "name": "com.xdp.inv.model.EmployeeMetricSummary"
   },
   {
-    "name": "com.xdp.taskcenter.dto.TaskRequest"
+    "name": "com.xdp.inv.dto.TaskRequest"
   },
   {
-    "name": "com.xdp.taskcenter.dto.WorkLogRequest"
+    "name": "com.xdp.inv.dto.WorkLogRequest"
   },
   {
-    "name": "com.xdp.taskcenter.dto.RequestContext"
+    "name": "com.xdp.inv.dto.RequestContext"
   },
   {
     "name": "io.opentelemetry.api.trace.SpanContext"
