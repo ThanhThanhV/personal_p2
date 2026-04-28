@@ -237,6 +237,10 @@ public class ItemWarehouseAllocationService {
         Map<String, ItemWarehouse> itemWarehouseMap =
                 itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
 
+        if (ObjectUtils.isEmpty(itemWarehouseMap)) {
+            throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
+        }
+
         List<ItemWarehouseAllocation> allocations = new ArrayList<>();
 
         for (BaseTransactionDTO dto : DTOs) {
