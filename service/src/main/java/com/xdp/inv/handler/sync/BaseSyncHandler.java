@@ -172,7 +172,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
                 TransactionType.GR_PO.getValue(),
                 TransactionType.GI_RET.getValue()
         ).contains(transType)) {
-            application = ApplicationConstants.Application.scm_so_service.getValue();
+            application = ApplicationConstants.Application.scm_po_service.getValue();
         }
 
         return application;

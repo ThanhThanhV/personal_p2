@@ -47,8 +47,10 @@ public class PoReceivingBalanceService {
 
         Long cid = context.getCompanyId();
 
-        List<PoGrInvUsageDTO> poGrInvUsageDTOs = sharedRefUsagePoAPI.getPoGrInvUsages(context, grHeaderCodes);
-        if (ObjectUtils.isEmpty(poGrInvUsageDTOs)) {
+        // Lay snapshot moi nhat tu PO
+        List<PoGrInvUsageDTO> usageDTOs = sharedRefUsagePoAPI.getPoGrInvUsages(context, grHeaderCodes);
+
+        if (ObjectUtils.isEmpty(usageDTOs)) {
             return;
         }
 
@@ -57,31 +59,39 @@ public class PoReceivingBalanceService {
         Set<Long> itemIds = new HashSet<>();
         Set<Long> poTransactionIds = new HashSet<>();
 
-        poGrInvUsageDTOs.forEach(data -> {
-            Optional.ofNullable(data.getPoSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(data.getPoWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(data.getPoItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(data.getPoTransactionId()).ifPresent(poTransactionIds::add);
-        });
+        for (PoGrInvUsageDTO dto : usageDTOs) {
+            Optional.ofNullable(dto.getPoSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(dto.getPoWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(dto.getPoItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getPoTransactionId()).ifPresent(poTransactionIds::add);
+        }
 
-        // Du lieu cu
+        if (ObjectUtils.isEmpty(poTransactionIds)) {
+            return;
+        }
+
+        // Load du lieu cu
         Map<Long, PoReceivingBalance> oldBalanceMap = loadBalanceMap(cid, poTransactionIds);
 
-        // Du lieu Ton kho
-        Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
-                .getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+        // Load ton kho
+        Map<String, ItemWarehouse> itemWarehouseMap =
+                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
 
         if (ObjectUtils.isEmpty(itemWarehouseMap)) {
             return;
         }
 
-        // Du lieu Hang hoa
+        // Load item de quy doi PO quantity  item.unit
         Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
 
         List<PoReceivingBalance> balances = new ArrayList<>();
         Map<String, ItemWarehouse> updatedWarehouseMap = new HashMap<>();
 
-        for (PoGrInvUsageDTO dto : poGrInvUsageDTOs) {
+        for (PoGrInvUsageDTO dto : usageDTOs) {
+            if (dto.getPoTransactionId() == null) {
+                continue;
+            }
+
             ItemDTO item = itemDTOMap.get(dto.getPoItemId());
             if (ObjectUtils.isEmpty(item)) {
                 continue;
@@ -89,13 +99,20 @@ public class PoReceivingBalanceService {
 
             PoReceivingBalance oldBalance = oldBalanceMap.get(dto.getPoTransactionId());
 
+            // old = quantity da sync lan truoc cua PO transaction
             double oldQuantity = oldBalance != null ? nvl(oldBalance.getQuantity()) : 0D;
 
+            // PO tu PO service la quantity/unit goc => quy doi ve item.unit
             double poQuantity = convertPoQuantity(context, dto, item);
-            double grQuantity = nvl(dto.getGrBaseQuantity());
-            double invQuantity = nvl(dto.getInvBaseQuantity());
 
+            // GR/INV tu PO service da la so da quy doi
+            double grQuantity = nvl(dto.getGrQuantity());
+            double invQuantity = nvl(dto.getInvQuantity());
+
+            // So PO con treo kho
             double newQuantity = poQuantity - invQuantity;
+
+            // delta là phan chenh lech cong/tru vao itemWarehouse.quantityPo
             double delta = newQuantity - oldQuantity;
 
             PoReceivingBalance balance = buildBalance(
@@ -132,8 +149,8 @@ public class PoReceivingBalanceService {
             return Map.of();
         }
 
-        try (Stream<PoReceivingBalance> stream = poReceivingBalanceRepo
-                .findByCompanyIdAndPoTransactionIdIn(cid, poTransactionIds)) {
+        try (Stream<PoReceivingBalance> stream =
+                     poReceivingBalanceRepo.findByCompanyIdAndPoTransactionIdIn(cid, poTransactionIds)) {
 
             return stream.collect(Collectors.toMap(
                     PoReceivingBalance::getPoTransactionId,
@@ -145,25 +162,22 @@ public class PoReceivingBalanceService {
 
     private PoReceivingBalance buildBalance(
             RequestContext context,
-            PoReceivingBalance old,
-            PoGrInvUsageDTO usageDTO,
-            ItemDTO itemDTO,
+            PoReceivingBalance oldBalance,
+            PoGrInvUsageDTO dto,
+            ItemDTO item,
             double poQuantity,
             double grQuantity,
             double invQuantity,
             double quantity
     ) {
-        PoReceivingBalance balance = old != null ? old : PoReceivingBalance.of(context, usageDTO);
+        if (oldBalance == null) {
+            return PoReceivingBalance.create(context, dto, item, poQuantity, grQuantity, invQuantity, quantity);
+        }
 
-        balance.setUnit(itemDTO.getUnit());
-        balance.setQuantity(quantity);
-        balance.setPoQuantity(poQuantity);
-        balance.setGrQuantity(grQuantity);
-        balance.setInvQuantity(invQuantity);
+        oldBalance.update(context, dto, item, poQuantity, grQuantity, invQuantity, quantity);
 
-        return balance;
+        return oldBalance;
     }
-
 
     private double convertPoQuantity(
             RequestContext context,

@@ -5,6 +5,7 @@ import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_po.sdk.dto.PoGrInvUsageDTO;
 import jakarta.persistence.*;
@@ -97,27 +98,64 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> data;
 
-    public static PoReceivingBalance of(RequestContext context, PoGrInvUsageDTO usageDTO) {
+    public static PoReceivingBalance create(
+            RequestContext context,
+            PoGrInvUsageDTO dto,
+            ItemDTO itemDTO,
+            double poQuantity,
+            double grQuantity,
+            double invQuantity,
+            double quantity
+    ) {
         return PoReceivingBalance.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .poHeaderCode(usageDTO.getPoHeaderCode())
-                .poTransactionId(usageDTO.getPoTransactionId())
-                .itemId(usageDTO.getPoItemId())
-                .siteId(usageDTO.getPoSiteId())
-                .grHeaderCode(usageDTO.getGrHeaderCode())
-                .grTransactionId(usageDTO.getGrTransactionId())
-                .invHeaderCode(usageDTO.getInvHeaderCode())
-                .invTransactionId(usageDTO.getInvTransactionId())
-                .warehouseId(usageDTO.getPoWarehouseId())
-                .data(buildData(usageDTO))
-                .lastSyncDate(context.getRequestTime())
                 .companyId(context.getCompanyId())
+                .poHeaderCode(dto.getPoHeaderCode())
+                .poTransactionId(dto.getPoTransactionId())
+                .itemId(dto.getPoItemId())
+                .siteId(dto.getPoSiteId())
+                .warehouseId(dto.getPoWarehouseId())
+                .unit(itemDTO.getUnit())
+                .poQuantity(poQuantity)
+                .grQuantity(grQuantity)
+                .invQuantity(invQuantity)
+                .quantity(quantity)
+                .grHeaderCode(dto.getGrHeaderCode())
+                .grTransactionId(dto.getGrTransactionId())
+                .data(buildData(dto))
+                .lastSyncDate(context.getRequestTime())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .createDate(context.getRequestTime())
                 .modifiedDate(context.getRequestTime())
                 .status(ApplicationConstants.ENTITY_ACTIVE)
                 .build();
+    }
+
+    public void update(
+            RequestContext context,
+            PoGrInvUsageDTO dto,
+            ItemDTO itemDTO,
+            double poQuantity,
+            double grQuantity,
+            double invQuantity,
+            double quantity
+    ) {
+        this.setPoHeaderCode(dto.getPoHeaderCode());
+        this.setItemId(dto.getPoItemId());
+        this.setSiteId(dto.getPoSiteId());
+        this.setWarehouseId(dto.getPoWarehouseId());
+        this.setUnit(itemDTO.getUnit());
+        this.setPoQuantity(poQuantity);
+        this.setGrQuantity(grQuantity);
+        this.setInvQuantity(invQuantity);
+        this.setQuantity(quantity);
+        this.setGrHeaderCode(dto.getGrHeaderCode());
+        this.setGrTransactionId(dto.getGrTransactionId());
+        this.setData(buildData(dto));
+        this.setLastSyncDate(context.getRequestTime());
+        this.setUpdateBy(context.getRequester());
+        this.setModifiedDate(context.getRequestTime());
     }
 
     private static Map<String, Object> buildData(PoGrInvUsageDTO dto) {
