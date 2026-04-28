@@ -13,7 +13,7 @@
     </root>
     
     <!-- Application specific loggers -->
-    <logger name="com.xdp.taskcenter" level="DEBUG"/>
+    <logger name="com.xdp.inv" level="DEBUG"/>
     <logger name="org.springframework" level="WARN"/>
     <logger name="org.hibernate" level="WARN"/>
     <logger name="org.apache.kafka" level="WARN"/>

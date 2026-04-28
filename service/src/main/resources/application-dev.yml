@@ -19,6 +19,7 @@ REDIS_CONFIG: '{"singleServerConfig":{"tcpNoDelay":true,"idleConnectionTimeout":
 COUCHDB_URL: http://dev-couchdb.xdp.vn
 COUCHDB_USERNAME: admin
 COUCHDB_PASSWORD: admin
+SPRING_DOC_ENABLE: true
 
 server:
   port: 8090
@@ -114,7 +115,7 @@ management:
       enabled: true
   metrics:
     tags:
-      application: bpc-service-v2
+      application: ${APP_NAME}
     distribution:
       percentiles-histogram:
         http:
@@ -171,7 +172,19 @@ nspace:
     expireAfter: write
   application: ${APP_NAME}
   security:
-    config: '{"policy":["routes"],"routes":{"allow":["/file/preview","/document/activity","/file/download","/attachment/upload","/openkm_file/download","/openkm_file/preview"]}}'
+    config: '{"policy":["routes"],"routes":{"allow":[
+        "/file/preview",
+        "/document/activity",
+        "/file/download",
+        "/attachment/upload",
+        "/openkm_file/download",
+        "/openkm_file/preview",
+        "/swagger-ui/**",
+        "/swagger-ui.html",
+        "/v3/api-docs/**",
+        "/v3/api-docs/swagger-config",
+        "/webjars/**"
+      ]}}'
   service:
     storage:
       headers: '{"key":"${API_KEY}","cid":0,"uid":"system"}'
@@ -284,7 +297,13 @@ otel:
 
 springdoc:
   api-docs:
-    enabled: ${SPRING_DOC_ENABLE:false}
+    enabled: ${SPRING_DOC_ENABLE:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${SPRING_DOC_ENABLE:true}
+    path: /swagger-ui.html
+    config-url: /v3/api-docs/swagger-config
+    url: /v3/api-docs
 
 couchdb:
   url: ${COUCHDB_URL:http://dev-couchdb.xdp.vn}
