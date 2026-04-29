@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.ScanEventDTO;
@@ -143,4 +144,4 @@ public class ScanEventController {
         }
     }
 
-}
+}*/
