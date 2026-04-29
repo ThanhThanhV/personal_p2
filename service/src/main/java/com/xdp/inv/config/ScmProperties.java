@@ -12,4 +12,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ScmProperties {
 
+    String gatewayPrefix = "/xdp/scm-inv";
+
 }
