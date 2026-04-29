@@ -289,4 +289,5 @@ springdoc:
   swagger-ui:
     enabled: ${SPRING_DOC_ENABLE:true}
     path: /swagger-ui.html
-    disable-swagger-default-url: true
+    config-url: /xdp/scm-inv/v3/api-docs/swagger-config
+    url: /xdp/scm-inv/v3/api-docs

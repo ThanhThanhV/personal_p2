@@ -139,6 +139,7 @@ cache:
   expireAfter: write
 
 nspace:
+  gateway-prefix: /xdp/scm-inv
   websocket:
     endpoint: /ws-inv
     heartbeat:
