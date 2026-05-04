@@ -20,9 +20,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
                 FROM ItemWarehouseAllocation r
                 WHERE r.companyId = :cid
                   AND (-1 IN :headerIds OR r.headerId IN :headerIds)
-                  AND r.transactionId IN :transactionIds
-                  AND r.type = :type
-                  AND r.status NOT IN :ignoreStates
+                  AND (r.transactionId IN :transactionIds)
+                  AND (r.type = :type)
+                  AND ('#' IN :ignoreStates OR r.state NOT IN :ignoreStates)
             """)
     Stream<ItemWarehouseAllocation> findData(
             @Param("cid") Long cid,
