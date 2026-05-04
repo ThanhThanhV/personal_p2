@@ -139,6 +139,7 @@ cache:
   expireAfter: write
 
 nspace:
+  gateway-prefix: /xdp/scm-inv
   websocket:
     endpoint: /ws-inv
     heartbeat:
@@ -302,8 +303,7 @@ springdoc:
   swagger-ui:
     enabled: ${SPRING_DOC_ENABLE:true}
     path: /swagger-ui.html
-    config-url: /v3/api-docs/swagger-config
-    url: /v3/api-docs
+    disable-swagger-default-url: true
 
 couchdb:
   url: ${COUCHDB_URL:http://dev-couchdb.xdp.vn}

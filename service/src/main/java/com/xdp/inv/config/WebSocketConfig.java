@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.config;
 
 import lombok.RequiredArgsConstructor;
@@ -53,4 +54,4 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         return scheduler;
     }
 
-}
+}*/

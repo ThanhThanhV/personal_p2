@@ -17,7 +17,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication(
-    scanBasePackages = {"com.xdp"}
+        scanBasePackages = {"com.xdp"}
 )
 @EnableRetry
 @EnableScheduling
@@ -34,6 +34,5 @@ public class Application {
     public static void main(String[] args) {
         SpringApplication.run(Application.class, args);
     }
-
 
 }
