@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -34,10 +35,14 @@ public class AllocationCommandService {
 
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
-        redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseAllocationService.processSO(context, policy, DTOs);
-            return null;
-        }, RETRY, WAIT_TIME);
+        try {
+            redisLockService.executeMultiLock(lockKeys, () -> {
+                itemWarehouseAllocationService.processSO(context, policy, DTOs);
+                return null;
+            }, RETRY, WAIT_TIME);
+        } catch (Exception e) {
+            throw new BusinessException(e.getMessage());
+        }
     }
 
     public void processCancelSO(
@@ -51,10 +56,14 @@ public class AllocationCommandService {
 
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
-        redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseAllocationService.processCancelSO(context, policy, DTOs);
-            return null;
-        }, RETRY, WAIT_TIME);
+        try {
+            redisLockService.executeMultiLock(lockKeys, () -> {
+                itemWarehouseAllocationService.processCancelSO(context, policy, DTOs);
+                return null;
+            }, RETRY, WAIT_TIME);
+        } catch (Exception e) {
+            throw new BusinessException(e.getMessage());
+        }
     }
 
     public void processDO(
@@ -67,10 +76,14 @@ public class AllocationCommandService {
 
         List<String> lockKeys = buildWarehouseLockKeys(context, DTOs);
 
-        redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseAllocationService.processDO(context, DTOs);
-            return null;
-        }, RETRY, WAIT_TIME);
+        try {
+            redisLockService.executeMultiLock(lockKeys, () -> {
+                itemWarehouseAllocationService.processDO(context, DTOs);
+                return null;
+            }, RETRY, WAIT_TIME);
+        } catch (Exception e) {
+            throw new BusinessException(e.getMessage());
+        }
     }
 
     public void processCancelDO(
@@ -83,10 +96,14 @@ public class AllocationCommandService {
 
         List<String> lockKeys = buildWarehouseLockKeys(context, dtos);
 
-        redisLockService.executeMultiLock(lockKeys, () -> {
-            itemWarehouseAllocationService.processCancelDO(context, dtos);
-            return null;
-        }, RETRY, WAIT_TIME);
+        try {
+            redisLockService.executeMultiLock(lockKeys, () -> {
+                itemWarehouseAllocationService.processCancelDO(context, dtos);
+                return null;
+            }, RETRY, WAIT_TIME);
+        } catch (Exception e) {
+            throw new BusinessException(e.getMessage());
+        }
     }
 
     private List<String> buildWarehouseLockKeys(
