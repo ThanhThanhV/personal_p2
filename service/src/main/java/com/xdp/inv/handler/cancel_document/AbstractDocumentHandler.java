@@ -731,17 +731,17 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             // Luu khac
             saveBatchOtherAll(context, headerIds, headers, result);
 
-            // Dong bo du lieu sang ERP-GL
-            headers.forEach(header -> {
-                integrationService.syncCancelErpGL(context, header);
-            });
-
             connection.commit();
         } catch (Exception e) {
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
+
+            // Dong bo du lieu sang ERP-GL
+            headers.forEach(header -> {
+                integrationService.syncCancelErpGL(context, header);
+            });
         }
     }
 

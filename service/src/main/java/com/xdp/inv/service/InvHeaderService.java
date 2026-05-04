@@ -544,9 +544,6 @@ public class InvHeaderService {
         // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
 
-        // Kiem tra chan ky
-        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-
         if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ValidationCode.inv_header_not_pending);
         }
@@ -571,6 +568,9 @@ public class InvHeaderService {
         LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
+            // Kiem tra chan ky
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
 
             if (isCancelDocument) {
