@@ -700,6 +700,7 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
             List<InvHeaderDTO> headers,
             DocumentResult result
     ) {
+        boolean success = true;
         DataSource dataSource = null;
         Connection connection = null;
         try {
@@ -733,15 +734,18 @@ public abstract class AbstractDocumentHandler implements DocumentHandler {
 
             connection.commit();
         } catch (Exception e) {
+            success = false;
             log.error("---> {}.saveBatchAll() ---> Catch: {}", AbstractDocumentHandler.class.getSimpleName(), e.getMessage(), e);
             throw new BusinessException("1997", e.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
 
-            // Dong bo du lieu sang ERP-GL
-            headers.forEach(header -> {
-                integrationService.syncCancelErpGL(context, header);
-            });
+            if (success) {
+                // Dong bo du lieu sang ERP-GL
+                headers.forEach(header -> {
+                    integrationService.syncCancelErpGL(context, header);
+                });
+            }
         }
     }
 
