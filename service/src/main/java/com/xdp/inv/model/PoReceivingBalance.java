@@ -29,7 +29,6 @@ import java.util.Map;
         indexes = {
                 @Index(name = "po_receiving_balance_unique_po_tx", columnList = "companyId, poTransactionId", unique = true),
                 @Index(name = "po_receiving_balance_idx_item_wh", columnList = "companyId, siteId, warehouseId, itemId"),
-                @Index(name = "po_receiving_balance_idx_gr", columnList = "companyId, grHeaderCode, grTransactionId"),
                 @Index(name = "po_receiving_balance_idx_inv", columnList = "companyId, invHeaderCode, invTransactionId")
         }
 )
@@ -80,8 +79,8 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     Double quantity;
 
     // Trace GR gần nhất
-    String grHeaderCode;
-    Long grTransactionId;
+    // String grHeaderCode;
+    // Long grTransactionId;
 
     // Trace INV-GR gần nhất
     String invHeaderCode;
@@ -120,8 +119,8 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
                 .grQuantity(grQuantity)
                 .invQuantity(invQuantity)
                 .quantity(quantity)
-                .grHeaderCode(dto.getGrHeaderCode())
-                .grTransactionId(dto.getGrTransactionId())
+                //.grHeaderCode(dto.getGrHeaderCode())
+                //.grTransactionId(dto.getGrTransactionId())
                 .data(buildData(dto))
                 .lastSyncDate(context.getRequestTime())
                 .createBy(context.getRequester())
@@ -150,8 +149,8 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
         this.setGrQuantity(grQuantity);
         this.setInvQuantity(invQuantity);
         this.setQuantity(quantity);
-        this.setGrHeaderCode(dto.getGrHeaderCode());
-        this.setGrTransactionId(dto.getGrTransactionId());
+        // this.setGrHeaderCode(dto.getGrHeaderCode());
+        // this.setGrTransactionId(dto.getGrTransactionId());
         this.setData(buildData(dto));
         this.setLastSyncDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
