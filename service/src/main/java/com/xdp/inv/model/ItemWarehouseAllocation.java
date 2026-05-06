@@ -21,20 +21,20 @@ import java.util.Date;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(
-        name = "item_warehouse_reservation",
+        name = "item_warehouse_allocation",
         indexes = {
-                @Index(name = "item_wh_reservation_idx_ref", columnList = "companyId, refId"),
-                @Index(name = "item_wh_reservation_idx_group", columnList = "companyId, itemId, warehouseId, siteId, state"),
-                @Index(name = "item_wh_reservation_idx_header", columnList = "companyId, type, headerId"),
-                @Index(name = "item_wh_reservation_idx_transaction", columnList = "companyId, transactionId"),
-                @Index(name = "item_wh_reservation_idx_transaction_ref", columnList = "companyId, transactionId, type, state"),
-                @Index(name = "item_wh_reservation_idx_item_warehouse", columnList = "companyId, itemWarehouseId")
+                @Index(name = "item_wh_allocation_idx_ref", columnList = "companyId, refId"),
+                @Index(name = "item_wh_allocation_idx_group", columnList = "companyId, itemId, warehouseId, siteId, state"),
+                @Index(name = "item_wh_allocation_idx_header", columnList = "companyId, type, headerId"),
+                @Index(name = "item_wh_allocation_idx_transaction", columnList = "companyId, transactionId"),
+                @Index(name = "item_wh_allocation_idx_transaction_ref", columnList = "companyId, transactionId, type, state"),
+                @Index(name = "item_wh_allocation_idx_item_warehouse", columnList = "companyId, itemWarehouseId")
         }
 )
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 // Hang hoa trong kho giu cho
-public class ItemWarehouseReservation extends PersistableEntity<Long> {
+public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     @Id
     Long id;
@@ -42,7 +42,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
     @Column(name = "ref_id")
     Long refId;
 
-    @Column(name = "item_warehouse_id", nullable = false)
+    @Column(name = "item_warehouse_id")
     Long itemWarehouseId;
 
     @Column(name = "site_id", nullable = false)
@@ -89,7 +89,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
     @Column(nullable = false, length = 20)
     String state;
 
-    private static ItemWarehouseReservation base(
+    private static ItemWarehouseAllocation base(
             RequestContext context,
             Long itemWarehouseId,
             Long itemId,
@@ -103,7 +103,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
             Double quantity,
             String state
     ) {
-        return ItemWarehouseReservation.builder()
+        return ItemWarehouseAllocation.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .itemWarehouseId(itemWarehouseId)
@@ -122,7 +122,7 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 .build();
     }
 
-    public static ItemWarehouseReservation ofGI(
+    public static ItemWarehouseAllocation ofGI(
             RequestContext context,
             Long itemWarehouseId,
             InvTransaction tran,
@@ -136,15 +136,15 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 tran.getLocationId(),
                 tran.getLocationType(),
                 tran.getSiteId(),
-                ApplicationConstants.ReservationType.GI.getValue(),
+                ApplicationConstants.AllocationType.GI.getValue(),
                 tran.getInvHeaderId(),
                 tran.getId(),
                 quantity,
-                ApplicationConstants.ReservationState.HOLD.name()
+                ApplicationConstants.AllocationState.HOLD.name()
         );
     }
 
-    public static ItemWarehouseReservation ofSO(
+    public static ItemWarehouseAllocation ofSO(
             RequestContext context,
             Long itemWarehouseId,
             BaseTransactionDTO dto,
@@ -159,41 +159,41 @@ public class ItemWarehouseReservation extends PersistableEntity<Long> {
                 warehouseId, // SO khong co location
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
                 dto.getSiteId(),
-                ApplicationConstants.ReservationType.SO.getValue(),
+                ApplicationConstants.AllocationType.SO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),
                 quantity,
-                ApplicationConstants.ReservationState.HOLD.name()
+                ApplicationConstants.AllocationState.HOLD.name()
         );
     }
 
-    public static ItemWarehouseReservation ofDO(
+    public static ItemWarehouseAllocation ofDO(
             RequestContext context,
-            ItemWarehouseReservation refReservation,
+            ItemWarehouseAllocation refAllocation,
             BaseTransactionDTO dto,
             Double quantity
     ) {
         Long warehouseId = dto.getWarehouseId();
-        ItemWarehouseReservation r = base(
+        ItemWarehouseAllocation r = base(
                 context,
-                refReservation.getItemWarehouseId(),
+                refAllocation.getItemWarehouseId(),
                 dto.getItemId(),
                 warehouseId,
                 warehouseId,
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
                 dto.getSiteId(),
-                ApplicationConstants.ReservationType.DO.getValue(),
+                ApplicationConstants.AllocationType.DO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),
                 quantity,
-                ApplicationConstants.ReservationState.HOLD.name()
+                ApplicationConstants.AllocationState.HOLD.name()
         );
-        r.setRefId(refReservation.getId());
+        r.setRefId(refAllocation.getId());
         return r;
     }
 
     public void updateStateCanceled(RequestContext context) {
-        this.setState(ApplicationConstants.ReservationState.CANCELLED.name());
+        this.setState(ApplicationConstants.AllocationState.CANCELLED.name());
         this.setStatus(ApplicationConstants.STATUS_INACTIVE);
         this.setModifiedDate(new Date());
         this.setUpdateBy(context.getRequester());

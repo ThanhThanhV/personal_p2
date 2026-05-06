@@ -4,10 +4,7 @@ import com.xdp.scm_inv.sdk.dto.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 @Setter
 @Getter
@@ -24,7 +21,7 @@ public class CalculationResult {
     List<ItemWarehouseDTO> itemWarehouses = new ArrayList<>();
 
     @Builder.Default
-    List<ItemWarehouseReservationDTO> itemWarehouseReservations = new ArrayList<>();
+    List<ItemWarehouseAllocationDTO> itemWarehouseAllocations = new ArrayList<>();
 
     @Builder.Default
     List<ItemWarehouseHistoryDTO> itemWarehouseHistories = new ArrayList<>();
@@ -51,12 +48,15 @@ public class CalculationResult {
     List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> giReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> giAllocationMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> doReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> doAllocationMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemWarehouseReservationDTO> soReservationMap = new HashMap<>();
+    Map<Long, ItemWarehouseAllocationDTO> soAllocationMap = new HashMap<>();
+
+    @Builder.Default
+    Set<String> refHeaderCodes = new HashSet<>();
 
 }
