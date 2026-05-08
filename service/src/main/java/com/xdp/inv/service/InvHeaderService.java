@@ -127,10 +127,13 @@ public class InvHeaderService {
         validate(context, dto, null, false);
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
-        dto.setCode(generateCode(context, dto));
-        dto.setDocumentNo(generateDocumentNo(context, dto));
+        // Check trung
         checkExists(context, dto);
+
+        // Build entity
         InvHeader entity = InvHeader.of(context, dto);
+        entity.setCode(generateCode(context, dto));
+        entity.setDocumentNo(generateDocumentNo(context, dto));
 
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
