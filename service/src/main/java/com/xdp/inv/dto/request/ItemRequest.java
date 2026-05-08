@@ -2,6 +2,7 @@ package com.xdp.inv.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -64,6 +65,22 @@ public class ItemRequest implements Serializable {
     String cogsAccount;
 
     Double standardCost;
+
+    // Trong luong vat tu
+    @Schema(name = "Trong luong vat tu")
+    Double grossWeight;
+
+    // Don vi tinh cua trong luong
+    @Schema(name = "Don vi tinh cua trong luong")
+    String weightUnit;
+
+    // Quy cach dong kien
+    @Schema(name = "Quy cach dong kien")
+    String size;
+
+    // Ma vat tu thay the
+    @Schema(name = "Ma vat tu thay the", description = "Lay tu Danh muc Vat tu")
+    String oldMaterialNumber;
 
     List<ItemAttributeRequest> attributes;
 

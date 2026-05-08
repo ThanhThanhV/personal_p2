@@ -152,7 +152,7 @@ public class ItemService {
         Item existingItem = findById(context, id);
         validate(context, request, existingItem);
         // Update item properties
-        existingItem.updateFrom(context, request);
+        existingItem.update(context, request);
         itemRepo.save(existingItem);
         // Send event notification
         sendItemEvent(context, existingItem, ApplicationConstants.CMD_UPDATE);
@@ -673,7 +673,7 @@ public class ItemService {
             Item item = existItems.get(code);
 
             if (ObjectUtils.isNotEmpty(item)) {
-                item.updateFrom(context, req);
+                item.update(context, req);
                 updateList.add(item);
                 updatedIds.add(item.getId());
             } else {
