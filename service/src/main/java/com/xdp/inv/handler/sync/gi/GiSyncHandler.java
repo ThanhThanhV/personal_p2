@@ -34,7 +34,8 @@ public class GiSyncHandler extends BaseSyncHandler {
     public List<ApplicationConstants.TransactionType> getTypes() {
         // GI_RET: Lenh xuat tra hang ben PO
         // SI: Xuat kho ban hang ben SO - ODOO
-        return List.of(TransactionType.GI_RET, TransactionType.SI);
+        // GI_SO: Xuat kho ban hang
+        return List.of(TransactionType.GI_RET, TransactionType.GI_SO, TransactionType.SI);
     }
 
     @Override
@@ -81,6 +82,10 @@ public class GiSyncHandler extends BaseSyncHandler {
             headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
         }
 
+        if (Objects.equals(ApplicationConstants.TransactionType.GI_SO.getValue(), headerDTO.getTransType())) {
+            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
+        }
+
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
         Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
@@ -96,7 +101,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
             case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case SI -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
             default -> Collections.emptyList();
         };
 

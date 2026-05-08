@@ -111,6 +111,9 @@ public abstract class AbstractCalculationHandler {
     protected ItemExchangeService itemExchangeService;
 
     @Autowired
+    protected PoReceivingBalanceService poReceivingBalanceService;
+
+    @Autowired
     protected SupportService supportService;
 
     @Autowired
@@ -233,8 +236,18 @@ public abstract class AbstractCalculationHandler {
             DataSourceUtils.releaseConnection(connection, dataSource);
         }
 
-        // Tong hop du lieu Item Warehouse
-        summaryItemWarehouse(context, rs.getItemWarehouseHistories());
+        boolean allowSyncPO =
+                Objects.equals(invHeaderDTO.getApplication(), ApplicationConstants.Application.scm_po_service.getValue())
+                        && Objects.equals(invHeaderDTO.getTransaction(), ApplicationConstants.TransactionType.GR.getValue());
+
+        if (isSync) {
+            // Tong hop du lieu Item Warehouse
+            summaryItemWarehouse(context, rs.getItemWarehouseHistories());
+
+            if (allowSyncPO) {
+                poReceivingBalanceService.syncFromGrHeaderCodes(context, rs.getRefHeaderCodes());
+            }
+        }
     }
 
     protected abstract void saveBatchOptionAll(

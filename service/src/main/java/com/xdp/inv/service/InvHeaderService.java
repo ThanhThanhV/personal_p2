@@ -22,7 +22,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
-import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -100,8 +99,8 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
     }
 
-    private ItemWarehouseReservationService getItemWarehouseReservationService() {
-        return StaticContextAccessor.getBean(ItemWarehouseReservationService.class);
+    private ItemWarehouseAllocationService getItemWarehouseAllocationService() {
+        return StaticContextAccessor.getBean(ItemWarehouseAllocationService.class);
     }
 
     private LogSyncDataService getLogSyncDataService() {
@@ -459,7 +458,7 @@ public class InvHeaderService {
 
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
-            getItemWarehouseReservationService().processGI(context, invHeader);
+            getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
@@ -495,7 +494,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseReservationService().cancelReservation(context, entity.getId());
+                getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
             }
         }
 
@@ -545,9 +544,6 @@ public class InvHeaderService {
         // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
 
-        // Kiem tra chan ky
-        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-
         if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ValidationCode.inv_header_not_pending);
         }
@@ -572,6 +568,9 @@ public class InvHeaderService {
         LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
+            // Kiem tra chan ky
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
 
             if (isCancelDocument) {
