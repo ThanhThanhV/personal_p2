@@ -642,8 +642,7 @@ public class ApplicationConstants extends Constants {
     public enum GenCodeType {
         ITEM("ITEM"),
         TRANSTYPE("TRANSTYPE"),
-        INV_HEADER("INV_HEADER"),
-        AUIDT_HEADER("AUDIT_HEADER");
+        INV("INV");
 
         private final String value;
 

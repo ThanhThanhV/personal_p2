@@ -128,7 +128,7 @@ public class InvHeaderService {
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
         dto.setCode(generateCode(context, dto));
-        dto.setDocumentNo(generateDocumentNo(context));
+        dto.setDocumentNo(generateDocumentNo(context, dto));
         checkExists(context, dto);
         InvHeader entity = InvHeader.of(context, dto);
 
@@ -161,7 +161,7 @@ public class InvHeaderService {
 
         // Tao ma chung tu neu chua co
         if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
-            entity.setDocumentNo(generateDocumentNo(context));
+            entity.setDocumentNo(generateDocumentNo(context, dto));
         }
 
         // Kiem tra chan ky
@@ -848,12 +848,12 @@ public class InvHeaderService {
         );
     }
 
-    public String generateDocumentNo(RequestContext context) {
+    public String generateDocumentNo(RequestContext context, InvHeaderDTO dto) {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                null
+                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), dto.getTransaction())
         );
     }
 
