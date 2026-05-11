@@ -288,9 +288,11 @@ public class ApplicationConstants extends Constants {
         TRN("TRN"),
         INV_TRN("INV-TRN"),
         TRANSFER("TRANSFER"),
-        GR_PO("GR-PO"),
-        GI_SO("GI-SO"),
-        GI_RET("GI-RET"),
+        // Mua hang
+        GR_PO("GR-PO"), // Nhap hang ve kho
+        GI_RET("GI-RET"), // Tra hang ve kho
+        // Ban hang
+        GI_SO("GI-SO"), // Xuat ban hang
         SI("SI"), // Xuat kho ban hang
         SR("SR"); // Nhap hang ban tra lai
 
@@ -640,8 +642,7 @@ public class ApplicationConstants extends Constants {
     public enum GenCodeType {
         ITEM("ITEM"),
         TRANSTYPE("TRANSTYPE"),
-        INV_HEADER("INV_HEADER"),
-        AUIDT_HEADER("AUDIT_HEADER");
+        INV("INV");
 
         private final String value;
 
@@ -724,28 +725,28 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
-    public enum ReservationType {
+    public enum AllocationType {
         SO("SO"),
         DO("DO"),
         GI("GI");
 
         private final String value;
 
-        ReservationType(String value) {
+        AllocationType(String value) {
             this.value = value;
         }
 
-        public static ReservationType fromValue(String value) {
-            for (ReservationType reservationType : ReservationType.values()) {
-                if (reservationType.getValue().equalsIgnoreCase(value)) {
-                    return reservationType;
+        public static AllocationType fromValue(String value) {
+            for (AllocationType allocationType : AllocationType.values()) {
+                if (allocationType.getValue().equalsIgnoreCase(value)) {
+                    return allocationType;
                 }
             }
-            throw new IllegalArgumentException("Không tìm thấy Reservation Type cho giá trị: " + value);
+            throw new IllegalArgumentException("Không tìm thấy Allocation Type cho giá trị: " + value);
         }
     }
 
-    public enum ReservationState {
+    public enum AllocationState {
         HOLD, // Dang giu
         RELEASED, // Da huy giu
         CONFIRMED, // Da xac nhan giu
@@ -753,24 +754,24 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
-    public enum ReservationPolicy {
+    public enum AllocationPolicy {
         AUTO("AUTO"), // Giu ngay
         NONE("NONE"), // Khong giu
         MANUAL("MANUAL"); // Giu sau
 
         private final String value;
 
-        ReservationPolicy(String value) {
+        AllocationPolicy(String value) {
             this.value = value;
         }
 
-        public static ReservationPolicy fromValue(String value) {
-            for (ReservationPolicy reservationPolicy : ReservationPolicy.values()) {
-                if (reservationPolicy.getValue().equalsIgnoreCase(value)) {
-                    return reservationPolicy;
+        public static AllocationPolicy fromValue(String value) {
+            for (AllocationPolicy allocationPolicy : AllocationPolicy.values()) {
+                if (allocationPolicy.getValue().equalsIgnoreCase(value)) {
+                    return allocationPolicy;
                 }
             }
-            throw new IllegalArgumentException("Không tìm thấy Reservation Policy cho giá trị: " + value);
+            throw new IllegalArgumentException("Không tìm thấy Allocation Policy cho giá trị: " + value);
         }
     }
 
@@ -967,9 +968,9 @@ public class ApplicationConstants extends Constants {
         // Item Warehouse
         item_warehouse_validate_not_found("5001", "item_warehouse.validate.not_found", "item_warehouse.validate.not_found"),
         item_warehouse_validate_not_enough("5002", "item_warehouse.validate.not_enough", "item_warehouse.validate.not_enough"),
-        // Item Warehouse Reservation
-        item_warehouse_reservation_validate_not_found("5001", "item_warehouse_reservation.validate.not_found", "item_warehouse_reservation.validate.not_found"),
-        item_warehouse_reservation_validate_not_enough("5002", "item_warehouse_reservation.validate.not_enough", "item_warehouse_reservation.validate.not_enough"),
+        // Item Warehouse Allocation
+        item_warehouse_allocation_validate_not_found("5001", "item_warehouse_allocation.validate.not_found", "item_warehouse_allocation.validate.not_found"),
+        item_warehouse_allocation_validate_not_enough("5002", "item_warehouse_allocation.validate.not_enough", "item_warehouse_allocation.validate.not_enough"),
         // Item Site
         item_site_validate_not_found("5001", "item_site.validate.not_found", "item_site.validate.not_found"),
         item_site_validate_not_enough_quantity("5002", "item_site.validate.not_enough.quantity", "item_site.validate.not_enough.quantity"),

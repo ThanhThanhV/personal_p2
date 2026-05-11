@@ -22,7 +22,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
-import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
@@ -100,8 +99,8 @@ public class InvHeaderService {
         return StaticContextAccessor.getBean(ItemWarehouseService.class);
     }
 
-    private ItemWarehouseReservationService getItemWarehouseReservationService() {
-        return StaticContextAccessor.getBean(ItemWarehouseReservationService.class);
+    private ItemWarehouseAllocationService getItemWarehouseAllocationService() {
+        return StaticContextAccessor.getBean(ItemWarehouseAllocationService.class);
     }
 
     private LogSyncDataService getLogSyncDataService() {
@@ -128,10 +127,13 @@ public class InvHeaderService {
         validate(context, dto, null, false);
         // Validate du lieu
         validateAndBindTransactionType(context, dto);
-        dto.setCode(generateCode(context, dto));
-        dto.setDocumentNo(generateDocumentNo(context));
+        // Check trung
         checkExists(context, dto);
+
+        // Build entity
         InvHeader entity = InvHeader.of(context, dto);
+        entity.setCode(generateCode(context, dto));
+        entity.setDocumentNo(generateDocumentNo(context, dto));
 
         // Kiem tra chan ky
         supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, entity.getTransDate());
@@ -162,7 +164,7 @@ public class InvHeaderService {
 
         // Tao ma chung tu neu chua co
         if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
-            entity.setDocumentNo(generateDocumentNo(context));
+            entity.setDocumentNo(generateDocumentNo(context, dto));
         }
 
         // Kiem tra chan ky
@@ -459,7 +461,7 @@ public class InvHeaderService {
 
         // Xu ly Giu so luong Ton kho, Cap nhap gia cho Giao dich GI
         if (Objects.equals(invHeader.getTransaction(), TransactionType.GI.getValue())) {
-            getItemWarehouseReservationService().processGI(context, invHeader);
+            getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
         String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
@@ -495,7 +497,7 @@ public class InvHeaderService {
         if (shouldProcessBusinessCancel(entity, prevStatus, invTransactions)) {
             // Xu ly Huy giao dich GI, Hoan lai so luong giu kho
             if (Objects.equals(entity.getTransaction(), TransactionType.GI.getValue())) {
-                getItemWarehouseReservationService().cancelReservation(context, entity.getId());
+                getItemWarehouseAllocationService().cancelAllocation(context, entity.getId());
             }
         }
 
@@ -545,9 +547,6 @@ public class InvHeaderService {
         // Trang thai cu
         Integer prevStatus = headerDTO.getStatus();
 
-        // Kiem tra chan ky
-        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
-
         if (!CompareUtil.compare(headerDTO.getStatus(), ApplicationConstants.STATUS_PENDING)) {
             throw new BusinessException(ValidationCode.inv_header_not_pending);
         }
@@ -572,6 +571,9 @@ public class InvHeaderService {
         LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
         try {
+            // Kiem tra chan ky
+            supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, headerDTO.getTransDate());
+
             boolean isCancelDocument = ValidateUtils.isCancelDocument(transaction, refType);
 
             if (isCancelDocument) {
@@ -849,12 +851,12 @@ public class InvHeaderService {
         );
     }
 
-    public String generateDocumentNo(RequestContext context) {
+    public String generateDocumentNo(RequestContext context, InvHeaderDTO dto) {
         return supportService.generateCode(
                 context,
                 ApplicationConstants.EntityType.inv_header,
                 "document_no",
-                null
+                Map.of(ApplicationConstants.GenCodeType.INV.getValue(), dto.getTransaction())
         );
     }
 

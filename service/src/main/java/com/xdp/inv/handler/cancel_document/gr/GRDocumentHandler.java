@@ -240,6 +240,9 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             // Huy du lieu ben GR-PO & FM
             Set<String> grHeaderCodes = headers.stream().map(InvHeaderDTO::getRefCode).collect(Collectors.toSet());
             sharedGrHeaderAPI.cancelDataWithInvAndFM(context, grHeaderCodes);
+
+            // Xu ly dong bo du lieu PO con lai ton kho
+            poReceivingBalanceService.syncFromGrHeaderCodes(context, grHeaderCodes);
         }
     }
 

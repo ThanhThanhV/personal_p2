@@ -63,6 +63,14 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Builder.Default
     Double allocatedGi = 0D;
 
+    // So luong PO con lai
+    @Builder.Default
+    Double quantityPo = 0D;
+
+    // So luong PP con lai
+    @Builder.Default
+    Double quantityPp = 0D;
+
     @Builder.Default
     List<Map<String, Object>> stockUnits = new ArrayList<>();
 
@@ -85,6 +93,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 .allocated(response.getAllocated())
                 .allocatedGi(response.getAllocatedGi())
                 .allocatedSo(response.getAllocatedSo())
+                .quantityPo(response.getQuantityPo())
+                .quantityPp(response.getQuantityPp())
                 .stockUnits(stockUnits)
                 .build();
     }
@@ -92,6 +102,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     public ItemWarehouseDTO(Long id, Long warehouseId, Long locationId, String locationType,
                             Long siteId, Long itemId, String unit, Double available, Double onHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
+                            Double quantityPo, Double quantityPp,
                             Long companyId, Date createDate, String createBy, Date modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
@@ -106,6 +117,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.allocated = allocated;
         this.allocatedSo = allocatedSo;
         this.allocatedGi = allocatedGi;
+        this.quantityPo = quantityPo;
+        this.quantityPp = quantityPp;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
@@ -116,6 +129,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             Long itemId, String itemCode, String itemName,
                             String unit, Double available, Double onHand, Integer minOnHand, Integer maxOnHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
+                            Double quantityPo, Double quantityPp,
                             Long companyId, Date createDate, String createBy, Date modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
@@ -140,6 +154,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         this.allocated = allocated;
         this.allocatedSo = allocatedSo;
         this.allocatedGi = allocatedGi;
+        this.quantityPo = quantityPo;
+        this.quantityPp = quantityPp;
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
@@ -181,6 +197,8 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 oldData.put("allocated", existing.getAllocated());
                 oldData.put("allocatedSo", existing.getAllocatedSo());
                 oldData.put("allocatedGi", existing.getAllocatedGi());
+                oldData.put("quantityPo", existing.getQuantityPo());
+                oldData.put("quantityPp", existing.getQuantityPp());
 
                 // So ton kho thuc te
                 double oldOnHand = Optional.ofNullable(existing.getOnHand()).orElse(0D);

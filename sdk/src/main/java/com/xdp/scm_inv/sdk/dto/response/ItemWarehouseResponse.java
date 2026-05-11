@@ -58,6 +58,10 @@ public interface ItemWarehouseResponse {
 
     Double getAllocatedGi();
 
+    Double getQuantityPo();
+
+    Double getQuantityPp();
+
     BigDecimal getLastCost();
 
     BigDecimal getUnitCost();

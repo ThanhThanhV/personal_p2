@@ -1,0 +1,108 @@
+package com.xdp.inv.repository;
+
+import com.xdp.inv.model.ItemWarehouseAllocation;
+import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.Set;
+import java.util.stream.Stream;
+
+@Repository
+public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAllocation, Long> {
+
+    Stream<ItemWarehouseAllocation> findByCompanyIdAndHeaderIdAndState(Long cid, Long sourceHeaderId, String state);
+
+    @Query("""
+                SELECT r
+                FROM ItemWarehouseAllocation r
+                WHERE r.companyId = :cid
+                  AND (-1 IN :headerIds OR r.headerId IN :headerIds)
+                  AND (r.transactionId IN :transactionIds)
+                  AND (r.type = :type)
+                  AND ('#' IN :ignoreStates OR r.state NOT IN :ignoreStates)
+            """)
+    Stream<ItemWarehouseAllocation> findData(
+            @Param("cid") Long cid,
+            @Param("headerIds") Set<Long> headerIds,
+            @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
+
+    Stream<ItemWarehouseAllocation> findByCompanyIdAndIdIn(Long cid, Set<Long> ids);
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
+                iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
+                iwhr.updateBy, iwhr.version, iwhr.status
+            )
+            FROM ItemWarehouseAllocation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.transactionId IN :transactionIds)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsBy(
+            @Param("cid") Long cid,
+            @Param("transactionIds") Set<Long> transactionIds,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
+                iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
+                iwhr.updateBy, iwhr.version, iwhr.status
+            )
+            FROM ItemWarehouseAllocation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.id IN :ids)
+              AND ('#' = :type OR iwhr.type = :type)
+              AND ('#' IN :ignoreStates OR iwhr.state NOT IN :ignoreStates)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsByIDs(
+            @Param("cid") Long cid,
+            @Param("ids") Set<Long> ids,
+            @Param("type") String type,
+            @Param("ignoreStates") Set<String> ignoreStates
+    );
+
+    @Query("""
+            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
+                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
+                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
+                iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
+                iwhr.updateBy, iwhr.version, iwhr.status
+            )
+            FROM ItemWarehouseAllocation iwhr
+            WHERE iwhr.companyId = :cid
+              AND (iwhr.siteId IN :siteIds)
+              AND (iwhr.warehouseId IN :warehouseIds)
+              AND (iwhr.itemId IN :itemIds)
+              AND ('#' IN :states OR iwhr.state IN :states)
+              AND (iwhr.status = 1)
+            """)
+    Stream<ItemWarehouseAllocationDTO> getItemWarehouseAllocationDTOsBy(
+            @Param("cid") Long cid,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("states") Set<String> states
+    );
+
+}

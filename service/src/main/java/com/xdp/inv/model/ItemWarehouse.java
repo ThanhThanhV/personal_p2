@@ -67,6 +67,14 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     @Builder.Default
     Double allocatedGi = 0D;
 
+    // So luong PO con lai
+    @Builder.Default
+    Double quantityPo = 0D;
+
+    // So luong PP con lai
+    @Builder.Default
+    Double quantityPp = 0D;
+
     public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
         return ItemWarehouse.builder()
                 .id(SnowflakeId.getInstance().nextId())

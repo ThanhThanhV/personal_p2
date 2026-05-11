@@ -144,6 +144,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
                         transType.equals(TransactionType.ADJ_OUT.getValue()))
                         ? transType
                         : transType.split("-")[0];
+        dto.setTransaction(transaction);
 
         return InvHeader.builder()
                 .id(SnowflakeId.getInstance().nextId())
