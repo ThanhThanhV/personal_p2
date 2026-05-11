@@ -6,7 +6,9 @@ import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Setter
 @Getter
@@ -59,6 +61,9 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     @Builder.Default
     BigDecimal totalAmount = BigDecimal.ZERO;
+
+    @Builder.Default
+    Map<String, Object> data = new HashMap<>();
 
     @Builder.Default
     List<InfoExchangeDTO> infoExchanges = new ArrayList<>();
