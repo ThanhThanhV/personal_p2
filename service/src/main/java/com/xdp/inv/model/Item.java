@@ -96,6 +96,18 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Hang hoa luu kho (Mac dinh la False)
     Boolean stock;
 
+    // Trong luong vat tu
+    Double grossWeight;
+
+    // Don vi tinh trong luong
+    String weightUnit;
+
+    // Quy cach dong kien
+    String size;
+
+    // Ma vat tu
+    String oldMaterialNumber;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -114,12 +126,6 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     public static Item of(RequestContext context, ItemRequest dto) {
         return Item.builder()
                 .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
                 .code(dto.getCode())
                 .sku(dto.getCode())
                 .name(dto.getName())
@@ -139,6 +145,18 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .goodsPropertyId(dto.getGoodsPropertyId())
                 .goodsOriginId(dto.getGoodsOriginId())
                 .pricingMethod(dto.getPricingMethod())
+                //
+                .grossWeight(dto.getGrossWeight())
+                .weightUnit(dto.getWeightUnit())
+                .size(dto.getSize())
+                .oldMaterialNumber(dto.getOldMaterialNumber())
+                // Info Audit
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .status(Constants.ENTITY_ACTIVE)
                 .build();
     }
 
@@ -152,13 +170,12 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setUnit(request.getUnit());
         this.setUpdateBy(request.getUpdateBy());
         this.setModifiedDate(request.getModifiedDate());
-        //khong update code,sku
+        // khong update code,sku
         //this.setCode(request.getCode());
         //this.setSku(request.getSku());
-
     }
 
-    public void updateFrom(RequestContext context, ItemRequest request) {
+    public void update(RequestContext context, ItemRequest request) {
         // this.setCode(request.getCode());
         this.setName(request.getName());
         this.setDescription(request.getDescription());
@@ -178,6 +195,12 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setSafetyStock(request.getSafetyStock());
         this.setLeadTime(request.getLeadTime());
         this.setPricingMethod(request.getPricingMethod());
+        //
+        this.setGrossWeight(request.getGrossWeight());
+        this.setWeightUnit(request.getWeightUnit());
+        this.setSize(request.getSize());
+        this.setOldMaterialNumber(request.getOldMaterialNumber());
+        // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
         this.setStatus(request.getStatus() == null ? Constants.ENTITY_INACTIVE : request.getStatus());
@@ -217,6 +240,12 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .minOnHand(getMinOnHand())
                 .maxOnHand(getMaxOnHand())
                 .accountId(getAccountId())
+                //
+                .grossWeight(getGrossWeight())
+                .weightUnit(getWeightUnit())
+                .size(getSize())
+                .oldMaterialNumber(getOldMaterialNumber())
+                // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())
                 .createDate(getCreateDate())

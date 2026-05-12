@@ -180,9 +180,9 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             SELECT DISTINCT NEW com.xdp.scm_inv.sdk.dto.ItemDTO(
                 it.id, it.code, it.sku, it.name, it.description, it.unit, it.goodsTypeId,
                 it.goodsOriginId, it.goodsGroupId, gg.code, it.goodsPropertyId, gt.itemType,
-                it.pricingMethod, it.standardCost,
-                it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
-                gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
+                it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.grossWeight, it.weightUnit, it.size, it.oldMaterialNumber,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
