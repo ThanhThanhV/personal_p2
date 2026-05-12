@@ -2,11 +2,11 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.ItemExchangeDTO;
-
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -31,7 +31,8 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemExchange extends PersistableEntity<Long> {
     @Id
-    private Long id;
+    @IdSnowflake
+    Long id;
     private Long itemId;
     private Long companyId;
     private Double rate;

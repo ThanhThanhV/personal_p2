@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.event;
 
 import java.util.Map;
@@ -7,3 +8,4 @@ public interface RequestEvent {
     String getType();
     void process(Map<String, Object> payload) throws Exception;
 }
+*/

@@ -1,5 +1,5 @@
 FROM oci.xdp.vn/dev/jre:21
-LABEL maintainer="ducta286@gmail.com"
+LABEL maintainer="zimji.official@gmail.com"
 ADD build/libs/*.jar /ngs/app.jar
 ADD build/resources/main/* /ngs/config/
 RUN addgroup -S spring && adduser -S spring -G spring

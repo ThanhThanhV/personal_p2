@@ -14,6 +14,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -529,7 +530,7 @@ public class CalculationBusiness {
             String description = String.format("- Xuất kho cho phiếu: %s, Số lượng: %s, Ngày: %s",
                     invHeaderDTO.getCode(),
                     deduct,
-                    DateUtils.formatDate(new Date(), DateUtils.PATTERN_DATE_FORMAT)
+                    DateUtils.formatDate(Instant.now(), DateUtils.PATTERN_DATE_FORMAT)
             );
             lotMasterDTO.setDescription(description);
             lotMasterDTO.setTotalAmount(BigDecimal.valueOf(newAvailable * lotMasterDTO.getUnitCost()));

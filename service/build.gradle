@@ -1,84 +1,145 @@
 apply plugin: "org.springframework.boot"
+
+/*
+dependencyManagement {
+    imports {
+        mavenBom("io.opentelemetry:opentelemetry-bom:${openTelemetryVersion}")
+        mavenBom("io.opentelemetry.instrumentation:opentelemetry-instrumentation-bom-alpha:${openTelemetryAlphaVersion}")
+    }
+}
+*/
+
+compileJava { options.encoding = "UTF-8" }
+
 dependencies {
-    implementation "com.xdp:user-share"
+    // Lib Core
+    implementation 'com.xdp:config-share'
+    implementation 'com.xdp:md-sdk'
+    implementation 'com.xdp:notice-share'
+    implementation 'com.xdp:ns-cache'
     implementation "com.xdp:ns-kafka"
     implementation 'com.xdp:ns-lib'
-    implementation 'com.xdp:ns-cache'
+    implementation "com.xdp:ns-native"
     implementation "com.xdp:ns-permission"
-    implementation 'com.xdp:ns-utils'
-    implementation 'com.xdp:ns-native'
-    implementation 'com.xdp:sys-share'
-    implementation 'com.xdp:config-share'
-    implementation 'com.xdp:storage-share'
-    implementation 'com.xdp:md-sdk'
+    implementation "com.xdp:ns-utils"
+    implementation "com.xdp:storage-share"
+    implementation "com.xdp:user-share"
+    implementation "com.xdp:workflow-sdk"
+    // Lib Business
     implementation 'com.xdp:scm-po-sdk'
     implementation 'com.xdp:scm-so-sdk'
     implementation 'com.xdp:scm-invoice-sdk'
-    implementation 'com.xdp:workflow-sdk'
-
-    implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui"
+    //
     implementation project(":sdk")
 
-    /* ================= WEBSOCKET ================= */
-    implementation 'org.springframework.boot:spring-boot-starter-websocket'
+    // Spring Boot
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+    implementation 'org.springframework.boot:spring-boot-starter-webflux'
+    // implementation 'org.springframework.boot:spring-boot-starter-quartz'
+    implementation "org.springframework.boot:spring-boot-kafka"
+    implementation 'org.springframework.kafka:spring-kafka'
 
-    implementation "org.hibernate:hibernate-envers"
-    implementation "org.springframework.boot:spring-boot-starter-validation"
-    implementation 'io.hypersistence:hypersistence-utils-hibernate-63'
-    // implementation "org.springframework.boot:spring-boot-starter-webflux" // Chỉ enable nếu thực sự dùng reactive
-    implementation "org.springframework.boot:spring-boot-starter-data-jpa"
-    implementation "io.vertx:vertx-core"
-    implementation "jakarta.validation:jakarta.validation-api"
-    implementation "org.springframework.kafka:spring-kafka"
-    implementation group: 'com.lmax', name: 'disruptor', version: '3.4.4'
-    runtimeOnly "org.postgresql:postgresql"
-    implementation "org.apache.commons:commons-lang3"
-    implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
-    // implementation 'io.dapr.spring:dapr-spring-boot-starter:1.16.0'
-    // Redis and Redisson for distributed caching
-    implementation "org.redisson:redisson-spring-boot-starter:${redissonVersion}"
+    // HTTP Client
+    implementation "org.apache.httpcomponents.client5:httpclient5"
 
-    // ============= OBSERVABILITY =============
-    // Spring Boot Actuator (metrics, health endpoints)
-    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    // Hibernate Types
+    implementation "io.hypersistence:hypersistence-utils-hibernate-71"
 
-    // Xuat metrics cho Prometheus
-    implementation 'io.micrometer:micrometer-registry-prometheus'
+    // OpenAPI
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui'
 
-    // Micrometer Tracing với OpenTelemetry bridge (auto-config traces + metrics)
-    implementation 'io.micrometer:micrometer-tracing-bridge-otel'
-    implementation 'io.opentelemetry:opentelemetry-exporter-otlp'
-    
-    // Loki4j - Gửi logs trực tiếp đến Loki (đơn giản, ổn định, không cần incubator)
-    implementation 'com.github.loki4j:loki-logback-appender:1.5.2'
-    // ========================================================
-
-    bootBuildImage {
-
-        builder = 'paketobuildpacks/builder-jammy-tiny'
-        environment = [
-                'BP_NATIVE_IMAGE'                : 'true',
-                'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': [
-                        // === INITIALIZE AT BUILD TIME ===
-                        '--initialize-at-build-time=org.apache.commons.logging.LogFactory',
-                        '--initialize-at-run-time=org.slf4j.',
-                        '--initialize-at-run-time=ch.qos.logback.',
-                        '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener',
-//                        // === THÊM CÁC FLAG BẮT BUỘC CHO DAPR ===
-//                        '--enable-preview',
-//                        '--enable-url-protocols=http,https',
-//                        '--report-unsupported-elements-at-runtime',
-//                        '-H:+ReportExceptionStackTraces',
-                        // === RESOURCE & LOCALE ===
-                        '-H:IncludeResourceBundles=messages',
-                        '-H:IncludeResourceBundles=language/message',
-                        '-H:IncludeLocales=en,vi',
-                        // === OPTIMIZATION ===
-                        '-march=compatibility'
-                ].join(' ')
-        ]
-        createdDate = (new Date()).toInstant().toString()
-        imageName = "$System.env.NATIVE_IMAGE"
+    // Spark
+    // implementation 'org.apache.spark:spark-core_2.13:3.5.0'
+    /*
+    implementation('org.apache.spark:spark-sql_2.13:3.5.0') {
+        exclude group: 'org.codehaus.janino', module: 'janino'
+        exclude group: 'org.codehaus.janino', module: 'commons-compiler'
     }
+    implementation 'org.apache.spark:spark-mllib_2.13:3.5.0'
+    */
 
+    // Janino
+    // implementation 'org.codehaus.janino:commons-compiler:3.0.8'
+    // implementation 'org.codehaus.janino:janino:3.0.8'
+
+    // Hibernate
+    // implementation 'com.vladmihalcea:hibernate-types-60:2.21.1'
+    // implementation "org.hibernate:hibernate-envers"
+
+    // Swagger UI
+    // implementation "org.webjars:swagger-ui"
+
+    // Core POI (Khong build Native Image duoc voi thu vien Apache POI...)
+    // implementation 'org.apache.poi:poi:5.2.3'
+    // POI OOXML (XSSF/SXSSF)
+    // implementation 'org.apache.poi:poi-ooxml:5.2.3'
+    // XMLBeans, bat buoc cho POI OOXML
+    // implementation 'org.apache.xmlbeans:xmlbeans:5.1.1'
+
+    // Utils
+    // implementation 'commons-io:commons-io:2.15.1'
+    // implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.12.3'
+    // implementation 'org.awaitility:awaitility'
+    // implementation 'io.vertx:vertx-core'
+    // implementation 'jakarta.validation:jakarta.validation-api'
+    // implementation 'com.lmax:disruptor:3.4.4'
+    // implementation 'org.springframework:spring-mock:2.0.8'
+    // implementation 'org.springframework.boot:spring-boot-starter-json'
+    // implementation 'com.fasterxml.jackson.core:jackson-databind'
+
+    // OpenTelemetry for both JVM and Native
+    implementation 'io.opentelemetry:opentelemetry-api:1.32.0'
+    implementation 'io.opentelemetry:opentelemetry-sdk:1.32.0'
+    implementation 'io.opentelemetry:opentelemetry-exporter-otlp:1.32.0'
+    // implementation 'io.opentelemetry:opentelemetry-semconv:1.32.0-alpha'
+    implementation 'io.opentelemetry.instrumentation:opentelemetry-instrumentation-annotations:1.32.0'
+
+    // Spring Boot 3.x OTel Instrumentation
+    implementation 'io.micrometer:micrometer-tracing-bridge-otel:1.2.0'
+    implementation 'io.opentelemetry:opentelemetry-exporter-jaeger:1.32.0'
+
+    // Hadoop shaded Woodstox (bắt buộc nếu bạn dùng Spark)
+    // implementation 'org.apache.hadoop.shaded:hadoop-woodstox'
+
+    // implementation 'ch.qos.logback:logback-classic:1.4.14'
+
+    // JDBC
+    runtimeOnly 'org.postgresql:postgresql'
+}
+
+tasks.withType(JavaCompile) {
+    options.compilerArgs << "-parameters"
+}
+
+configurations {
+    implementation {
+        exclude group: 'org.apache.logging.log4j'
+    }
+}
+
+bootBuildImage {
+    builder = 'paketobuildpacks/builder-jammy-tiny'
+    environment = [
+            'BP_NATIVE_IMAGE'                : 'true',
+            'BP_NATIVE_IMAGE_BUILD_ARGUMENTS': [
+                    // === INITIALIZE AT BUILD TIME ===
+                    '--initialize-at-build-time=org.apache.commons.logging.LogFactory',
+                    '--initialize-at-run-time=org.slf4j.',
+                    '--initialize-at-run-time=ch.qos.logback.',
+                    '--initialize-at-run-time=org.springframework.boot.context.logging.LoggingApplicationListener',
+                    // === THÊM CÁC FLAG BẮT BUỘC CHO DAPR ===
+                    // '--enable-preview',
+                    // '--enable-url-protocols=http,https',
+                    // '--report-unsupported-elements-at-runtime',
+                    // '-H:+ReportExceptionStackTraces',
+                    // === RESOURCE & LOCALE ===
+                    '-H:IncludeResourceBundles=messages',
+                    '-H:IncludeResourceBundles=language/message',
+                    '-H:IncludeLocales=en,vi',
+                    // === OPTIMIZATION ===
+                    '-march=compatibility'
+            ].join(' ')
+    ]
+    createdDate = (new Date()).toInstant().toString()
+    imageName = "$System.env.NATIVE_IMAGE"
 }

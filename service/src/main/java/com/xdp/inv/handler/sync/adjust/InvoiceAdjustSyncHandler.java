@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.*;
 
 @Slf4j
@@ -37,7 +38,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
     final LotService lotService;
     final CoElementService coElementService;
 
-    public static JsonObject getPeriod(RequestContext context, Date date) throws Exception {
+    public static JsonObject getPeriod(RequestContext context, Instant date) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(context, date);
     }
 

@@ -1,9 +1,11 @@
 package com.xdp.inv.dto.search;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
+import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Set;
 
 /**
@@ -14,6 +16,7 @@ import java.util.Set;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvAuditSearch {
 
     // ===== Default constants =====
@@ -36,9 +39,19 @@ public class InvAuditSearch {
     @Builder.Default
     private String period = DEFAULT_STRING;
 
-    private Date fromDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant fromDate;
 
-    private Date toDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant toDate;
 
     @Builder.Default
     private Integer status = DEFAULT_INT;

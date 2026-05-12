@@ -1,10 +1,10 @@
 package com.xdp.inv.repository.custom;
 
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.Scope;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionSqlBuilder;
 import com.xdp.scm_inv.sdk.dto.search.ItemSearch;
-import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.sql.Timestamp;
 import java.util.List;
 
 @Service
@@ -217,6 +218,7 @@ public class ItemCustomRepo extends AbstractSqlProvider {
     }
 
     private RowMapper<ItemDTO> mapRow() {
+
         return (rs, rowNum) -> {
             ItemDTO dto = new ItemDTO();
 
@@ -235,10 +237,24 @@ public class ItemCustomRepo extends AbstractSqlProvider {
             dto.setStandardCost(rs.getDouble("standard_cost"));
 
             dto.setStatus(rs.getInt("status"));
+
             dto.setCreateBy(rs.getString("create_by"));
-            dto.setCreateDate(rs.getTimestamp("create_date"));
+
+            Timestamp createDate = rs.getTimestamp("create_date");
+            dto.setCreateDate(
+                    createDate != null
+                            ? createDate.toInstant()
+                            : null
+            );
+
             dto.setUpdateBy(rs.getString("update_by"));
-            dto.setModifiedDate(rs.getTimestamp("modified_date"));
+
+            Timestamp modifiedDate = rs.getTimestamp("modified_date");
+            dto.setModifiedDate(
+                    modifiedDate != null
+                            ? modifiedDate.toInstant()
+                            : null
+            );
 
             return dto;
         };

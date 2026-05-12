@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.AttributeDTO;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.DataType;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -36,6 +37,7 @@ import java.util.List;
 public class ItemAttribute extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     Long itemId;

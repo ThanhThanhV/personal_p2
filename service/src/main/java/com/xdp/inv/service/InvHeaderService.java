@@ -48,6 +48,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -471,7 +473,7 @@ public class InvHeaderService {
         }
         workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
-        invHeader.setModifiedDate(new Date());
+        invHeader.setModifiedDate(Instant.now());
         return repo.save(invHeader);
     }
 
@@ -551,7 +553,7 @@ public class InvHeaderService {
             throw new BusinessException(ValidationCode.inv_header_not_pending);
         }
         headerDTO.setStatus(status);
-        headerDTO.setModifiedDate(new Date());
+        headerDTO.setModifiedDate(Instant.now());
 
         // Xu ly Phe duyet du lieu
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
@@ -566,7 +568,7 @@ public class InvHeaderService {
         Long id = headerDTO.getId();
 
         // Xu ly luu log
-        Date start = new Date();
+        Instant start = Instant.now();
         String method = "InvHeaderService.finishRequest() ---> Type: " + transaction;
         LogSyncData logSyncData = LogSyncData.of(context, code, method, transaction, ApplicationConstants.LogSyncDataStatus.INIT.name());
         boolean hasError = false;
@@ -594,11 +596,16 @@ public class InvHeaderService {
             logSyncData.setStackTrace(ExceptionUtils.getStackTrace(e));
             log.error("---> InvHeaderService.processSync() ---> Error: {}", e.getMessage(), e);
         } finally {
-            Date end = new Date();
+            Instant end = Instant.now();
+
             logSyncData.setEndDate(end);
-            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
             logSyncData.setModifiedDate(end);
-            logSyncData.setUpdateBy(context.getRequester());
+            logSyncData.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester())
+                            ? "system"
+                            : context.getRequester()
+            );
 
             if (!hasError) {
                 logSyncData.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());

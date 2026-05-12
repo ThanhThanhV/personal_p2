@@ -11,10 +11,14 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class CurrencyDto {
-    private Long id;
-    private String name;
-    private String code;
-    private boolean base;
-    private Integer status;
+public class AccountDTO {
+
+    Long id;
+
+    String code;
+
+    String name;
+
+    Long coaId;
+
 }

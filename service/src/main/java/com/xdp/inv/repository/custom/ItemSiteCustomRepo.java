@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -100,8 +100,10 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, ItemSiteDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getType());
@@ -138,7 +140,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
         String finalSql = sql.replace("{db_schema}", getDBSchema());
 
         try (PreparedStatement ps = connection.prepareStatement(finalSql)) {
-            Date now = new Date();
+            Instant now = Instant.now();
             int count = 0;
             int totalUpdated = 0;
 

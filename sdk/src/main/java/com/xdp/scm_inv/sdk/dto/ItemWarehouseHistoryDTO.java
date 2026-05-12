@@ -9,7 +9,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -84,7 +84,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
                                    Double quantity, Double available, Double onHand,
                                    Double allocated, Double allocatedSo, Double allocatedGi,
                                    Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
-                                   Long companyId, Date createDate, String createBy, Date modifiedDate,
+                                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                    String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemWarehouseId = itemWarehouseId;

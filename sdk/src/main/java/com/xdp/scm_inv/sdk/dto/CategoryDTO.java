@@ -7,7 +7,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Map;
 
 @EqualsAndHashCode(callSuper = true)
@@ -48,7 +48,7 @@ public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public CategoryDTO(Long id, String code, String type, String name, Long parentId, String itemType, String accountId,
                        String revenueAccount, String cogsAccount, Map<String, Object> locale, Map<String, Object> props, String description,
-                       Long companyId, Date createDate, String createBy, Date modifiedDate,
+                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;

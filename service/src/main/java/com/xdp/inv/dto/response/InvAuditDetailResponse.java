@@ -1,11 +1,13 @@
 package com.xdp.inv.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
-import java.util.Date;
+import java.time.Instant;
 
 /**
  * Response DTO cho InvAuditDetail
@@ -14,8 +16,9 @@ import java.util.Date;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvAuditDetailResponse {
-    
+
     private Long id;
     private Long auditId;
     private Long itemId;
@@ -29,11 +32,25 @@ public class InvAuditDetailResponse {
     private String unit;
     private Double unitCost;
     private String createBy;
-    private Date createDate;
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant createDate;
+
     private String updateBy;
-    private Date modifiedDate;
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant modifiedDate;
+
     private Integer status;
-    
+
     /**
      * Tạo InvAuditDetailResponse từ InvAuditDetail entity
      */

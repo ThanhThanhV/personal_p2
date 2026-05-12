@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 public class AverageCostByFactoryService {
 
     final ItemSiteHistoryRepo itemSiteHistoryRepo;
+
     public List<AverageCostByFactoryResponse> generateReport(Long companyId) {
         log.info("Fetching average cost for company: {}", companyId);
         List<Object[]> rawData = itemSiteHistoryRepo.getItemSiteHistory(companyId);
@@ -28,7 +29,7 @@ public class AverageCostByFactoryService {
                 .itemCode((String) row[2])
                 .itemName((String) row[3])
                 .averageCost(row[4] != null ? ((Number) row[4]).doubleValue() : null)
-                .createdDate(row[5] != null ? (java.util.Date) row[5] : null)
+                .createdDate(row[5] != null ? (java.time.Instant) row[5] : null)
                 .transactionCode((String) row[6])
                 .refCode((String) row[7])
                 .refType((String) row[8])

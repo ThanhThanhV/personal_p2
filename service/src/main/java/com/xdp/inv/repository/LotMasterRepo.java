@@ -17,7 +17,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -122,8 +122,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("invHeaderId") Long invHeaderId,
             @Param("code") String code,
             @Param("itemCode") String itemCode,
-            @Param("fromExpired") Date fromExpired,
-            @Param("toExpired") Date toExpired,
+            @Param("fromExpired") Instant fromExpired,
+            @Param("toExpired") Instant toExpired,
             @Param("status") Integer status,
             Pageable pageable
     );
@@ -272,8 +272,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("lotCode") String lotCode,
             @Param("itemCode") String itemCode,
             @Param("itemIds") Set<Long> itemIds,
-            @Param("fromExpired") Date fromExpired,
-            @Param("toExpired") Date toExpired,
+            @Param("fromExpired") Instant fromExpired,
+            @Param("toExpired") Instant toExpired,
             @Param("fromUnitCost") BigDecimal fromUnitCost,
             @Param("toUnitCost") BigDecimal toUnitCost,
             @Param("status") Integer status,

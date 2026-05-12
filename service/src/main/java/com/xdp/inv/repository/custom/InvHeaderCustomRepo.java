@@ -21,13 +21,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
+import java.sql.Date;
 import java.sql.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.time.LocalTime;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -169,8 +169,10 @@ public class InvHeaderCustomRepo {
     }
 
     private void updatePrePared(PreparedStatement ps, RequestContext context, InvHeaderDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         ps.setObject(1, DbSanitizer.clean(context.getRequester()));
-        ps.setObject(2, new java.util.Date(), Types.TIMESTAMP);
+        ps.setObject(2, now, Types.TIMESTAMP);
         ps.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         ps.setObject(4, dto.getStatus());
         ps.setObject(5, dto.getTransDate());
@@ -324,7 +326,11 @@ public class InvHeaderCustomRepo {
         ));
     }
 
-    private void setValue(PreparedStatement ps, int index, Object value) throws SQLException {
+    private void setValue(
+            PreparedStatement ps,
+            int index,
+            Object value
+    ) throws SQLException {
         if (value == null) {
             ps.setNull(index, Types.NULL);
             return;
@@ -336,14 +342,32 @@ public class InvHeaderCustomRepo {
             case Float f -> ps.setFloat(index, f);
             case Long l -> ps.setLong(index, l);
             case Integer i -> ps.setInt(index, i);
-            case Boolean b -> ps.setBoolean(index, b);
-            case java.util.Date date -> ps.setTimestamp(index, new Timestamp(date.getTime()));
-            case LocalDateTime dateTime -> ps.setTimestamp(index, Timestamp.valueOf(dateTime));
-            case LocalDate dateOnly -> ps.setDate(index, Date.valueOf(dateOnly));
-            case java.time.Instant instant -> ps.setTimestamp(index, Timestamp.from(instant));
-            default ->
-                // fallback cho String hoặc object khác
-                    ps.setObject(index, value);
+            case Short s -> ps.setShort(index, s);
+            case Byte b -> ps.setByte(index, b);
+            case Boolean bool -> ps.setBoolean(index, bool);
+            case String str -> ps.setString(index, str);
+            case UUID uuid -> ps.setObject(index, uuid);
+            case Instant instant -> ps.setTimestamp(
+                    index,
+                    Timestamp.from(instant)
+            );
+            case LocalDateTime localDateTime -> ps.setTimestamp(
+                    index,
+                    Timestamp.valueOf(localDateTime)
+            );
+            case LocalDate localDate -> ps.setDate(
+                    index,
+                    Date.valueOf(localDate)
+            );
+            case LocalTime localTime -> ps.setTime(
+                    index,
+                    Time.valueOf(localTime)
+            );
+            case Enum<?> enumValue -> ps.setString(
+                    index,
+                    enumValue.name()
+            );
+            default -> ps.setObject(index, value);
         }
     }
 

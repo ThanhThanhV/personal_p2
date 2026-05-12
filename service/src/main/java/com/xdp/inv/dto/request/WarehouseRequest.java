@@ -15,6 +15,7 @@ import java.util.Map;
 @AllArgsConstructor
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class WarehouseRequest {
+
     private Long id;
     private String code;
     private String name;
@@ -22,24 +23,24 @@ public class WarehouseRequest {
     private String description;
     private String type;
     @Builder.Default
-    private Long parentId=0L;
-    
+    private Long parentId = 0L;
+
     // Dimension fields
     private Double length;
     private Double width;
     private Double height;
     private String dimensionUnit;
-    
+
     // Capacity fields
     private Double maxWeight;
     private String weightUnit;
     private Double maxVolume;
     private String volumeUnit;
     private Integer maxItems;
-    
+
     // Location information
     private Map<String, Object> location;
-    
+
     @Builder.Default
     private Integer status = ApplicationConstants.ENTITY_ACTIVE;
 }

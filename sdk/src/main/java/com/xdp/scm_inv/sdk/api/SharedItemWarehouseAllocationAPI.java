@@ -3,7 +3,7 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.BaseTransactionDTO;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.web.client.RestClient;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -21,8 +21,8 @@ public class SharedItemWarehouseAllocationAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public SharedItemWarehouseAllocationAPI(RestTemplateBuilder builder) {
-        super(builder);
+    public SharedItemWarehouseAllocationAPI(RestClient restClient) {
+        super(restClient);
     }
 
     private HttpHeaders createHeader(RequestContext context) {

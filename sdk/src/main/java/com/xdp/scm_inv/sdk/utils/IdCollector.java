@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.time.Instant;
 import java.util.*;
 
 @Getter
@@ -27,7 +28,7 @@ public class IdCollector {
 
     final Set<String> transCodes = new HashSet<>();
 
-    final List<Date> dates = new ArrayList<>();
+    final List<Instant> dates = new ArrayList<>();
 
     final Set<Long> orgIds = new HashSet<>();
 
@@ -77,7 +78,7 @@ public class IdCollector {
         if (ObjectUtils.isNotEmpty(transCode)) transCodes.add(transCode);
     }
 
-    public void addDate(Date date) {
+    public void addDate(Instant date) {
         if (ObjectUtils.isNotEmpty(date)) dates.add(date);
     }
 

@@ -3,7 +3,7 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.CategoryDTO;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
+import org.springframework.web.client.RestClient;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -22,8 +22,8 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public SharedCategoryAPI(RestTemplateBuilder builder) {
-        super(builder);
+    public SharedCategoryAPI(RestClient restClient) {
+        super(restClient);
     }
 
     private HttpHeaders createHeader(RequestContext context) {
@@ -32,7 +32,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
 
     public List<CategoryDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-ids")
                 .toUriString();
         return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
@@ -42,7 +42,7 @@ public class SharedCategoryAPI extends XDPAbstractApiClient {
 
     public List<CategoryDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/category/get-by-codes")
                 .toUriString();
         return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {

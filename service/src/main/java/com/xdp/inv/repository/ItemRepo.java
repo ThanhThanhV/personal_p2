@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -65,7 +65,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 FROM Item it
                 WHERE it.companyId = :cid
             """)
-    Date getMaxLastModifiedDate(@Param("cid") Long cid);
+    Instant getMaxLastModifiedDate(@Param("cid") Long cid);
 
     @Query("""
             SELECT

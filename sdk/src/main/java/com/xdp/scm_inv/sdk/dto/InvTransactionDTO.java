@@ -11,7 +11,10 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.*;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 @Setter
 @Getter
@@ -55,7 +58,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     String transaction;
 
-    Date transDate;
+    Instant transDate;
 
     Long siteId;
 
@@ -143,10 +146,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
-                             Date transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
+                             Instant transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationPath, String locationType, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
-                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
@@ -190,14 +193,16 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 ? SnowflakeId.getInstance().nextId()
                 : dto.getId();
 
+        Instant now = context.getRequestTime();
+
         return InvTransactionDTO.builder()
                 .id(id)
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
                 .code(dto.getCode())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
+                .createDate(now)
+                .modifiedDate(now)
                 .status(Constants.ENTITY_ACTIVE)
                 .invHeaderId(dto.getInvHeaderId())
                 .refId(dto.getRefId())
@@ -227,6 +232,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     }
 
     public void update(RequestContext context, String transaction, InvTransactionDTO dto) {
+        Instant now = context.getRequestTime();
+
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
@@ -247,7 +254,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.description = dto.getDescription();
         // Audit
         this.setUpdateBy(context.getRequester());
-        this.setModifiedDate(context.getRequestTime());
+        this.setModifiedDate(now);
         this.setNew(false);
     }
 

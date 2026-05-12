@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 
@@ -93,8 +93,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("period") String period,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
             @Param("creators") Set<String> creators,
             @Param("status") Integer status,
             Pageable pageable
@@ -158,8 +158,8 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
             @Param("period") String period,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
             @Param("creators") Set<String> creators,
             @Param("status") Integer status,
             @Param("statusWork") Integer statusWork,

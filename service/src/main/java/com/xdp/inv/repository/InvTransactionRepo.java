@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -596,8 +596,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     List<InvTransaction> findByCompanyIdAndFromWarehouse(
             @Param("companyId") Long companyId,
             @Param("warehouseId") Long warehouseId,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate);
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate);
 
     /**
      * Find transactions by warehouse and site for statistics
@@ -613,8 +613,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
     );
 
     /**
@@ -638,8 +638,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     List<Object[]> getWarehouseStatistics(
             @Param("companyId") Long companyId,
             @Param("warehouseId") Long warehouseId,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate);
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate);
 
     /**
      * Get warehouse transaction statistics with InvHeader information
@@ -665,8 +665,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId,
-            @Param("fromDate") Date fromDate,
-            @Param("toDate") Date toDate
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate
     );
 
     /**

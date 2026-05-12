@@ -4,7 +4,6 @@ import com.xdp.inv.model.Item;
 import com.xdp.inv.observer.event.ItemChangeEvent;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.lib.exceptions.BusinessException;
-import com.xdp.lib.service.SyncCouchDB;
 import com.xdp.lib.tenant.TenantManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Async;
@@ -17,8 +16,8 @@ public class ItemChangeListener {
 
     @Autowired
     private ItemRepo itemRepo;
-    @Autowired
-    private SyncCouchDB syncCouchDB;
+    // @Autowired
+    // private SyncCouchDB syncCouchDB;
     @Autowired
     private TenantManager tenantManager;
 
@@ -28,7 +27,7 @@ public class ItemChangeListener {
         Item item = event.getItem();
         try {
             tenantManager.setCurrentTenant(String.valueOf(item.getCompanyId()));
-            itemRepo.getByIdForSyncCouchDB(item.getId()).ifPresent(itemSuggestResponse -> syncCouchDB.save(itemSuggestResponse, Item.class.getSimpleName()));
+            // itemRepo.getByIdForSyncCouchDB(item.getId()).ifPresent(itemSuggestResponse -> syncCouchDB.save(itemSuggestResponse, Item.class.getSimpleName()));
         } catch (Exception e) {
             throw new BusinessException(e);
         }

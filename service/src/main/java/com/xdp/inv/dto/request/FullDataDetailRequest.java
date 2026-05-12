@@ -23,7 +23,10 @@ public class FullDataDetailRequest {
     private Long warehouseId;
     private String warehouseName;
     private String period;
+
+    @Builder.Default
     private Boolean canceled = false;
+
     private BigDecimal slTonDau;
     private BigDecimal gtTonDau;
 

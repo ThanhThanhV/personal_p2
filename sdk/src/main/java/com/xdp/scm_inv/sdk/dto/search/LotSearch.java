@@ -5,7 +5,7 @@ import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 import java.util.Set;
 
 @Setter
@@ -31,9 +31,9 @@ public class LotSearch {
     @Builder.Default
     Integer status = -1;
 
-    Date fromExpired;
+    Instant fromExpired;
 
-    Date toExpired;
+    Instant toExpired;
 
     @Builder.Default
     Long siteId = -1L;

@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -43,7 +44,7 @@ public class WarehouseStatsService {
      */
     @Transactional(readOnly = true)
     public WarehouseStatsResponse getWarehouseStatistics(RequestContext context, Long siteId, Long warehouseId,
-                                                         String period, Date fromDate, Date toDate) {
+                                                         String period, Instant fromDate, Instant toDate) {
         log.info("Generating warehouse statistics for siteId: {}, warehouseId: {}, period: {}",
                 siteId, warehouseId, period);
 
@@ -62,7 +63,7 @@ public class WarehouseStatsService {
                 .toDate(toDate)
                 .summary(summary)
                 .transactionStats(transactionStats)
-                .generatedAt(new Date())
+                .generatedAt(Instant.now())
                 .build();
     }
 
@@ -71,7 +72,7 @@ public class WarehouseStatsService {
      */
     @Transactional(readOnly = true)
     public List<WarehouseStatsResponse> getSiteWarehouseStatistics(RequestContext context, Long siteId,
-                                                                   String period, Date fromDate, Date toDate) {
+                                                                   String period, Instant fromDate, Instant toDate) {
         log.info("Generating site warehouse statistics for siteId: {}, period: {}", siteId, period);
 
         // Get all warehouses for the site (this would need to be implemented based on your warehouse structure)
@@ -128,7 +129,7 @@ public class WarehouseStatsService {
 
         // Get all periods from the beginning of the current period to now
         List<String> periodsToProcess = getPeriodsFromStartToCurrent(period);
-        
+
         // Get all existing metrics for these periods
         List<WarehouseMetrics> existingMetrics = warehouseMetricsRepo.findCumulativeMetricsByPeriods(
                 context.getCompanyId(), siteId, warehouseId, periodsToProcess, "PTD");
@@ -179,7 +180,7 @@ public class WarehouseStatsService {
         List<WarehouseStats> warehouseStats = new ArrayList<>();
         // Generate comprehensive stats for each item
         metricsByItem.forEach((itemId, itemMetrics) -> {
-            WarehouseStats stats = calculateComprehensiveWarehouseStats(context, siteId, warehouseId, 
+            WarehouseStats stats = calculateComprehensiveWarehouseStats(context, siteId, warehouseId,
                     itemId, period, itemMetrics);
             if (stats != null) {
                 warehouseStats.add(stats);
@@ -189,7 +190,7 @@ public class WarehouseStatsService {
         // Save comprehensive warehouse statistics
         if (!warehouseStats.isEmpty()) {
             warehouseStatsRepo.saveAll(warehouseStats);
-            log.info("Generated {} comprehensive warehouse statistics for warehouse: {}", 
+            log.info("Generated {} comprehensive warehouse statistics for warehouse: {}",
                     warehouseStats.size(), warehouseId);
         }
     }
@@ -198,7 +199,7 @@ public class WarehouseStatsService {
      * Calculate comprehensive warehouse statistics for a specific item
      */
     private WarehouseStats calculateComprehensiveWarehouseStats(RequestContext context, Long siteId, Long warehouseId,
-                                                               Long itemId, String period, List<WarehouseMetrics> itemMetrics) {
+                                                                Long itemId, String period, List<WarehouseMetrics> itemMetrics) {
         if (itemMetrics.isEmpty()) {
             return null;
         }
@@ -264,10 +265,10 @@ public class WarehouseStatsService {
         double endingCost = beginningCost + totalInCost - totalOutCost;
 
         // Calculate additional metrics
-        double averageCost = (totalInQuantity + totalOutQuantity) > 0 ? 
+        double averageCost = (totalInQuantity + totalOutQuantity) > 0 ?
                 (totalInCost + totalOutCost) / (totalInQuantity + totalOutQuantity) : 0.0;
-        
-        double turnoverRate = totalOutQuantity > 0 && endingQuantity > 0 ? 
+
+        double turnoverRate = totalOutQuantity > 0 && endingQuantity > 0 ?
                 totalOutQuantity / endingQuantity : 0.0;
 
         return WarehouseStats.builder()
@@ -383,7 +384,7 @@ public class WarehouseStatsService {
 
         // Get current period stats
         List<WarehouseStats> currentStats = getComprehensiveWarehouseStats(context, siteId, warehouseId, period);
-        
+
         // Get cumulative stats (YTD)
         List<String> periodsToProcess = getPeriodsFromStartToCurrent(period);
         List<WarehouseStats> cumulativeStats = warehouseStatsRepo.findStatsByPeriods(
@@ -394,14 +395,14 @@ public class WarehouseStatsService {
         result.put("period", period);
         result.put("currentStats", currentStats);
         result.put("cumulativeStats", cumulativeStats);
-        
+
         // Calculate summary
         Map<String, Object> currentSummary = calculateStatsSummary(currentStats);
         Map<String, Object> cumulativeSummary = calculateStatsSummary(cumulativeStats);
-        
+
         result.put("currentSummary", currentSummary);
         result.put("cumulativeSummary", cumulativeSummary);
-        result.put("generatedAt", new Date());
+        result.put("generatedAt", Instant.now());
 
         return result;
     }
@@ -444,32 +445,32 @@ public class WarehouseStatsService {
         double totalInQuantity = stats.stream()
                 .mapToDouble(s -> s.getTotalInQuantity() != null ? s.getTotalInQuantity() : 0.0)
                 .sum();
-        
+
         double totalOutQuantity = stats.stream()
                 .mapToDouble(s -> s.getTotalOutQuantity() != null ? s.getTotalOutQuantity() : 0.0)
                 .sum();
-        
+
         double totalInCost = stats.stream()
                 .mapToDouble(s -> s.getTotalInCost() != null ? s.getTotalInCost() : 0.0)
                 .sum();
-        
+
         double totalOutCost = stats.stream()
                 .mapToDouble(s -> s.getTotalOutCost() != null ? s.getTotalOutCost() : 0.0)
                 .sum();
-        
+
         long totalInTransactions = stats.stream()
                 .mapToLong(s -> s.getTotalInTransactions() != null ? s.getTotalInTransactions() : 0L)
                 .sum();
-        
+
         long totalOutTransactions = stats.stream()
                 .mapToLong(s -> s.getTotalOutTransactions() != null ? s.getTotalOutTransactions() : 0L)
                 .sum();
-        
+
         double averageCost = stats.stream()
                 .mapToDouble(s -> s.getAverageCost() != null ? s.getAverageCost() : 0.0)
                 .average()
                 .orElse(0.0);
-        
+
         double turnoverRate = stats.stream()
                 .mapToDouble(s -> s.getTurnoverRate() != null ? s.getTurnoverRate() : 0.0)
                 .average()
@@ -494,7 +495,7 @@ public class WarehouseStatsService {
      */
     @Transactional(readOnly = true)
     public WarehouseStatsResponse getWarehouseStatisticsWithCumulative(RequestContext context, Long siteId, Long warehouseId,
-                                                                       String period, Date fromDate, Date toDate) {
+                                                                       String period, Instant fromDate, Instant toDate) {
         log.info("Getting warehouse statistics with cumulative data for siteId: {}, warehouseId: {}, period: {}",
                 siteId, warehouseId, period);
 
@@ -524,7 +525,7 @@ public class WarehouseStatsService {
                 .transactionStats(regularStats.getTransactionStats())
                 .cumulativeSummary(cumulativeSummary)
                 .cumulativeMetrics(cumulativeMetricsResponse)
-                .generatedAt(new Date())
+                .generatedAt(Instant.now())
                 .build();
     }
 
@@ -534,7 +535,7 @@ public class WarehouseStatsService {
     @Transactional(readOnly = true)
     public Page<WarehouseStatsResponse> getWarehouseStatisticsPage(RequestContext context, Long siteId,
                                                                    Long warehouseId, String period,
-                                                                   Date fromDate, Date toDate, Pageable pageable) {
+                                                                   Instant fromDate, Instant toDate, Pageable pageable) {
         log.info("Getting paginated warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
 
         // This would need to be implemented based on your specific pagination requirements
@@ -553,7 +554,7 @@ public class WarehouseStatsService {
     public List<WarehouseTransactionStatsResponse> getTransactionStatistics(RequestContext context,
                                                                             Long siteId, Long warehouseId,
                                                                             String transactionType,
-                                                                            Date fromDate, Date toDate) {
+                                                                            Instant fromDate, Instant toDate) {
         log.info("Getting transaction statistics for warehouse: {}, type: {}", warehouseId, transactionType);
 
         List<WarehouseTransactionStatsDTO> transactions = getTransactionsForWarehouse(context, siteId, warehouseId, fromDate, toDate);
@@ -603,7 +604,7 @@ public class WarehouseStatsService {
     // =============== Private Helper Methods ===============
 
     private List<WarehouseTransactionStatsDTO> getTransactionsForWarehouse(RequestContext context, Long siteId,
-                                                                            Long warehouseId, Date fromDate, Date toDate) {
+                                                                           Long warehouseId, Instant fromDate, Instant toDate) {
         return invTransactionRepo.getWarehouseTransactionStats(
                 context.getCompanyId(), siteId, warehouseId, fromDate, toDate);
     }
@@ -614,14 +615,14 @@ public class WarehouseStatsService {
     private List<String> getPeriodsFromStartToCurrent(String currentPeriod) {
         List<String> periods = new ArrayList<>();
         LocalDate now = LocalDate.now();
-        
+
         try {
             // Parse current period (format: YYYY-MM for month, YYYY for year, etc.)
             if (currentPeriod.matches("\\d{4}-\\d{2}")) {
                 // Monthly periods
                 LocalDate startDate = LocalDate.parse(currentPeriod + "01");
                 LocalDate current = startDate;
-                
+
                 while (!current.isAfter(now) && current.getYear() == startDate.getYear()) {
                     periods.add(current.format(DateTimeFormatter.ofPattern("yyyyMM")));
                     current = current.plusMonths(1);
@@ -631,7 +632,7 @@ public class WarehouseStatsService {
                 int year = Integer.parseInt(currentPeriod);
                 LocalDate startDate = LocalDate.of(year, 1, 1);
                 LocalDate current = startDate;
-                
+
                 while (!current.isAfter(now) && current.getYear() == year) {
                     periods.add(current.format(DateTimeFormatter.ofPattern("yyyyMM")));
                     current = current.plusMonths(1);
@@ -644,14 +645,14 @@ public class WarehouseStatsService {
             log.error("Error parsing period {}: {}", currentPeriod, e.getMessage());
             periods.add(now.format(DateTimeFormatter.ofPattern("yyyyMM")));
         }
-        
+
         return periods;
     }
 
     /**
      * Calculate cumulative metric from multiple period metrics
      */
-    private WarehouseMetrics calculateCumulativeMetric(RequestContext context, WarehouseMetrics firstMetric, 
+    private WarehouseMetrics calculateCumulativeMetric(RequestContext context, WarehouseMetrics firstMetric,
                                                        List<WarehouseMetrics> metrics, String period) {
         if (metrics.isEmpty()) {
             return null;
@@ -691,13 +692,13 @@ public class WarehouseStatsService {
                 .itemId(firstMetric.getItemId())
                 .period(period)
                 .type(firstMetric.getType())
-                .scope("YTD") // Year-to-Date cumulative
+                .scope("YTD") // Year-to-Instant cumulative
                 .quantity(cumulativeQuantity)
                 .cost(cumulativeCost)
                 .transactionCount(cumulativeTransactionCount)
                 .unit(firstMetric.getUnit())
-                .description("Cumulative statistics from " + metrics.get(0).getPeriod() + " to " + period + 
-                           " (Avg Unit Cost: " + String.format("%.2f", averageUnitCost) + ")")
+                .description("Cumulative statistics from " + metrics.get(0).getPeriod() + " to " + period +
+                        " (Avg Unit Cost: " + String.format("%.2f", averageUnitCost) + ")")
                 .build();
     }
 
@@ -978,7 +979,7 @@ public class WarehouseStatsService {
                 .itemId(itemId)
                 .period(period)
                 .type(type)
-                .scope("PTD") // Period-to-Date
+                .scope("PTD") // Period-to-Instant
                 .quantity(totalQuantityInBaseUnit)
                 .cost(totalCost)
                 .transactionCount((long) validTransactions)

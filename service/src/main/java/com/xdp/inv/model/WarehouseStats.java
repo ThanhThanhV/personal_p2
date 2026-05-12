@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -28,31 +29,33 @@ import lombok.experimental.SuperBuilder;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class WarehouseStats extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
+    @IdSnowflake
+    Long id;
     private Long siteId;
     private Long warehouseId;
     private Long itemId;
     private String period;
-    
+
     // Beginning of period values
     private Double beginningCost;
     private Double beginningQuantity;
-    
+
     // End of period values
     private Double endingCost;
     private Double endingQuantity;
-    
+
     // Transaction totals for the period
     private Double totalInQuantity;
     private Double totalOutQuantity;
     private Double totalInCost;
     private Double totalOutCost;
-    
+
     // Transaction counts
     private Long totalInTransactions;
     private Long totalOutTransactions;
-    
+
     // Additional metrics
     private Double averageCost;
     private Double turnoverRate;

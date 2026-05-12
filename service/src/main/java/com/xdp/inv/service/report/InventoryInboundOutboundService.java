@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -220,7 +221,7 @@ public class InventoryInboundOutboundService {
         return new BigDecimal(o.toString());
     }
 
-    private LocalDateTime toDateTime(Object o) {
+    /*private LocalDateTime toDateTime(Object o) {
         if (o == null) return null;
 
         if (o instanceof Timestamp t)
@@ -229,12 +230,12 @@ public class InventoryInboundOutboundService {
         if (o instanceof LocalDateTime ldt)
             return ldt;
 
-        if (o instanceof Date d)
+        if (o instanceof Instant d)
             return d.toInstant()
                     .atZone(ZoneId.systemDefault())
                     .toLocalDateTime();
 
         throw new RuntimeException("Unknown date type: " + o.getClass());
-    }
+    }*/
 
 }

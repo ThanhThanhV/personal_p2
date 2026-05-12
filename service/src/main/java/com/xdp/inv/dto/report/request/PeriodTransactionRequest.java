@@ -16,6 +16,8 @@ public class PeriodTransactionRequest {
     private Long siteId;
     private Long warehouseId;
     private String period;
+
+    @Builder.Default
     private Boolean Canceled = false;
     @Builder.Default
     private BigDecimal slNhapTk = BigDecimal.ZERO;

@@ -9,7 +9,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -58,7 +58,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
                               String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
                               Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
-                              Long companyId, Date createDate, String createBy, Date modifiedDate,
+                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                               String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemSiteId = itemSiteId;

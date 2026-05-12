@@ -5,7 +5,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
-import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
@@ -18,11 +17,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
-import java.sql.Types;
-import java.util.Date;
+import java.sql.*;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,9 +47,9 @@ public class InvAuditDetailCustomRepo {
         Connection connection = null;
         DataSource dataSource = null;
         try {
-            TenantManager tenantManager= StaticContextAccessor.getBean(TenantManager.class);
+            TenantManager tenantManager = StaticContextAccessor.getBean(TenantManager.class);
             tenantManager.setCurrentTenant(context.getCompanyId().toString());
-            dataSource =tenantManager.getCurrentDataSource();
+            dataSource = tenantManager.getCurrentDataSource();
             connection = DataSourceUtils.getConnection(dataSource);
             try (
                     PreparedStatement psUpdate = connection.prepareStatement(sqlUpdateData().toString());
@@ -87,7 +82,7 @@ public class InvAuditDetailCustomRepo {
             String messageDetail = MessageContext.getMessage(ApplicationConstants.ValidationCode.data_save_error_when_save.getMsg(), new Object[]{message});
             log.error("---> InvAuditDetailCustomRepo.processSaveAll() ---> Error: {}", messageDetail);
             throw new BusinessException("1997", messageDetail, e.getMessage());
-        }catch (Exception ex){
+        } catch (Exception ex) {
             log.error("---> InvAuditDetailCustomRepo.processSaveAll() ---> Error: {}", ex.getMessage());
         } finally {
             DataSourceUtils.releaseConnection(connection, dataSource);
@@ -95,8 +90,10 @@ public class InvAuditDetailCustomRepo {
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, InvAuditDetail entity) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, entity.getVersion() + 1);
         preparedStatement.setObject(4, entity.getStatus());
         preparedStatement.setObject(5, entity.getCompanyId());

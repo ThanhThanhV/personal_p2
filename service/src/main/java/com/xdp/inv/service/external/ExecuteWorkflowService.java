@@ -65,7 +65,7 @@ public class ExecuteWorkflowService extends AbstractExternalService {
             Long processInstanceId
     ) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(serviceBaseUrl())
+                .fromUriString(serviceBaseUrl())
                 .path(WorkflowContextPath.PROCESS_INSTANCE_INFO.getPath())
                 .pathSegment(String.valueOf(processInstanceId))
                 .toUriString();

@@ -1,6 +1,8 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -13,7 +15,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -36,6 +38,7 @@ import java.util.Map;
 public class PoReceivingBalance extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     // PO
@@ -77,7 +80,12 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     @Column(nullable = false)
     Double quantity;
 
-    Date lastSyncDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant lastSyncDate;
 
     // Chi luu PO goc chua quy doi
     // {

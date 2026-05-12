@@ -337,18 +337,18 @@ public class ItemHistoryReportService {
         return obj == null ? null : obj.toString();
     }
 
-    private LocalDateTime toLocalDateTime(Object obj) {
+    /*private LocalDateTime toLocalDateTime(Object obj) {
         if (obj == null) return null;
         if (obj instanceof java.sql.Timestamp) {
             return ((java.sql.Timestamp) obj).toLocalDateTime();
         }
-        if (obj instanceof java.sql.Date) {
-            return ((java.sql.Date) obj).toLocalDate().atStartOfDay();
+        if (obj instanceof java.sql.Instant) {
+            return ((java.sql.Instant) obj).toLocalDate().atStartOfDay();
         }
         if (obj instanceof LocalDateTime) return (LocalDateTime) obj;
         log.warn("Cannot convert to LocalDateTime: {}", obj);
         return null;
-    }
+    }*/
 
     private BigDecimal toBigDecimal(Object obj) {
         if (obj == null) return null;

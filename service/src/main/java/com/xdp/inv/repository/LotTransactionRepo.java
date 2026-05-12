@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -190,7 +190,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
      * Tìm tất cả LotAction đã hết hạn (pickExpiredDate < now)
      */
     @Query("SELECT la FROM LotTransaction la WHERE la.companyId = :companyId AND la.status = 0  AND la.expiredDate < :now")
-    List<LotTransaction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Date now);
+    List<LotTransaction> findExpiredReservedActions(@Param("companyId") Long companyId, @Param("now") Instant now);
 
     /**
      * Tìm tất cả LotAction theo invHeaderId và invTransactionId với trạng thái RESERVED

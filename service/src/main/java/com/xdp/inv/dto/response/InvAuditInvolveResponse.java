@@ -1,17 +1,14 @@
 package com.xdp.inv.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvAudit;
-import jakarta.persistence.Column;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Map;
-import java.util.Optional;
 
-@Data
+@Setter
+@Getter
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -24,8 +21,20 @@ public class InvAuditInvolveResponse {
     private String period;
 
     // Ngày kiểm kê
-    private Date fromDate;
-    private Date toDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant fromDate;
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant toDate;
+
     private String description;
     private Long warehouseId;
     private Long siteId;
@@ -42,9 +51,9 @@ public class InvAuditInvolveResponse {
 
     private Integer status;
     private String createBy;
-    private Date createDate;
+    private Instant createDate;
     private String updateBy;
-    private Date modifiedDate;
+    private Instant modifiedDate;
 
     //Structure: {"role":{uid:{"title":"","org":""}}}
     private Map<String, Map<String, Object>> involves;

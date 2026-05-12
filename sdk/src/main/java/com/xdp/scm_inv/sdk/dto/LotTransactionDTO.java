@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -10,7 +11,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 import java.util.Optional;
 
 @Setter
@@ -81,7 +82,12 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
     String transCode;
 
-    Date expiredDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant expiredDate;
 
     String reason;
 
@@ -93,8 +99,8 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String locationType, String refCode, String refType, String unit,
                              Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
-                             Date expiredDate, String reason, String action,
-                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             Instant expiredDate, String reason, String action,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
         this.invHeaderId = invHeaderId;
@@ -129,8 +135,8 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                              Long itemId, String itemCode, String itemName, String pricingMethod, String unitBase,
                              Long siteId, Long warehouseId, Long locationId, String locationType, String refCode, String refType, String unit,
                              Double quantity, Double standardCost, Double unitCost, Double unitCostAtTime, String transCode,
-                             Date expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
-                             Long companyId, Date createDate, String createBy, Date modifiedDate,
+                             Instant expiredDate, String reason, String action, BigDecimal adjustDiffAmount, BigDecimal totalAmount,
+                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
         this.id = id;
         this.invHeaderId = invHeaderId;
@@ -211,13 +217,15 @@ public class LotTransactionDTO extends BaseTransactionDTO {
                 : lotMasterDTO.getUnitCost())
                 : lotMasterDTO.getUnitCost();
 
+        Instant now = context.getRequestTime();
+
         return LotTransactionDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
+                .createDate(now)
+                .modifiedDate(now)
                 .invHeaderId(invHeaderId)
                 .invTransactionId(invTransaction.getId())
                 .transCode(transCode)

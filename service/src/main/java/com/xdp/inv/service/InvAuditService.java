@@ -210,7 +210,7 @@ public class InvAuditService {
         }*/
 
         if (request.getFromDate() != null && request.getToDate() != null &&
-                request.getFromDate().after(request.getToDate())) {
+                request.getFromDate().isAfter(request.getToDate())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.invalid_request);
         }
     }

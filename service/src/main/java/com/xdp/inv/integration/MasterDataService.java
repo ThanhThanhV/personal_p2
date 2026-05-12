@@ -1,16 +1,16 @@
 package com.xdp.inv.integration;
 
-import com.xdp.inv.dto.md.AccountDto;
-import com.xdp.inv.dto.md.CurrencyDto;
-import com.xdp.inv.dto.md.TransactionTypeDetailDto;
-import com.xdp.inv.dto.md.TransactionTypeDto;
-import com.xdp.scm_inv.sdk.dto.erp.ManagementAccountDTO;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.DateUtils;
+import com.xdp.inv.dto.md.AccountDTO;
+import com.xdp.inv.dto.md.CurrencyDTO;
+import com.xdp.inv.dto.md.TransactionTypeDTO;
+import com.xdp.inv.dto.md.TransactionTypeDetailDTO;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.HttpUtils;
+import com.xdp.scm_inv.sdk.dto.erp.ManagementAccountDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +19,11 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -32,10 +36,10 @@ public class MasterDataService {
     @Value("${nspace.service.md.headers}")
     public String headers;
 
-    Map<Long, Map<String, TransactionTypeDto>> transactionTypeMap = new HashMap<>();
-    Map<Long, Map<String, CurrencyDto>> currencyMap = new HashMap<>();
-    Map<Long, Map<String, AccountDto>> accountingMap = new HashMap<>();
-    Map<Long, Map<String, TransactionTypeDetailDto>> transactionTypeDetailMap = new HashMap<>();
+    Map<Long, Map<String, TransactionTypeDTO>> transactionTypeMap = new HashMap<>();
+    Map<Long, Map<String, CurrencyDTO>> currencyMap = new HashMap<>();
+    Map<Long, Map<String, AccountDTO>> accountingMap = new HashMap<>();
+    Map<Long, Map<String, TransactionTypeDetailDTO>> transactionTypeDetailMap = new HashMap<>();
 
     @Getter
     public enum ContextPath {
@@ -54,7 +58,7 @@ public class MasterDataService {
         }
     }
 
-    public Boolean checkPeriodIsOpen(RequestContext context, String module, Date date, boolean isThrow) {
+    public Boolean checkPeriodIsOpen(RequestContext context, String module, Instant instant, boolean isThrow) {
         try {
             ApplicationConstants.MODULE_ID moduleType = ApplicationConstants.MODULE_ID.valueOf(module);
 
@@ -63,7 +67,7 @@ public class MasterDataService {
                     this.uri,
                     ContextPath.PERIOD_IS_OPEN.getPath(),
                     moduleType.getValue(),
-                    DateUtils.format(date, DateUtils.PATTERN_DATE_FORMAT_DMY)
+                    DateUtils.formatDate(instant, DateUtils.PATTERN_DATE_FORMAT_DMY)
             );
 
             JsonObject headersJson = new JsonObject(headers)
@@ -93,23 +97,23 @@ public class MasterDataService {
         }
     }
 
-    public TransactionTypeDto getTransactionType(RequestContext context, String code) {
-        return getByCode(context, transactionTypeMap, ContextPath.TRANSACTION_TYPE.getPath(), code, TransactionTypeDto.class);
+    public TransactionTypeDTO getTransactionType(RequestContext context, String code) {
+        return getByCode(context, transactionTypeMap, ContextPath.TRANSACTION_TYPE.getPath(), code, TransactionTypeDTO.class);
     }
 
-    public CurrencyDto getCurrency(RequestContext context, String code) {
-        return getByCode(context, currencyMap, ContextPath.CURRENCY.getPath(), code, CurrencyDto.class);
+    public CurrencyDTO getCurrency(RequestContext context, String code) {
+        return getByCode(context, currencyMap, ContextPath.CURRENCY.getPath(), code, CurrencyDTO.class);
     }
 
-    public AccountDto getAccounting(RequestContext context, String code) {
-        return getByCode(context, accountingMap, ContextPath.ACCOUNTING.getPath(), code, AccountDto.class);
+    public AccountDTO getAccounting(RequestContext context, String code) {
+        return getByCode(context, accountingMap, ContextPath.ACCOUNTING.getPath(), code, AccountDTO.class);
     }
 
-    public TransactionTypeDetailDto getCOA(RequestContext context, String code) throws Exception {
+    public TransactionTypeDetailDTO getCOA(RequestContext context, String code) throws Exception {
         if (!transactionTypeDetailMap.containsKey(context.getCompanyId())) {
             transactionTypeDetailMap.put(context.getCompanyId(), fetchCoa(context, code));
         }
-        Map<String, TransactionTypeDetailDto> result = transactionTypeDetailMap.get(context.getCompanyId());
+        Map<String, TransactionTypeDetailDTO> result = transactionTypeDetailMap.get(context.getCompanyId());
         if (result == null || !result.containsKey(code)) {
             transactionTypeDetailMap.put(context.getCompanyId(), fetchCoa(context, code));
         }
@@ -174,7 +178,7 @@ public class MasterDataService {
         return null;
     }
 
-    public JsonObject fetchPeriod(RequestContext requestContext, Date date) throws Exception {
+    public JsonObject fetchPeriod(RequestContext requestContext, Instant date) throws Exception {
         String url = this.uri + ContextPath.PERIOD_BY_DATE.getPath();
         JsonObject headerRequest = new JsonObject(headers);
         headerRequest.put("cid", requestContext.getCompanyId());
@@ -189,8 +193,8 @@ public class MasterDataService {
         return null;
     }
 
-    public Map<String, TransactionTypeDetailDto> fetchCoa(RequestContext requestContext, String code) throws Exception {
-        Map<String, TransactionTypeDetailDto> mapper = transactionTypeDetailMap.getOrDefault(requestContext.getCompanyId(), new ConcurrentHashMap<>());
+    public Map<String, TransactionTypeDetailDTO> fetchCoa(RequestContext requestContext, String code) throws Exception {
+        Map<String, TransactionTypeDetailDTO> mapper = transactionTypeDetailMap.getOrDefault(requestContext.getCompanyId(), new ConcurrentHashMap<>());
         String url = this.uri + ContextPath.TRANSACTION_COA.getPath() + code;
         JsonObject headerRequest = new JsonObject(headers);
         headerRequest.put("cid", requestContext.getCompanyId());
@@ -198,9 +202,9 @@ public class MasterDataService {
         BaseResponse<?> baseResponse = HttpUtils.internalGetRequest(url, headerRequest, List.class);
         if (baseResponse.isSuccess()) {
             List<Map<String, Object>> raws = (List) baseResponse.getData();
-            List<TransactionTypeDetailDto> transactionTypeDetails = TransactionTypeDetailDto.of(raws);
+            List<TransactionTypeDetailDTO> transactionTypeDetails = TransactionTypeDetailDTO.of(raws);
             if (transactionTypeDetails != null && !transactionTypeDetails.isEmpty()) {
-                TransactionTypeDetailDto transactionTypeDetailDto = transactionTypeDetails.getFirst();
+                TransactionTypeDetailDTO transactionTypeDetailDto = transactionTypeDetails.getFirst();
                 mapper.put(code, transactionTypeDetailDto);
             }
             return mapper;

@@ -13,10 +13,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.OffsetDateTime;
-import java.time.ZoneId;
+import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -97,7 +94,7 @@ public class ExecuteMdService extends AbstractExternalService {
 
         // build URL
         String url = UriComponentsBuilder
-                .fromHttpUrl(serviceBaseUrl())
+                .fromUriString(serviceBaseUrl())
                 .path(api.getPath())
                 .queryParam("group", group)
                 .queryParam("apps", application)
@@ -140,35 +137,103 @@ public class ExecuteMdService extends AbstractExternalService {
                 .orElse(null);
     }
 
-    private static Long parseToEpoch(Object v) {
-        if (v instanceof Number) {
-            return ((Number) v).longValue();
+    private static Long parseToEpoch(Object value) {
+        if (value == null) {
+            return null;
         }
-        if (v instanceof Date) {
-            return ((Date) v).getTime();
+
+        /*
+         * Epoch milli
+         */
+        if (value instanceof Number number) {
+            return number.longValue();
         }
-        if (v instanceof String s) {
+
+        /*
+         * Instant
+         */
+        if (value instanceof Instant instant) {
+            return instant.toEpochMilli();
+        }
+
+        /*
+         * LocalDateTime
+         */
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime
+                    .atZone(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli();
+        }
+
+        /*
+         * LocalDate
+         */
+        if (value instanceof LocalDate localDate) {
+            return localDate
+                    .atStartOfDay(ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli();
+        }
+
+        /*
+         * String
+         */
+        if (value instanceof String s) {
+
+            if (s.isBlank()) {
+                return null;
+            }
+
+            /*
+             * ISO Instant
+             * 2026-05-11T10:00:00Z
+             */
             try {
-                return Instant.parse(s).toEpochMilli();
+                return Instant.parse(s)
+                        .toEpochMilli();
             } catch (Exception ignore) {
             }
 
-            // +0700
+            /*
+             * Offset datetime
+             * 2026-05-11T10:00:00+07:00
+             */
             try {
-                DateTimeFormatter formatter =
-                        DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssZ");
-                return OffsetDateTime.parse(s, formatter)
+                return OffsetDateTime.parse(s)
                         .toInstant()
                         .toEpochMilli();
             } catch (Exception ignore) {
             }
 
-            // yyyy-MM-dd
+            /*
+             * +0700
+             * 2026-05-11T10:00:00+0700
+             */
+            try {
+
+                DateTimeFormatter formatter =
+                        DateTimeFormatter.ofPattern(
+                                "yyyy-MM-dd'T'HH:mm:ssZ"
+                        );
+
+                return OffsetDateTime
+                        .parse(s, formatter)
+                        .toInstant()
+                        .toEpochMilli();
+
+            } catch (Exception ignore) {
+            }
+
+            /*
+             * yyyy-MM-dd
+             */
             try {
                 return LocalDate.parse(s)
                         .atStartOfDay(ZoneId.systemDefault())
                         .toInstant()
                         .toEpochMilli();
+
             } catch (Exception ignore) {
             }
         }

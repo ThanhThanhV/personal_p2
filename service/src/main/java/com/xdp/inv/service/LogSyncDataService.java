@@ -10,13 +10,15 @@ import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.LogSyncDataStatus;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.function.Supplier;
 
 @Service
@@ -48,7 +50,7 @@ public class LogSyncDataService {
                            Runnable runnable,
                            boolean throwOnError
     ) {
-        Date start = new Date();
+        Instant start = Instant.now();
 
         LogSyncData logSyncData = LogSyncData.of(
                 context,
@@ -71,12 +73,16 @@ public class LogSyncDataService {
                 throw new BusinessException(e.getMessage());
             }
         } finally {
-            Date end = new Date();
+            Instant end = Instant.now();
 
             logSyncData.setEndDate(end);
-            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
             logSyncData.setModifiedDate(end);
-            logSyncData.setUpdateBy(context.getRequester());
+            logSyncData.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester())
+                            ? "system"
+                            : context.getRequester()
+            );
 
             // Goi qua async de tranh anh huong den luong chinh khi co loi xay ra
             getLogSyncDataService().saveLogAsync(logSyncData);
@@ -90,7 +96,7 @@ public class LogSyncDataService {
                                                Supplier<H> supplier,
                                                boolean throwOnError) {
 
-        Date start = new Date();
+        Instant start = Instant.now();
         LogSyncData logSyncData = LogSyncData.of(context, code, method, type, LogSyncDataStatus.INIT.name());
 
         H result = null;
@@ -116,11 +122,16 @@ public class LogSyncDataService {
 
             if (throwOnError) throw e;
         } finally {
-            Date end = new Date();
+            Instant end = Instant.now();
+
             logSyncData.setEndDate(end);
-            logSyncData.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            logSyncData.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
             logSyncData.setModifiedDate(end);
-            logSyncData.setUpdateBy(context.getRequester());
+            logSyncData.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester())
+                            ? "system"
+                            : context.getRequester()
+            );
 
             if (!hasError) {
                 logSyncData.setState(LogSyncDataStatus.SUCCESS.name());

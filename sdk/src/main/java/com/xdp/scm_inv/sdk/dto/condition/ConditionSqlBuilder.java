@@ -288,7 +288,7 @@ public class ConditionSqlBuilder {
                 allNumber = false;
             }
 
-            // Date
+            // Instant
             if (!isValidDate(s)) {
                 allDate = false;
             }

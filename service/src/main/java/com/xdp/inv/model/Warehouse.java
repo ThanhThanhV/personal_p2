@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -32,6 +33,7 @@ import java.util.Optional;
 public class Warehouse extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     Long parentId;

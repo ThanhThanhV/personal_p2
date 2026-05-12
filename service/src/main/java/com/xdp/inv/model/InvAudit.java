@@ -1,12 +1,14 @@
 package com.xdp.inv.model;
 
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -16,7 +18,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Optional;
 
 @Entity
@@ -41,6 +43,7 @@ import java.util.Optional;
 public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
 
     @Id
+    @IdSnowflake
     Long id;
 
     String code;
@@ -57,10 +60,20 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     Long siteId;
 
     // Tu ngay kiem ke
-    Date fromDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant fromDate;
 
     // Den ngay kiem ke
-    Date toDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant toDate;
 
     // Trang thai cap nhap ket qua kiem ke
     Boolean updateAudit;

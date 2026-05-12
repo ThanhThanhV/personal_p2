@@ -10,6 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.time.Instant;
 import java.util.*;
 
 @Setter
@@ -103,7 +104,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             Long siteId, Long itemId, String unit, Double available, Double onHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
                             Double quantityPo, Double quantityPp,
-                            Long companyId, Date createDate, String createBy, Date modifiedDate,
+                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
         this.warehouseId = warehouseId;
@@ -130,7 +131,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                             String unit, Double available, Double onHand, Integer minOnHand, Integer maxOnHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
                             Double quantityPo, Double quantityPp,
-                            Long companyId, Date createDate, String createBy, Date modifiedDate,
+                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
         this.warehouseId = warehouseId;

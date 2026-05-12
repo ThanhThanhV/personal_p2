@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Data
 @Builder
@@ -18,7 +18,7 @@ public class WarehouseMetricsResponse {
     private Long warehouseId;
     private Long itemId;
     private String period;
-    
+
     /**
      * Transaction types:
      * GI - Goods Issues
@@ -29,31 +29,39 @@ public class WarehouseMetricsResponse {
      * CYC - Cycle Count
      */
     private String type;
-    
+
     /**
      * Scope types:
-     * PTD - Period-to-Date
-     * YTD - Year-to-Date
-     * MTD - Month-to-Date
-     * QTD - Quarter-to-Date
+     * PTD - Period-to-Instant
+     * YTD - Year-to-Instant
+     * MTD - Month-to-Instant
+     * QTD - Quarter-to-Instant
      */
     private String scope;
-    
+
     private Double quantity;
     private Double cost;
-    
+
     // Additional metrics
     private Long transactionCount;
     private String unit;
     private String description;
-    
+
     // Audit fields
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date createDate;
-    
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    private Date modifiedDate;
-    
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant createDate;
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant modifiedDate;
+
     private Integer status;
     private Long companyId;
     private String createBy;

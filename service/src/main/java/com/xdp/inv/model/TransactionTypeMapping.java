@@ -1,11 +1,12 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.TransactionTypeMappingDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -31,6 +32,7 @@ import lombok.experimental.SuperBuilder;
 public class TransactionTypeMapping extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     // Ma cua cac giao dich

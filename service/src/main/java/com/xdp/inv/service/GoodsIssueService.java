@@ -1,5 +1,6 @@
 package com.xdp.inv.service;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.model.*;
@@ -7,16 +8,17 @@ import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -806,8 +808,20 @@ public class GoodsIssueService {
         private Double availableQuantity;
         private Double allocateQuantity;
         private Double unitCost;
-        private Date expiredDate;
-        private Date receiverDate;
+
+        @JsonFormat(
+                shape = JsonFormat.Shape.STRING,
+                pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+                timezone = "Asia/Ho_Chi_Minh"
+        )
+        private Instant expiredDate;
+
+        @JsonFormat(
+                shape = JsonFormat.Shape.STRING,
+                pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+                timezone = "Asia/Ho_Chi_Minh"
+        )
+        private Instant receiverDate;
 
         // Getters and Setters
         public Long getLotId() {
@@ -850,19 +864,19 @@ public class GoodsIssueService {
             this.unitCost = unitCost;
         }
 
-        public Date getExpiredDate() {
+        public Instant getExpiredDate() {
             return expiredDate;
         }
 
-        public void setExpiredDate(Date expiredDate) {
+        public void setExpiredDate(Instant expiredDate) {
             this.expiredDate = expiredDate;
         }
 
-        public Date getReceiverDate() {
+        public Instant getReceiverDate() {
             return receiverDate;
         }
 
-        public void setReceiverDate(Date receiverDate) {
+        public void setReceiverDate(Instant receiverDate) {
             this.receiverDate = receiverDate;
         }
     }

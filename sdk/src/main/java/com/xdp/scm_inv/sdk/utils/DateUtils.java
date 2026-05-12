@@ -6,100 +6,179 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.time.*;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjuster;
 import java.time.temporal.WeekFields;
-import java.util.*;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 @Slf4j
 public class DateUtils extends DateUtil {
 
     public static final WeekFields DEFAULT_WEEK_FIELDS = WeekFields.ISO;
+
+    public static final String DEFAULT_ZONE = "Asia/Ho_Chi_Minh";
+
+    public static final String DEFAULT_DATE_FORMAT = "yyyy-MM-dd'T'HH:mm:ssZ";
+
     public static final String PATTERN_DATE_FORMAT = "dd/MM/yyyy HH:mm:ss";
-    public final static String PATTERN_DATE_FORMAT_DMY = "dd-MM-yyyy";
+
+    public static final String PATTERN_DATE_FORMAT_DMY = "dd-MM-yyyy";
+
     public static final String PATTERN_DATE_FORMAT_DMY2 = "dd/MM/yyyy";
+
     public static final String PATTERN_DAY = "dd";
+
     public static final String PATTERN_MONTH = "MM";
+
     public static final String PATTERN_YEAR = "yyyy";
 
-    private static final DateTimeFormatter DATE_FORMATTER =
-            DateTimeFormatter.ofPattern("dd-MM-yyyy");
+    private static final ZoneId DEFAULT_ZONE_ID = ZoneId.of(DEFAULT_ZONE);
 
-    public static Optional<Date> getStartOfDate(Date date) {
+    private static final DateTimeFormatter DATE_FORMATTER =
+            DateTimeFormatter.ofPattern(PATTERN_DATE_FORMAT_DMY);
+
+    public static Optional<Instant> getStartOfDate(Instant date) {
         if (date == null) {
             return Optional.empty();
         }
 
-        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        return Optional.of(Date.from(localDate
-                .atStartOfDay(ZoneId.systemDefault())
-                .toInstant()
-        ));
+        LocalDate localDate = date
+                .atZone(DEFAULT_ZONE_ID)
+                .toLocalDate();
+
+        return Optional.of(
+                localDate
+                        .atStartOfDay(DEFAULT_ZONE_ID)
+                        .toInstant()
+        );
     }
 
-    public static Optional<Date> getEndOfDate(Date date) {
+    public static Optional<Instant> getEndOfDate(Instant date) {
         if (date == null) {
             return Optional.empty();
         }
 
-        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
-        return Optional.of(Date.from(localDate
-                .plusDays(1)
-                .atStartOfDay(ZoneId.systemDefault())
-                .toInstant()
-                .minusNanos(1)
-        ));
+        LocalDate localDate = date
+                .atZone(DEFAULT_ZONE_ID)
+                .toLocalDate();
+
+        return Optional.of(
+                localDate
+                        .plusDays(1)
+                        .atStartOfDay(DEFAULT_ZONE_ID)
+                        .toInstant()
+                        .minusNanos(1)
+        );
     }
 
     public static LocalDateTime convertToLocalDateTime(String dateTimeString) {
-        if (dateTimeString == null || dateTimeString.isEmpty()) {
+        if (dateTimeString == null || dateTimeString.isBlank()) {
             return null;
         }
+
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(DEFAULT_DATE_FORMAT);
-        OffsetDateTime offsetDateTime = OffsetDateTime.parse(dateTimeString, formatter);
+
+        OffsetDateTime offsetDateTime = OffsetDateTime.parse(
+                dateTimeString,
+                formatter
+        );
+
         return offsetDateTime.toLocalDateTime();
     }
 
-    public static Date convertToDate(String date) {
-        return toDate(convertToLocalDateTime(date));
+    public static Instant convertToDate(String date) {
+        LocalDateTime localDateTime = convertToLocalDateTime(date);
+
+        if (localDateTime == null) {
+            return null;
+        }
+
+        return toDate(localDateTime);
     }
 
     public static LocalDate getFirstDayOfWeek(LocalDate date) {
         return getFirstDayOfWeek(date, DEFAULT_WEEK_FIELDS);
     }
 
-    public static LocalDate getFirstDayOfWeek(LocalDate date, WeekFields weekFields) {
-        DayOfWeek isoFirstDayOfWeek = weekFields.getFirstDayOfWeek();
-        return date.with(weekFields.dayOfWeek(), isoFirstDayOfWeek.getValue());
+    public static LocalDate getFirstDayOfWeek(
+            LocalDate date,
+            WeekFields weekFields
+    ) {
+        if (date == null) {
+            return null;
+        }
+
+        WeekFields fields = weekFields == null
+                ? DEFAULT_WEEK_FIELDS
+                : weekFields;
+
+        DayOfWeek firstDayOfWeek = fields.getFirstDayOfWeek();
+
+        return date.with(fields.dayOfWeek(), firstDayOfWeek.getValue());
     }
 
+    public static LocalDateTime getLocalDateTimeOf(
+            Instant date,
+            TemporalAdjuster adjuster
+    ) {
+        if (date == null || adjuster == null) {
+            return null;
+        }
 
-    public static LocalDateTime getLocalDateTimeOf(Date date, TemporalAdjuster adjuster) {
         LocalDateTime localDateTime = toLocalDateTime(date);
+
         return localDateTime.with(adjuster);
     }
 
-    public static Date toDate(LocalDateTime date) {
-        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
-        return Date.from(date.atZone(zoneId).toInstant());
+    public static Instant toDate(LocalDateTime date) {
+        if (date == null) {
+            return null;
+        }
+
+        return date
+                .atZone(DEFAULT_ZONE_ID)
+                .toInstant();
     }
 
-    public static Date toDate(LocalDate date) {
-        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
-        return Date.from(date.atStartOfDay(zoneId).toInstant());
+    public static Instant toDate(LocalDate date) {
+        if (date == null) {
+            return null;
+        }
+
+        return date
+                .atStartOfDay(DEFAULT_ZONE_ID)
+                .toInstant();
     }
 
-    public static LocalDateTime toLocalDateTime(Date date) {
-        ZoneId zoneId = ZoneId.of(DEFAULT_ZONE);
-        return date.toInstant().atZone(zoneId).toLocalDateTime();
+    public static LocalDateTime toLocalDateTime(Instant date) {
+        if (date == null) {
+            return null;
+        }
+
+        return date
+                .atZone(DEFAULT_ZONE_ID)
+                .toLocalDateTime();
     }
 
-    public static String getWeek(Date date) {
-        LocalDate localDate = date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    public static String getWeek(Instant date) {
+        if (date == null) {
+            return null;
+        }
+
+        LocalDate localDate = date
+                .atZone(DEFAULT_ZONE_ID)
+                .toLocalDate();
+
         return getWeek(localDate, DEFAULT_WEEK_FIELDS);
     }
 
     public static String getWeekCurrent() {
-        LocalDate localDate = new Date().toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+        LocalDate localDate = Instant.now()
+                .atZone(DEFAULT_ZONE_ID)
+                .toLocalDate();
+
         return getWeek(localDate, DEFAULT_WEEK_FIELDS);
     }
 
@@ -107,50 +186,108 @@ public class DateUtils extends DateUtil {
         return getWeek(date, DEFAULT_WEEK_FIELDS);
     }
 
-    public static String getWeek(LocalDate date, WeekFields weekFields) {
-        int weekOfYear = date.get(weekFields.weekOfWeekBasedYear());
-        // Lay nam cua tuan (quan trong cho cac tuan dau/cuoi nam)
-        int yearOfWeek = date.get(weekFields.weekBasedYear());
+    public static String getWeek(
+            LocalDate date,
+            WeekFields weekFields
+    ) {
+        if (date == null) {
+            return null;
+        }
+
+        WeekFields fields = weekFields == null
+                ? DEFAULT_WEEK_FIELDS
+                : weekFields;
+
+        int weekOfYear = date.get(fields.weekOfWeekBasedYear());
+
+        int yearOfWeek = date.get(fields.weekBasedYear());
+
         return String.format("%d-W%02d", yearOfWeek, weekOfYear);
     }
 
-    public static String getDay(Date date) {
-        return DateUtils.formatDate(date, PATTERN_DAY);
+    public static String getDay(Instant date) {
+        return formatDate(date, PATTERN_DAY);
     }
 
-    public static String getMonth(Date date) {
-        return DateUtils.formatDate(date, PATTERN_MONTH);
+    public static String getMonth(Instant date) {
+        return formatDate(date, PATTERN_MONTH);
     }
 
-    public static String getYear(Date date) {
-        return DateUtils.formatDate(date, PATTERN_YEAR);
+    public static String getYear(Instant date) {
+        return formatDate(date, PATTERN_YEAR);
     }
 
-    public static Date addDays(Date receiverDate, Integer days) {
-        if (days == null || days <= 0) {
+    public static String formatDate(
+            Instant date,
+            String pattern
+    ) {
+        if (date == null || pattern == null || pattern.isBlank()) {
             return null;
         }
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTime(receiverDate);
-        calendar.add(Calendar.DAY_OF_MONTH, days);
-        return calendar.getTime();
+
+        return date
+                .atZone(DEFAULT_ZONE_ID)
+                .format(DateTimeFormatter.ofPattern(pattern));
     }
 
-    public static List<String> formatDates(List<Date> dates) {
+    public static Instant addDays(
+            Instant receiverDate,
+            Integer days
+    ) {
+        if (receiverDate == null || days == null) {
+            return null;
+        }
+
+        return receiverDate.plus(days, ChronoUnit.DAYS);
+    }
+
+    public static Instant addMonths(
+            Instant receiverDate,
+            Integer months
+    ) {
+        if (receiverDate == null || months == null) {
+            return null;
+        }
+
+        return receiverDate
+                .atZone(DEFAULT_ZONE_ID)
+                .plusMonths(months)
+                .toInstant();
+    }
+
+    public static Instant addYears(
+            Instant receiverDate,
+            Integer years
+    ) {
+        if (receiverDate == null || years == null) {
+            return null;
+        }
+
+        return receiverDate
+                .atZone(DEFAULT_ZONE_ID)
+                .plusYears(years)
+                .toInstant();
+    }
+
+    public static List<String> formatDates(List<Instant> dates) {
         if (ObjectUtils.isEmpty(dates)) {
             return List.of();
         }
 
         return dates.stream()
                 .filter(Objects::nonNull)
-                .map(date -> date.toInstant()
-                        .atZone(ZoneId.systemDefault())
+                .map(date -> date
+                        .atZone(DEFAULT_ZONE_ID)
                         .toLocalDate()
                         .format(DATE_FORMATTER))
                 .toList();
     }
 
     public static LocalDateTime startOfYear(LocalDateTime dateTime) {
+        if (dateTime == null) {
+            return null;
+        }
+
         return dateTime.withDayOfYear(1)
                 .withHour(0)
                 .withMinute(0)
@@ -159,6 +296,10 @@ public class DateUtils extends DateUtil {
     }
 
     public static LocalDateTime endOfYear(LocalDateTime dateTime) {
+        if (dateTime == null) {
+            return null;
+        }
+
         return dateTime.withDayOfYear(dateTime.toLocalDate().lengthOfYear())
                 .withHour(23)
                 .withMinute(59)

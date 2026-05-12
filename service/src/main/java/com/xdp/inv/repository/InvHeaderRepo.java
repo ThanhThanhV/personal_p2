@@ -5,17 +5,15 @@ import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.lib.repo.BaseRepo;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
-import jakarta.persistence.TemporalType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.jpa.repository.Temporal;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -113,8 +111,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("creators") Set<String> creators,
-            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
-            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("fromDocumentDate") Instant fromDocumentDate,
+            @Param("toDocumentDate") Instant toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
@@ -204,8 +202,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("creators") Set<String> creators,
-            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
-            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("fromDocumentDate") Instant fromDocumentDate,
+            @Param("toDocumentDate") Instant toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
@@ -279,8 +277,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("creators") Set<String> creators,
-            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
-            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("fromDocumentDate") Instant fromDocumentDate,
+            @Param("toDocumentDate") Instant toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses,
@@ -369,8 +367,8 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
             @Param("transactions") Set<String> transactions,
             @Param("tranTypes") Set<String> tranTypes,
             @Param("creators") Set<String> creators,
-            @Param("fromDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date fromDocumentDate,
-            @Param("toDocumentDate") @Temporal(TemporalType.TIMESTAMP) Date toDocumentDate,
+            @Param("fromDocumentDate") Instant fromDocumentDate,
+            @Param("toDocumentDate") Instant toDocumentDate,
             @Param("checkFromDate") boolean checkFromDate,
             @Param("checkToDate") boolean checkToDate,
             @Param("statuses") Set<Integer> statuses
@@ -1757,101 +1755,101 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query(nativeQuery = true,
             value = """
 
-                    WITH base AS (
-                SELECT
-                    it.item_id,
-                    ih.code AS ma_gd,
-                    ih.document_no AS so_ct,
-                    ih.trans_date,
-                    lt.lot_id,
-                    lt.site_id,
-                    lt.warehouse_id,
-                    lt.location_id,
-                    i2.pricing_method,
-                    lth.command,
-                    lt.quantity,
-                   \s
-                    -- cost theo từng loại
-                    CASE\s
-                        WHEN i2.pricing_method = 'AVERAGE' THEN ish.average_cost
-                        ELSE lh1.unit_cost
-                    END AS cost,
-            
-                    ROW_NUMBER() OVER (
-                        PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
-                        ORDER BY lth.create_date DESC
-                    ) AS rn
-            
-                FROM scm_inv_service.inv_header ih
-                JOIN scm_inv_service.inv_transaction it\s
-                    ON ih.id = it.inv_header_id AND it.company_id = :companyId
-                LEFT JOIN scm_inv_service.lot_transaction lt\s
-                    ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
-                JOIN scm_inv_service.item i2\s
-                    ON i2.id = it.item_id AND i2.company_id = :companyId
-            
-                -- lot_history chính (có thể gây duplicate)
-                JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_header_id = ih.id
-                    AND lth.item_id = it.item_id
-                    AND lth.action = 'GI'
-                    AND lth.company_id = :companyId
-            
-                -- average cost
-                LEFT JOIN LATERAL (
-                    SELECT ish.average_cost
-                    FROM scm_inv_service.item_site_history ish
-                    WHERE ish.item_id = it.item_id
-                      AND ish.inv_header_id = ih.id
-                      AND ish.company_id = :companyId
-                    ORDER BY ish.create_date DESC
-                    LIMIT 1
-                ) ish ON true
-            
-                -- unit cost
-                LEFT JOIN LATERAL (
-                    SELECT lh1.unit_cost
-                    FROM scm_inv_service.lot_history lh1
-                    WHERE lh1.lot_master_id = it.lot_id
-                      AND lh1.item_id = it.item_id
-                      AND lh1.trans_date <= ih.trans_date
-                      AND lh1.company_id = :companyId
-                    ORDER BY lh1.trans_date DESC
-                    LIMIT 1
-                ) lh1 ON true
-            
-                WHERE ih.company_id = :companyId
-                  AND ih.status = 1
-                  AND ih.transaction = 'GI'
-            )
-            
-            SELECT
-                item_id,
-                ma_gd,
-                so_ct,
-                trans_date,
-                lot_id,
-                site_id,
-                warehouse_id,
-                location_id,
-            
-                CASE
-                    WHEN command = 'DECREASE' THEN -quantity
-                    WHEN command = 'INCREASE' THEN quantity
-                END AS quantity,
-            
-                cost,
-            
-                CASE
-                    WHEN command = 'DECREASE' THEN -(quantity * cost)
-                    WHEN command = 'INCREASE' THEN  (quantity * cost)
-                END AS thanh_tien,
-            
-                'Xuất hàng' AS loai_gd
-            
-            FROM base
-            WHERE rn = 1;
-            """)
+                            WITH base AS (
+                        SELECT
+                            it.item_id,
+                            ih.code AS ma_gd,
+                            ih.document_no AS so_ct,
+                            ih.trans_date,
+                            lt.lot_id,
+                            lt.site_id,
+                            lt.warehouse_id,
+                            lt.location_id,
+                            i2.pricing_method,
+                            lth.command,
+                            lt.quantity,
+                           \s
+                            -- cost theo từng loại
+                            CASE\s
+                                WHEN i2.pricing_method = 'AVERAGE' THEN ish.average_cost
+                                ELSE lh1.unit_cost
+                            END AS cost,
+                                
+                            ROW_NUMBER() OVER (
+                                PARTITION BY ih.id, it.item_id, lt.lot_id, lt.location_id
+                                ORDER BY lth.create_date DESC
+                            ) AS rn
+                                
+                        FROM scm_inv_service.inv_header ih
+                        JOIN scm_inv_service.inv_transaction it\s
+                            ON ih.id = it.inv_header_id AND it.company_id = :companyId
+                        LEFT JOIN scm_inv_service.lot_transaction lt\s
+                            ON it.id = lt.inv_transaction_id AND lt.company_id = :companyId
+                        JOIN scm_inv_service.item i2\s
+                            ON i2.id = it.item_id AND i2.company_id = :companyId
+                                
+                        -- lot_history chính (có thể gây duplicate)
+                        JOIN scm_inv_service.lot_history lth
+                            ON lth.inv_header_id = ih.id
+                            AND lth.item_id = it.item_id
+                            AND lth.action = 'GI'
+                            AND lth.company_id = :companyId
+                                
+                        -- average cost
+                        LEFT JOIN LATERAL (
+                            SELECT ish.average_cost
+                            FROM scm_inv_service.item_site_history ish
+                            WHERE ish.item_id = it.item_id
+                              AND ish.inv_header_id = ih.id
+                              AND ish.company_id = :companyId
+                            ORDER BY ish.create_date DESC
+                            LIMIT 1
+                        ) ish ON true
+                                
+                        -- unit cost
+                        LEFT JOIN LATERAL (
+                            SELECT lh1.unit_cost
+                            FROM scm_inv_service.lot_history lh1
+                            WHERE lh1.lot_master_id = it.lot_id
+                              AND lh1.item_id = it.item_id
+                              AND lh1.trans_date <= ih.trans_date
+                              AND lh1.company_id = :companyId
+                            ORDER BY lh1.trans_date DESC
+                            LIMIT 1
+                        ) lh1 ON true
+                                
+                        WHERE ih.company_id = :companyId
+                          AND ih.status = 1
+                          AND ih.transaction = 'GI'
+                    )
+                                
+                    SELECT
+                        item_id,
+                        ma_gd,
+                        so_ct,
+                        trans_date,
+                        lot_id,
+                        site_id,
+                        warehouse_id,
+                        location_id,
+                                
+                        CASE
+                            WHEN command = 'DECREASE' THEN -quantity
+                            WHEN command = 'INCREASE' THEN quantity
+                        END AS quantity,
+                                
+                        cost,
+                                
+                        CASE
+                            WHEN command = 'DECREASE' THEN -(quantity * cost)
+                            WHEN command = 'INCREASE' THEN  (quantity * cost)
+                        END AS thanh_tien,
+                                
+                        'Xuất hàng' AS loai_gd
+                                
+                    FROM base
+                    WHERE rn = 1;
+                    """)
     List<Object[]> getGIAverageTransactions(@Param("companyId") Long companyId);
 
 //    // Xuất kho các phương pháp khác (GI - không AVERAGE)

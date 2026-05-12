@@ -3,11 +3,11 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.SiteDTO;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
@@ -22,8 +22,8 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public SharedSiteAPI(RestTemplateBuilder builder) {
-        super(builder);
+    public SharedSiteAPI(RestClient restClient) {
+        super(restClient);
     }
 
     private HttpHeaders createHeader(RequestContext context) {
@@ -32,7 +32,7 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
 
     public List<SiteDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/site/get-by-ids")
                 .toUriString();
         return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
@@ -42,7 +42,7 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
 
     public List<SiteDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/site/get-by-codes")
                 .toUriString();
         return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
@@ -52,7 +52,7 @@ public class SharedSiteAPI extends XDPAbstractApiClient {
 
     public List<SiteDTO> findByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/site/find-by-codes")
                 .toUriString();
         return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {

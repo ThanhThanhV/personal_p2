@@ -4,7 +4,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -28,7 +28,7 @@ public class ItemExchangeDTO extends XDPBaseDTO {
     boolean lock;
 
     public ItemExchangeDTO(Long id, Long itemId, Double rate, String fromUnit, String toUnit, boolean lock,
-                           Long companyId, Date createDate, String createBy, Date modifiedDate,
+                           Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                            String updateBy, Long version, Integer status) {
         this.id = id;
         this.itemId = itemId;
