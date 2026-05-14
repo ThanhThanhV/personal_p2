@@ -17,55 +17,55 @@ import java.util.Set;
 public class ItemSearch extends BasicSearch {
 
     @Builder.Default
-    String keyword = "#";
+    String keyword = DEFAULT_STRING;
 
     @Builder.Default
-    Integer status = -1;
+    Integer status = DEFAULT_INT;
 
     @Builder.Default
-    Long goodsTypeId = -1L;
+    Long goodsTypeId = DEFAULT_LONG;
 
     @Builder.Default
-    Long goodsGroupId = -1L;
+    Long goodsGroupId = DEFAULT_LONG;
 
     @Builder.Default
-    Long goodsOriginId = -1L;
+    Long goodsOriginId = DEFAULT_LONG;
 
     @Builder.Default
-    Long goodsPropertyId = -1L;
+    Long goodsPropertyId = DEFAULT_LONG;
 
     @Builder.Default
-    String pricingMethod = "#";
+    String pricingMethod = DEFAULT_STRING;
 
     @Builder.Default
-    String accountId = "#";
+    String accountId = DEFAULT_STRING;
 
     @Builder.Default
-    String unit = "#";
+    String unit = DEFAULT_STRING;
 
     @Builder.Default
-    Set<Long> goodsTypeIds = Set.of(-1L);
+    Set<Long> goodsTypeIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<Long> goodsGroupIds = Set.of(-1L);
+    Set<Long> goodsGroupIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<Long> goodsOriginIds = Set.of(-1L);
+    Set<Long> goodsOriginIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<Long> goodsPropertyIds = Set.of(-1L);
+    Set<Long> goodsPropertyIds = DEFAULT_LONG_SET;
 
     @Builder.Default
-    Set<String> pricingMethods = Set.of("#");
+    Set<String> pricingMethods = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<String> accountIds = Set.of("#");
+    Set<String> accountIds = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<String> units = Set.of("#");
+    Set<String> units = DEFAULT_STRING_SET;
 
     @Builder.Default
-    Set<Long> itemIds = Set.of(-1L);
+    Set<Long> itemIds = DEFAULT_LONG_SET;
 
     ConditionTreeDTO conditions;
 

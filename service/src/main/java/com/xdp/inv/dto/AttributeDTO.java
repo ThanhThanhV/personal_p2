@@ -1,7 +1,7 @@
 package com.xdp.inv.dto;
 
-import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.DataType;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
+import com.xdp.scm_inv.sdk.dto.condition.ConditionConstants.DataType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -26,6 +26,7 @@ public class AttributeDTO extends XDPBaseDTO {
 
     List<Object> values;
 
-    boolean suggest;
+    @Builder.Default
+    boolean suggest = false;
 
 }

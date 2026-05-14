@@ -1,6 +1,8 @@
 package com.xdp.inv.config;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -98,7 +100,42 @@ public class JsonObjectConfig {
         /*
          * Ignore các field null khi serialize JSON.
          */
-        objectMapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+        /*
+         * ===== Primitive null handling =====
+         *
+         * Nếu JSON:
+         * {
+         *   "sync": null
+         * }
+         *
+         * => boolean sync = false
+         *
+         * Không gọi setter với primitive null.
+         */
+        objectMapper.configOverride(boolean.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        objectMapper.configOverride(int.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        objectMapper.configOverride(long.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        objectMapper.configOverride(double.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        objectMapper.configOverride(float.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
 
         log.info("---> ObjectMapper initialized");
 
@@ -142,6 +179,34 @@ public class JsonObjectConfig {
          * Ignore null field.
          */
         mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
+
+        /*
+         * Primitive null handling.
+         */
+        mapper.configOverride(boolean.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        mapper.configOverride(int.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        mapper.configOverride(long.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        mapper.configOverride(double.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
+
+        mapper.configOverride(float.class)
+                .setSetterInfo(
+                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
+                );
 
         log.info("---> Vertx DatabindCodec configured");
     }

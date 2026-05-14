@@ -392,13 +392,12 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public Page<InvHeaderDTO> search(RequestContext context, InvHeaderSearch search, Pageable pageable) {
         // Validate search parameters
-        InvHeaderSearch.setDefaultData(search);
         if (CompareUtil.compare(search.getStatusWork(), -1)) {
             return repo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getKeyword(),
                     search.getTransactions(), search.getTranTypes(), search.getCreators(),
                     search.getFromDocumentDate(), search.getToDocumentDate(),
-                    search.isCheckFromDate(), search.isCheckToDate(),
+                    search.getCheckFromDate(), search.getCheckToDate(),
                     search.getStatuses(), pageable
             );
         }
@@ -406,7 +405,7 @@ public class InvHeaderService {
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
                 search.getTransactions(), search.getTranTypes(), search.getCreators(),
                 search.getFromDocumentDate(), search.getToDocumentDate(),
-                search.isCheckFromDate(), search.isCheckToDate(),
+                search.getCheckFromDate(), search.getCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), pageable
         );
     }
@@ -712,7 +711,6 @@ public class InvHeaderService {
 
     @Transactional(readOnly = true)
     public List<InvHeaderBatch> export(RequestContext context, InvHeaderSearch search) {
-        InvHeaderSearch.setDefaultData(search);
         List<InvHeaderDTO> headerDTOs;
         Set<Long> ids = search.getIds();
         if (search.getIds() != null && !search.getIds().isEmpty()) {
@@ -723,7 +721,7 @@ public class InvHeaderService {
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(),
+                        search.getCheckFromDate(), search.getCheckToDate(),
                         search.getStatuses()
                 );
             } else {
@@ -731,7 +729,7 @@ public class InvHeaderService {
                         context.getCompanyId(), context.getRequester(), search.getKeyword(),
                         search.getTransactions(), search.getTranTypes(), search.getCreators(),
                         search.getFromDocumentDate(), search.getToDocumentDate(),
-                        search.isCheckFromDate(), search.isCheckToDate(),
+                        search.getCheckFromDate(), search.getCheckToDate(),
                         search.getStatuses(), search.getStatusWork()
                 );
             }
