@@ -44,7 +44,7 @@ public class InvHeaderRequest {
     // Ngay giao dich
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant transDate;
@@ -58,7 +58,7 @@ public class InvHeaderRequest {
     // Ngay hieu luc ty gia
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant exchangeEffectDate;
@@ -69,7 +69,7 @@ public class InvHeaderRequest {
     // Ngay hoa don
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant invoiceDate;
@@ -80,7 +80,7 @@ public class InvHeaderRequest {
     // Ngay chung tu
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant documentDate;
@@ -91,7 +91,7 @@ public class InvHeaderRequest {
     // Ngay het han giao dich
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant expiredDate;

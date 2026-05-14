@@ -811,14 +811,14 @@ public class GoodsIssueService {
 
         @JsonFormat(
                 shape = JsonFormat.Shape.STRING,
-                pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+                pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
         )
         private Instant expiredDate;
 
         @JsonFormat(
                 shape = JsonFormat.Shape.STRING,
-                pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+                pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
         )
         private Instant receiverDate;

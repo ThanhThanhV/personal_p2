@@ -84,7 +84,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     @Column(nullable = false)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant transDate;
@@ -106,7 +106,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Ngay hieu luc ty gia
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant exchangeEffectDate;
@@ -121,7 +121,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     @Column(nullable = false)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant documentDate;
@@ -132,7 +132,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     // Ngay het han giao dich
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant expiredDate;

@@ -83,7 +83,7 @@ public class LotMaster extends PersistableEntity<Long> {
     // Ngày nhập hàng default = ngày giao dịch của inv header
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant receiverDate;
@@ -91,7 +91,7 @@ public class LotMaster extends PersistableEntity<Long> {
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant expiredDate;

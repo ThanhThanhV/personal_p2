@@ -62,7 +62,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     // Tu ngay kiem ke
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant fromDate;
@@ -70,7 +70,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     // Den ngay kiem ke
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant toDate;

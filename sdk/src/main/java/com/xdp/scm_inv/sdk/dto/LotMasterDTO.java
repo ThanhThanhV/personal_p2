@@ -55,7 +55,7 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant receiverDate;
@@ -63,7 +63,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssXXX",
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
     Instant expiredDate;
