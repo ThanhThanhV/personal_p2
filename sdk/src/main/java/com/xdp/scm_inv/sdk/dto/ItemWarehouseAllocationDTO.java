@@ -4,7 +4,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -64,7 +64,7 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
                                       String type, Long headerId, Long transactionId,
                                       Double reservedQuantity, Double executedQuantity,
                                       Double remainingQuantity, String state,
-                                      Long companyId, Date createDate, String createBy, Date modifiedDate,
+                                      Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;
@@ -93,7 +93,7 @@ public class ItemWarehouseAllocationDTO extends XDPBaseDTO {
                                       String type, Long headerId, Long transactionId,
                                       Double reservedQuantity, Double executedQuantity,
                                       Double remainingQuantity, String state,
-                                      Long companyId, Date createDate, String createBy, Date modifiedDate,
+                                      Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                                       String updateBy, Long version, Integer status) {
         this.id = id;
         this.refId = refId;

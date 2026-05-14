@@ -1,8 +1,8 @@
 package com.xdp.inv.repository.custom;
 
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.LotMasterDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -102,8 +101,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(17, dto.getItemId());
         preparedStatement.setObject(18, dto.getSiteId());
         preparedStatement.setObject(19, dto.getWarehouseId());
-        preparedStatement.setObject(20, dto.getReceiverDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(21, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, Timestamp.from(dto.getReceiverDate()));
+        preparedStatement.setObject(21, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(22, dto.getLocationId());
         preparedStatement.setObject(23, dto.getLocationType());
         preparedStatement.setObject(24, dto.getQuantity());
@@ -115,8 +114,10 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotMasterDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getCode());
@@ -130,8 +131,8 @@ public class LotMasterCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(13, dto.getItemId());
         preparedStatement.setObject(14, dto.getSiteId());
         preparedStatement.setObject(15, dto.getWarehouseId());
-        preparedStatement.setObject(16, dto.getReceiverDate(), Types.TIMESTAMP);
-        preparedStatement.setObject(17, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(16, Timestamp.from(dto.getReceiverDate()));
+        preparedStatement.setObject(17, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(18, dto.getLocationId());
         preparedStatement.setObject(19, dto.getLocationType());
         preparedStatement.setObject(20, dto.getQuantity());

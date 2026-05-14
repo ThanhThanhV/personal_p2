@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import java.util.Date;
+import java.time.Instant;
 
 /**
  * Response DTO cho InvStatistic - Spring Data JPA Projection Interface
@@ -23,9 +23,9 @@ public interface InvAuditResponse {
     String getPurpose();
 
     //ngày kiểm kê
-    Date getFromDate();
+    Instant getFromDate();
 
-    Date getToDate();
+    Instant getToDate();
 
     String getInvolveId();
 
@@ -35,11 +35,11 @@ public interface InvAuditResponse {
 
     String getCreateBy();
 
-    Date getCreateDate();
+    Instant getCreateDate();
 
     String getUpdateBy();
 
-    Date getModifiedDate();
+    Instant getModifiedDate();
 
 
 }

@@ -12,7 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -101,7 +101,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getWarehouseId());
         preparedStatement.setObject(15, dto.getLocationId());
         preparedStatement.setObject(16, dto.getLocationType());
-        preparedStatement.setObject(17, dto.getTransDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(17, Timestamp.from(dto.getTransDate()));
         preparedStatement.setObject(18, dto.getTransCode());
         preparedStatement.setObject(19, dto.getTransType());
         preparedStatement.setObject(20, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
@@ -121,8 +121,10 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotHistoryDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
@@ -133,7 +135,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(10, dto.getWarehouseId());
         preparedStatement.setObject(11, dto.getLocationId());
         preparedStatement.setObject(12, dto.getLocationType());
-        preparedStatement.setObject(13, dto.getTransDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(13, Timestamp.from(dto.getTransDate()));
         preparedStatement.setObject(14, dto.getTransCode());
         preparedStatement.setObject(15, dto.getTransType());
         preparedStatement.setObject(16, dto.getAction());

@@ -15,7 +15,7 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -121,8 +121,10 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     private void updatePrePared(PreparedStatement ps, RequestContext context, InvTransactionDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         ps.setObject(1, DbSanitizer.clean(context.getRequester()));
-        ps.setObject(2, new Date(), Types.TIMESTAMP);
+        ps.setObject(2, now, Types.TIMESTAMP);
         ps.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         ps.setObject(4, dto.getStatus());
         ps.setObject(5, dto.getLotId());
@@ -200,8 +202,10 @@ public class InvTransactionCustomRepo extends AbstractSqlProvider {
     }
 
     private void updateLotPrePared(PreparedStatement preparedStatement, RequestContext context, InvTransactionDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getLotId());

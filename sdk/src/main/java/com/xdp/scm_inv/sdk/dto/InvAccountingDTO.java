@@ -11,7 +11,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -117,7 +117,7 @@ public class InvAccountingDTO extends XDPBaseDTO {
         Long sobId = invTransactionDTO.getSobId();
 
         String requester = context.getRequester();
-        Date now = context.getRequestTime();
+        Instant now = context.getRequestTime();
 
         String hash = buildHash(context.getCompanyId(), invTransactionId, type, refType, accounting, coaId, sobId);
 

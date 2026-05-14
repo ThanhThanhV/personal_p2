@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemRequest;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.lib.models.PersistableEntity;
@@ -42,6 +43,7 @@ import java.util.List;
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     @Id
+    @IdSnowflake
     Long id;
 
     String code;

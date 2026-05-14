@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
@@ -33,6 +34,7 @@ import java.util.Map;
 public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     Long itemWarehouseId;

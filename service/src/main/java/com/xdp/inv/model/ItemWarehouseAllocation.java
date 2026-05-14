@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -11,7 +12,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Entity
 @Setter
@@ -37,6 +38,7 @@ import java.util.Date;
 public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     @Column(name = "ref_id")
@@ -195,7 +197,7 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     public void updateStateCanceled(RequestContext context) {
         this.setState(ApplicationConstants.AllocationState.CANCELLED.name());
         this.setStatus(ApplicationConstants.STATUS_INACTIVE);
-        this.setModifiedDate(new Date());
+        this.setModifiedDate(Instant.now());
         this.setUpdateBy(context.getRequester());
     }
 

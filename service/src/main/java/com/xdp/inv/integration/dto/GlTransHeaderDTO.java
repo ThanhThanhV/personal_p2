@@ -1,15 +1,16 @@
 package com.xdp.inv.integration.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 
 @EqualsAndHashCode(callSuper = true)
@@ -18,6 +19,7 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class GlTransHeaderDTO extends XDPBaseDTO {
 
     private Long id;
@@ -42,9 +44,19 @@ public class GlTransHeaderDTO extends XDPBaseDTO {
 
     private String referenceDocument;
 
-    private Date docDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant docDate;
 
-    private Date postingDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant postingDate;
 
     private Long sobId;
 
@@ -68,7 +80,7 @@ public class GlTransHeaderDTO extends XDPBaseDTO {
 
     private String approvedBy;
 
-    private Date approvedDate;
+    private Instant approvedDate;
 
     private Long moduleId;
 

@@ -13,7 +13,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -38,8 +38,8 @@ public class WarehouseStatsController {
             @PathVariable Long siteId,
             @PathVariable Long warehouseId,
             @RequestParam(required = false) String period,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date fromDate,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date toDate) {
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant toDate) {
         
         try {
             RequestContext context = RequestContext.of(companyId, requester);
@@ -63,8 +63,8 @@ public class WarehouseStatsController {
             @RequestHeader("uid") String requester,
             @PathVariable Long siteId,
             @RequestParam(required = false) String period,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date fromDate,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date toDate) {
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant toDate) {
         
         try {
             RequestContext context = RequestContext.of(companyId, requester);
@@ -89,8 +89,8 @@ public class WarehouseStatsController {
             @PathVariable Long siteId,
             @PathVariable Long warehouseId,
             @RequestParam(required = false) String period,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date fromDate,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date toDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant toDate,
             Pageable pageable) {
         
         try {
@@ -116,8 +116,8 @@ public class WarehouseStatsController {
             @PathVariable Long siteId,
             @PathVariable Long warehouseId,
             @RequestParam(required = false) String transactionType,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date fromDate,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date toDate) {
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant toDate) {
         
         try {
             RequestContext context = RequestContext.of(companyId, requester);
@@ -216,8 +216,8 @@ public class WarehouseStatsController {
             @PathVariable Long siteId,
             @PathVariable Long warehouseId,
             @RequestParam(required = false) String period,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date fromDate,
-            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Date toDate) {
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant fromDate,
+            @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM-dd") Instant toDate) {
         
         try {
             RequestContext context = RequestContext.of(companyId, requester);

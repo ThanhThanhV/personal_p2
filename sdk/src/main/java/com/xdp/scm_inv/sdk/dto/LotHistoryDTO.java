@@ -13,6 +13,7 @@ import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.time.Instant;
 import java.util.*;
 
 import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATE_ACTIVE;
@@ -45,13 +46,12 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String locationType;
 
     // Ngay giao dich
-    @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
-    Date transDate;
+    Instant transDate;
 
     String transCode;
 

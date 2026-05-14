@@ -2,6 +2,7 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.CategoryRequest;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
@@ -36,6 +37,7 @@ import java.util.Map;
 public class Category extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     // attribute,...

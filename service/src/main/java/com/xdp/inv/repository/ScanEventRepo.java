@@ -7,7 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -36,7 +36,7 @@ public interface ScanEventRepo extends BaseRepo<ScanEvent, Long> {
     @Query("DELETE FROM ScanEvent e WHERE e.state = :state AND e.createDate < :expiryDate")
     int deleteExpiredEvents(
             @Param("state") String state,
-            @Param("expiryDate") Date expiryDate
+            @Param("expiryDate") Instant expiryDate
     );
 
     @Query("SELECT COUNT(e) FROM ScanEvent e WHERE e.companyId = :cid AND e.headerId = :headerId AND e.state = :state")

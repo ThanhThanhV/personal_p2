@@ -1,17 +1,21 @@
 package com.xdp.inv.model;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.BaseEntity;
-import com.xdp.lib.models.PersistableEntity;
-import jakarta.persistence.*;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Entity
 @Data
@@ -27,13 +31,22 @@ import java.util.Date;
         @Index(name = "warehouse_summary_unq", columnList = "companyId, siteId, warehouseId, itemId, month", unique = true),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class WarehouseSummary extends BaseEntity<Long> {
+
     @Id
-    @GenericGenerator(name = "id", strategy = "com.xdp.lib.generator.SnowflakeId")
-    @GeneratedValue(generator = "id")
-    private Long id;
+    @IdSnowflake
+    Long id;
+
     private Long companyId;
-    private Date createDate;
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant createDate;
+
     private Long siteId; // nha may
     private Long warehouseId; // kho
     private Long itemId; // hang hoa
@@ -48,7 +61,7 @@ public class WarehouseSummary extends BaseEntity<Long> {
     public static WarehouseSummary of(Long companyId, Long siteId, Long warehouseId, Long itemId, String unit, Double quantity, String month) {
         return WarehouseSummary.builder()
                 .companyId(companyId)
-                .createDate(new Date())
+                .createDate(Instant.now())
                 .siteId(siteId)
                 .warehouseId(warehouseId)
                 .itemId(itemId)

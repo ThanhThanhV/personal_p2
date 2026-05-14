@@ -8,7 +8,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -43,7 +43,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public SiteDTO(Long id, String code, String name, String address,
                    Map<String, Object> config, String description, String permission,
-                   Long companyId, Date createDate, String createBy, Date modifiedDate,
+                   Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status
     ) {
         this.id = id;

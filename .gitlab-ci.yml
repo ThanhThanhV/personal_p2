@@ -5,7 +5,7 @@ include:
 variables:
   TAG: xdp-v2
   # Tên dự án  
-  PROJECT_NAME: "scm-inv-service"
+  PROJECT_NAME: "scm-inv-service-v3"
   # Tên module
   MODULE: service
   #IMAGE TAG

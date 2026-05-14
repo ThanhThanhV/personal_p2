@@ -2,14 +2,12 @@ package com.xdp.scm_inv.sdk.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.persistence.Temporal;
-import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -59,9 +57,12 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String period;
 
     // Ngay giao dich
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date transDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant transDate;
 
     // Loai tien te
     String currency;
@@ -73,9 +74,12 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String exchangeType;
 
     // Ngay hieu luc ty gia
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date exchangeEffectDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant exchangeEffectDate;
 
     // So hoa don
     String invoiceNo;
@@ -84,15 +88,23 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String documentNo;
 
     // Ngay chung tu
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date documentDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant documentDate;
 
     // Tong gia von hang hoa
     Double totalAmount;
 
     // Ngay het han giao dich
-    Date expiredDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant expiredDate;
 
     String description;
 
@@ -120,19 +132,18 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Danh sach du lieu giao dich lo
     List<LotTransactionDTO> lotTransactionDTOs;
 
-    public Date getTransDate() {
-        if (ObjectUtils.isEmpty(transDate)) {
-            transDate = new Date();
-        }
-        return transDate;
+    public Instant getTransDate() {
+        return ObjectUtils.isEmpty(transDate)
+                ? Instant.now()
+                : transDate;
     }
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
-                        Long siteId, Long toSiteId, String transCode, String transType, Date transDate, String transaction, String period,
-                        String currency, Double exchangeRate, String exchangeType, Date exchangeEffectDate, String invoiceNo,
-                        String documentNo, Date documentDate, Double totalAmount, Date expiredDate, String description,
+                        Long siteId, Long toSiteId, String transCode, String transType, Instant transDate, String transaction, String period,
+                        String currency, Double exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
+                        String documentNo, Instant documentDate, Double totalAmount, Instant expiredDate, String description,
                         Long processInstanceId, String state, Map<String, Object> data,
-                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status, boolean isCancelable
     ) {
         this.id = id;

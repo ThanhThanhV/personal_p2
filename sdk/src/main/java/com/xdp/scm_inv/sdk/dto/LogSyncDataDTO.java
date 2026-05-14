@@ -4,7 +4,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -22,10 +22,10 @@ public class LogSyncDataDTO extends XDPBaseDTO {
     String type;
 
     // Ngay bat dau
-    Date startDate;
+    Instant startDate;
 
     // Ngay ket thuc
-    Date endDate;
+    Instant endDate;
 
     // Thoi gian dong bo
     Double timeSync;

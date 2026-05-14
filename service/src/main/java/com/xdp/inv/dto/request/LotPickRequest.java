@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
@@ -7,14 +8,16 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Builder
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class LotPickRequest {
 
     private Long invHeaderId;
@@ -29,7 +32,13 @@ public class LotPickRequest {
     private String reason;
     private List<LotPickItem> pickItems;
     private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
-    private Date pickExpiredDate; // Thời hạn pick (cho reserve)
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant pickExpiredDate; // Thời hạn pick (cho reserve)
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
         return LotPickRequest.builder()

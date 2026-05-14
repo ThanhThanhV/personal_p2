@@ -38,6 +38,7 @@ import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -561,7 +562,7 @@ public class LotTransactionService {
             } else {
                 transaction.setUnitCost(dto.getUnitCost());
                 transaction.setUpdateBy(context.getRequester());
-                transaction.setModifiedDate(new Date());
+                transaction.setModifiedDate(Instant.now());
             }
 
             // Xac nhan 1 lan nua

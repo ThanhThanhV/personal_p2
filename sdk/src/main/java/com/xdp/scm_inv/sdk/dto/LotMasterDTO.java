@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -9,7 +10,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -52,10 +53,20 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     Long warehouseId;
 
-    Date receiverDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant receiverDate;
 
     // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
-    Date expiredDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant expiredDate;
 
     // ID Vi tri trong Kho
     Long locationId;
@@ -101,9 +112,9 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
                         Long invTransactionRefId, Long index, String itemCode, Long itemId, Long siteId, Long warehouseId,
-                        Date receiverDate, Date expiredDate, Long locationId, String locationType, Double quantity,
+                        Instant receiverDate, Instant expiredDate, Long locationId, String locationType, Double quantity,
                         Double available, String unit, Double unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
@@ -131,10 +142,10 @@ public class LotMasterDTO extends XDPBaseDTO {
     }
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Date receiverDate,
-                        Date expiredDate, Long locationId, String locationType, Double quantity, Double available,
+                        Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Instant receiverDate,
+                        Instant expiredDate, Long locationId, String locationType, Double quantity, Double available,
                         String unit, Double unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
@@ -162,10 +173,10 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
                         Long index, Long itemId, String itemCode, String itemName, String itemAccountId,
-                        Long siteId, Long warehouseId, Date receiverDate, Date expiredDate, Long locationId,
+                        Long siteId, Long warehouseId, Instant receiverDate, Instant expiredDate, Long locationId,
                         String locationType, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
-                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;
@@ -227,7 +238,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     }
 
     public static LotMasterDTO build(InvHeaderDTO headerDTO, InvTransactionDTO transactionDTO, String lotCode) {
-        Date expiredDate = DateUtils.addDays(headerDTO.getTransDate(), transactionDTO.getShelfLife());
+        Instant expiredDate = DateUtils.addDays(headerDTO.getTransDate(), transactionDTO.getShelfLife());
         return LotMasterDTO.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(headerDTO.getId())

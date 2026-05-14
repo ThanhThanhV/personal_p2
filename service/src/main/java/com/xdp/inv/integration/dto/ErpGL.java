@@ -1,9 +1,9 @@
 package com.xdp.inv.integration.dto;
 
-import com.xdp.inv.dto.md.AccountDto;
-import com.xdp.inv.dto.md.CurrencyDto;
-import com.xdp.inv.dto.md.TransactionTypeDetailDto;
-import com.xdp.inv.dto.md.TransactionTypeDto;
+import com.xdp.inv.dto.md.AccountDTO;
+import com.xdp.inv.dto.md.CurrencyDTO;
+import com.xdp.inv.dto.md.TransactionTypeDetailDTO;
+import com.xdp.inv.dto.md.TransactionTypeDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
@@ -20,7 +20,7 @@ import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 
 @Slf4j
@@ -35,7 +35,7 @@ public class ErpGL extends GlTransHeaderDTO {
             List<CoElement> coElements
     ) throws Exception {
 
-        TransactionTypeDto transactionType = requireTransactionType(context, invHeaderDTO.getTransCode());
+        TransactionTypeDTO transactionType = requireTransactionType(context, invHeaderDTO.getTransCode());
         Long currencyId = getCurrencyId(context, invHeaderDTO.getCurrency());
         Long sobId = getSetOfBookId(context, invHeaderDTO.getTransCode());
 
@@ -71,7 +71,7 @@ public class ErpGL extends GlTransHeaderDTO {
     }
 
     public static GlTransDetailsDTO from(RequestContext context, InvAccountingDTO dto, List<CoElement> coElements) {
-        AccountDto account = getAccountDto(context, dto.getAccounting());
+        AccountDTO account = getAccountDto(context, dto.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(dto.getType());
         List<ErpSegments> segments = new ArrayList<>();
         if (coElements != null && !coElements.isEmpty()) {
@@ -99,16 +99,16 @@ public class ErpGL extends GlTransHeaderDTO {
 
 
     public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, List<AccountResponse> accountResponseStream, List<CoElement> coElements) throws Exception {
-        TransactionTypeDto transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
+        TransactionTypeDTO transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
         if (transactionTypeDto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
         }
-        CurrencyDto currencyDto = getCurrency(requestContext, header.getCurrency());
+        CurrencyDTO currencyDto = getCurrency(requestContext, header.getCurrency());
         Long currencyId = null;
         if (currencyDto != null) {
             currencyId = currencyDto.getId();
         }
-        TransactionTypeDetailDto transactionTypeDetailDto = getCoa(requestContext, header.getTransCode());
+        TransactionTypeDetailDTO transactionTypeDetailDto = getCoa(requestContext, header.getTransCode());
         Long sobId = null;
         if (transactionTypeDetailDto != null) {
             sobId = transactionTypeDetailDto.getSetOfBooksId();
@@ -150,7 +150,7 @@ public class ErpGL extends GlTransHeaderDTO {
     }
 
     public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse, List<CoElement> coElements) {
-        AccountDto accountDto = getAccountDto(requestContext, accountResponse.getAccounting());
+        AccountDTO accountDto = getAccountDto(requestContext, accountResponse.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(accountResponse.getType());
         String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
         List<ErpSegments> segments = new ArrayList<>();
@@ -170,28 +170,28 @@ public class ErpGL extends GlTransHeaderDTO {
                 transactionAmount(accountResponse.getAmount()).build();
     }
 
-    public static AccountDto getAccountDto(RequestContext requestContext, String code) {
+    public static AccountDTO getAccountDto(RequestContext requestContext, String code) {
         return StaticContextAccessor.getBean(MasterDataService.class).getAccounting(requestContext, code);
     }
 
-    public static JsonObject getPeriod(RequestContext requestContext, Date date) throws Exception {
+    public static JsonObject getPeriod(RequestContext requestContext, Instant date) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(requestContext, date);
     }
 
-    public static TransactionTypeDto getTransactionType(RequestContext requestContext, String code) {
+    public static TransactionTypeDTO getTransactionType(RequestContext requestContext, String code) {
         return StaticContextAccessor.getBean(MasterDataService.class).getTransactionType(requestContext, code);
     }
 
-    public static CurrencyDto getCurrency(RequestContext requestContext, String code) {
+    public static CurrencyDTO getCurrency(RequestContext requestContext, String code) {
         return StaticContextAccessor.getBean(MasterDataService.class).getCurrency(requestContext, code);
     }
 
-    public static TransactionTypeDetailDto getCoa(RequestContext requestContext, String code) throws Exception {
+    public static TransactionTypeDetailDTO getCoa(RequestContext requestContext, String code) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).getCOA(requestContext, code);
     }
 
-    private static TransactionTypeDto requireTransactionType(RequestContext context, String transCode) {
-        TransactionTypeDto dto = getTransactionType(context, transCode);
+    private static TransactionTypeDTO requireTransactionType(RequestContext context, String transCode) {
+        TransactionTypeDTO dto = getTransactionType(context, transCode);
         if (dto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
         }
@@ -199,12 +199,12 @@ public class ErpGL extends GlTransHeaderDTO {
     }
 
     private static Long getCurrencyId(RequestContext context, String currency) {
-        CurrencyDto dto = getCurrency(context, currency);
+        CurrencyDTO dto = getCurrency(context, currency);
         return dto != null ? dto.getId() : null;
     }
 
     private static Long getSetOfBookId(RequestContext ctx, String transCode) throws Exception {
-        TransactionTypeDetailDto dto = getCoa(ctx, transCode);
+        TransactionTypeDetailDTO dto = getCoa(ctx, transCode);
         return dto != null ? dto.getSetOfBooksId() : null;
     }
 

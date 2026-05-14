@@ -15,6 +15,8 @@ public class OpeningBalanceRequest {
     private Long itemId;
     private Long siteId;
     private Long warehouseId;
+
+    @Builder.Default
     private Boolean canceled = false;
     @Builder.Default
     private BigDecimal slNhapDk = BigDecimal.ZERO;

@@ -74,7 +74,7 @@ public class WarehouseSummaryService {
         if (headers.isEmpty()) return;
 
         Map<Long, String> headerMonthMap = headers.stream().collect(Collectors.toMap(InvHeader::getId,
-                h -> DateUtils.format(h.getTransDate(), "MM-yyyy")));
+                h -> DateUtils.formatDate(h.getTransDate(), "MM-yyyy")));
 
         List<String> months = headerMonthMap.values().stream().distinct().sorted(Comparator.comparing(
                 m -> YearMonth.parse(m, MONTH_FORMAT))).toList();

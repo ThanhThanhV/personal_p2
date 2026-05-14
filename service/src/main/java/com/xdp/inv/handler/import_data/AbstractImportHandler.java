@@ -39,6 +39,7 @@ import org.springframework.jdbc.datasource.DataSourceUtils;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -138,7 +139,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         return null;
     }
 
-    public static JsonObject getPeriod(RequestContext context, Date date) throws Exception {
+    public static JsonObject getPeriod(RequestContext context, Instant date) throws Exception {
         return StaticContextAccessor.getBean(MasterDataService.class).fetchPeriod(context, date);
     }
 
@@ -432,7 +433,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         Long checkId = header.getId();
         Long siteId = header.getSiteId();
         String transCode = header.getTransCode();
-        Date documentDate = header.getDocumentDate();
+        Instant documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
         String invoiceNo = header.getInvoiceNo();
 
@@ -483,7 +484,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
                                          RefTransactionResponse response,
                                          ImportErrors errors
     ) {
-        Date transDate = header.getTransDate();
+        Instant transDate = header.getTransDate();
 
         if (ObjectUtils.isEmpty(transDate)) {
             errors.addHeader(checkId, "transDate", ValidationCode.inv_header_validate_required_trans_date);

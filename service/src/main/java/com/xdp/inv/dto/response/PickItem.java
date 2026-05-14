@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import java.util.Date;
+import java.time.Instant;
 
 public interface PickItem {
 
@@ -18,6 +18,6 @@ public interface PickItem {
 
     Double getUnitCost();
 
-    Date getExpiredDate();
+    Instant getExpiredDate();
 
 }

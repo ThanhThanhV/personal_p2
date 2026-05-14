@@ -3,11 +3,11 @@ package com.xdp.scm_inv.sdk.api;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
@@ -22,8 +22,8 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public SharedWarehouseAPI(RestTemplateBuilder builder) {
-        super(builder);
+    public SharedWarehouseAPI(RestClient restClient) {
+        super(restClient);
     }
 
     private HttpHeaders createHeader(RequestContext context) {
@@ -32,41 +32,69 @@ public class SharedWarehouseAPI extends XDPAbstractApiClient {
 
     public List<WarehouseDTO> getByIds(RequestContext context, Set<Long> ids) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/warehouse/get-by-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, ids, createHeader(context), new ParameterizedTypeReference<>() {
-                }, false
+
+        return exchangeList(
+                url,
+                HttpMethod.POST,
+                ids,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
         );
     }
 
     public List<WarehouseDTO> getByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/warehouse/get-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
-                }, false
+
+        return exchangeList(
+                url,
+                HttpMethod.POST,
+                codes,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
         );
     }
 
     public List<WarehouseDTO> findByCodes(RequestContext context, Set<String> codes) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/warehouse/find-by-codes")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, codes, createHeader(context), new ParameterizedTypeReference<>() {
-                }, false
+
+        return exchangeList(
+                url,
+                HttpMethod.POST,
+                codes,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
         );
     }
 
     public List<WarehouseDTO> getBySiteIds(RequestContext context, Set<Long> siteIds) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/warehouse/get-by-site-ids")
                 .toUriString();
-        return exchange(url, HttpMethod.POST, siteIds, createHeader(context), new ParameterizedTypeReference<>() {
-                }, false
+
+        return exchangeList(
+                url,
+                HttpMethod.POST,
+                siteIds,
+                createHeader(context),
+                new ParameterizedTypeReference<>() {
+                },
+                false
         );
     }
 

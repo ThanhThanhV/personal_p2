@@ -187,7 +187,7 @@ public class PatternUtils {
         Set<String> placeholders = extractPlaceholders(pattern);
         complexity += placeholders.size() * 2;
         
-        // Date/time placeholders add complexity
+        // Instant/time placeholders add complexity
         for (String placeholder : placeholders) {
             if (placeholder.matches("(YYYY|YY|MM|DD|HH|MI|SS)")) {
                 complexity += 1;

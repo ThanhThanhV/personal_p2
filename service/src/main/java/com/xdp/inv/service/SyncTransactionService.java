@@ -18,10 +18,12 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -47,7 +49,7 @@ public class SyncTransactionService {
         SyncHandler syncHandler = handlerFactory.getHandler(type);
 
         // Xu ly luu log
-        Date start = new Date();
+        Instant start = Instant.now();
         String method = "SyncTransactionService ---> processSync() ---> Type: " + type.getValue();
         LogSyncData log = LogSyncData.of(context, headerDTO.getCode(), method, type.getValue(), ApplicationConstants.LogSyncDataStatus.INIT.name());
 
@@ -74,11 +76,16 @@ public class SyncTransactionService {
             // Add thong tin loi
             addMessage(result, e.getMessage());
         } finally {
-            Date end = new Date();
+            Instant end = Instant.now();
+
             log.setEndDate(end);
-            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            log.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
             log.setModifiedDate(end);
-            log.setUpdateBy(context.getRequester());
+            log.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester())
+                            ? "system"
+                            : context.getRequester()
+            );
 
             if (!hasError) {
                 log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());
@@ -97,7 +104,7 @@ public class SyncTransactionService {
         String erpGLCode = payload.getString("erpGLCode");
         Long erpGLId = payload.getLong("erpGLId");
 
-        Date start = new Date();
+        Instant start = Instant.now();
         String method = String.format("SyncTransactionService ---> processSyncErpGL() ---> InvHeaderCode: %s, ErpGLCode: %s", invHeaderCode, erpGLCode);
         LogSyncData log = LogSyncData.of(context, invHeaderCode, method, "SYNC_ERP_GL", ApplicationConstants.LogSyncDataStatus.INIT.name());
 
@@ -125,11 +132,16 @@ public class SyncTransactionService {
             // Add thong tin loi
             addMessage(result, e.getMessage());
         } finally {
-            Date end = new Date();
+            Instant end = Instant.now();
+
             log.setEndDate(end);
-            log.setTimeSync((end.getTime() - start.getTime()) / 1000.0);
+            log.setTimeSync(Duration.between(start, end).toMillis() / 1000.0);
             log.setModifiedDate(end);
-            log.setUpdateBy(context.getRequester());
+            log.setUpdateBy(
+                    ObjectUtils.isEmpty(context.getRequester())
+                            ? "system"
+                            : context.getRequester()
+            );
 
             if (!hasError) {
                 log.setState(ApplicationConstants.LogSyncDataStatus.SUCCESS.name());

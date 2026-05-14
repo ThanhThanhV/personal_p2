@@ -3,7 +3,7 @@ package com.xdp.inv.dto.response;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 
 /**
  * Interface cho response của ItemTransaction
@@ -128,9 +128,9 @@ public interface ItemTransactionResponse {
 
     String getUpdateBy();
 
-    Date getCreateDate();
+    Instant getCreateDate();
 
-    Date getModifiedDate();
+    Instant getModifiedDate();
 
     @JsonRawValue
     String getLotInfo();

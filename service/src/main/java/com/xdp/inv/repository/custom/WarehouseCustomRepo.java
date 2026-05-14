@@ -9,7 +9,6 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -17,7 +16,10 @@ import org.springframework.stereotype.Service;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.*;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -113,26 +115,49 @@ public class WarehouseCustomRepo {
         dto.setId(rs.getLong("id"));
         dto.setCompanyId(rs.getLong("company_id"));
         dto.setStatus(rs.getInt("status"));
+
         dto.setParentId(rs.getLong("parent_id"));
+
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
+
         dto.setPathCode(rs.getString("path_code"));
         dto.setPathName(rs.getString("path_name"));
+
         dto.setParentCode(rs.getString("parent_code"));
         dto.setParentName(rs.getString("parent_name"));
+
         dto.setSiteId(rs.getLong("site_id"));
-        dto.setModifiedDate(rs.getTimestamp("modified_date"));
-        /*dto.setIsLeaf(rs.getBoolean("is_leaf"));
+
+        dto.setModifiedDate(toInstant(rs, "modified_date"));
+
+        /*
+        dto.setIsLeaf(rs.getBoolean("is_leaf"));
         dto.setPolicy(rs.getString("policy"));
         dto.setDescription(rs.getString("description"));
-        dto.setCreateDate(rs.getDate("create_date"));
-        dto.setModifiedDate(rs.getDate("modified_date"));
+
+        dto.setCreateDate(toInstant(rs, "create_date"));
+        dto.setModifiedDate(toInstant(rs, "modified_date"));
+
         dto.setUpdateBy(rs.getString("update_by"));
         dto.setCreateBy(rs.getString("create_by"));
-        dto.setVersion(rs.getLong("version"));*/
+
+        dto.setVersion(rs.getLong("version"));
+        */
 
         return dto;
+    }
+
+    private static Instant toInstant(
+            ResultSet rs,
+            String column
+    ) throws SQLException {
+        Timestamp timestamp = rs.getTimestamp(column);
+
+        return timestamp != null
+                ? timestamp.toInstant()
+                : null;
     }
 
 }

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -123,7 +124,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                 FROM Warehouse wh
                 WHERE wh.companyId = :cid
             """)
-    Date getMaxLastModifiedDate(@Param("cid") Long cid);
+    Instant getMaxLastModifiedDate(@Param("cid") Long cid);
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(

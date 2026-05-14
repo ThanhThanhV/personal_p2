@@ -9,7 +9,7 @@ import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 
 @Setter
@@ -42,9 +42,12 @@ public class InvHeaderRequest {
     String period;
 
     // Ngay giao dich
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date transDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant transDate;
 
     // Loai tien te
     String currency;
@@ -53,31 +56,45 @@ public class InvHeaderRequest {
     Double exchangeRate;
 
     // Ngay hieu luc ty gia
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date exchangeEffectDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant exchangeEffectDate;
 
     // So hoa don
     String invoiceNo;
 
     // Ngay hoa don
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date invoiceDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant invoiceDate;
 
     // So chung tu
     String documentNo;
 
     // Ngay chung tu
-    @Temporal(TemporalType.TIMESTAMP)
-    @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd'T'HH:mm:ssZ", timezone = "Asia/Ho_Chi_Minh")
-    Date documentDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant documentDate;
 
     // Tong gia von hang hoa
     Double totalAmount;
 
     // Ngay het han giao dich
-    Date expiredDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant expiredDate;
 
     String description;
 
@@ -90,9 +107,9 @@ public class InvHeaderRequest {
     @Builder.Default
     Integer status = ApplicationConstants.STATUS_NEW;
 
-    public Date getTransDate() {
+    public Instant getTransDate() {
         if (transDate == null) {
-            transDate = new Date();
+            transDate = Instant.now();
         }
         return transDate;
     }

@@ -5,15 +5,24 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.FieldDefaults;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
-public class AccountDto {
+@FieldDefaults(level = lombok.AccessLevel.PRIVATE)
+public class CurrencyDTO {
+
     Long id;
-    String code;
+
     String name;
-    Long coaId;
+
+    String code;
+
+    boolean base;
+
+    Integer status;
+
 }

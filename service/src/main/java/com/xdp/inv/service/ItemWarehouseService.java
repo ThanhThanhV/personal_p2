@@ -21,6 +21,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -293,7 +294,7 @@ public class ItemWarehouseService {
 
             itemWarehouse.setAllocated(itemWarehouse.getAllocated() - restoreQuantity);
             itemWarehouse.setAvailable(itemWarehouse.getOnHand() - itemWarehouse.getAllocated());
-            itemWarehouse.setModifiedDate(new Date());
+            itemWarehouse.setModifiedDate(Instant.now());
             itemWarehouse.setUpdateBy(context.getRequester());
         });
     }

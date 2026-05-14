@@ -19,7 +19,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -53,12 +57,12 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     }
 
     @Override
-    protected Date getTransDate(InvHeaderDTO header) {
+    protected Instant getTransDate(InvHeaderDTO header) {
         return header.getTransDate();
     }
 
     @Override
-    protected Date getDocumentDate(InvHeaderDTO header) {
+    protected Instant getDocumentDate(InvHeaderDTO header) {
         return header.getDocumentDate();
     }
 

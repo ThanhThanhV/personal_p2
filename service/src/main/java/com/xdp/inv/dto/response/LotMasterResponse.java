@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import java.util.Date;
+import java.time.Instant;
 
 /**
  * Response DTO cho LotMaster - Spring Data JPA Projection Interface
@@ -17,13 +17,13 @@ public interface LotMasterResponse {
 
     Long getItemId();
 
-    Date getReceiverDate();
+    Instant getReceiverDate();
 
     Long getSiteId();
 
     Long getWarehouseId();
 
-    Date getExpiredDate();
+    Instant getExpiredDate();
 
     Long getLocationId();
 

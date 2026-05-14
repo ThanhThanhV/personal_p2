@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -958,7 +959,7 @@ public class LotService {
     @Transactional
     public Map<String, Object> processExpiredPicks(RequestContext context) {
         List<LotTransaction> expiredActions = lotTransactionRepo.findExpiredReservedActions(
-                context.getCompanyId(), new java.util.Date());
+                context.getCompanyId(), Instant.now());
 
         if (expiredActions.isEmpty()) {
             return Map.of("processedCount", 0, "message", "Không có PICK nào hết hạn");

@@ -80,7 +80,7 @@ public class ExecuteCrmMdService extends AbstractExternalService {
 
         if (ObjectUtils.isNotEmpty(missingCodes)) {
             String url = UriComponentsBuilder
-                    .fromHttpUrl(serviceBaseUrl())
+                    .fromUriString(serviceBaseUrl())
                     .path(api.getPath())
                     .build()
                     .toUriString();

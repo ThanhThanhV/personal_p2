@@ -1,10 +1,12 @@
 package com.xdp.inv.model;
 
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
 import com.xdp.inv.dto.request.LotSplitItem;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.models.PersistableEntity;
@@ -21,8 +23,8 @@ import lombok.experimental.SuperBuilder;
 import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -53,6 +55,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
 public class LotMaster extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     String code;
@@ -78,10 +81,20 @@ public class LotMaster extends PersistableEntity<Long> {
     Long warehouseId;
 
     // Ngày nhập hàng default = ngày giao dịch của inv header
-    Date receiverDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant receiverDate;
 
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
-    Date expiredDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant expiredDate;
 
     // ID Vi tri trong Kho
     Long locationId;
@@ -314,7 +327,7 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
     public static LotMaster createLotMaster(RequestContext context, LotMasterRequest request, String lotCode, Long index) {
-        Date expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
+        Instant expiredDate = DateUtils.addDays(request.getTransDate(), request.getShelfLife());
         return LotMaster.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())

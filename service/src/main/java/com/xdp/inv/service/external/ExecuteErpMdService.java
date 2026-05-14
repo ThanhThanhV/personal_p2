@@ -1,6 +1,6 @@
 package com.xdp.inv.service.external;
 
-import com.xdp.inv.dto.md.AccountDto;
+import com.xdp.inv.dto.md.AccountDTO;
 import com.xdp.lib.dto.BaseResponse;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -23,6 +23,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
@@ -102,7 +103,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
         // 2. build URL
         String url = UriComponentsBuilder
-                .fromHttpUrl(serviceBaseUrl())
+                .fromUriString(serviceBaseUrl())
                 .path(api.getPath())
                 .pathSegment(transCode)
                 .build()
@@ -123,7 +124,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
         return dto;
     }
 
-    public Map<String, PeriodDTO> getPeriodByMap(RequestContext context, List<Date> dates) {
+    public Map<String, PeriodDTO> getPeriodByMap(RequestContext context, List<Instant> dates) {
         MdContextPath api = MdContextPath.PERIOD_BY_DATES;
 
         List<String> formatDates = DateUtils.formatDates(dates);
@@ -142,7 +143,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
         if (ObjectUtils.isNotEmpty(missingDates)) {
             String url = UriComponentsBuilder
-                    .fromHttpUrl(serviceBaseUrl())
+                    .fromUriString(serviceBaseUrl())
                     .path(api.getPath())
                     .build()
                     .toUriString();
@@ -169,7 +170,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
     public Map<String, CheckPeriodDTO> getCheckPeriodByMap(
             RequestContext context,
             String module,
-            List<Date> dates
+            List<Instant> dates
     ) {
         if (ObjectUtils.isEmpty(dates)) {
             return Map.of();
@@ -179,7 +180,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
         List<String> formatDates = DateUtils.formatDates(dates);
 
         String url = UriComponentsBuilder
-                .fromHttpUrl(serviceBaseUrl())
+                .fromUriString(serviceBaseUrl())
                 .path(api.getPath())
                 .build()
                 .toUriString();
@@ -275,7 +276,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
         if (ObjectUtils.isNotEmpty(missingCodes)) {
             String url = UriComponentsBuilder
-                    .fromHttpUrl(serviceBaseUrl())
+                    .fromUriString(serviceBaseUrl())
                     .path(api.getPath())
                     .build()
                     .toUriString();
@@ -315,7 +316,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
         if (ObjectUtils.isNotEmpty(missingCodes)) {
             String url = UriComponentsBuilder
-                    .fromHttpUrl(serviceBaseUrl())
+                    .fromUriString(serviceBaseUrl())
                     .path(api.getPath())
                     .build()
                     .toUriString();
@@ -355,7 +356,7 @@ public class ExecuteErpMdService extends AbstractExternalService {
 
         if (ObjectUtils.isNotEmpty(missingCodes)) {
             String url = UriComponentsBuilder
-                    .fromHttpUrl(serviceBaseUrl())
+                    .fromUriString(serviceBaseUrl())
                     .path(api.getPath())
                     .build()
                     .toUriString();
@@ -377,22 +378,22 @@ public class ExecuteErpMdService extends AbstractExternalService {
         return result;
     }
 
-    public List<AccountDto> getAllErpAccountByCompany(Long cid, String uid) {
+    public List<AccountDTO> getAllErpAccountByCompany(Long cid, String uid) {
         try {
             HttpHeaders headers = this.createHeader(cid, uid);
             headers.setContentType(MediaType.APPLICATION_JSON);
             HttpEntity<Void> requestEntity = new HttpEntity(headers);
-            String url = UriComponentsBuilder.fromHttpUrl(this.uri + ERP_ACCOUNT_PATH).path("/list").toUriString();
+            String url = UriComponentsBuilder.fromUriString(this.uri + ERP_ACCOUNT_PATH).path("/list").toUriString();
             BaseResponse<List> response = HttpUtils.internalRequest(url, HttpMethod.GET, requestEntity, List.class);
             if (!response.isSuccess()) {
                 throw new BusinessException("Error get erp account. Code = " + response.getCode());
             } else {
                 List data = (List) response.getData();
                 if (data != null && !data.isEmpty()) {
-                    List<AccountDto> result = new ArrayList(data.size());
+                    List<AccountDTO> result = new ArrayList(data.size());
 
                     for (Object item : data) {
-                        result.add((AccountDto) MapperUtils.map(item, AccountDto.class));
+                        result.add((AccountDTO) MapperUtils.map(item, AccountDTO.class));
                     }
 
                     return result;

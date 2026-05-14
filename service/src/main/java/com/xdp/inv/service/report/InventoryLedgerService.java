@@ -1,6 +1,6 @@
 package com.xdp.inv.service.report;
 
-import com.xdp.inv.dto.md.AccountDto;
+import com.xdp.inv.dto.md.AccountDTO;
 import com.xdp.inv.dto.report.response.InventoryByAccountResponse;
 import com.xdp.inv.model.Item;
 import com.xdp.inv.model.LotMaster;
@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
@@ -39,7 +41,7 @@ public class InventoryLedgerService {
     final ExecuteErpMdService executeErpMdService;
     final UnitSharedService unitSharedService;
 
-    Map<String, AccountDto> accountMap; // lưu để lấy tên tài khoản
+    Map<String, AccountDTO> accountMap; // lưu để lấy tên tài khoản
 
     // =====================================================
     // ENTRY POINT
@@ -165,7 +167,7 @@ public class InventoryLedgerService {
         // Lưu accountMap để dùng sau
         accountMap = executeErpMdService.getAllErpAccountByCompany(cid, uid)
                 .stream()
-                .collect(Collectors.toMap(AccountDto::getCode, x -> x, (a, b) -> a));
+                .collect(Collectors.toMap(AccountDTO::getCode, x -> x, (a, b) -> a));
 
         Map<String, UnitInfo> unitMap = unitSharedService
                 .getAllUnitInfoByCompany(cid, "all", 1)
@@ -193,7 +195,7 @@ public class InventoryLedgerService {
 
             // Debit
             if (r.getDebit() != null) {
-                AccountDto acc = accountMap.get(r.getDebit());
+                AccountDTO acc = accountMap.get(r.getDebit());
                 if (acc != null) {
                     r.setDebitName(acc.getCode() + " - " + acc.getName());
                 } else {
@@ -203,7 +205,7 @@ public class InventoryLedgerService {
 
             // Credit
             if (r.getCredit() != null) {
-                AccountDto acc = accountMap.get(r.getCredit());
+                AccountDTO acc = accountMap.get(r.getCredit());
                 if (acc != null) {
                     r.setCreditName(acc.getCode() + " - " + acc.getName());
                 } else {
@@ -372,7 +374,7 @@ public class InventoryLedgerService {
         clone.setCreditAmount(sum.creditAmount.abs());
 
         // Lấy tên tài khoản
-        AccountDto accDto = accountMap.get(account);
+        AccountDTO accDto = accountMap.get(account);
         if (accDto != null) {
             clone.setAccountName(accDto.getCode() + " " + accDto.getName());
         } else {
@@ -526,13 +528,39 @@ public class InventoryLedgerService {
         return new BigDecimal(o.toString());
     }
 
-    private LocalDateTime toDateTime(Object o) {
-        if (o == null) return null;
-        if (o instanceof Timestamp) return ((Timestamp) o).toLocalDateTime();
-        if (o instanceof LocalDateTime) return (LocalDateTime) o;
-        if (o instanceof Date) {
-            return ((Date) o).toInstant().atZone(ZoneId.systemDefault()).toLocalDateTime();
+    private LocalDateTime toDateTime(Object value) {
+
+        if (value == null) {
+            return null;
         }
-        throw new RuntimeException("Unknown date type: " + o.getClass());
+
+        if (value instanceof Timestamp timestamp) {
+            return timestamp.toLocalDateTime();
+        }
+
+        if (value instanceof LocalDateTime localDateTime) {
+            return localDateTime;
+        }
+
+        if (value instanceof Instant instant) {
+            return instant
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDateTime();
+        }
+
+        if (value instanceof java.util.Date date) {
+            return date.toInstant()
+                    .atZone(ZoneId.systemDefault())
+                    .toLocalDateTime();
+        }
+
+        if (value instanceof LocalDate localDate) {
+            return localDate.atStartOfDay();
+        }
+
+        throw new IllegalArgumentException(
+                "Unknown date type: " + value.getClass().getName()
+        );
     }
+
 }

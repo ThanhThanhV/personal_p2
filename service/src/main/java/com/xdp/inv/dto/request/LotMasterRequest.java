@@ -1,7 +1,7 @@
 package com.xdp.inv.dto.request;
 
 import java.math.BigDecimal;
-import java.util.Date;
+import java.time.Instant;
 
 /**
  * Request DTO cho LotMaster
@@ -43,7 +43,7 @@ public interface LotMasterRequest {
     String getItemUnit();
     
     // Từ InvHeader (nếu cần)
-    Date getTransDate();
+    Instant getTransDate();
     String getInvoiceNo();
     String getInvHeaderCode();
 }

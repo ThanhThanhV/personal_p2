@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -27,13 +28,15 @@ import lombok.experimental.SuperBuilder;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class WarehouseMetrics extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
+    @IdSnowflake
+    Long id;
     private Long siteId;
     private Long warehouseId;
     private Long itemId;
     private String period;
-    
+
     /**
      * Transaction types:
      * GI - Goods Issues
@@ -44,19 +47,19 @@ public class WarehouseMetrics extends PersistableEntity<Long> {
      * CYC - Cycle Count
      */
     private String type;
-    
+
     /**
      * Scope types:
-     * PTD - Period-to-Date
-     * YTD - Year-to-Date
-     * MTD - Month-to-Date
-     * QTD - Quarter-to-Date
+     * PTD - Period-to-Instant
+     * YTD - Year-to-Instant
+     * MTD - Month-to-Instant
+     * QTD - Quarter-to-Instant
      */
     private String scope;
-    
+
     private Double quantity;
     private Double cost;
-    
+
     // Additional metrics
     private Long transactionCount;
     private String unit;

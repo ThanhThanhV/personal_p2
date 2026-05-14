@@ -1,10 +1,11 @@
 package com.xdp.inv.dto.search;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Set;
 
 @Setter
@@ -39,16 +40,36 @@ public class InvHeaderSearch {
     Set<String> tranTypes = DEFAULT_STRING_SET;
 
     // Ngay giao dich
-    Date tranDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant tranDate;
 
     // Ngay hoa don
-    Date invoiceDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant invoiceDate;
 
     // Ngay chung tu
-    Date fromDocumentDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant fromDocumentDate;
 
     // Ngay chung tu
-    Date toDocumentDate;
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant toDocumentDate;
 
     @Builder.Default
     Integer status = DEFAULT_INT;

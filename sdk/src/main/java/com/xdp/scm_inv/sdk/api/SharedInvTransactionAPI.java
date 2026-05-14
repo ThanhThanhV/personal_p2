@@ -4,11 +4,11 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.QuantitySummaryDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.util.List;
@@ -22,8 +22,8 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
     @Value("${nspace.service.scm-inv.key:nothing}")
     private String scmInvServiceKey;
 
-    public SharedInvTransactionAPI(RestTemplateBuilder builder) {
-        super(builder);
+    public SharedInvTransactionAPI(RestClient restClient) {
+        super(restClient);
     }
 
     private HttpHeaders createHeader(RequestContext context) {
@@ -32,7 +32,7 @@ public class SharedInvTransactionAPI extends XDPAbstractApiClient {
 
     public List<QuantitySummaryDTO> getQuantitySummary(RequestContext context, BasicSearch search) {
         String url = UriComponentsBuilder
-                .fromHttpUrl(this.scmInvServiceURL)
+                .fromUriString(this.scmInvServiceURL)
                 .path("/inv-transaction/get-quantity-summary")
                 .toUriString();
 

@@ -5,7 +5,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -39,7 +39,7 @@ public class ItemSiteDTO extends XDPBaseDTO {
 
     public ItemSiteDTO(Long id, Long siteId, Long itemId, String type, String unit,
                        Double available, Double lastCost, Double averageCost, Double standardCost, String description,
-                       Long companyId, Date createDate, String createBy, Date modifiedDate,
+                       Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status) {
         this.id = id;
         this.siteId = siteId;

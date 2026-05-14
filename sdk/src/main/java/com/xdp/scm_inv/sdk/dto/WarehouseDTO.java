@@ -6,7 +6,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Map;
 
 @Setter
@@ -81,7 +81,7 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
 
     public WarehouseDTO(Long id, String code, String name, String type, Long siteId, Long parentId,
                         String pathCode, String pathName, Integer level, String description,
-                        Long companyId, Date createDate, String createBy, Date modifiedDate,
+                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
         this.id = id;
         this.code = code;

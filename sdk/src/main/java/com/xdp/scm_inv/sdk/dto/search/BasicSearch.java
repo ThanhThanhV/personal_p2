@@ -8,7 +8,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.Set;
 
 @Setter
@@ -57,7 +57,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
-    Date fromDate;
+    Instant fromDate;
 
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
@@ -65,7 +65,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
-    Date toDate;
+    Instant toDate;
 
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
@@ -73,7 +73,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
-    Date startDate;
+    Instant startDate;
 
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
@@ -81,7 +81,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )
-    Date endDate;
+    Instant endDate;
 
     @Builder.Default
     Set<String> itemTypes = DEFAULT_STRING_SET;

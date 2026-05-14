@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -20,8 +21,11 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 public class CoElement extends PersistableEntity<Long> {
+
     @Id
-    private Long id;
+    @IdSnowflake
+    Long id;
+
     private Long invAccountId;
     private Long segmentId;
     private Long segmentValueId;

@@ -1,9 +1,10 @@
 package com.xdp.inv.dto.report.response;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Setter
 @Getter
@@ -18,7 +19,14 @@ public class AverageCostByFactoryResponse {
     private String itemCode; // mã hàng hóa vật tư
     private String itemName; // tên hàng hóa vật tư
     private Double averageCost; // giá trung bình
-    private Date createdDate; // ngày tạo
+
+    @JsonFormat(
+            shape = JsonFormat.Shape.STRING,
+            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
+            timezone = "Asia/Ho_Chi_Minh"
+    )
+    Instant createdDate; // ngày tạo
+
     private String transactionCode; // mã giao dịch
     private String refCode; // mã tham chiếu (nếu có)
     private String refType; // loại tham chiếu (nếu có)
@@ -30,7 +38,7 @@ public class AverageCostByFactoryResponse {
         dto.setItemCode((String) row[2]);
         dto.setItemName((String) row[3]);
         dto.setAverageCost(row[4] != null ? ((Number) row[4]).doubleValue() : null);
-        dto.setCreatedDate(row[5] != null ? (java.util.Date) row[5] : null);
+        dto.setCreatedDate(row[5] != null ? (java.time.Instant) row[5] : null);
         dto.setTransactionCode((String) row[6]);
         dto.setRefCode((String) row[7]);
         return dto;

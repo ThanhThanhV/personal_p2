@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.util.Date;
+import java.time.Instant;
 import java.util.*;
 
 @Service
@@ -428,14 +428,16 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(21, dto.getUnitCost());
         preparedStatement.setObject(22, dto.getUnitCostAtTime());
         preparedStatement.setObject(23, dto.getTransCode());
-        preparedStatement.setObject(24, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(24, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(25, dto.getReason());
         preparedStatement.setObject(26, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
+        Timestamp now = new Timestamp(System.currentTimeMillis());
+
         preparedStatement.setObject(1, context.getRequester());
-        preparedStatement.setObject(2, new Date(), Types.TIMESTAMP);
+        preparedStatement.setObject(2, now, Types.TIMESTAMP);
         preparedStatement.setObject(3, Optional.ofNullable(dto.getVersion()).orElse(0L) + 1);
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getInvHeaderId());
@@ -453,7 +455,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(17, dto.getUnitCost());
         preparedStatement.setObject(18, dto.getUnitCostAtTime());
         preparedStatement.setObject(19, dto.getTransCode());
-        preparedStatement.setObject(20, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(21, dto.getReason());
         preparedStatement.setObject(22, dto.getAction());
         preparedStatement.setObject(23, context.getCompanyId());
@@ -466,7 +468,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         ps.setLong(2, transactionId);
     }
 
-    public static LotTransactionDTO fromResultSet(ResultSet rs, String refType) throws SQLException {
+    public static LotTransactionDTO fromResultSet(
+            ResultSet rs,
+            String refType
+    ) throws SQLException {
         LotTransactionDTO dto = new LotTransactionDTO();
 
         dto.setId(rs.getLong("id"));
@@ -491,40 +496,53 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnitCost(rs.getDouble("unit_cost"));
         dto.setUnitCostAtTime(rs.getDouble("unit_cost_at_time"));
         dto.setTransCode(rs.getString("trans_code"));
-        dto.setExpiredDate(rs.getTimestamp("expired_date"));
+
+        dto.setExpiredDate(toInstant(rs, "expired_date"));
         dto.setReason(rs.getString("reason"));
         dto.setAction(rs.getString("action"));
         dto.setCompanyId(rs.getLong("company_id"));
-        dto.setCreateDate(rs.getTimestamp("create_date"));
+
+        dto.setCreateDate(toInstant(rs, "create_date"));
         dto.setCreateBy(rs.getString("create_by"));
-        dto.setModifiedDate(rs.getTimestamp("modified_date"));
+        dto.setModifiedDate(toInstant(rs, "modified_date"));
         dto.setUpdateBy(rs.getString("update_by"));
+
         dto.setVersion(rs.getLong("version"));
         dto.setStatus(rs.getInt("status"));
 
         if (Objects.equals(refType, ApplicationConstants.LotAction.TRANSFER.name())) {
-            // Thong tin dieu chuyen
             String toRefCode = rs.getString("to_ref_code");
+
             if (ObjectUtils.isNotEmpty(toRefCode)) {
-                LotTransactionTransferDTO lotTransactionTransferDTO = LotTransactionTransferDTO.builder()
-                        .id(rs.getLong("to_id"))
-                        .refType(rs.getString("to_ref_type"))
-                        .refCode(toRefCode)
-                        .siteId(rs.getLong("to_site_id"))
-                        .warehouseId(rs.getLong("to_warehouse_id"))
-                        .locationId(rs.getLong("to_location_id"))
-                        .locationType(rs.getString("to_location_type"))
-                        .unit(rs.getString("to_unit"))
-                        .quantity(Optional.ofNullable(dto.getQuantity())
-                                .orElse(0D))
-                        .unitCost(Optional.ofNullable(dto.getUnitCost())
-                                .orElse(0D))
-                        .build();
+                LotTransactionTransferDTO lotTransactionTransferDTO =
+                        LotTransactionTransferDTO.builder()
+                                .id(rs.getLong("to_id"))
+                                .refType(rs.getString("to_ref_type"))
+                                .refCode(toRefCode)
+                                .siteId(rs.getLong("to_site_id"))
+                                .warehouseId(rs.getLong("to_warehouse_id"))
+                                .locationId(rs.getLong("to_location_id"))
+                                .locationType(rs.getString("to_location_type"))
+                                .unit(rs.getString("to_unit"))
+                                .quantity(Optional.ofNullable(dto.getQuantity()).orElse(0D))
+                                .unitCost(Optional.ofNullable(dto.getUnitCost()).orElse(0D))
+                                .build();
+
                 dto.setLotTransactionTransferDTO(lotTransactionTransferDTO);
             }
         }
 
         return dto;
+    }
+
+    private static Instant toInstant(
+            ResultSet rs,
+            String column
+    ) throws SQLException {
+        Timestamp timestamp = rs.getTimestamp(column);
+        return timestamp != null
+                ? timestamp.toInstant()
+                : null;
     }
 
 }

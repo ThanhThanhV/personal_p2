@@ -25,7 +25,6 @@ import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
-import com.xdp.lib.service.SyncCouchDB;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.lib.utils.SnowflakeId;
@@ -62,6 +61,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiFunction;
@@ -95,7 +95,7 @@ public class ItemService {
     private final ItemSiteCustomRepo itemSiteCustomRepo;
     private final ItemAttributeRepo itemAttributeRepo;
     private final ApplicationEventPublisher publisher;
-    private final SyncCouchDB itemSyncCouchDB;
+    // private final SyncCouchDB itemSyncCouchDB;
 
     BiFunction<ValidationCode, Object[], String> message = (c, args) -> MessageContext.getMessage(c.getMsg(), args);
 
@@ -1218,7 +1218,7 @@ public class ItemService {
                     .peek(item -> {
                         item.setStock(stock);
                         item.setUpdateBy(context.getRequester());
-                        item.setModifiedDate(new Date());
+                        item.setModifiedDate(Instant.now());
                     })
                     .toList();
 
@@ -1400,7 +1400,8 @@ public class ItemService {
 
     @Transactional
     public long syncCouchDB(Long cid) {
-        return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
+        // return itemSyncCouchDB.streamSyncFromDatabase(() -> itemRepo.streamAllByCompanyIdForSyncCouchDB(cid), Item.class.getSimpleName(), 100);
+        return 0L;
     }
 
     public List<Item> findByWarehouseIdIn(RequestContext context, List<Long> warehouseIds) {

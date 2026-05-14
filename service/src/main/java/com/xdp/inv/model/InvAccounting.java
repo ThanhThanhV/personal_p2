@@ -3,6 +3,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.response.AccountResponse;
+import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -42,6 +43,7 @@ import java.util.List;
 public class InvAccounting extends PersistableEntity<Long> {
 
     @Id
+    @IdSnowflake
     Long id;
 
     Long companyId;

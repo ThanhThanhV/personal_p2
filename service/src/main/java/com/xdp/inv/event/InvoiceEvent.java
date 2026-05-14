@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.event;
 
 import com.xdp.inv.service.SyncTransactionService;
@@ -29,3 +30,4 @@ public class InvoiceEvent extends AbstractHandler<Map<String, Object>> {
     }
 
 }
+*/

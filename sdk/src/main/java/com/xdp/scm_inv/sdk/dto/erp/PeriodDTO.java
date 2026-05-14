@@ -6,7 +6,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.util.Date;
+import java.time.Instant;
 
 @Getter
 @Setter
@@ -24,11 +24,11 @@ public class PeriodDTO extends BaseDTO {
 
     Long companyId;
 
-    Date date;
+    Instant date;
 
-    Date startDate;
+    Instant startDate;
 
-    Date endDate;
+    Instant endDate;
 
     boolean open;
 

@@ -178,7 +178,7 @@
 //    /**
 //     * Tinh toan TTL con lai
 //     */
-//    private long calculateRemainingTTL(Date createDate) {
+//    private long calculateRemainingTTL(Instant createDate) {
 //        if (createDate == null) {
 //            return REDIS_TTL_MINUTES;
 //        }
@@ -347,7 +347,7 @@
 //            LocalDateTime expiryThresholdLdt =
 //                    LocalDateTime.now().minusMinutes(REDIS_TTL_MINUTES);
 //
-//            Date expiryThreshold = Date.from(
+//            Instant expiryThreshold = Instant.from(
 //                    expiryThresholdLdt
 //                            .atZone(ZoneId.systemDefault())
 //                            .toInstant()
@@ -403,7 +403,7 @@
 //    }
 //
 //    private boolean isEventExpired(ScanEvent event) {
-//        Date createDate = event.getCreateDate();
+//        Instant createDate = event.getCreateDate();
 //        if (createDate == null) {
 //            return true;
 //        }
