@@ -119,7 +119,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String state;
 
     // Co the huy chung tu
-    boolean isCancelable;
+    @Builder.Default
+    boolean isCancelable = false;
 
     // Da huy chung tu
     Boolean canceled;

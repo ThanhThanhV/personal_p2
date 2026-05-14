@@ -1,14 +1,13 @@
 package com.xdp.inv.dto.search;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
+import lombok.experimental.SuperBuilder;
 
-@Data
+@Setter
+@Getter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@SuperBuilder
 public class InvAuditDetailSearch {
     @Builder.Default
     String keyword = "#";
@@ -16,28 +15,27 @@ public class InvAuditDetailSearch {
     @Builder.Default
     String state = "#";
     @Builder.Default
-    String lotCode="#";
+    String lotCode = "#";
     @Builder.Default
-    String itemCode="#";
+    String itemCode = "#";
 
     @Builder.Default
     private Integer status = -1;
 
 
-    public String getLotCode () {
+    public String getLotCode() {
         if (lotCode == null || lotCode.isEmpty()) {
             return "#";
         }
         return lotCode.toUpperCase();
     }
 
-    public String getItemCode () {
+    public String getItemCode() {
         if (itemCode == null || itemCode.isEmpty()) {
             return "#";
         }
         return itemCode.toUpperCase();
     }
-
 
 
     public String getKeyword() {

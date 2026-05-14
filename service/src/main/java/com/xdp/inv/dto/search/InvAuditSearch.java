@@ -3,6 +3,7 @@ package com.xdp.inv.dto.search;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.time.Instant;
@@ -13,7 +14,7 @@ import java.util.Set;
  */
 @Setter
 @Getter
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -28,16 +29,16 @@ public class InvAuditSearch {
     static final Set<Integer> DEFAULT_INT_SET = Set.of(DEFAULT_INT);
 
     @Builder.Default
-    private Long siteId = DEFAULT_LONG;
+    Long siteId = DEFAULT_LONG;
 
     @Builder.Default
-    private Long warehouseId = DEFAULT_LONG;
+    Long warehouseId = DEFAULT_LONG;
 
     @Builder.Default
-    private String code = DEFAULT_STRING;
+    String code = DEFAULT_STRING;
 
     @Builder.Default
-    private String period = DEFAULT_STRING;
+    String period = DEFAULT_STRING;
 
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -54,7 +55,7 @@ public class InvAuditSearch {
     Instant toDate;
 
     @Builder.Default
-    private Integer status = DEFAULT_INT;
+    Integer status = DEFAULT_INT;
 
     // 0: Viec toi yeu cau, 1: Viec toi phai lam, 2: Viec toi da hoan thanh
     @Builder.Default

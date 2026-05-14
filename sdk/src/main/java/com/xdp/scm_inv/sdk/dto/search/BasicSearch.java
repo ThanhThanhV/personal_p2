@@ -1,8 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import jakarta.persistence.Temporal;
-import jakarta.persistence.TemporalType;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -51,7 +49,6 @@ public class BasicSearch {
     @Builder.Default
     Set<Long> ids = DEFAULT_LONG_SET;
 
-    @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
@@ -59,7 +56,6 @@ public class BasicSearch {
     )
     Instant fromDate;
 
-    @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
@@ -67,7 +63,6 @@ public class BasicSearch {
     )
     Instant toDate;
 
-    @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
@@ -75,7 +70,6 @@ public class BasicSearch {
     )
     Instant startDate;
 
-    @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
@@ -95,7 +89,8 @@ public class BasicSearch {
     @Builder.Default
     Set<String> refCodes = DEFAULT_STRING_SET;
 
-    boolean isPermission;
+    @Builder.Default
+    boolean isPermission = false;
 
     public Set<Long> getIds() {
         if (ids == null) {

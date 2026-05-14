@@ -3,6 +3,7 @@ package com.xdp.inv.dto.search;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.time.Instant;
@@ -10,7 +11,7 @@ import java.util.Set;
 
 @Setter
 @Getter
-@Builder
+@SuperBuilder
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -84,13 +85,33 @@ public class InvHeaderSearch {
     @Builder.Default
     Set<String> creators = DEFAULT_STRING_SET;
 
-    Set<Long> ids;
+    @Builder.Default
+    Set<Long> ids = Set.of();
 
-    boolean checkFromDate;
+    @Builder.Default
+    Boolean checkFromDate = false;
 
-    boolean checkToDate;
+    @Builder.Default
+    Boolean checkToDate = false;
 
-    boolean isCanceledDocument;
+    @Builder.Default
+    Boolean isCanceledDocument = false;
+
+    public Set<String> getTransType() {
+        return ObjectUtils.isEmpty(tranTypes) ? DEFAULT_STRING_SET : tranTypes;
+    }
+
+    public void checkFromDate(Boolean checkFromDate) {
+        this.checkFromDate = checkFromDate || ObjectUtils.isNotEmpty(this.fromDocumentDate);
+    }
+
+    public void checkToDate(Boolean checkToDate) {
+        this.checkToDate = checkToDate || ObjectUtils.isNotEmpty(this.toDocumentDate);
+    }
+
+    public void isCanceledDocument(Boolean isCanceledDocument) {
+        this.isCanceledDocument = isCanceledDocument;
+    }
 
     public void setKeyword(String keyword) {
         this.keyword = ObjectUtils.isEmpty(keyword) ? DEFAULT_STRING : keyword.toLowerCase();
@@ -124,25 +145,8 @@ public class InvHeaderSearch {
         this.creators = ObjectUtils.isEmpty(creators) ? DEFAULT_STRING_SET : creators;
     }
 
-    public static void setDefaultData(InvHeaderSearch search) {
-        if (ObjectUtils.isEmpty(search)) {
-            search = InvHeaderSearch.builder().build();
-        }
-
-        // fromDocumentDate
-        if (ObjectUtils.isNotEmpty(search.getFromDocumentDate())) {
-            search.setCheckFromDate(true);
-        }
-
-        // toDocumentDate
-        if (ObjectUtils.isNotEmpty(search.getToDocumentDate())) {
-            search.setCheckToDate(true);
-        }
-
-        // ids
-        if (ObjectUtils.isEmpty(search.getIds())) {
-            search.setIds(Set.of());
-        }
+    public void setIds(Set<Long> ids) {
+        this.ids = ObjectUtils.isEmpty(ids) ? Set.of() : ids;
     }
 
 }
