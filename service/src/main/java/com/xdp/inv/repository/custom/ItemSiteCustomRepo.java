@@ -147,7 +147,7 @@ public class ItemSiteCustomRepo extends AbstractSqlProvider {
             for (ItemCostRequest request : requests) {
                 ps.setObject(1, request.getStandardCost());
                 ps.setObject(2, context.getRequester());
-                ps.setObject(3, now, Types.TIMESTAMP);
+                ps.setObject(3, Timestamp.from(now));
                 ps.setObject(4, context.getCompanyId());
                 ps.setObject(5, request.getItemId());
                 ps.addBatch();

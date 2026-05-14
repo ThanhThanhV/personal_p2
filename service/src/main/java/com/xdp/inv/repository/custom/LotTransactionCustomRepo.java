@@ -428,7 +428,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(21, dto.getUnitCost());
         preparedStatement.setObject(22, dto.getUnitCostAtTime());
         preparedStatement.setObject(23, dto.getTransCode());
-        preparedStatement.setObject(24, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(24, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(25, dto.getReason());
         preparedStatement.setObject(26, dto.getAction());
     }
@@ -455,7 +455,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(17, dto.getUnitCost());
         preparedStatement.setObject(18, dto.getUnitCostAtTime());
         preparedStatement.setObject(19, dto.getTransCode());
-        preparedStatement.setObject(20, dto.getExpiredDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(20, Timestamp.from(dto.getExpiredDate()));
         preparedStatement.setObject(21, dto.getReason());
         preparedStatement.setObject(22, dto.getAction());
         preparedStatement.setObject(23, context.getCompanyId());

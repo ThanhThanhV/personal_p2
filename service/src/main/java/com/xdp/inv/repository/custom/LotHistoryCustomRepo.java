@@ -101,7 +101,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getWarehouseId());
         preparedStatement.setObject(15, dto.getLocationId());
         preparedStatement.setObject(16, dto.getLocationType());
-        preparedStatement.setObject(17, dto.getTransDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(17, Timestamp.from(dto.getTransDate()));
         preparedStatement.setObject(18, dto.getTransCode());
         preparedStatement.setObject(19, dto.getTransType());
         preparedStatement.setObject(20, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
@@ -135,7 +135,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(10, dto.getWarehouseId());
         preparedStatement.setObject(11, dto.getLocationId());
         preparedStatement.setObject(12, dto.getLocationType());
-        preparedStatement.setObject(13, dto.getTransDate(), Types.TIMESTAMP);
+        preparedStatement.setObject(13, Timestamp.from(dto.getTransDate()));
         preparedStatement.setObject(14, dto.getTransCode());
         preparedStatement.setObject(15, dto.getTransType());
         preparedStatement.setObject(16, dto.getAction());

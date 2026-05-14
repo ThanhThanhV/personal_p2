@@ -70,6 +70,19 @@ public class JsonObjectConfig {
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 
                 /*
+                 * Không fail khi:
+                 * boolean/int/long primitive nhận null.
+                 *
+                 * VD:
+                 * {
+                 *   "sync": null
+                 * }
+                 *
+                 * => boolean sync = false
+                 */
+                .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+
+                /*
                  * Enum không phân biệt hoa thường.
                  *
                  * approved
@@ -121,6 +134,10 @@ public class JsonObjectConfig {
          * Không convert date thành timestamp.
          */
         mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        /*
+         * Không fail khi primitive nhận null.
+         */
+        mapper.disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
         /*
          * Ignore null field.
          */
