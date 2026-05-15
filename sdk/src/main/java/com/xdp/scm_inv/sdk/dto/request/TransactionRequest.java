@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.SuperBuilder;
 
 import java.util.Collections;
 import java.util.List;
@@ -14,13 +15,15 @@ import java.util.Set;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-@Builder
+@SuperBuilder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionRequest<H> {
 
-    boolean showError;
+    @Builder.Default
+    boolean showError = false;
 
-    boolean restore;
+    @Builder.Default
+    boolean restore = false;
 
     String type;
 
