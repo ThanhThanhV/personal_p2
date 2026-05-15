@@ -25,7 +25,8 @@ public class ItemExchangeDTO extends XDPBaseDTO {
 
     String toUnit;
 
-    boolean lock;
+    @Builder.Default
+    boolean lock = false;
 
     public ItemExchangeDTO(Long id, Long itemId, Double rate, String fromUnit, String toUnit, boolean lock,
                            Long companyId, Instant createDate, String createBy, Instant modifiedDate,

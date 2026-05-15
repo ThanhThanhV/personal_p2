@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -21,12 +22,16 @@ public class InfoExchangeDTO {
 
     String unit;
 
-    double available;
+    @Builder.Default
+    double available = 0.0;
 
-    double totalQuantity;
+    @Builder.Default
+    double totalQuantity = 0.0;
 
     Double rate;
 
-    boolean isBase;
+    @Builder.Default
+    @JsonProperty("isBase")
+    boolean isBase = false;
 
 }

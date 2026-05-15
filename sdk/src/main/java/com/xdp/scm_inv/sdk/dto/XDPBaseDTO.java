@@ -1,11 +1,12 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
-import java.time.Instant;
 import java.time.Instant;
 
 @Setter
@@ -24,18 +25,18 @@ public class XDPBaseDTO {
 
     Long version;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant createDate;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant modifiedDate;
 
     Integer status;
@@ -44,7 +45,9 @@ public class XDPBaseDTO {
 
     String updateBy;
 
-    boolean isNew;
+    @Builder.Default
+    @JsonProperty("isNew")
+    boolean isNew = false;
 
     public void setAuditFields(Long companyId, Instant createDate, String createBy,
                                Instant modifiedDate, String updateBy, Long version, Integer status) {

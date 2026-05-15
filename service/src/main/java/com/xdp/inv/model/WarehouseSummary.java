@@ -1,6 +1,6 @@
 package com.xdp.inv.model;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.BaseEntity;
@@ -40,11 +40,11 @@ public class WarehouseSummary extends BaseEntity<Long> {
 
     private Long companyId;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant createDate;
 
     private Long siteId; // nha may

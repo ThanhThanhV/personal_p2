@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.PickItem;
 import com.xdp.inv.model.LotMaster;
 import lombok.AllArgsConstructor;
@@ -30,11 +30,11 @@ public class LotPickItem implements PickItem {
 
     Double unitCost;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     public static LotPickItem of(LotMaster lot, Double quantity, Double pick) {

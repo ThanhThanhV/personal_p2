@@ -1,6 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -46,11 +46,11 @@ public class LotHistoryDTO extends XDPBaseDTO {
     String locationType;
 
     // Ngay giao dich
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant transDate;
 
     String transCode;

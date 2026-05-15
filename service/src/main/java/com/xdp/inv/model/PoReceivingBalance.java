@@ -1,6 +1,6 @@
 package com.xdp.inv.model;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.converter.HashMapConverter;
@@ -80,11 +80,11 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     @Column(nullable = false)
     Double quantity;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant lastSyncDate;
 
     // Chi luu PO goc chua quy doi

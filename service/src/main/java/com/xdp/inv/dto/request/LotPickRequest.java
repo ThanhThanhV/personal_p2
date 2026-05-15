@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
 import com.xdp.inv.model.Item;
@@ -33,11 +33,11 @@ public class LotPickRequest {
     private List<LotPickItem> pickItems;
     private String allocationMethod; // FIFO, LIFO, FEFO, AVERAGE
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant pickExpiredDate; // Thời hạn pick (cho reserve)
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {

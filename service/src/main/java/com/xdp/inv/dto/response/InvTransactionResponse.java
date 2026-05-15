@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
 import lombok.AllArgsConstructor;
@@ -57,18 +57,18 @@ public class InvTransactionResponse {
     //state
     String state;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant createDate;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant modifiedDate;
 
     Integer status;

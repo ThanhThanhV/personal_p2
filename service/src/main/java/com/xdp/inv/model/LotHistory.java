@@ -1,6 +1,6 @@
 package com.xdp.inv.model;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -69,11 +69,11 @@ public class LotHistory extends PersistableEntity<Long> {
     String locationType;
 
     // Ngày giao dịch
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant transDate;
 
     String transCode;

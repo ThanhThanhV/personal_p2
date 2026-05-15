@@ -21,6 +21,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
+import java.util.TimeZone;
 
 @Slf4j
 @Configuration
@@ -32,110 +33,62 @@ public class JsonObjectConfig {
     @Bean
     @ConditionalOnMissingBean(ObjectMapper.class)
     public ObjectMapper objectMapper() {
-        /*
-         * Build ObjectMapper chuẩn cho production.
-         */
         ObjectMapper objectMapper = JsonMapper.builder()
                 /*
-                 * Hỗ trợ:
-                 * LocalDate
-                 * LocalDateTime
-                 * Instant
-                 * ZonedDateTime
-                 * ...
+                 * Java Time:
+                 * Instant, LocalDate, LocalDateTime, ZonedDateTime ...
                  */
                 .addModule(new JavaTimeModule())
-
                 /*
-                 * Module custom Duration.
+                 * Custom Duration module.
                  */
                 .addModule(new DurationModule())
-
                 /*
-                 * Không fail nếu response có field dư.
-                 *
-                 * Rất quan trọng cho microservice:
-                 * Service A thêm field mới
-                 * Service B cũ vẫn hoạt động.
+                 * Ignore field dư từ service khác.
                  */
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-
                 /*
-                 * Không serialize date thành timestamp.
-                 *
-                 * VD:
-                 * 2026-05-11T10:00:00
-                 *
-                 * thay vì:
-                 * 1746949200000
+                 * Serialize date thành ISO 8601 string.
+                 * VD: 2026-05-14T10:00:00Z  thay vì  1747210800000
                  */
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-
                 /*
-                 * Không fail khi:
-                 * boolean/int/long primitive nhận null.
-                 *
-                 * VD:
-                 * {
-                 *   "sync": null
-                 * }
-                 *
-                 * => boolean sync = false
+                 * Primitive nhận null không throw exception.
+                 * boolean -> false, int -> 0, long -> 0 ...
                  */
                 .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
-
                 /*
                  * Enum không phân biệt hoa thường.
-                 *
-                 * approved
-                 * APPROVED
-                 * Approved
-                 *
-                 * đều map được.
+                 * Dùng builder để tránh deprecated warning trong Jackson 2.19+
                  */
                 .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS)
+                /*
+                 * Fix Instant bị +7h khi serialize.
+                 * Luôn dùng Asia/Ho_Chi_Minh, frontend tự convert sang timezone hiển thị.
+                 */
+                .defaultTimeZone(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"))
 
                 .build();
 
         /*
-         * Ignore các field null khi serialize JSON.
+         * Ignore null khi serialize response.
          */
+        objectMapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
         /*
-         * ===== Primitive null handling =====
+         * ===== Primitive null handling (Spring Boot 4.x / Jackson 2.19+) =====
          *
-         * Nếu JSON:
+         * Khi JSON truyền null cho primitive field:
          * {
-         *   "sync": null
+         *   "sync": null,
+         *   "count": null
          * }
          *
-         * => boolean sync = false
-         *
-         * Không gọi setter với primitive null.
+         * => bỏ qua, giữ nguyên default value (false / 0)
+         * thay vì throw exception.
          */
-        objectMapper.configOverride(boolean.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        objectMapper.configOverride(int.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        objectMapper.configOverride(long.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        objectMapper.configOverride(double.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        objectMapper.configOverride(float.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
+        objectMapper.setDefaultSetterInfo(
+                JsonSetter.Value.forValueNulls(Nulls.SKIP, Nulls.SKIP)
+        );
 
         log.info("---> ObjectMapper initialized");
 
@@ -148,65 +101,53 @@ public class JsonObjectConfig {
     @PostConstruct
     public void configureVertxCodec() {
         ObjectMapper mapper = DatabindCodec.mapper();
-
         /*
-         * Java time module.
+         * Java Time.
          */
         mapper.registerModule(new JavaTimeModule());
-
         /*
          * Duration module.
          */
         SimpleModule durationModule = new SimpleModule();
+
         durationModule.addSerializer(Duration.class, new DurationSerializer());
         durationModule.addDeserializer(Duration.class, new DurationDeserializer());
 
         mapper.registerModule(durationModule);
 
         /*
-         * Không fail nếu JSON dư field.
+         * Ignore unknown fields.
          */
         mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         /*
-         * Không convert date thành timestamp.
+         * Serialize date thành ISO 8601 string.
          */
         mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         /*
-         * Không fail khi primitive nhận null.
+         * Primitive nhận null không throw exception.
          */
         mapper.disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
         /*
-         * Ignore null field.
+         * Enum ignore case — Jackson 2.19+ dùng setConfig thay vì mapper.enable()
+         */
+        mapper.setConfig(
+                mapper.getDeserializationConfig()
+                        .with(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS)
+        );
+        /*
+         * Fix Instant bị +7h — luôn dùng Asia/Ho_Chi_Minh.
+         */
+        mapper.setTimeZone(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+        /*
+         * Ignore null response field.
          */
         mapper.setDefaultPropertyInclusion(JsonInclude.Include.NON_NULL);
-
         /*
-         * Primitive null handling.
+         * Primitive null handling (Spring Boot 4.x / Jackson 2.19+).
          */
-        mapper.configOverride(boolean.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        mapper.configOverride(int.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        mapper.configOverride(long.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        mapper.configOverride(double.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
-
-        mapper.configOverride(float.class)
-                .setSetterInfo(
-                        JsonSetter.Value.forValueNulls(Nulls.SKIP)
-                );
+        mapper.setDefaultSetterInfo(
+                JsonSetter.Value.forValueNulls(Nulls.SKIP, Nulls.SKIP)
+        );
 
         log.info("---> Vertx DatabindCodec configured");
     }
