@@ -1,6 +1,6 @@
 package com.xdp.inv.model;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.converter.HashMapConverter;
@@ -82,11 +82,11 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     // Ngay giao dich
     @Column(nullable = false)
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant transDate;
 
     // Loai tien te
@@ -104,11 +104,11 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String exchangeType;
 
     // Ngay hieu luc ty gia
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant exchangeEffectDate;
 
     // So hoa don
@@ -119,22 +119,22 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     // Ngay chung tu
     @Column(nullable = false)
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant documentDate;
 
     // Tong gia von hang hoa
     Double totalAmount;
 
     // Ngay het han giao dich
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     // Da huy chung tu

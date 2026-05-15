@@ -1,6 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -53,19 +53,19 @@ public class LotMasterDTO extends XDPBaseDTO {
 
     Long warehouseId;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant receiverDate;
 
     // Ngay het han bang (Ngay nhap hang + Ngay luu kho cua Item shelfLife)
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     // ID Vi tri trong Kho

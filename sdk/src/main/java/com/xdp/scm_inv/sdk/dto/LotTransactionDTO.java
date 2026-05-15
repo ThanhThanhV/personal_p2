@@ -1,6 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.SnowflakeId;
@@ -82,11 +82,11 @@ public class LotTransactionDTO extends BaseTransactionDTO {
 
     String transCode;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     String reason;

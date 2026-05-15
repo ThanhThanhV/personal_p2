@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.request;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -24,18 +24,18 @@ public class StatisticRequest {
     private String period;
 
     //ngày kiểm kê
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant fromDate;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant toDate;
 
     private String description;

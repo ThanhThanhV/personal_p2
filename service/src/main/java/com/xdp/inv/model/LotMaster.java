@@ -1,7 +1,7 @@
 package com.xdp.inv.model;
 
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.inv.dto.request.LotMasterRequest;
@@ -81,19 +81,19 @@ public class LotMaster extends PersistableEntity<Long> {
     Long warehouseId;
 
     // Ngày nhập hàng default = ngày giao dịch của inv header
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant receiverDate;
 
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     // ID Vi tri trong Kho

@@ -1,7 +1,7 @@
 package com.xdp.inv.dto.request;
 
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -43,11 +43,11 @@ public class InvHeaderBatch implements Serializable {
     Long siteId;
 
     // Ngay giao dich
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant transDate;
 
     // Loai tien te
@@ -57,11 +57,11 @@ public class InvHeaderBatch implements Serializable {
     Double exchangeRate;
 
     // Ngay hieu luc ty gia
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant exchangeEffectDate;
 
     // So hoa don
@@ -71,11 +71,11 @@ public class InvHeaderBatch implements Serializable {
     String documentNo;
 
     // Ngay chung tu
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant documentDate;
 
     Double totalAmount;

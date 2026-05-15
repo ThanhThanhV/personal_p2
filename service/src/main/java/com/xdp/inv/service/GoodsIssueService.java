@@ -1,6 +1,6 @@
 package com.xdp.inv.service;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.model.*;
@@ -809,18 +809,18 @@ public class GoodsIssueService {
         private Double allocateQuantity;
         private Double unitCost;
 
-        @JsonFormat(
+        /*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
                 pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
-        )
+        )*/
         private Instant expiredDate;
 
-        @JsonFormat(
+        /*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
                 pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
-        )
+        )*/
         private Instant receiverDate;
 
         // Getters and Setters

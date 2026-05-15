@@ -1,6 +1,6 @@
 package com.xdp.inv.dto.response;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.*;
 
 import java.time.Instant;
@@ -16,18 +16,18 @@ public class WarehouseStatsResponse {
     private Long warehouseId;
     private String period;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant fromDate;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant toDate;
 
     private WarehouseSummaryResponse summary;
@@ -37,11 +37,11 @@ public class WarehouseStatsResponse {
     private WarehouseSummaryResponse cumulativeSummary;
     private List<WarehouseMetricsResponse> cumulativeMetrics;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant generatedAt;
 
 }

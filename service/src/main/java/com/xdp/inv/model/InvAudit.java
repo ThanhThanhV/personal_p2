@@ -1,7 +1,7 @@
 package com.xdp.inv.model;
 
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.InvAuditRequest;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -60,19 +60,19 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     Long siteId;
 
     // Tu ngay kiem ke
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant fromDate;
 
     // Den ngay kiem ke
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant toDate;
 
     // Trang thai cap nhap ket qua kiem ke

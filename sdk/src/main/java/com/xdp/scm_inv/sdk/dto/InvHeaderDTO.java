@@ -1,7 +1,8 @@
 package com.xdp.scm_inv.sdk.dto;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -57,11 +58,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String period;
 
     // Ngay giao dich
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant transDate;
 
     // Loai tien te
@@ -74,11 +75,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String exchangeType;
 
     // Ngay hieu luc ty gia
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant exchangeEffectDate;
 
     // So hoa don
@@ -88,22 +89,22 @@ public class InvHeaderDTO extends XDPBaseDTO {
     String documentNo;
 
     // Ngay chung tu
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant documentDate;
 
     // Tong gia von hang hoa
     Double totalAmount;
 
     // Ngay het han giao dich
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     String description;
@@ -120,6 +121,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Co the huy chung tu
     @Builder.Default
+    @JsonProperty("isCancelable")
     boolean isCancelable = false;
 
     // Da huy chung tu

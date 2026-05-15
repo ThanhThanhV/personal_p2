@@ -1,7 +1,7 @@
 package com.xdp.inv.model;
 
 
-import com.fasterxml.jackson.annotation.JsonFormat;
+// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -83,11 +83,11 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String transCode;
 
-    @JsonFormat(
+    /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )
+    )*/
     Instant expiredDate;
 
     String reason;
