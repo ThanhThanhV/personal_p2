@@ -1,7 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.crm;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.md.sdk.dto.BaseDTO;
+import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -14,7 +14,7 @@ import lombok.experimental.SuperBuilder;
 @EqualsAndHashCode(callSuper = false)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class VendorDTO extends BaseDTO {
+public class VendorDTO extends XDPBaseDTO {
 
     Long id;
 
