@@ -20,24 +20,41 @@ buildscript {
         classpath "io.spring.gradle:dependency-management-plugin:${springDependenciesManagementVersion}"
         classpath "gradle.plugin.com.avast.gradle:gradle-docker-compose-plugin:${dockerComposePluginVersion}"
     }
+
 }
 
 plugins {
     id "org.sonarqube" version "4.2.1.3168"
-    id 'org.graalvm.buildtools.native' version '0.10.3'
+    id 'org.graalvm.buildtools.native' version '0.9.28'
 }
 
+sonar {
+    properties {
+        property "sonar.projectKey", "xdp-v2_xdp-util_signature-service-v2_AYuPNYulrjeFsKnNVnl7"
+        property "sonar.projectName", "Signature Service V2"
+        property "sonar.qualitygate.wait", true
+    }
+}
+
+tasks.withType(JavaCompile) {
+    options.encoding = 'UTF-8'
+}
 
 subprojects {
     apply plugin: "io.spring.dependency-management"
     apply plugin: "java-library"
     apply plugin: 'idea'
     // apply plugin: "org.graalvm.buildtools.native"
+
     sourceCompatibility = '21'
     targetCompatibility = '21'
 
     group = group
     version = version
+
+    compileJava {
+        options.compilerArgs += ["-parameters"]
+    }
 
     idea {
         module {
@@ -50,18 +67,13 @@ subprojects {
         imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" }
         imports { mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}" }
         imports { mavenBom "org.keycloak.bom:keycloak-adapter-bom:${keycloakVersion}" }
+        imports { mavenBom "com.xdp:core-bom:${coreVersion}" }
 
         dependencies {
             // Lib Core
             dependency "com.xdp:config-share:${configShareVersion}"
             dependency "com.xdp:md-sdk:${mdSdkVersion}"
             dependency "com.xdp:notice-share:${noticeShareVersion}"
-            dependency "com.xdp:ns-cache:${cacheVersion}"
-            dependency "com.xdp:ns-kafka:${kafkaVersion}"
-            dependency "com.xdp:ns-lib:${libVersion}"
-            dependency "com.xdp:ns-native:${nativeVersion}"
-            dependency "com.xdp:ns-permission:${permissionVersion}"
-            dependency "com.xdp:ns-utils:${utilsVersion}"
             dependency "com.xdp:storage-share:${storageShareVersion}"
             dependency "com.xdp:user-share:${userShareVersion}"
             dependency "com.xdp:workflow-sdk:${workflowSDKVersion}"
@@ -71,9 +83,7 @@ subprojects {
             dependency "com.xdp:scm-invoice-sdk:${scmInvoiceSdkVersion}"
             // Lib Other
             dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
-            dependency "com.esotericsoftware:kryo:${kryoVersion}"
             dependency "commons-validator:commons-validator:${commonsValidatorVersion}"
-            dependency "com.google.guava:guava:${guavaVersion}"
             dependency "io.hypersistence:hypersistence-utils-hibernate-71:${utilsHibernateVersion}"
         }
     }
@@ -91,6 +101,10 @@ subprojects {
         compileOnly {
             extendsFrom annotationProcessor
         }
+        // compile.exclude module: 'spring-boot-starter-tomcat'
+        // compile.exclude group: 'org.apache.tomcat'
+        // compile.exclude(group: 'org.springframework.boot',module: 'spring-boot-starter-logging')
+        // runtime.exclude(group: 'org.springframework.boot',module: 'spring-boot-starter-logging')
     }
 
     repositories {
@@ -107,4 +121,5 @@ subprojects {
         }
         maven { url 'https://jcenter.bintray.com/' }
     }
+
 }
