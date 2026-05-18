@@ -4,10 +4,7 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.BaseEntity;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -45,6 +42,7 @@ public class WarehouseSummary extends BaseEntity<Long> {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant createDate;
 
     private Long siteId; // nha may

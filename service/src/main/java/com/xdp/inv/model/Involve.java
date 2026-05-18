@@ -16,7 +16,6 @@ import lombok.EqualsAndHashCode;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
-import org.hibernate.annotations.GenericGenerator;
 
 import java.time.Instant;
 import java.util.*;
@@ -47,6 +46,7 @@ public class Involve extends BaseEntity<Long> {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant createDate;
 
     //user, org, company

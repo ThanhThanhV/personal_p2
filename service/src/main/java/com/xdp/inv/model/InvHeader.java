@@ -81,12 +81,12 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String period;
 
     // Ngay giao dich
-    @Column(nullable = false)
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
     // Loai tien te
@@ -109,6 +109,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant exchangeEffectDate;
 
     // So hoa don
@@ -118,12 +119,12 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
     String documentNo;
 
     // Ngay chung tu
-    @Column(nullable = false)
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant documentDate;
 
     // Tong gia von hang hoa
@@ -135,6 +136,7 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
     // Da huy chung tu

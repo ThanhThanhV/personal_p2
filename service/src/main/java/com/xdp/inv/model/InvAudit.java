@@ -65,6 +65,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant fromDate;
 
     // Den ngay kiem ke
@@ -73,6 +74,7 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant toDate;
 
     // Trang thai cap nhap ket qua kiem ke

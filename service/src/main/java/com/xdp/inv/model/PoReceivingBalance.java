@@ -85,6 +85,7 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant lastSyncDate;
 
     // Chi luu PO goc chua quy doi

@@ -86,6 +86,7 @@ public class LotMaster extends PersistableEntity<Long> {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant receiverDate;
 
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
@@ -94,6 +95,7 @@ public class LotMaster extends PersistableEntity<Long> {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
     // ID Vi tri trong Kho
