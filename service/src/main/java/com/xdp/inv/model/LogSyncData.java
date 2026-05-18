@@ -44,11 +44,11 @@ public class LogSyncData extends PersistableEntity<Long> {
     String type;
 
     // Ngay bat dau
-    @Column(name = "start_date", nullable = false)
+    @Column(name = "start_date", nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant startDate;
 
     // Ngay ket thuc
-    @Column(name = "end_date", nullable = false)
+    @Column(name = "end_date", nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant endDate;
 
     // Thoi gian dong bo

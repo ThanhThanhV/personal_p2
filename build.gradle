@@ -50,18 +50,14 @@ subprojects {
         imports { mavenBom "org.springframework.boot:spring-boot-dependencies:${springBootVersion}" }
         imports { mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}" }
         imports { mavenBom "org.keycloak.bom:keycloak-adapter-bom:${keycloakVersion}" }
+        imports { mavenBom "com.xdp:core-bom:${coreVersion}" }
+
 
         dependencies {
             // Lib Core
             dependency "com.xdp:config-share:${configShareVersion}"
             dependency "com.xdp:md-sdk:${mdSdkVersion}"
             dependency "com.xdp:notice-share:${noticeShareVersion}"
-            dependency "com.xdp:ns-cache:${cacheVersion}"
-            dependency "com.xdp:ns-kafka:${kafkaVersion}"
-            dependency "com.xdp:ns-lib:${libVersion}"
-            dependency "com.xdp:ns-native:${nativeVersion}"
-            dependency "com.xdp:ns-permission:${permissionVersion}"
-            dependency "com.xdp:ns-utils:${utilsVersion}"
             dependency "com.xdp:storage-share:${storageShareVersion}"
             dependency "com.xdp:user-share:${userShareVersion}"
             dependency "com.xdp:workflow-sdk:${workflowSDKVersion}"
