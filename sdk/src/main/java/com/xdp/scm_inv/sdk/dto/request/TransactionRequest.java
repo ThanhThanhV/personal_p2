@@ -1,10 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
@@ -12,7 +9,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 
-@Data
+@Setter
+@Getter
 @AllArgsConstructor
 @NoArgsConstructor
 @SuperBuilder
