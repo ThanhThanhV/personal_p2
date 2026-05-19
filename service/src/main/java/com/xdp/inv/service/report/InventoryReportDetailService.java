@@ -40,11 +40,11 @@ public class InventoryReportDetailService {
 
 // Sau đó mới phân chia theo ngày
         List<TransactionRequest> beforeStart = filteredByItem.stream()
-                .filter(t -> t.getTransDate().isBefore(start))
+                .filter(t -> t.getTransDate() != null && t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
 
         List<TransactionRequest> afterStart = filteredByItem.stream()
-                .filter(t -> !t.getTransDate().isBefore(start))
+                .filter(t -> t.getTransDate() != null && !t.getTransDate().isBefore(start))
                 .collect(Collectors.toList());
 
         log.info("Before start: {}, After start: {}", beforeStart.size(), afterStart.size());

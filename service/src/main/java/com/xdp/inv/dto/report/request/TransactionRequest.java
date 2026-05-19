@@ -77,14 +77,7 @@ public class TransactionRequest {
             dto.setDocumentNumber((String) row[2]);
 
             // Xử lý ngày tháng
-            Object transDateObj = row[3];
-            if (transDateObj instanceof java.sql.Timestamp) {
-                dto.setTransDate(((java.sql.Timestamp) transDateObj).toLocalDateTime());
-            } else if (transDateObj instanceof java.time.LocalDateTime) {
-                dto.setTransDate((java.time.LocalDateTime) transDateObj);
-            } else {
-                dto.setTransDate(null);
-            }
+            dto.setTransDate(com.xdp.inv.utils.RowMapperUtils.getDateTime(row, 3));
 
             dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
             dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
