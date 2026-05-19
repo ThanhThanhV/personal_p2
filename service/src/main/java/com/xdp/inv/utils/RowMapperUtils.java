@@ -47,7 +47,20 @@ public class RowMapperUtils {
         if (v instanceof LocalDateTime) {
             return (LocalDateTime) v;
         }
-        throw new IllegalArgumentException("Cannot convert to LocalDateTime: " + v);
+        if (v instanceof java.time.Instant) {
+            return ((java.time.Instant) v).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+        }
+        if (v instanceof String) {
+            String s = (String) v;
+            if (s.endsWith("Z") || s.contains("+")) {
+                return java.time.Instant.parse(s).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime();
+            }
+            if (s.length() == 10) {
+                return java.time.LocalDate.parse(s).atStartOfDay();
+            }
+            return LocalDateTime.parse(s);
+        }
+        throw new IllegalArgumentException("Cannot convert to LocalDateTime (" + v.getClass().getName() + "): " + v);
     }
 
     public static Boolean getBoolean(Object[] r, int i) {
