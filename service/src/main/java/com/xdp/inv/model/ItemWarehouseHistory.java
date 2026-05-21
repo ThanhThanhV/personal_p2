@@ -18,17 +18,47 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(indexes = {
-        @Index(name = "item_warehouse_history_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_history_idx_item_warehouse_id", columnList = "companyId, itemWarehouseId"),
-        @Index(name = "item_warehouse_history_idx_item_warehouse", columnList = "companyId, itemId, warehouseId"),
-        @Index(name = "item_warehouse_history_idx_item_site", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_warehouse_history_idx_week", columnList = "companyId, week"),
-        @Index(name = "item_warehouse_history_idx_create_date", columnList = "companyId, siteId, warehouseId, itemId, createDate"),
-        @Index(name = "item_warehouse_history_idx_header", columnList = "companyId, invHeaderId"),
-        @Index(name = "item_warehouse_history_idx_transaction", columnList = "companyId, invTransactionId"),
-        @Index(name = "item_warehouse_history_idx_status", columnList = "companyId, status"),
-})
+@Table(
+        name = "item_warehouse_history",
+        indexes = {
+                @Index(
+                        name = "item_warehouse_history_idx_main",
+                        columnList = "companyId, createDate, siteId, warehouseId, itemId"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_item",
+                        columnList = "companyId, itemId, createDate"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_warehouse",
+                        columnList = "companyId, warehouseId, createDate"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_location",
+                        columnList = "companyId, warehouseId, locationId, createDate"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_header",
+                        columnList = "companyId, invHeaderId"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_transaction",
+                        columnList = "companyId, invTransactionId"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_type",
+                        columnList = "companyId, type, createDate"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_action_command",
+                        columnList = "companyId, action, command, createDate"
+                ),
+                @Index(
+                        name = "item_warehouse_history_idx_status",
+                        columnList = "companyId, status"
+                )
+        }
+)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemWarehouseHistory extends PersistableEntity<Long> {
