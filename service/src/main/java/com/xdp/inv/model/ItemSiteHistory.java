@@ -28,6 +28,10 @@ import java.util.Map;
                         columnList = "companyId, createDate, siteId, itemId"
                 ),
                 @Index(
+                        name = "item_site_history_idx_stock_key",
+                        columnList = "companyId, itemId, siteId"
+                ),
+                @Index(
                         name = "item_site_history_idx_item",
                         columnList = "companyId, itemId, createDate"
                 ),
