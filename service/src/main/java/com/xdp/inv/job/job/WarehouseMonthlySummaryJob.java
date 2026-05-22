@@ -6,6 +6,7 @@ import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
 import com.xdp.inv.service.summary.WarehouseMonthlySummaryService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -16,14 +17,12 @@ import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
-import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseMonthlySummaryAction.CALCULATE_BALANCE;
-
 @Component
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
 
-    public static final String JOB_CODE = "warehouse-monthly-summary";
+    public static final String JOB_CODE = ApplicationConstants.JobSchedule.WAREHOUSE_MONTHLY_SUMMARY.getValue();
 
     WarehouseMonthlySummaryService service;
 
@@ -48,7 +47,7 @@ public class WarehouseMonthlySummaryJob extends AbstractApplicationJob {
         WarehouseMonthlySummaryRequest request = WarehouseMonthlySummaryRequest.builder()
                 .fromDate(today)
                 .toDate(endOfMonth)
-                .action(CALCULATE_BALANCE.getValue())
+                .action(ApplicationConstants.WarehouseMonthlySummaryAction.CALCULATE_BALANCE.getValue())
                 .build();
 
         List<WarehouseMonthlySummaryRecord> result = service.executeCalculate(

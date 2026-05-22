@@ -24,7 +24,6 @@ public class ScmProperties {
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class JobsConfig {
         JobConfig defaults = new JobConfig();
-
         Map<String, JobConfig> configs = new HashMap<>();
     }
 
@@ -33,36 +32,37 @@ public class ScmProperties {
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class JobConfig {
         Boolean enabled;
-
         String cron;
-
         String timezone;
-
         List<Long> useCompanies;
-
         LockConfig lock;
-
         RetryConfig retry;
-
         JobLogConfig log;
-
         Map<String, Object> params;
 
         public boolean enabledValue() {
             return enabled == null || Boolean.TRUE.equals(enabled);
         }
 
+        /**
+         * Quy ước:
+         * - useCompanies null / empty => chạy tất cả company
+         * - có danh sách => chỉ chạy những company nằm trong danh sách
+         */
         public boolean isUseCompany(Long companyId) {
-            return companyId != null
-                    && useCompanies != null
-                    && useCompanies.contains(companyId);
+            if (companyId == null || companyId <= 0) {
+                return false;
+            }
+            if (useCompanies == null || useCompanies.isEmpty()) {
+                return true;
+            }
+            return useCompanies.contains(companyId);
         }
 
         public String getParamAsString(String key, String defaultValue) {
             if (params == null || !params.containsKey(key)) {
                 return defaultValue;
             }
-
             Object value = params.get(key);
             return value == null ? defaultValue : String.valueOf(value);
         }
@@ -71,10 +71,10 @@ public class ScmProperties {
             if (params == null || !params.containsKey(key)) {
                 return defaultValue;
             }
-
             Object value = params.get(key);
-            if (value == null) return defaultValue;
-
+            if (value == null) {
+                return defaultValue;
+            }
             try {
                 return Integer.parseInt(String.valueOf(value));
             } catch (Exception e) {
@@ -117,11 +117,8 @@ public class ScmProperties {
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class LockConfig {
         Long waitTimeSeconds;
-
         Long leaseTimeSeconds;
-
         Integer retryAttempts;
-
         Long retryDelayMs;
 
         public static LockConfig merge(LockConfig defaults, LockConfig override) {
@@ -142,7 +139,7 @@ public class ScmProperties {
             result.retryAttempts = getValue(
                     defaults == null ? null : defaults.retryAttempts,
                     override == null ? null : override.retryAttempts,
-                    3
+                    1
             );
 
             result.retryDelayMs = getValue(
@@ -160,9 +157,7 @@ public class ScmProperties {
     @FieldDefaults(level = AccessLevel.PRIVATE)
     public static class RetryConfig {
         Boolean enabled;
-
         Integer maxAttempts;
-
         Long delayMs;
 
         public boolean enabledValue() {
@@ -214,12 +209,22 @@ public class ScmProperties {
     }
 
     public JobConfig getJob(String jobCode) {
-        if (jobCode == null || jobs == null || jobs.configs == null) {
+        if (jobCode == null || jobs == null) {
             return null;
         }
 
-        JobConfig override = jobs.configs.get(jobCode.toLowerCase());
-        if (override == null) {
+        JobConfig override = null;
+        if (jobs.configs != null) {
+            override = jobs.configs.get(jobCode);
+            if (override == null) {
+                override = jobs.configs.get(jobCode.toLowerCase());
+            }
+            if (override == null) {
+                override = jobs.configs.get(jobCode.toUpperCase());
+            }
+        }
+
+        if (override == null && (jobs.defaults == null)) {
             return null;
         }
 
@@ -248,11 +253,9 @@ public class ScmProperties {
         if (override != null) {
             return override;
         }
-
         if (defaults != null) {
             return defaults;
         }
-
         return fallback;
     }
 

@@ -50,7 +50,7 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
                 .build();
 
         List<Long> companyIds = manual
-                ? List.of(manualCompanyId)
+                ? safeManualCompany(manualCompanyId)
                 : resolveCompanyIds(context);
 
         if (ObjectUtils.isEmpty(companyIds)) {
@@ -73,6 +73,13 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
 
             runCompany(context, companyId, maxAttempts, delayMs);
         }
+    }
+
+    private List<Long> safeManualCompany(Long manualCompanyId) {
+        if (manualCompanyId == null || manualCompanyId <= 0) {
+            return List.of();
+        }
+        return List.of(manualCompanyId);
     }
 
     private void runCompany(

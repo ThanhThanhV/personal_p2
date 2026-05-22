@@ -3,6 +3,7 @@ package com.xdp.inv.job.job;
 import com.xdp.inv.job.core.AbstractApplicationJob;
 import com.xdp.inv.job.core.ApplicationJobContext;
 import com.xdp.inv.job.service.core.JobLogCleanupService;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -15,7 +16,7 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class JobLogCleanupJob extends AbstractApplicationJob {
 
-    public static final String JOB_CODE = "job-log-cleanup";
+    public static final String JOB_CODE = ApplicationConstants.JobSchedule.JOB_LOG_CLEANUP.getValue();
 
     JobLogCleanupService service;
 
