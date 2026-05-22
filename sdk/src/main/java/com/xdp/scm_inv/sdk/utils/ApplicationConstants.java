@@ -842,6 +842,32 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum JobSchedule {
+        JOB_LOG_CLEANUP("job-log-cleanup"),
+        WAREHOUSE_MONTHLY_SUMMARY("warehouse-monthly-summary");
+
+        private final String value;
+
+        JobSchedule(String value) {
+            this.value = value;
+        }
+
+        public static JobSchedule fromValue(String value) {
+            if (value == null || value.isBlank()) {
+                throw new BusinessException("JobSchedule is required");
+            }
+
+            for (JobSchedule action : values()) {
+                if (action.value.equalsIgnoreCase(value)) {
+                    return action;
+                }
+            }
+
+            throw new BusinessException("Invalid JobSchedule: " + value);
+        }
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation, InvoiceAdjustDiff
     }

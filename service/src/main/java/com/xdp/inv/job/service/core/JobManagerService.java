@@ -37,10 +37,10 @@ public class JobManagerService {
 
         lockService.runWithLock(
                 lockKey,
-                config.getLock().getWaitTimeSeconds(),
-                config.getLock().getLeaseTimeSeconds(),
-                config.getLock().getRetryAttempts(),
-                config.getLock().getRetryDelayMs(),
+                safeLong(config.getLock().getWaitTimeSeconds(), 0L),
+                safeLong(config.getLock().getLeaseTimeSeconds(), 1800L),
+                safeInteger(config.getLock().getRetryAttempts(), 1),
+                safeLong(config.getLock().getRetryDelayMs(), 2000L),
                 () -> job.execute(manual, cid, uid)
         );
     }
@@ -56,8 +56,11 @@ public class JobManagerService {
         if (ObjectUtils.isEmpty(config)) {
             throw new IllegalArgumentException("Job config not found: " + jobCode);
         }
-        if (!Boolean.TRUE.equals(config.getEnabled())) {
+        if (!config.enabledValue()) {
             throw new IllegalStateException("Job disabled: " + jobCode);
+        }
+        if (config.getLock() == null) {
+            throw new IllegalStateException("Job lock config not found: " + jobCode);
         }
     }
 
@@ -65,9 +68,8 @@ public class JobManagerService {
         if (cid == null || cid <= 0) {
             throw new IllegalArgumentException("Invalid cid");
         }
-
         if (!config.isUseCompany(cid)) {
-            throw new IllegalArgumentException("Company is ignored for this job");
+            throw new IllegalArgumentException("Company is not allowed for this job");
         }
     }
 
@@ -76,6 +78,14 @@ public class JobManagerService {
             return JobUtils.lockKey(jobCode) + ":manual:" + cid;
         }
         return JobUtils.lockKey(jobCode);
+    }
+
+    private Long safeLong(Long value, Long defaultValue) {
+        return value == null ? defaultValue : value;
+    }
+
+    private Integer safeInteger(Integer value, Integer defaultValue) {
+        return value == null ? defaultValue : value;
     }
 
 }

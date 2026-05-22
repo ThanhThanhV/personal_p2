@@ -2,6 +2,7 @@ package com.xdp.inv.job.service.core;
 
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.job.repo.JobExecutionLogRepo;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -87,7 +88,7 @@ public class JobLogCleanupService {
 
     private String resolveTimezone(ScmProperties.JobConfig jobConfig) {
         if (jobConfig.getTimezone() == null || jobConfig.getTimezone().isBlank()) {
-            return "Asia/Ho_Chi_Minh";
+            return DateUtils.DEFAULT_ZONE;
         }
         return jobConfig.getTimezone();
     }

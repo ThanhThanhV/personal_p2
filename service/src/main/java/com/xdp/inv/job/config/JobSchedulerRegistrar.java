@@ -3,6 +3,7 @@ package com.xdp.inv.job.config;
 import com.xdp.inv.config.ScmProperties;
 import com.xdp.inv.job.core.ApplicationJob;
 import com.xdp.inv.job.service.core.JobManagerService;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -93,15 +94,12 @@ public class JobSchedulerRegistrar implements SchedulingConfigurer {
         }
     }
 
-    private Instant nextExecution(
-            ScmProperties.JobConfig config,
-            TriggerContext triggerContext
-    ) {
-        Trigger trigger = new CronTrigger(
-                config.getCron(),
-                ZoneId.of(config.getTimezone())
-        );
+    private Instant nextExecution(ScmProperties.JobConfig config, TriggerContext triggerContext) {
+        String timezone = config.getTimezone() == null || config.getTimezone().isBlank()
+                ? DateUtils.DEFAULT_ZONE
+                : config.getTimezone();
 
+        Trigger trigger = new CronTrigger(config.getCron(), ZoneId.of(timezone));
         return trigger.nextExecution(triggerContext);
     }
 
