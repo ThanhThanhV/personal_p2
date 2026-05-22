@@ -9,6 +9,7 @@ import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
 
+import java.time.Instant;
 import java.util.Map;
 
 @Entity
@@ -23,7 +24,7 @@ import java.util.Map;
         indexes = {
                 @Index(
                         name = "item_warehouse_history_idx_main",
-                        columnList = "companyId, createDate, siteId, warehouseId, itemId"
+                        columnList = "companyId, transDate, siteId, warehouseId, itemId"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_stock_key",
@@ -31,15 +32,15 @@ import java.util.Map;
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_item",
-                        columnList = "companyId, itemId, createDate"
+                        columnList = "companyId, itemId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_warehouse",
-                        columnList = "companyId, warehouseId, createDate"
+                        columnList = "companyId, warehouseId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_location",
-                        columnList = "companyId, warehouseId, locationId, createDate"
+                        columnList = "companyId, warehouseId, locationId, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_header",
@@ -51,11 +52,11 @@ import java.util.Map;
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_type",
-                        columnList = "companyId, type, createDate"
+                        columnList = "companyId, type, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_action_command",
-                        columnList = "companyId, action, command, createDate"
+                        columnList = "companyId, action, command, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_status",
@@ -92,6 +93,9 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
     Long lotTransactionId;
 
     String unit;
+
+    @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
+    Instant transDate;
 
     Double quantity;
 

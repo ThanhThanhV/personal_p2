@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.stream.Stream;
 
 @Repository
@@ -33,10 +32,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 h.site_id AS siteId,
                 h.warehouse_id AS warehouseId,
                 COALESCE(h.location_id, h.warehouse_id) AS locationId,
-                COALESCE(
-                    MAX(h.location_type),
-                    MAX(w.type)
-                ) AS locationType,
+                COALESCE(MAX(h.location_type), MAX(w.type)) AS locationType,
                 h.item_id AS itemId,
                 MAX(h.unit) AS unit,
 
@@ -59,8 +55,8 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 ON w.company_id = h.company_id
                AND w.id = COALESCE(h.location_id, h.warehouse_id)
             WHERE h.company_id = :companyId
-              AND h.create_date >= :fromDate
-              AND h.create_date < :toDate
+              AND h.trans_date >= :fromDate
+              AND h.trans_date < :toDate
               AND h.status = 1
             GROUP BY
                 h.company_id,
