@@ -34,7 +34,7 @@ public class DateUtils extends DateUtil {
 
     public static final String PATTERN_YEAR = "yyyy";
 
-    private static final ZoneId DEFAULT_ZONE_ID = ZoneId.of(DEFAULT_ZONE);
+    public static final ZoneId DEFAULT_ZONE_ID = ZoneId.of(DEFAULT_ZONE);
 
     private static final DateTimeFormatter DATE_FORMATTER =
             DateTimeFormatter.ofPattern(PATTERN_DATE_FORMAT_DMY);

@@ -465,12 +465,12 @@ public class InvHeaderService {
             getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
-        String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
+        /*String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ValidationCode.not_found_config_workflow);
         }
-        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());
+        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());*/
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         return repo.save(invHeader);

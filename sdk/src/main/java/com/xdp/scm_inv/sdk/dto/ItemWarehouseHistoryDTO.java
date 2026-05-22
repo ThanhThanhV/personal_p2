@@ -48,6 +48,8 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     String unit;
 
+    Instant transDate;
+
     Double quantity;
 
     // Ton kho thuc te = onHand - allocated
@@ -81,7 +83,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,
                                    Long locationId, String locationCode, String locationType, String locationName,
                                    Long siteId, Long itemId, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
-                                   Double quantity, Double available, Double onHand,
+                                   Instant transDate, Double quantity, Double available, Double onHand,
                                    Double allocated, Double allocatedSo, Double allocatedGi,
                                    Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
                                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -101,6 +103,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.invTransactionId = invTransactionId;
         this.lotTransactionId = lotTransactionId;
         this.unit = unit;
+        this.transDate = transDate;
         this.quantity = quantity;
         this.available = available;
         this.onHand = onHand;
@@ -137,6 +140,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         history.setNew(true);
 
         history.setInvHeaderId(headerDTO.getId());
+        history.setTransDate(headerDTO.getTransDate());
         history.setType(headerDTO.getTransType());
         history.setAction(headerDTO.getTransaction());
         history.setCommand(command);

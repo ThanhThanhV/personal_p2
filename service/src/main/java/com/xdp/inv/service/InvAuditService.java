@@ -271,7 +271,7 @@ public class InvAuditService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
         }
 
-        String entityName = Pattern
+        /*String entityName = Pattern
                 .compile("(?=\\p{Upper})")
                 .splitAsStream(InvAudit.class.getSimpleName())
                 .map(String::toLowerCase)
@@ -285,12 +285,12 @@ public class InvAuditService {
         InvAudit result = workflowService.startRequest(
                 entity, context.getCompanyId(), context.getRequester(), entityName, null,
                 workflowConfig.getWorkflowCode(), entity.getName(), context.getLocale()
-        );
+        );*/
 
-        result.setStatus(ApplicationConstants.STATUS_PENDING);
-        invAuditRepo.save(result);
+        entity.setStatus(ApplicationConstants.STATUS_PENDING);
+        invAuditRepo.save(entity);
 
-        return result;
+        return entity;
     }
 
     @Transactional

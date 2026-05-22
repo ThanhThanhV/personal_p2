@@ -1,8 +1,8 @@
 package com.xdp.inv.repository;
 
-import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import com.xdp.inv.model.ItemWarehouseHistory;
 import com.xdp.lib.repo.BaseRepo;
+import com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -24,8 +24,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
                 iwh.id, iwh.itemWarehouseId, iwh.warehouseId, wh.code, wh.name,
                 iwh.locationId, lc.code, lc.type, lc.name, iwh.siteId, iwh.itemId,
-                iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.quantity,
-                iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
+                iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.transDate,
+                iwh.quantity, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                 iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,
                 iwh.companyId, iwh.createDate, iwh.createBy, iwh.modifiedDate,
                 iwh.updateBy, iwh.version, iwh.status

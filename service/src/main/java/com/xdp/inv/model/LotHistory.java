@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.LotActionInfo;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -29,21 +30,55 @@ import java.util.*;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(indexes = {
-        @Index(name = "lot_history_idx_lot_master_id", columnList = "companyId, lotMasterId"),
-        @Index(name = "lot_history_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "lot_history_idx_trans_date", columnList = "companyId, transDate"),
-        @Index(name = "lot_history_idx_trans_code", columnList = "companyId, transCode"),
-        @Index(name = "lot_history_idx_action", columnList = "companyId, action"),
-        @Index(name = "lot_history_idx_command", columnList = "companyId, command"),
-        @Index(name = "lot_history_idx_week", columnList = "companyId, week"),
-        @Index(name = "lot_history_idx_create_date", columnList = "companyId, itemId, siteId, warehouseId, createDate"),
-        @Index(name = "lot_history_idx_type", columnList = "companyId, type"),
-        @Index(name = "lot_history_idx_status", columnList = "companyId, status"),
-        @Index(name = "lot_history_idx_parent", columnList = "companyId, parentType, parentId"),
-        @Index(name = "lot_history_idx_header", columnList = "companyId, invHeaderId"),
-        @Index(name = "lot_history_idx_transaction", columnList = "companyId, invTransactionId"),
-})
+@Table(
+        name = "lot_history",
+        indexes = {
+                @Index(
+                        name = "lot_history_idx_main",
+                        columnList = "companyId, transDate, siteId, warehouseId, itemId"
+                ),
+                @Index(
+                        name = "lot_history_idx_lot_master",
+                        columnList = "companyId, lotMasterId, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_stock_key",
+                        columnList = "companyId, itemId, siteId, warehouseId, locationId"
+                ),
+                @Index(
+                        name = "lot_history_idx_item",
+                        columnList = "companyId, itemId, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_warehouse",
+                        columnList = "companyId, warehouseId, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_location",
+                        columnList = "companyId, warehouseId, locationId, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_header",
+                        columnList = "companyId, invHeaderId"
+                ),
+                @Index(
+                        name = "lot_history_idx_transaction",
+                        columnList = "companyId, invTransactionId"
+                ),
+                @Index(
+                        name = "lot_history_idx_action_command",
+                        columnList = "companyId, action, command, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_type",
+                        columnList = "companyId, type, transDate"
+                ),
+                @Index(
+                        name = "lot_history_idx_status",
+                        columnList = "companyId, status"
+                )
+        }
+)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotHistory extends PersistableEntity<Long> {

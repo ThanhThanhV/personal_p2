@@ -20,17 +20,39 @@ import java.util.Map;
 @AllArgsConstructor
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
-@Table(indexes = {
-        @Index(name = "item_site_history_idx_item", columnList = "companyId, itemId"),
-        @Index(name = "item_site_history_idx_site", columnList = "companyId, siteId"),
-        @Index(name = "item_site_history_idx_item_site", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_site_history_idx_item_site_id", columnList = "companyId, itemSiteId"),
-        @Index(name = "item_site_history_idx_week", columnList = "companyId, week"),
-        @Index(name = "item_site_history_idx_create_date", columnList = "companyId, siteId, itemId, createDate"),
-        @Index(name = "item_site_history_idx_header", columnList = "companyId, invHeaderId"),
-        @Index(name = "item_site_history_idx_type", columnList = "companyId, type"),
-        @Index(name = "item_site_history_idx_status", columnList = "companyId, status"),
-})
+@Table(
+        name = "item_site_history",
+        indexes = {
+                @Index(
+                        name = "item_site_history_idx_main",
+                        columnList = "companyId, createDate, siteId, itemId"
+                ),
+                @Index(
+                        name = "item_site_history_idx_stock_key",
+                        columnList = "companyId, itemId, siteId"
+                ),
+                @Index(
+                        name = "item_site_history_idx_item",
+                        columnList = "companyId, itemId, createDate"
+                ),
+                @Index(
+                        name = "item_site_history_idx_site",
+                        columnList = "companyId, siteId, createDate"
+                ),
+                @Index(
+                        name = "item_site_history_idx_header",
+                        columnList = "companyId, invHeaderId"
+                ),
+                @Index(
+                        name = "item_site_history_idx_type",
+                        columnList = "companyId, type, createDate"
+                ),
+                @Index(
+                        name = "item_site_history_idx_status",
+                        columnList = "companyId, status"
+                )
+        }
+)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemSiteHistory extends PersistableEntity<Long> {

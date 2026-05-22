@@ -816,6 +816,32 @@ public class ApplicationConstants extends Constants {
     }
 
     @Getter
+    public enum WarehouseMonthlySummaryAction {
+        REBUILD_MONTH("REBUILD_MONTH"),
+        CALCULATE_BALANCE("CALCULATE_BALANCE");
+
+        private final String value;
+
+        WarehouseMonthlySummaryAction(String value) {
+            this.value = value;
+        }
+
+        public static WarehouseMonthlySummaryAction fromValue(String value) {
+            if (value == null || value.isBlank()) {
+                throw new BusinessException("Action is required");
+            }
+
+            for (WarehouseMonthlySummaryAction action : values()) {
+                if (action.value.equalsIgnoreCase(value)) {
+                    return action;
+                }
+            }
+
+            throw new BusinessException("Invalid action: " + value);
+        }
+    }
+
+    @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation, InvoiceAdjustDiff
     }
