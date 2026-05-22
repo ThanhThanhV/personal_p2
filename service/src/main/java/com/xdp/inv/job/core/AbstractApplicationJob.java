@@ -1,0 +1,184 @@
+package com.xdp.inv.job.core;
+
+import com.xdp.inv.config.ScmProperties;
+import com.xdp.inv.job.model.JobExecutionLog;
+import com.xdp.inv.job.service.core.JobExecutionLogService;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Slf4j
+public abstract class AbstractApplicationJob implements ApplicationJob {
+
+    @Autowired
+    protected ScmProperties properties;
+
+    @Autowired
+    protected JobExecutionLogService logService;
+
+    @Override
+    public final void execute(boolean manual, Long manualCompanyId, String uid) {
+        ScmProperties.JobConfig config = properties.getJob(jobCode());
+
+        if (config == null || !config.getEnabled()) {
+            log.info("---> [ApplicationJob] Disabled or config not found, jobCode={}", jobCode());
+            return;
+        }
+
+        Map<String, Object> params = new HashMap<>();
+        if (config.getParams() != null) {
+            params.putAll(config.getParams());
+        }
+
+        if (manual && uid != null && !uid.isBlank()) {
+            params.put("updateBy", uid);
+        }
+
+        ApplicationJobContext context = ApplicationJobContext.builder()
+                .executionId(JobUtils.executionId(jobCode()))
+                .jobCode(jobCode())
+                .timezone(config.getTimezone())
+                .params(params)
+                .manual(manual)
+                .uid(uid)
+                .config(config)
+                .build();
+
+        List<Long> companyIds = manual
+                ? List.of(manualCompanyId)
+                : resolveCompanyIds(context);
+
+        if (ObjectUtils.isEmpty(companyIds)) {
+            log.info("---> [ApplicationJob] No company to run, jobCode={}", jobCode());
+            return;
+        }
+
+        int maxAttempts = resolveMaxAttempts(config);
+        long delayMs = resolveDelayMs(config);
+
+        for (Long companyId : companyIds) {
+            if (companyId == null || companyId <= 0) {
+                continue;
+            }
+
+            if (!config.isUseCompany(companyId)) {
+                log.info("---> [ApplicationJob] Ignored companyId={}, jobCode={}", companyId, jobCode());
+                continue;
+            }
+
+            runCompany(context, companyId, maxAttempts, delayMs);
+        }
+    }
+
+    private void runCompany(
+            ApplicationJobContext context,
+            Long companyId,
+            int maxAttempts,
+            long delayMs
+    ) {
+        Exception lastException = null;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            JobExecutionLog logEntity = logService.start(
+                    context,
+                    companyId,
+                    attempt,
+                    maxAttempts
+            );
+
+            try {
+                if (shouldSkip(context, companyId)) {
+                    logService.skipped(logEntity, "Skipped by condition");
+                    return;
+                }
+
+                int totalRecords = doExecute(context, companyId);
+
+                logService.success(logEntity, totalRecords);
+                return;
+
+            } catch (Exception e) {
+                lastException = e;
+
+                boolean retryable = attempt < maxAttempts && shouldRetry(e);
+
+                if (retryable) {
+                    logService.retrying(logEntity, e);
+                    sleep(delayMs);
+                    continue;
+                }
+
+                logService.failed(logEntity, e);
+                break;
+            }
+        }
+
+        if (lastException != null) {
+            log.error("---> [ApplicationJob] Failed jobCode={}, companyId={}",
+                    jobCode(),
+                    companyId,
+                    lastException);
+        }
+    }
+
+    protected List<Long> resolveCompanyIds(ApplicationJobContext context) {
+        ScmProperties.JobConfig config = properties.getJob(jobCode());
+        return config.getUseCompanies();
+    }
+
+    protected boolean shouldSkip(ApplicationJobContext context, Long companyId) {
+        return false;
+    }
+
+    protected boolean shouldRetry(Exception e) {
+        Throwable root = JobUtils.rootCause(e);
+
+        String className = root.getClass().getName().toLowerCase();
+        String message = root.getMessage() == null ? "" : root.getMessage().toLowerCase();
+
+        return className.contains("timeout")
+                || className.contains("deadlock")
+                || className.contains("lockacquisition")
+                || className.contains("cannotacquirelock")
+                || className.contains("connection")
+                || message.contains("timeout")
+                || message.contains("deadlock")
+                || message.contains("could not acquire")
+                || message.contains("connection reset")
+                || message.contains("connection refused");
+    }
+
+    private int resolveMaxAttempts(ScmProperties.JobConfig config) {
+        if (config.getRetry() == null || !config.getRetry().getEnabled()) {
+            return 1;
+        }
+
+        return Math.max(config.getRetry().getMaxAttempts(), 1);
+    }
+
+    private long resolveDelayMs(ScmProperties.JobConfig config) {
+        if (config.getRetry() == null || !config.getRetry().getEnabled()) {
+            return 0;
+        }
+
+        return Math.max(config.getRetry().getDelayMs(), 0);
+    }
+
+    private void sleep(long delayMs) {
+        if (delayMs <= 0) return;
+
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    protected abstract int doExecute(ApplicationJobContext context, Long companyId) throws Exception;
+
+}
