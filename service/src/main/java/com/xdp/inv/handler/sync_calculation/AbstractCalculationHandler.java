@@ -281,8 +281,8 @@ public abstract class AbstractCalculationHandler {
         );
 
         // Push Event
-        WarehouseSummaryEvent warehouseSummaryEvent = new WarehouseSummaryEvent(this, context.getCompanyId(), ids);
-        eventPublisher.publishEvent(warehouseSummaryEvent);
+        /*WarehouseSummaryEvent warehouseSummaryEvent = new WarehouseSummaryEvent(this, context.getCompanyId(), ids);
+        eventPublisher.publishEvent(warehouseSummaryEvent);*/
     }
 
 }
