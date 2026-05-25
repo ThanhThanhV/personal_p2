@@ -30,9 +30,11 @@ import java.util.List;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ItemExchange extends PersistableEntity<Long> {
+
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
+
     private Long itemId;
     private Long companyId;
     private Double rate;

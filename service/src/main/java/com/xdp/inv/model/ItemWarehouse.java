@@ -37,7 +37,7 @@ import lombok.experimental.SuperBuilder;
 public class ItemWarehouse extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     Long warehouseId;

@@ -84,7 +84,7 @@ import java.util.*;
 public class LotHistory extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     Long invHeaderId;

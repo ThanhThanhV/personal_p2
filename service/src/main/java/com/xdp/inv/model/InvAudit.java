@@ -2,9 +2,9 @@ package com.xdp.inv.model;
 
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.InvAuditRequest;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -43,7 +43,7 @@ import java.util.Optional;
 public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     String code;

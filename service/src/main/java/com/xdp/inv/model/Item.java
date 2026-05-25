@@ -3,7 +3,6 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.md.ItemSyncRequest;
 import com.xdp.inv.dto.request.ItemRequest;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.CouchDbEntity;
 import com.xdp.lib.models.PersistableEntity;
@@ -43,7 +42,7 @@ import java.util.List;
 public class Item extends PersistableEntity<Long> implements CouchDbEntity {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     String code;
@@ -113,9 +112,9 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     Map<String, Object> attributes;*/
 
     public static Item of(RequestContext context, ItemSyncRequest request) {
-        return Item.builder().
-                id(request.getId()).
-                companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
+        return Item.builder()
+                .id(request.getId())
+                .companyId(context.getCompanyId()).name(request.getName()).description(request.getDescription())
                 .stock(request.getStock())
                 .pricingMethod(request.getPricingMethod())
                 .unit(request.getUnit()).code(request.getCode()).sku(request.getSku())

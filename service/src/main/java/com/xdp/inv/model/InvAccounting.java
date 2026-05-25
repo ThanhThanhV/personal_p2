@@ -43,7 +43,7 @@ import java.util.List;
 public class InvAccounting extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     Long companyId;

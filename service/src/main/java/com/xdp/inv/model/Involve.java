@@ -1,6 +1,7 @@
 package com.xdp.inv.model;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.annotation.IdSnowflake;
@@ -36,10 +37,12 @@ import java.util.*;
 @SuperBuilder
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class Involve extends BaseEntity<Long> {
+
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
-    private Long companyId;
+
+    Long companyId;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,

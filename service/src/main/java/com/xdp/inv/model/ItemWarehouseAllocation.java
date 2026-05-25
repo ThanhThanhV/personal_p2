@@ -38,7 +38,7 @@ import java.time.Instant;
 public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     @Column(name = "ref_id")

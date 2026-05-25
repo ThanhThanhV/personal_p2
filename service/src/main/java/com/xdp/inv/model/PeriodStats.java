@@ -29,6 +29,7 @@ public class PeriodStats extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     Long id;
+
     private String period;
     private Long warehouseId;
     private Long siteId;

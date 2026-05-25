@@ -43,7 +43,7 @@ import java.util.Optional;
 public class InvTransaction extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     @Column(length = 50)
