@@ -32,7 +32,7 @@ import lombok.experimental.SuperBuilder;
 public class TransactionTypeMapping extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     // Ma cua cac giao dich

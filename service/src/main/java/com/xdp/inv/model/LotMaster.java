@@ -55,7 +55,7 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
 public class LotMaster extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     String code;

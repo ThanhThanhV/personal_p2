@@ -40,7 +40,7 @@ import java.util.Optional;
 public class LotTransaction extends PersistableEntity<Long> {
 
     @Id
-    @IdSnowflake
+    // @IdSnowflake
     Long id;
 
     Long invHeaderId;
