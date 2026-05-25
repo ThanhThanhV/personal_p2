@@ -46,8 +46,10 @@ subprojects {
     apply plugin: 'idea'
     // apply plugin: "org.graalvm.buildtools.native"
 
-    sourceCompatibility = '21'
-    targetCompatibility = '21'
+    java {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
 
     group = group
     version = version
@@ -110,7 +112,7 @@ subprojects {
     repositories {
         // mavenLocal()
         mavenCentral()
-        jcenter()
+        // jcenter()
         maven {
             url "http://oss.xdp.vn/repository/maven-releases/"
             allowInsecureProtocol = true
