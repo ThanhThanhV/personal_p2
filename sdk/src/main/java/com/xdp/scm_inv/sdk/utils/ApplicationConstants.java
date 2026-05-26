@@ -844,7 +844,8 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum JobSchedule {
         JOB_LOG_CLEANUP("job-log-cleanup"),
-        WAREHOUSE_MONTHLY_SUMMARY("warehouse-monthly-summary");
+        WAREHOUSE_MONTHLY_SUMMARY("warehouse-monthly-summary"),
+        PARTITION_CREATE("partition-create");
 
         private final String value;
 
@@ -870,6 +871,34 @@ public class ApplicationConstants extends Constants {
     @Getter
     public enum EventHandler {
         ERP_GL, GrHeader, DoHeader, PurchaseAllocation, InvoiceAdjustDiff
+    }
+
+    @Getter
+    @AllArgsConstructor
+    public enum PartitionTable {
+        ITEM_WAREHOUSE_HISTORY(
+                "item_warehouse_history",
+                "trans_date"
+        ),
+
+        LOT_HISTORY(
+                "lot_history",
+                "trans_date"
+        ),
+
+        WAREHOUSE_MONTHLY_SUMMARY(
+                "warehouse_monthly_summary",
+                "month_date"
+        ),
+
+        ITEM_SITE_HISTORY(
+                "item_site_history",
+                "create_date"
+        );
+
+        private final String table;
+
+        private final String partitionColumn;
     }
 
     @Getter
