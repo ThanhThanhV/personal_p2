@@ -164,6 +164,8 @@ nspace:
       warehouse-monthly-summary:
         cron: "0 0 1 1 * *"
         # cron: "0 31 18 * * *"
+      partition-create:
+        cron: "0 5 0 1 * *"
       job-log-cleanup:
         cron: "0 0 2 * * *"
         retry:

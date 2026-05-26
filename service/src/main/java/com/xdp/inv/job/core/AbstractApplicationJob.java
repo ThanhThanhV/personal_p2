@@ -10,7 +10,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Slf4j
 public abstract class AbstractApplicationJob implements ApplicationJob {
@@ -49,8 +48,13 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
                 .config(config)
                 .build();
 
+        if (isGlobalJob()) {
+            runGlobal(context);
+            return;
+        }
+
         List<Long> companyIds = manual
-                ? safeManualCompany(manualCompanyId)
+                ? List.of(manualCompanyId)
                 : resolveCompanyIds(context);
 
         if (ObjectUtils.isEmpty(companyIds)) {
@@ -91,44 +95,116 @@ public abstract class AbstractApplicationJob implements ApplicationJob {
         Exception lastException = null;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            JobExecutionLog logEntity = logService.start(
-                    context,
-                    companyId,
-                    attempt,
-                    maxAttempts
-            );
+            JobExecutionLog logEntity = null;
+
+            if (enableLogging()) {
+                logEntity = logService.start(
+                        context,
+                        companyId,
+                        attempt,
+                        maxAttempts
+                );
+            }
 
             try {
                 if (shouldSkip(context, companyId)) {
-                    logService.skipped(logEntity, "Skipped by condition");
+                    if (enableLogging() && logEntity != null) {
+                        logService.skipped(logEntity, "Skipped by condition");
+                    }
+
                     return;
                 }
 
                 int totalRecords = doExecute(context, companyId);
 
-                logService.success(logEntity, totalRecords);
-                return;
+                if (enableLogging() && logEntity != null) {
+                    logService.success(logEntity, totalRecords);
+                }
 
+                return;
             } catch (Exception e) {
                 lastException = e;
 
                 boolean retryable = attempt < maxAttempts && shouldRetry(e);
 
                 if (retryable) {
-                    logService.retrying(logEntity, e);
+                    if (enableLogging() && logEntity != null) {
+                        logService.retrying(logEntity, e);
+                    }
+
                     sleep(delayMs);
                     continue;
                 }
 
-                logService.failed(logEntity, e);
+                if (enableLogging() && logEntity != null) {
+                    logService.failed(logEntity, e);
+                }
+
                 break;
             }
         }
 
         if (lastException != null) {
-            log.error("---> [ApplicationJob] Failed jobCode={}, companyId={}",
+            log.error(
+                    "[ApplicationJob] Failed jobCode={}, companyId={}",
                     jobCode(),
                     companyId,
+                    lastException
+            );
+        }
+    }
+
+    private void runGlobal(ApplicationJobContext context) {
+        int maxAttempts = resolveMaxAttempts(context.getConfig());
+        long delayMs = resolveDelayMs(context.getConfig());
+
+        Exception lastException = null;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            JobExecutionLog logEntity = null;
+
+            if (enableLogging()) {
+                logEntity = logService.start(
+                        context,
+                        0L,
+                        attempt,
+                        maxAttempts
+                );
+            }
+
+            try {
+                int totalRecords = doExecute(context, 0L);
+
+                if (enableLogging() && logEntity != null) {
+                    logService.success(logEntity, totalRecords);
+                }
+
+                return;
+            } catch (Exception e) {
+                lastException = e;
+
+                boolean retryable = attempt < maxAttempts && shouldRetry(e);
+                if (retryable) {
+                    if (enableLogging() && logEntity != null) {
+                        logService.retrying(logEntity, e);
+                    }
+
+                    sleep(delayMs);
+
+                    continue;
+                }
+
+                if (enableLogging() && logEntity != null) {
+                    logService.failed(logEntity, e);
+                }
+
+                break;
+            }
+        }
+
+        if (lastException != null) {
+            log.error("[ApplicationJob] Global job failed, jobCode={}",
+                    jobCode(),
                     lastException);
         }
     }
