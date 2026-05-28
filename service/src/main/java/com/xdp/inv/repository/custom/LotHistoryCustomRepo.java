@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.sql.*;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -101,7 +100,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(14, dto.getWarehouseId());
         preparedStatement.setObject(15, dto.getLocationId());
         preparedStatement.setObject(16, dto.getLocationType());
-        preparedStatement.setObject(17, Timestamp.from(dto.getTransDate()));
+        preparedStatement.setObject(17, DateUtils.toTimestamp(dto.getTransDate()));
         preparedStatement.setObject(18, dto.getTransCode());
         preparedStatement.setObject(19, dto.getTransType());
         preparedStatement.setObject(20, Optional.ofNullable(dto.getWeek()).orElse(DateUtils.getWeekCurrent()));
@@ -135,7 +134,7 @@ public class LotHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(10, dto.getWarehouseId());
         preparedStatement.setObject(11, dto.getLocationId());
         preparedStatement.setObject(12, dto.getLocationType());
-        preparedStatement.setObject(13, Timestamp.from(dto.getTransDate()));
+        preparedStatement.setObject(13, DateUtils.toTimestamp(dto.getTransDate()));
         preparedStatement.setObject(14, dto.getTransCode());
         preparedStatement.setObject(15, dto.getTransType());
         preparedStatement.setObject(16, dto.getAction());

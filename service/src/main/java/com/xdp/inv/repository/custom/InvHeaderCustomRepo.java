@@ -8,6 +8,7 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.MessageContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.DbSanitizer;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.AccessLevel;
@@ -21,8 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
-import java.sql.Date;
 import java.sql.*;
+import java.sql.Date;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -152,17 +153,17 @@ public class InvHeaderCustomRepo {
         ps.setObject(14, dto.getToSiteId());
         ps.setObject(15, DbSanitizer.clean(dto.getTransCode()));
         ps.setObject(16, DbSanitizer.clean(dto.getTransType()));
-        ps.setObject(17, Timestamp.from(dto.getTransDate()));
+        ps.setObject(17, DateUtils.toTimestamp(dto.getTransDate()));
         ps.setObject(18, DbSanitizer.clean(dto.getTransaction()));
         ps.setObject(19, DbSanitizer.clean(dto.getType()));
         ps.setObject(20, DbSanitizer.clean(dto.getPeriod()));
         ps.setObject(21, DbSanitizer.clean(dto.getCurrency()));
         ps.setObject(22, dto.getExchangeRate());
         ps.setObject(23, DbSanitizer.clean(dto.getExchangeType()));
-        ps.setObject(24, Timestamp.from(dto.getExchangeEffectDate()));
+        ps.setObject(24, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
         ps.setObject(25, DbSanitizer.clean(dto.getDocumentNo()));
-        ps.setObject(26, Timestamp.from(dto.getDocumentDate()));
-        ps.setObject(27, Timestamp.from(dto.getExpiredDate()));
+        ps.setObject(26, DateUtils.toTimestamp(dto.getDocumentDate()));
+        ps.setObject(27, DateUtils.toTimestamp(dto.getExpiredDate()));
         ps.setObject(28, dto.getTotalAmount());
         ps.setObject(29, DbSanitizer.clean(dto.getDescription()));
         ps.setString(30, DbSanitizer.toSafeJson(dto.getData()));
@@ -181,8 +182,8 @@ public class InvHeaderCustomRepo {
         ps.setObject(8, dto.getExchangeRate());
         ps.setObject(9, DbSanitizer.clean(dto.getExchangeType()));
         ps.setObject(10, dto.getExchangeEffectDate());
-        ps.setObject(11, Timestamp.from(dto.getDocumentDate()));
-        ps.setObject(12, Timestamp.from(dto.getExpiredDate()));
+        ps.setObject(11, DateUtils.toTimestamp(dto.getDocumentDate()));
+        ps.setObject(12, DateUtils.toTimestamp(dto.getExpiredDate()));
         ps.setObject(13, dto.getTotalAmount());
         ps.setObject(14, DbSanitizer.clean(dto.getDescription()));
         ps.setString(15, DbSanitizer.toSafeJson(dto.getData()));
@@ -349,7 +350,7 @@ public class InvHeaderCustomRepo {
             case UUID uuid -> ps.setObject(index, uuid);
             case Instant instant -> ps.setTimestamp(
                     index,
-                    Timestamp.from(instant)
+                    DateUtils.toTimestamp(instant)
             );
             case LocalDateTime localDateTime -> ps.setTimestamp(
                     index,
