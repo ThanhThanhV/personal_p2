@@ -508,11 +508,11 @@ public class InvHeaderService {
             return entity;
         }
 
-        InvHeader result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
-        result.setStatus(processStatus);
-        repo.save(result);
+        // InvHeader result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
+        entity.setStatus(processStatus);
+        repo.save(entity);
 
-        return result;
+        return entity;
     }
 
     private boolean shouldProcessBusinessCancel(
