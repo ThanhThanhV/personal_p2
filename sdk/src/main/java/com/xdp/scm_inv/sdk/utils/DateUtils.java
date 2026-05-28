@@ -4,6 +4,7 @@ import com.xdp.lib.utils.DateUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
+import java.sql.Timestamp;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -306,4 +307,9 @@ public class DateUtils extends DateUtil {
                 .withSecond(59)
                 .withNano(999_999_999);
     }
+
+    public static Timestamp toTimestamp(Instant instant) {
+        return instant == null ? null : Timestamp.from(instant);
+    }
+
 }
