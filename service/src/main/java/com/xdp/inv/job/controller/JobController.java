@@ -1,6 +1,8 @@
 package com.xdp.inv.job.controller;
 
+import com.xdp.inv.job.dto.request.CreatePartitionRequest;
 import com.xdp.inv.job.repo.JobExecutionLogRepo;
+import com.xdp.inv.job.service.business.PartitionMaintenanceService;
 import com.xdp.inv.job.service.core.JobManagerService;
 import com.xdp.inv.utils.ApplicationPermission;
 import com.xdp.lib.annotation.ActionMapping;
@@ -8,6 +10,7 @@ import com.xdp.lib.utils.ResponseUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -26,6 +29,7 @@ import java.time.Instant;
 public class JobController {
 
     JobManagerService jobManagerService;
+    PartitionMaintenanceService partitionMaintenanceService;
 
     JobExecutionLogRepo repo;
 
@@ -59,6 +63,20 @@ public class JobController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(repo.search(cid, jobCode, status, fromDate, toDate, pageable));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("/partition/create-range")
+    @Operation(summary = "Create Partition Range")
+    @ActionMapping(action = {ApplicationPermission.CREATE, ApplicationPermission.UPDATE})
+    public ResponseEntity<?> createPartitions(
+            @RequestBody @Valid CreatePartitionRequest request
+    ) {
+        try {
+            partitionMaintenanceService.createMonthlyPartitions(request.getFromDate(), request.getToDate());
+            return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

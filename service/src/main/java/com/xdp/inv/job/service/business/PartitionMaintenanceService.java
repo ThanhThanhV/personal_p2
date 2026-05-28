@@ -26,6 +26,33 @@ public class PartitionMaintenanceService {
     final JdbcTemplate jdbcTemplate;
 
     @Transactional
+    public void createMonthlyPartitions(LocalDate fromDate, LocalDate toDate) {
+        if (fromDate == null || toDate == null) {
+            throw new IllegalArgumentException("fromDate and toDate are required");
+        }
+
+        if (toDate.isBefore(fromDate)) {
+            throw new IllegalArgumentException("toDate must be after or equal fromDate");
+        }
+
+        LocalDate month = fromDate.withDayOfMonth(1);
+        LocalDate endMonth = toDate.withDayOfMonth(1);
+
+        while (!month.isAfter(endMonth)) {
+            for (ApplicationConstants.PartitionTable partitionTable : ApplicationConstants.PartitionTable.values()) {
+                createPartition(
+                        dbSchema,
+                        partitionTable.getTable(),
+                        partitionTable.getPartitionColumn(),
+                        month
+                );
+            }
+
+            month = month.plusMonths(1);
+        }
+    }
+
+    @Transactional
     public void createMonthlyPartitions() {
         LocalDate currentMonth = LocalDate.now().withDayOfMonth(1);
 
