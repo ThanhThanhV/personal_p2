@@ -311,11 +311,11 @@ public class InvAuditService {
             return entity;
         }
 
-        InvAudit result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
-        result.setStatus(processStatus);
-        invAuditRepo.save(result);
+        // InvAudit result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
+        entity.setStatus(processStatus);
+        invAuditRepo.save(entity);
 
-        return result;
+        return entity;
     }
 
     @Transactional
