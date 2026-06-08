@@ -9,7 +9,6 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -40,7 +39,7 @@ import java.util.Optional;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
-public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess {
+public class InvAudit extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
@@ -92,9 +91,6 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
     @Column(name = "responsible_id")
     String responsibleId;
 
-    @Column(name = "process_instance_id")
-    Long processInstanceId;
-
     @Column(name = "state")
     String state;
 
@@ -113,7 +109,6 @@ public class InvAudit extends PersistableEntity<Long> implements WorkflowProcess
                 .siteId(request.getSiteId())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
-                .processInstanceId(request.getProcessInstanceId())
                 .responsibleId(Optional.ofNullable(request.getResponsibleId()).orElse(context.getRequester()))
                 .state(request.getState())
                 .companyId(context.getCompanyId())

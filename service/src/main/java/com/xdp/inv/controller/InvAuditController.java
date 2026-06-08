@@ -295,18 +295,4 @@ public class InvAuditController {
         }
     }
 
-    @GetMapping("/process-instance/{id}")
-    @ActionMapping(action = Permission.VIEW)
-    ResponseEntity<?> getByProcessInstanceId(
-            @Parameter(description = "Id of Company") @RequestHeader Long cid,
-            @Parameter(description = "Id of User") @RequestHeader String uid,
-            @Parameter(description = "Path Variable ID") @PathVariable(value = "id") Long id
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(invAuditService.getByProcessInstanceId(RequestContext.of(cid, uid), id));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
 }

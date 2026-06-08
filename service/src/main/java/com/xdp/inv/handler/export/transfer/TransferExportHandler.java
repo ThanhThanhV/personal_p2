@@ -2,10 +2,12 @@ package com.xdp.inv.handler.export.transfer;
 
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.*;
@@ -60,8 +62,13 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
     }
 
     @Override
-    protected Long getProcessInstanceId(InvHeaderDTO header) {
-        return header.getProcessInstanceId();
+    protected String getEntityName() {
+        return StringUtils.toEntityName(InvHeader.class);
+    }
+
+    @Override
+    protected String getRootType() {
+        return ApplicationConstants.WorkflowRootType.TRN.name();
     }
 
     @Override

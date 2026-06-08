@@ -72,7 +72,6 @@ public class InvAuditInvolveResponse {
                 .purpose(inv.getPurpose())
                 .description(inv.getDescription())
                 .involves(involves)
-                .processInstanceId(inv.getProcessInstanceId())
                 .responsibleId(inv.getResponsibleId())
                 .state(inv.getState())
                 .status(inv.getStatus())

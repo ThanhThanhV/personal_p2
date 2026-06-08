@@ -34,7 +34,6 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.description AS description,
                     i.involveId AS involveId,
                     ia.responsibleId AS responsibleId,
-                    ia.processInstanceId AS processInstanceId,
                     ia.state AS state,
                     ia.status AS status,
                     ia.createBy AS createBy,
@@ -76,11 +75,12 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        OR (ia.createBy = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                AND wt.responsibleId = :uid)
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ia.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid)
                        )
                         
                 )
@@ -114,7 +114,6 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.description AS description,
                     i.involveId AS involveId,
                     ia.responsibleId AS responsibleId,
-                    ia.processInstanceId AS processInstanceId,
                     ia.state AS state,
                     ia.status AS status,
                     ia.createBy AS createBy,
@@ -137,11 +136,12 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                    OR (:statusWork IN (1, 2)
                     AND EXISTS (
                         SELECT 1
-                        FROM WorkflowActivity wa
-                        JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                        WHERE wa.companyId = :cid
-                            AND wa.workflowProcessInstanceId = ia.processInstanceId
-                            AND wt.responsibleId = :uid
+                        FROM WorkflowTask wt
+                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                        WHERE wt.rootId = ia.id
+                            AND wi.involveType = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involveId = :uid
                             AND (
                                 (:statusWork = 1 AND wt.status = 0)
                                 OR (:statusWork = 2 AND wt.status IN (1, 3))
@@ -172,22 +172,24 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     SUM(
                         CASE WHEN EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                AND wt.responsibleId = :uid
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ia.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid
                                 AND wt.status = 0
                         ) THEN 1 ELSE 0 END
                     ) AS countPending,
                     SUM(
                         CASE WHEN EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                AND wt.responsibleId = :uid
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ia.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid
                                 AND wt.status IN (1, 3)
                         ) THEN 1 ELSE 0 END
                     ) AS countApproved,
@@ -221,11 +223,12 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                        OR (ia.createBy = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ia.processInstanceId
-                                AND wt.responsibleId = :uid)
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ia.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid)
                    ))
             """)
     TaskCountResponse countTaskSummary(
@@ -252,26 +255,24 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             SELECT ia
             FROM InvAudit ia
             WHERE ia.companyId = :cid
-              AND (ia.processInstanceId = :processInstanceId
-                   OR (:processInstanceId = 0L AND ia.id = :id))
-              AND (ia.id = :id
-                   OR (:id = 0 AND ia.processInstanceId = :processInstanceId))
+              AND (ia.id = :id)
             """)
-    Optional<InvAudit> findByCompanyIdAndIdOrProcessInstanceId(Long cid, Long id, Long processInstanceId);
+    Optional<InvAudit> findByCompanyIdAndId(Long cid, Long id);
 
     @Query("""
             SELECT COUNT(ia.id)
             FROM InvAudit ia
             WHERE ia.companyId = :cid
               AND ia.status = 2
-              AND ia.processInstanceId IN (
-                    SELECT wa.workflowProcessInstanceId
-                    FROM WorkflowActivity wa
-                         INNER JOIN WorkflowTask wt
-                                ON wt.workflowActivityId = wa.id
-                               AND wt.responsibleId = :createBy
-                               AND wt.status = 0
-                    WHERE wa.companyId = :cid
+              AND EXISTS (
+                    SELECT 1
+                    FROM WorkflowTask wt
+                    INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                    WHERE wt.rootId = ia.id
+                      AND wi.involveType = 'user'
+                      AND wi.role = 'responsible'
+                      AND wi.involveId = :createBy
+                      AND wt.status = 0
               )
             """)
     long countPending(Long cid, String createBy);

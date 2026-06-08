@@ -1,9 +1,11 @@
 package com.xdp.inv.handler.export.adjust;
 
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
@@ -60,8 +62,13 @@ public class AdjustExportHandler extends AbstractExportHandler<InvHeaderDTO, Inv
     }
 
     @Override
-    protected Long getProcessInstanceId(InvHeaderDTO header) {
-        return header.getProcessInstanceId();
+    protected String getEntityName() {
+        return StringUtils.toEntityName(InvHeader.class);
+    }
+
+    @Override
+    protected String getRootType() {
+        return ApplicationConstants.WorkflowRootType.ADJ.name();
     }
 
     @Override

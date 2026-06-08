@@ -17,8 +17,10 @@ import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.ItemWarehouseRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.service.support.SupportService;
+import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import io.vertx.core.json.JsonObject;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.lib.utils.CompareUtil;
@@ -68,7 +70,7 @@ public class InvHeaderService {
     final TransactionTypeMappingService transactionTypeMappingService;
     final SiteService siteService;
     final WorkflowConfigService workflowConfigService;
-    final WorkflowService<InvHeader> workflowService;
+    final WorkflowService workflowService;
     final SupportService supportService;
     final UnitSharedService unitSharedService;
     final TransactionTypeSharedService transactionTypeSharedService;
@@ -376,17 +378,27 @@ public class InvHeaderService {
     @Transactional(readOnly = true)
     public InvHeaderDTO getById(RequestContext context, Long id) {
         return repo.getById(context.getCompanyId(), id)
+                .map(this::enrichWorkflowConfig)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeaderDTO.class, id));
     }
 
     @Transactional(readOnly = true)
     public Stream<InvHeaderDTO> getByIds(RequestContext context, Set<Long> ids) {
-        return repo.getByIds(context.getCompanyId(), ids);
+        return repo.getByIds(context.getCompanyId(), ids)
+                .map(this::enrichWorkflowConfig);
     }
 
     @Transactional(readOnly = true)
     public Stream<InvHeader> findByIds(RequestContext context, Set<Long> ids) {
         return repo.findByIds(context.getCompanyId(), ids);
+    }
+
+    private InvHeaderDTO enrichWorkflowConfig(InvHeaderDTO dto) {
+        if (dto == null) {
+            return null;
+        }
+        dto.buildConfigWorkflow();
+        return dto;
     }
 
     @Transactional(readOnly = true)
@@ -399,7 +411,7 @@ public class InvHeaderService {
                     search.getFromDocumentDate(), search.getToDocumentDate(),
                     search.getCheckFromDate(), search.getCheckToDate(),
                     search.getStatuses(), pageable
-            );
+            ).map(this::enrichWorkflowConfig);
         }
         return repo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getKeyword(),
@@ -407,7 +419,7 @@ public class InvHeaderService {
                 search.getFromDocumentDate(), search.getToDocumentDate(),
                 search.getCheckFromDate(), search.getCheckToDate(),
                 search.getStatuses(), search.getStatusWork(), pageable
-        );
+        ).map(this::enrichWorkflowConfig);
     }
 
     public TaskCountResponse countTask(RequestContext context, String transaction) {
@@ -465,12 +477,13 @@ public class InvHeaderService {
             getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
-        /*String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
+        String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ValidationCode.not_found_config_workflow);
         }
-        workflowService.startRequest(invHeader, context.getCompanyId(), context.getRequester(), entity, invHeader.getTransCode(), workflowConfig.getWorkflowCode(), invHeader.getCode(), context.getLocale());*/
+        Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(invHeader).getMap());
+        workflowService.startRequest(context, invHeader.getId(), entity, invHeader.getTransType(), invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         return repo.save(invHeader);
@@ -508,7 +521,8 @@ public class InvHeaderService {
             return entity;
         }
 
-        // InvHeader result = workflowService.cancelRequest(entity, context.getCompanyId(), context.getRequester());
+        String entityName = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
+        workflowService.cancelRequest(context, entity.getId(), entityName, entity.getTransType());
         entity.setStatus(processStatus);
         repo.save(entity);
 
@@ -736,6 +750,9 @@ public class InvHeaderService {
             if (ObjectUtils.isNotEmpty(headerDTOs)) {
                 ids = new HashSet<>(headerDTOs.stream().map(InvHeaderDTO::getId).toList());
             }
+        }
+        if (ObjectUtils.isNotEmpty(headerDTOs)) {
+            headerDTOs.forEach(this::enrichWorkflowConfig);
         }
         Map<Long, List<ItemTransactionResponse>> items = getItemTransactionService().getByHeaders(context, ids);
         return InvHeaderBatch.of(headerDTOs, items);

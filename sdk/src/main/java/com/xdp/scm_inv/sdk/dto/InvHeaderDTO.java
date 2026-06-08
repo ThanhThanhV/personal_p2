@@ -9,8 +9,10 @@ import lombok.experimental.SuperBuilder;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Setter
 @Getter
@@ -115,10 +117,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
     // Nguoi phu trach
     String responsibleId;
 
-    Long processInstanceId;
-
-    String state;
-
     // Co the huy chung tu
     @Builder.Default
     @JsonProperty("isCancelable")
@@ -128,6 +126,9 @@ public class InvHeaderDTO extends XDPBaseDTO {
     Boolean canceled;
 
     Map<String, Object> data;
+
+    @Builder.Default
+    Map<String, Object> workflowConfig = new HashMap<>();
 
     // Danh sach du lieu giao dich
     List<InvTransactionDTO> transactions;
@@ -141,11 +142,44 @@ public class InvHeaderDTO extends XDPBaseDTO {
                 : transDate;
     }
 
+    public void buildConfigWorkflow() {
+        if (workflowConfig == null) {
+            workflowConfig = new HashMap<>();
+        }
+        workflowConfig.put("refApp", "scm-inv-service");
+        workflowConfig.put("refEntity", "inv_header");
+        workflowConfig.put("refType", resolveWorkflowRootType());
+        workflowConfig.put("refId", getId());
+    }
+
+    private String resolveWorkflowRootType() {
+        String transactionType = transaction;
+        if (Objects.isNull(transactionType) && Objects.nonNull(transType)) {
+            transactionType = transType;
+        }
+        if (Objects.isNull(transactionType)) {
+            return null;
+        }
+        if (transactionType.equalsIgnoreCase("GR")) {
+            return "GR";
+        }
+        if (transactionType.equalsIgnoreCase("GI")) {
+            return "GI";
+        }
+        if (transactionType.equalsIgnoreCase("TRN") || transactionType.equalsIgnoreCase("TRANSFER") || transactionType.equalsIgnoreCase("INV_TRN")) {
+            return "TRN";
+        }
+        if (transactionType.equalsIgnoreCase("ADJ") || transactionType.equalsIgnoreCase("ADJ-IN") || transactionType.equalsIgnoreCase("ADJ-OUT")) {
+            return "ADJ";
+        }
+        return transactionType;
+    }
+
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
                         Long siteId, Long toSiteId, String transCode, String transType, Instant transDate, String transaction, String period,
                         String currency, Double exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
                         String documentNo, Instant documentDate, Double totalAmount, Instant expiredDate, String description,
-                        Long processInstanceId, String state, Map<String, Object> data,
+                        Map<String, Object> data,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status, boolean isCancelable
     ) {
@@ -172,8 +206,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.totalAmount = totalAmount;
         this.expiredDate = expiredDate;
         this.description = description;
-        this.processInstanceId = processInstanceId;
-        this.state = state;
         this.data = data;
         this.isCancelable = isCancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

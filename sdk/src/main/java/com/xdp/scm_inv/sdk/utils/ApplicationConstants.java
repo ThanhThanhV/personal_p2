@@ -1,16 +1,22 @@
 package com.xdp.scm_inv.sdk.utils;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.apache.commons.lang3.StringUtils;
+
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.BusinessState;
 import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.MessageContext;
+
 import lombok.AllArgsConstructor;
 import lombok.Getter;
-import org.apache.commons.lang3.StringUtils;
-
-import java.math.BigDecimal;
-import java.util.*;
-import java.util.stream.Collectors;
 
 public class ApplicationConstants extends Constants {
 
@@ -636,6 +642,10 @@ public class ApplicationConstants extends Constants {
             }
             throw new IllegalArgumentException("Không tìm thấy Business Type cho giá trị: " + value);
         }
+    }
+
+    public enum WorkflowRootType {
+        GR, GI, ADJ, TRN
     }
 
     @Getter
