@@ -25,4 +25,5 @@ public class InvAccountDTO {
     private String itemName;
     private Long sobId;
     private Map<Long, Long> elements;
+    private Long secondaryCostElementId;
 }

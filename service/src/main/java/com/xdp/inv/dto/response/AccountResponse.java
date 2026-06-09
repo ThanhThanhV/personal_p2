@@ -30,4 +30,6 @@ public interface AccountResponse {
 
     String getSegmentId();
 
+    Long getSecondaryCostElementId();
+
 }

@@ -3,6 +3,7 @@ package com.xdp.inv.handler.sync.adjust;
 import com.xdp.inv.handler.sync.BaseSyncHandler;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.LotService;
@@ -151,7 +152,7 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();
         }
         elements = coElementService.getByInvAccountIds(context, invAccountIds);
-
+        List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
         // Day du lieu tai khoan sang GL
         syncErpGL(context, headerDTO, invAccountingDTOs, elements);
 

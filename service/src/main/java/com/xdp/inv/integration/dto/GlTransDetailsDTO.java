@@ -36,4 +36,5 @@ public class GlTransDetailsDTO extends XDPBaseDTO {
     private Long doDetailId;
     private Integer srcApp;
     private List<ErpSegments> segments;
+    private Long secondaryCostElementId;
 }

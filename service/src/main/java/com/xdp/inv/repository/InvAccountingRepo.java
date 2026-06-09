@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 public interface InvAccountingRepo extends BaseRepo<InvAccounting, Long> {
 
     Optional<InvAccounting> findByCompanyIdAndId(Long companyId, Long id);
+    List<InvAccounting> findByCompanyIdAndIdInAndStatus(Long companyId, List<Long> ids, Integer status);
 
     List<InvAccounting> findByCompanyIdAndInvTransactionId(Long companyId, Long invTransactionId);
 
