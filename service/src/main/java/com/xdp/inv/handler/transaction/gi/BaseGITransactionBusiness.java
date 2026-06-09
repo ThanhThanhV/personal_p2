@@ -9,10 +9,7 @@ import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.StaticContextAccessor;
-import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
-import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import com.xdp.scm_inv.sdk.dto.ItemDTO;
-import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -119,6 +116,9 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
+
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
+        configWarehouse = siteDTO.getConfigWarehouse();
 
         if (ObjectUtils.isNotEmpty(configWarehouse)) {
             boolean isSameLocation = Objects.equals(locationId, warehouseId);
