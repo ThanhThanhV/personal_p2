@@ -50,7 +50,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -90,11 +90,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                    OR (:statusWork IN (1, 2)
                     AND EXISTS (
                         SELECT 1
-                        FROM WorkflowActivity wa
-                        JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                        WHERE wa.companyId = :cid
-                            AND wa.workflowProcessInstanceId = ih.processInstanceId
-                            AND wt.responsibleId = :uid
+                        FROM WorkflowTask wt
+                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                        WHERE wt.rootId = ih.id
+                            AND wi.involveType = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involveId = :uid
                             AND (
                                 (:statusWork = 1 AND wt.status = 0)
                                 OR (:statusWork = 2 AND wt.status IN (1, 3))
@@ -126,7 +127,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -185,11 +186,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid)
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ih.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid)
                        )
                         
                 )
@@ -216,7 +218,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -256,11 +258,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                    OR (:statusWork IN (1, 2)
                     AND EXISTS (
                         SELECT 1
-                        FROM WorkflowActivity wa
-                        JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                        WHERE wa.companyId = :cid
-                            AND wa.workflowProcessInstanceId = ih.processInstanceId
-                            AND wt.responsibleId = :uid
+                        FROM WorkflowTask wt
+                        INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                        WHERE wt.rootId = ih.id
+                            AND wi.involveType = 'user'
+                            AND wi.role = 'responsible'
+                            AND wi.involveId = :uid
                             AND (
                                 (:statusWork = 1 AND wt.status = 0)
                                 OR (:statusWork = 2 AND wt.status IN (1, 3))
@@ -291,7 +294,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -350,11 +353,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid)
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ih.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid)
                        )
                         
                 )
@@ -380,22 +384,24 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                     SUM(
                         CASE WHEN EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ih.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid
                                 AND wt.status = 0
                         ) THEN 1 ELSE 0 END
                     ) AS countPending,
                     SUM(
                         CASE WHEN EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ih.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid
                                 AND wt.status IN (1, 3)
                         ) THEN 1 ELSE 0 END
                     ) AS countApproved,
@@ -429,11 +435,12 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                        OR (ih.createBy = :uid)
                        OR (EXISTS (
                             SELECT 1
-                            FROM WorkflowActivity wa
-                            JOIN WorkflowTask wt ON wt.workflowActivityId = wa.id
-                            WHERE wa.companyId = :cid
-                                AND wa.workflowProcessInstanceId = ih.processInstanceId
-                                AND wt.responsibleId = :uid)
+                            FROM WorkflowTask wt
+                            INNER JOIN WorkflowTaskInvolve wi ON wt.id = wi.taskId
+                            WHERE wt.rootId = ih.id
+                                AND wi.involveType = 'user'
+                                AND wi.role = 'responsible'
+                                AND wi.involveId = :uid)
                        )
                         
                 )
@@ -451,7 +458,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -482,7 +489,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE
@@ -513,7 +520,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                 ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
-                ih.processInstanceId, ih.state, ih.data,
+                ih.data,
                 ih.companyId, ih.createDate, ih.createBy, ih.modifiedDate,
                 ih.updateBy, ih.version, ih.status,
                 CASE

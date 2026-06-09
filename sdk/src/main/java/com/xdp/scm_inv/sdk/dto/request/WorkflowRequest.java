@@ -16,7 +16,7 @@ public class WorkflowRequest {
 
     Long rootId;
 
-    Long processInstanceId;
+//    Long processInstanceId;
 
     String state;
 

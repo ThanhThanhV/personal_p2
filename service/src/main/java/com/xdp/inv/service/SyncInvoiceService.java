@@ -19,7 +19,6 @@ import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.dto.request.HeaderRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.ItemAccountType;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import io.vertx.core.json.JsonObject;
 import lombok.RequiredArgsConstructor;

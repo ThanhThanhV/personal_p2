@@ -60,21 +60,21 @@ public class ExecuteWorkflowService extends AbstractExternalService {
 
     }
 
-    public Map<String, Object> getWorkflowProcessInstanceDTO(
-            RequestContext context,
-            Long processInstanceId
-    ) {
-        String url = UriComponentsBuilder
-                .fromUriString(serviceBaseUrl())
-                .path(WorkflowContextPath.PROCESS_INSTANCE_INFO.getPath())
-                .pathSegment(String.valueOf(processInstanceId))
-                .toUriString();
-
-        // fetch
-        return fetch(context, url, HttpMethod.GET, null,
-                new ParameterizedTypeReference<>() {
-                }
-        );
-    }
+//    public Map<String, Object> getWorkflowProcessInstanceDTO(
+//            RequestContext context,
+//            Long processInstanceId
+//    ) {
+//        String url = UriComponentsBuilder
+//                .fromUriString(serviceBaseUrl())
+//                .path(WorkflowContextPath.PROCESS_INSTANCE_INFO.getPath())
+//                .pathSegment(String.valueOf(processInstanceId))
+//                .toUriString();
+//
+//        // fetch
+//        return fetch(context, url, HttpMethod.GET, null,
+//                new ParameterizedTypeReference<>() {
+//                }
+//        );
+//    }
 
 }
