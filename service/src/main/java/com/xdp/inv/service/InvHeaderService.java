@@ -1,6 +1,8 @@
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.request.InvHeaderBatch;
+import com.xdp.inv.dto.request.InvRequest;
+import com.xdp.inv.dto.response.InvResponse;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -10,6 +12,7 @@ import com.xdp.inv.handler.import_data.ImportHandlerFactory;
 import com.xdp.inv.handler.import_data.dto.ImportRequest;
 import com.xdp.inv.handler.import_data.dto.ImportResult;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
+import com.xdp.inv.handler.transaction.TransactionProcessor;
 import com.xdp.inv.integration.IntegrationService;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
@@ -27,6 +30,7 @@ import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.md.sdk.shared.UnitSharedService;
+import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
@@ -55,6 +59,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.STATUS_NEW;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -75,6 +81,10 @@ public class InvHeaderService {
 
     private ImportHandlerFactory getImportHandlerFactory() {
         return StaticContextAccessor.getBean(ImportHandlerFactory.class);
+    }
+
+    protected TransactionProcessor getTransactionProcessor() {
+        return StaticContextAccessor.getBean(TransactionProcessor.class);
     }
 
     private DocumentHandlerFactory getDocumentHandlerFactory() {
@@ -155,6 +165,55 @@ public class InvHeaderService {
     }
 
     @Transactional
+    public InvResponse createV2(RequestContext context, InvRequest request) {
+        if (ObjectUtils.isEmpty(request) || ObjectUtils.isEmpty(request.getHeader())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
+        }
+
+        InvHeaderDTO dto = request.getHeader();
+        UnitInfo unitInfo = unitSharedService.getUnitBaseInfo(context.getCompanyId());
+        dto.setCurrency(ObjectUtils.isNotEmpty(unitInfo) ? unitInfo.getCode() : "VND");
+        dto.setExchangeRate(1.0);
+        dto.init(context);
+        // Validate du lieu
+        validate(context, dto, null, false);
+        validateAndBindTransactionType(context, dto);
+        checkExists(context, dto);
+
+        InvHeader header = InvHeader.of(context, dto);
+        header.setDocumentNo(generateDocumentNo(context, dto));
+        header.setCode(generateCode(context, dto));
+
+        // Xu ly tao cac danh sach lot transaction neu co
+        if (ObjectUtils.isNotEmpty(dto.getLotTransactionDTOs())) {
+            List<LotTransactionDTO> resultDTOs = getLotTransactionService().processSaveByAdjust(
+                    context, header, dto.getLotTransactionDTOs());
+            BigDecimal totalAmount = calculateTotalAmount(resultDTOs);
+            header.setTotalAmount(totalAmount.doubleValue());
+        }
+
+        // save header
+        header = repo.save(header);
+
+        // Luu mapping loai giao dich
+        transactionTypeMappingService.processSave(context, header);
+
+        // Validate from processSave
+        validateProcessSave(header);
+
+        String transType = dto.getTransType().toUpperCase(Locale.ROOT);
+
+        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
+                context,
+                transType,
+                header,
+                request.getItem()
+        );
+
+        return new InvResponse().buildInfoResponse(dto, infoMessages);
+    }
+
+    @Transactional
     public InvHeader update(RequestContext context, Long id, InvHeaderDTO dto) {
         InvHeader entity = findById(context, id);
         validate(context, dto, entity, true);
@@ -176,6 +235,41 @@ public class InvHeaderService {
         transactionTypeMappingService.processSave(context, entity);
 
         return repo.save(entity);
+    }
+
+    @Transactional
+    public InvResponse updateV2(RequestContext context, Long id, InvRequest request) {
+        InvHeaderDTO dto = request.getHeader();
+        InvHeader entity = findById(context, id);
+        validate(context, dto, entity, true);
+        // Validate from processSave
+        validateProcessSave(entity);
+
+        // Cap nhap Site
+        updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+
+        entity.update(context, dto);
+
+        // Tao ma chung tu neu chua co
+        if (ObjectUtils.isEmpty(dto.getDocumentNo())) {
+            entity.setDocumentNo(generateDocumentNo(context, dto));
+        }
+
+        // Luu mapping loai giao dich
+        transactionTypeMappingService.processSave(context, entity);
+
+        // save header
+        entity = repo.save(entity);
+
+        String transType = dto.getTransType().toUpperCase(Locale.ROOT);
+        Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
+                context,
+                transType,
+                entity,
+                request.getItem()
+        );
+
+        return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
     public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
@@ -875,4 +969,15 @@ public class InvHeaderService {
         return invHeaders.getFirst();
     }
 
+    private void validateProcessSave(InvHeader invHeader){
+        // Chi xoa duoc khi Header o trang thai MOI
+        if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
+            throw new BusinessException("STATE NEW ONLY");
+        }
+
+        boolean isCancelDocument = ValidateUtils.isCancelDocument(invHeader.getTransaction(), invHeader.getRefType());
+        if (isCancelDocument) {
+            throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
+        }
+    }
 }
