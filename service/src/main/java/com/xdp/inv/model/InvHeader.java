@@ -11,7 +11,6 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
-import com.xdp.workflow.sdk.model.WorkflowProcess;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -42,7 +41,7 @@ import java.util.Optional;
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class InvHeader extends PersistableEntity<Long> implements WorkflowProcess {
+public class InvHeader extends PersistableEntity<Long> {
 
     @Id
     // @IdSnowflake
@@ -144,10 +143,6 @@ public class InvHeader extends PersistableEntity<Long> implements WorkflowProces
 
     @Column(columnDefinition = "text")
     String description;
-
-    Long processInstanceId;
-
-    String state;
 
     @Column(columnDefinition = "text")
     @Convert(converter = HashMapConverter.class)

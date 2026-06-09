@@ -1,7 +1,18 @@
 package com.xdp.inv.handler.export.gi;
 
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.stereotype.Component;
+
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
@@ -13,18 +24,11 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Component;
-
-import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -67,8 +71,13 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     }
 
     @Override
-    protected Long getProcessInstanceId(InvHeaderDTO header) {
-        return header.getProcessInstanceId();
+    protected String getEntityName() {
+        return StringUtils.toEntityName(InvHeader.class);
+    }
+
+    @Override
+    protected String getRootType() {
+        return ApplicationConstants.WorkflowRootType.GI.name();
     }
 
     @Override

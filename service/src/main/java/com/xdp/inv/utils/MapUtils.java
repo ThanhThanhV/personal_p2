@@ -1,6 +1,7 @@
 package com.xdp.inv.utils;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.lib.utils.Constants;
 
@@ -10,6 +11,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 public class MapUtils extends com.xdp.lib.utils.MapUtils {
 
@@ -82,4 +85,24 @@ public class MapUtils extends com.xdp.lib.utils.MapUtils {
         }
         return new HashMap<>();
     }
+
+    private static final Pattern CAMEL_CASE_PATTERN = Pattern.compile("(?=\\p{Upper})");
+
+    public static Map<String, Object> processMapperData(
+            Map<String, Object> data
+    ) {
+        Map<String, Object> result = new HashMap<>();
+
+        data.forEach((key, value) -> {
+            String column = CAMEL_CASE_PATTERN
+                    .splitAsStream(key)
+                    .map(String::toLowerCase)
+                    .collect(Collectors.joining("_"));
+
+            result.put(column, value);
+        });
+
+        return result;
+    }
+
 }

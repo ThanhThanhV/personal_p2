@@ -14,6 +14,7 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import lombok.RequiredArgsConstructor;
@@ -66,8 +67,13 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     }
 
     @Override
-    protected Long getProcessInstanceId(InvHeaderDTO header) {
-        return header.getProcessInstanceId();
+    protected String getEntityName() {
+        return StringUtils.toEntityName(InvHeader.class);
+    }
+
+    @Override
+    protected String getRootType() {
+        return ApplicationConstants.WorkflowRootType.GR.name();
     }
 
     @Override

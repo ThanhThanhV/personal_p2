@@ -2,7 +2,7 @@ package com.xdp.inv.handler.export;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.external.ExecuteMdService;
-import com.xdp.inv.service.external.ExecuteWorkflowService;
+import com.xdp.workflow.sdk.service.WorkflowApi;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -44,7 +44,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     protected ExecuteMdService executeMdService;
 
     @Autowired
-    protected ExecuteWorkflowService executeWorkflowService;
+    protected WorkflowApi workflowApi;
 
     @Autowired
     protected AttachmentShareApi attachmentShareApi;
@@ -100,7 +100,7 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             bindInfoBusinessDocumentDate(fillHeader, getDocumentDate(header), response);
 
             // Bind Business Workflow
-            bindInfoBusinessWorkflow(context, fillHeader, getProcessInstanceId(header));
+            bindInfoBusinessWorkflow(context, fillHeader, getHeaderId(header), getEntityName(), getRootType());
 
             int count = 1;
             for (T transaction : getTransactions(header)) {
@@ -353,11 +353,15 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract Long getSiteId(H header);
 
+    protected abstract String getEntityName();
+
+    protected abstract String getRootType();
+
     protected abstract Instant getTransDate(H header);
 
     protected abstract Instant getDocumentDate(H header);
 
-    protected abstract Long getProcessInstanceId(H header);
+//    protected abstract Long getProcessInstanceId(H header);
 
     protected abstract List<H> getHeaders(RequestContext context, Set<Long> ids);
 
@@ -419,14 +423,18 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     protected void bindInfoBusinessWorkflow(
             RequestContext context,
             Map<String, Object> data,
-            Long processInstanceId
-    ) {
-        if (ObjectUtils.isEmpty(processInstanceId)) {
+            Long id,
+            String entityName,
+            String rootType) {
+        if (ObjectUtils.isEmpty(id) || StringUtils.isBlank(entityName) || StringUtils.isBlank(rootType)) {
+            data.put("workflowInfos", Collections.emptyList());
             return;
         }
-
         // Call workflow service
-        Map<String, Object> workflow = executeWorkflowService.getWorkflowProcessInstanceDTO(context, processInstanceId);
+         List<Map<String, Object>> workflowApiHistoryByApps = workflowApi.getHistoryByApp(context, id, entityName, rootType);
+        Map<String, Object> workflow = ObjectUtils.isNotEmpty(workflowApiHistoryByApps)
+                 ? workflowApiHistoryByApps.get(workflowApiHistoryByApps.size() - 1)
+                 : null;
 
         if (ObjectUtils.isEmpty(workflow)) {
             return;
