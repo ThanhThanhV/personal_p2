@@ -645,7 +645,34 @@ public class ApplicationConstants extends Constants {
     }
 
     public enum WorkflowRootType {
-        GR, GI, ADJ, TRN
+        GR, GI, ADJ, TRN;
+
+        public static String resolveFromTransType(String transType, String transaction) {
+            String transactionType = transaction;
+            if (transactionType == null && transType != null) {
+                transactionType = transType;
+            }
+            if (transactionType == null) {
+                return null;
+            }
+            if (transactionType.equalsIgnoreCase("GR")) {
+                return GR.name();
+            }
+            if (transactionType.equalsIgnoreCase("GI")) {
+                return GI.name();
+            }
+            if (transactionType.equalsIgnoreCase("TRN")
+                    || transactionType.equalsIgnoreCase("TRANSFER")
+                    || transactionType.equalsIgnoreCase("INV_TRN")) {
+                return TRN.name();
+            }
+            if (transactionType.equalsIgnoreCase("ADJ")
+                    || transactionType.equalsIgnoreCase("ADJ-IN")
+                    || transactionType.equalsIgnoreCase("ADJ-OUT")) {
+                return ADJ.name();
+            }
+            return transactionType;
+        }
     }
 
     @Getter

@@ -3,6 +3,7 @@ package com.xdp.scm_inv.sdk.dto;
 // import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -12,7 +13,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 @Setter
 @Getter
@@ -148,31 +148,8 @@ public class InvHeaderDTO extends XDPBaseDTO {
         }
         workflowConfig.put("refApp", "scm-inv-service");
         workflowConfig.put("refEntity", "inv_header");
-        workflowConfig.put("refType", resolveWorkflowRootType());
+        workflowConfig.put("refType", ApplicationConstants.WorkflowRootType.resolveFromTransType(transType, transaction));
         workflowConfig.put("refId", getId());
-    }
-
-    private String resolveWorkflowRootType() {
-        String transactionType = transaction;
-        if (Objects.isNull(transactionType) && Objects.nonNull(transType)) {
-            transactionType = transType;
-        }
-        if (Objects.isNull(transactionType)) {
-            return null;
-        }
-        if (transactionType.equalsIgnoreCase("GR")) {
-            return "GR";
-        }
-        if (transactionType.equalsIgnoreCase("GI")) {
-            return "GI";
-        }
-        if (transactionType.equalsIgnoreCase("TRN") || transactionType.equalsIgnoreCase("TRANSFER") || transactionType.equalsIgnoreCase("INV_TRN")) {
-            return "TRN";
-        }
-        if (transactionType.equalsIgnoreCase("ADJ") || transactionType.equalsIgnoreCase("ADJ-IN") || transactionType.equalsIgnoreCase("ADJ-OUT")) {
-            return "ADJ";
-        }
-        return transactionType;
     }
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,

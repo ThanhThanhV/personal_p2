@@ -53,7 +53,6 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -477,13 +476,15 @@ public class InvHeaderService {
             getItemWarehouseAllocationService().processGI(context, invHeader);
         }
 
-        String entity = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
+        String entity = StringUtils.toEntityName(InvHeader.class);
+        String rootType = ApplicationConstants.WorkflowRootType.resolveFromTransType(
+                invHeader.getTransType(), invHeader.getTransaction());
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
         if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ValidationCode.not_found_config_workflow);
         }
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(invHeader).getMap());
-        workflowService.startRequest(context, invHeader.getId(), entity, invHeader.getTransType(), invHeader.getCode(), variables);
+        workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);
         invHeader.setModifiedDate(Instant.now());
         return repo.save(invHeader);
@@ -521,8 +522,10 @@ public class InvHeaderService {
             return entity;
         }
 
-        String entityName = Pattern.compile("(?=\\p{Upper})").splitAsStream(InvHeader.class.getSimpleName()).map(String::toLowerCase).collect(Collectors.joining("_"));
-        workflowService.cancelRequest(context, entity.getId(), entityName, entity.getTransType());
+        String entityName = StringUtils.toEntityName(InvHeader.class);
+        String rootType = ApplicationConstants.WorkflowRootType.resolveFromTransType(
+                entity.getTransType(), entity.getTransaction());
+        workflowService.cancelRequest(context, entity.getId(), entityName, rootType);
         entity.setStatus(processStatus);
         repo.save(entity);
 

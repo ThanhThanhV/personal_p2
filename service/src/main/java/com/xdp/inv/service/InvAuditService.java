@@ -19,17 +19,16 @@ import com.xdp.inv.utils.MapUtils;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import io.vertx.core.json.JsonObject;
-import java.util.regex.Pattern;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.workflow.sdk.service.WorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -150,7 +149,9 @@ public class InvAuditService {
         InvAudit invAudit = invAuditRepo.findByIdAndCompanyId(id, context.getCompanyId())
                 .orElseThrow(() -> new BusinessException(ApplicationConstants.ValidationCode.not_found));
         Set<Involve> involves = involveService.findById(context, InvAudit.class.getSimpleName(), invAudit.getId());
-        return InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
+        InvAuditInvolveResponse response = InvAuditInvolveResponse.of(invAudit, Involve.toMap(involves));
+        response.buildConfigWorkflow();
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -273,16 +274,12 @@ public class InvAuditService {
             throw new BusinessException(ApplicationConstants.ValidationCode.not_change_record);
         }
 
-        String entityName = Pattern
-                .compile("(?=\\p{Upper})")
-                .splitAsStream(InvAudit.class.getSimpleName())
-                .map(String::toLowerCase)
-                .collect(Collectors.joining("_"));
+        String entityName = StringUtils.toEntityName(InvAudit.class);
 
         WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entityName, null);
 
-        log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}",
-                workflowConfig.getWorkflowCode(), entityName);
+        log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}, rootType: {}",
+                workflowConfig.getWorkflowCode(), entityName, null);
 
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(entity).getMap());
         workflowService.startRequest(context, entity.getId(), entityName, null, entity.getName(), variables);
@@ -311,11 +308,7 @@ public class InvAuditService {
             return entity;
         }
 
-        String entityName = Pattern
-                .compile("(?=\\p{Upper})")
-                .splitAsStream(InvAudit.class.getSimpleName())
-                .map(String::toLowerCase)
-                .collect(Collectors.joining("_"));
+        String entityName = StringUtils.toEntityName(InvAudit.class);
         workflowService.cancelRequest(context, entity.getId(), entityName, null);
         entity.setStatus(processStatus);
         invAuditRepo.save(entity);

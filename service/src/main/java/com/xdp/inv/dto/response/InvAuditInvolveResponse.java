@@ -2,9 +2,11 @@ package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.model.InvAudit;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 
 @Setter
@@ -57,6 +59,19 @@ public class InvAuditInvolveResponse {
 
     //Structure: {"role":{uid:{"title":"","org":""}}}
     private Map<String, Map<String, Object>> involves;
+
+    @Builder.Default
+    private Map<String, Object> workflowConfig = new HashMap<>();
+
+    public void buildConfigWorkflow() {
+        if (workflowConfig == null) {
+            workflowConfig = new HashMap<>();
+        }
+        workflowConfig.put("refApp", ApplicationConstants.Application.scm_inv_service.getValue());
+        workflowConfig.put("refEntity", ApplicationConstants.EntityType.inv_audit.getValue());
+        workflowConfig.put("refType", ApplicationConstants.WorkflowRootType.AUDIT.name());
+        workflowConfig.put("refId", getId());
+    }
 
     public static InvAuditInvolveResponse of(InvAudit inv, Map<String, Map<String, Object>> involves) {
         return InvAuditInvolveResponse.builder()
