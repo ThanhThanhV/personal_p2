@@ -69,7 +69,7 @@ public class InvAuditInvolveResponse {
         }
         workflowConfig.put("refApp", ApplicationConstants.Application.scm_inv_service.getValue());
         workflowConfig.put("refEntity", ApplicationConstants.EntityType.inv_audit.getValue());
-        workflowConfig.put("refType", ApplicationConstants.WorkflowRootType.AUDIT.name());
+        workflowConfig.put("refType", null);
         workflowConfig.put("refId", getId());
     }
 
