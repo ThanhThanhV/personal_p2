@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.search.InvHeaderSearch;
 import com.xdp.inv.handler.export.ExportHandlerFactory;
 import com.xdp.inv.handler.export.ExportRequest;
@@ -56,6 +57,21 @@ public class InvHeaderController {
         }
     }
 
+    @PostMapping("create")
+    @Operation(summary = "Create new invoice header")
+    @ActionMapping(action = ApplicationPermission.CREATE)
+    public ResponseEntity<?> createV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Payload Request") @Valid @RequestBody InvRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.createV2(RequestContext.of(cid, uid), request));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update existing invoice header")
     @ActionMapping(action = ApplicationPermission.UPDATE)
@@ -67,6 +83,22 @@ public class InvHeaderController {
     ) {
         try {
             return ResponseUtils.handlerSuccess(invHeaderService.update(RequestContext.of(cid, uid), id, dto));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PutMapping("update/{id}")
+    @Operation(summary = "Update existing invoice header")
+    @ActionMapping(action = ApplicationPermission.UPDATE)
+    public ResponseEntity<?> updateV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id,
+            @Parameter(description = "Payload Request") @Valid @RequestBody InvRequest request
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.updateV2(RequestContext.of(cid, uid), id, request));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

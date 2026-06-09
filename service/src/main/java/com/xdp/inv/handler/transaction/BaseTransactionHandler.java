@@ -65,6 +65,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected ItemSiteService itemSiteService;
 
     @Autowired
+    protected SiteService siteService;
+
+    @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
@@ -201,10 +204,14 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             // Du lieu Giao dich
             Map<Long, InvTransactionDTO> invTransactionMap = invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds);
 
+            // Du lieu Site
+            Map<Long, SiteDTO> siteDTOMap = siteService.getMapByIds(context, idCollector.getSiteIds());
+
             RefTransactionResponse response = new RefTransactionResponse();
             response.setItemDTOMap(itemMap);
             response.setWarehouseDTOMap(warehouseMap);
             response.setInvTransactionDTOMap(new ConcurrentHashMap<>(invTransactionMap));
+            response.setSiteDTOMap(siteDTOMap);
             response.setCompany(configService.isCompany(context));
 
             return response;

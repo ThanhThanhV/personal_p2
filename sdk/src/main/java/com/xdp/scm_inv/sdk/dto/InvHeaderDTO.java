@@ -4,6 +4,8 @@ package com.xdp.scm_inv.sdk.dto;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -186,6 +188,20 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.data = data;
         this.isCancelable = isCancelable;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
+    }
+
+    public void init(RequestContext context) {
+        Instant now = context.getRequestTime();
+
+        //this.setId(SnowflakeId.getInstance().nextId());
+
+        // Audit
+        this.setCreateDate(now);
+        this.setCreateBy(context.getRequester());
+        this.setModifiedDate(now);
+        this.setUpdateBy(context.getRequester());
+        this.setStatus(ApplicationConstants.STATUS_NEW);
+        this.setNew(true);
     }
 
 }
