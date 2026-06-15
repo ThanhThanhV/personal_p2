@@ -42,4 +42,18 @@ public class ItemSiteController {
         }
     }
 
+    @PostMapping("/list-all")
+    @Operation(summary = "List all item site cost data for the company",
+            description = "Returns every item_site row visible to the company (no itemId/siteId filter), applying the same COMPANY/SITE config branching as get-by-context")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> listAll(
+            @Parameter(description = "Context payload: companyId") @RequestBody ItemSiteContextRequest payload
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.listAll(payload));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
 }
