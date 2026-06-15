@@ -5,6 +5,7 @@ import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.dto.ErpGL;
 import com.xdp.inv.integration.dto.GlTransHeaderDTO;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.CoElementService;
 import com.xdp.inv.service.InvAccountingService;
@@ -14,6 +15,7 @@ import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
+import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -82,8 +84,9 @@ public class IntegrationService {
                 invAccountIds = responseStream.stream().map(AccountResponse::getId).toList();
 
             }
+            List<InvAccounting> invAccountingS = invAccountingService.getByIds(context, invAccountIds);
             elements = coElementService.getByInvAccountIds(context, invAccountIds);
-            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements);
+            GlTransHeaderDTO glHeader = ErpGL.from(context, invHeader, responseStream, elements, invAccountingS);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent(event);

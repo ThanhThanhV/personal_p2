@@ -3,11 +3,13 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.repository.CoElementRepo;
 import com.xdp.inv.repository.InvAccountingRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.CompareUtil;
+import com.xdp.lib.utils.Constants;
 import com.xdp.scm_inv.sdk.dto.InvAccountDTO;
 import com.xdp.scm_inv.sdk.dto.erp.ManagementAccountDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -92,6 +94,19 @@ public class CoElementService {
         List<CoElement> elementsToSave = new ArrayList<>();
         Set<Long> invAccountIds = req.keySet();
 
+        List<InvAccounting> invAccountingS = invAccountingRepo.findByCompanyIdAndIdInAndStatus(context.getCompanyId(), new ArrayList<>(invAccountIds), Constants.ENTITY_ACTIVE);
+        List<InvAccounting> saveInvAccounting = new ArrayList<>();
+        for (InvAccountDTO invAccountDTO : request) {
+            InvAccounting invAccounting = invAccountingS.stream().filter(e -> e.getId().equals(invAccountDTO.getId())).findFirst().orElse(null);
+            if (invAccounting == null) {
+                continue;
+            }
+            invAccounting.setSecondaryCostElementId(invAccountDTO.getSecondaryCostElementId());
+            saveInvAccounting.add(invAccounting);
+        }
+        if (!saveInvAccounting.isEmpty()) {
+            invAccountingRepo.saveAll(saveInvAccounting);
+        }
         List<CoElement> existingElements = repo.findByCompanyIdAndInvAccountIdIn(context.getCompanyId(), new ArrayList<>(invAccountIds));
 
         Map<Long, Map<Long, CoElement>> existingMap = existingElements.stream().collect(Collectors.groupingBy(

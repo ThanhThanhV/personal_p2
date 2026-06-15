@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -103,6 +106,74 @@ public class ItemSiteService {
         return isCompany
                 ? StringUtils.buildMultiKey(itemId, 0L)
                 : StringUtils.buildMultiKey(itemId, siteId);
+    }
+
+    /** Cac filter dang list duoc ho tro trong "data" cua context request. */
+    private static final Set<String> SUPPORTED_LIST_FILTERS = Set.of("itemIds", "siteIds");
+
+    /**
+     * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
+     * companyId (tu header) + itemIds (+ siteIds neu config_type = SITE).
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
+        if (data == null || data.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Map<String, Set<Long>> filters = extractListFilters(data);
+
+        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
+        if (itemIds.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Set<Long> siteIds = filters.getOrDefault("siteIds", Collections.emptySet());
+
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
+        siteIds = isCompany ? Set.of(0L) : (ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds);
+
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+            return stream.filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
+    /**
+     * Tra ve toan bo item_site cua company (khong filter theo itemId), ap dung
+     * cung logic COMPANY/SITE config nhu getItemSiteByContext.
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listAll(RequestContext context) {
+        boolean isCompany = configService.isCompany(context);
+        Set<Long> siteIds = isCompany ? Set.of(0L) : Set.of(-1L);
+        Set<Long> itemIds = Set.of(-1L);
+
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+            return stream.filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
+    /** Trich cac filter dang list (itemIds, siteIds, ...) tu "data" cua context request. */
+    private Map<String, Set<Long>> extractListFilters(Map<String, Object> data) {
+        Map<String, Set<Long>> filters = new HashMap<>();
+        for (String key : SUPPORTED_LIST_FILTERS) {
+            if (data.containsKey(key)) {
+                filters.put(key, toLongSet(data.get(key)));
+            }
+        }
+        return filters;
+    }
+
+    private Set<Long> toLongSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
+                .collect(Collectors.toSet());
     }
 
 }

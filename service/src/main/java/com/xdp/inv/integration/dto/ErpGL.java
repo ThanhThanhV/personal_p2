@@ -7,6 +7,7 @@ import com.xdp.inv.dto.md.TransactionTypeDTO;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.integration.MasterDataService;
 import com.xdp.inv.model.CoElement;
+import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
@@ -94,11 +95,12 @@ public class ErpGL extends GlTransHeaderDTO {
                 .transactionAmount(dto.getAmount())
                 .referenceItemId(dto.getId())
                 .segments(segments)
+                .secondaryCostElementId(dto.getSecondaryCostElementId())
                 .build();
     }
 
 
-    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, List<AccountResponse> accountResponseStream, List<CoElement> coElements) throws Exception {
+    public static GlTransHeaderDTO from(RequestContext requestContext, InvHeader header, List<AccountResponse> accountResponseStream, List<CoElement> coElements, List<InvAccounting> invAccountingS) throws Exception {
         TransactionTypeDTO transactionTypeDto = getTransactionType(requestContext, header.getTransCode());
         if (transactionTypeDto == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.trans_code_not_found);
@@ -117,7 +119,7 @@ public class ErpGL extends GlTransHeaderDTO {
 
         Long fiscalYearId = result.getLong("fiscalYearId");
         Long periodId = result.getLong("id");
-        List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream, coElements);
+        List<GlTransDetailsDTO> items = ErpGL.from(requestContext, accountResponseStream, coElements, invAccountingS);
         GlTransHeaderDTO dto = GlTransHeaderDTO.builder()
                 .transactionTypeId(transactionTypeDto.getId())
                 .documentTypeId(transactionTypeDto.getDocumentTypeId())
@@ -145,11 +147,11 @@ public class ErpGL extends GlTransHeaderDTO {
         return dto;
     }
 
-    public static List<GlTransDetailsDTO> from(RequestContext requestContext, List<AccountResponse> accountResponseStream, List<CoElement> coElements) {
-        return accountResponseStream.stream().map(item -> from(requestContext, item, coElements)).toList();
+    public static List<GlTransDetailsDTO> from(RequestContext requestContext, List<AccountResponse> accountResponseStream, List<CoElement> coElements, List<InvAccounting> invAccountingS) {
+        return accountResponseStream.stream().map(item -> from(requestContext, item, coElements, invAccountingS)).toList();
     }
 
-    public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse, List<CoElement> coElements) {
+    public static GlTransDetailsDTO from(RequestContext requestContext, AccountResponse accountResponse, List<CoElement> coElements, List<InvAccounting> invAccountingS) {
         AccountDTO accountDto = getAccountDto(requestContext, accountResponse.getAccounting());
         ApplicationConstants.AccountType recordType = ApplicationConstants.AccountType.valueOf(accountResponse.getType());
         String description = accountResponse.getItemCode() + "-" + accountResponse.getItemName();
@@ -165,9 +167,13 @@ public class ErpGL extends GlTransHeaderDTO {
             }
 
         }
+        Long secondaryCostElementId = null;
+        if (invAccountingS != null && !invAccountingS.isEmpty()) {
+            secondaryCostElementId = invAccountingS.stream().filter(e -> CompareUtil.compare(e.getId(), accountResponse.getId())).map(InvAccounting::getSecondaryCostElementId).findFirst().orElse(null);
+        }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
                 localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).
-                transactionAmount(accountResponse.getAmount()).build();
+                transactionAmount(accountResponse.getAmount()).secondaryCostElementId(secondaryCostElementId).build();
     }
 
     public static AccountDTO getAccountDto(RequestContext requestContext, String code) {

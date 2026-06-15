@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.response.AccountResponse;
 import com.xdp.inv.dto.response.RefTransactionResponse;
 import com.xdp.inv.handler.import_data.dto.ImportErrors;
+import com.xdp.inv.model.CoElement;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.model.InvTransaction;
@@ -13,6 +14,7 @@ import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.lib.utils.Constants;
 import com.xdp.md.sdk.shared.TransactionTypeSharedService;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -653,6 +655,11 @@ public class InvAccountingService {
         } catch (Exception e) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_accounting_item_transaction_not_found);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<InvAccounting> getByIds(RequestContext context, List<Long> invAccountIds) {
+        return invAccountingRepo.findByCompanyIdAndIdInAndStatus(context.getCompanyId(), invAccountIds, Constants.ENTITY_ACTIVE);
     }
 
 }

@@ -61,6 +61,8 @@ public class InvAccountingDTO extends XDPBaseDTO {
 
     String description;
 
+    Long secondaryCostElementId;
+
     @JsonIgnore
     public String getHash(Long cid) {
         return buildHash(cid, getInvTransactionId(), getType(), getRefType(), getAccounting(), getCoaId(), getSobId());

@@ -3,7 +3,6 @@ package com.xdp.inv.model;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.response.AccountResponse;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -74,6 +73,8 @@ public class InvAccounting extends PersistableEntity<Long> {
     @JsonIgnore
     String hash;
 
+    Long secondaryCostElementId;
+
     public static List<InvAccounting> of(RequestContext context, List<InvAccountingDTO> DTOs) {
         return DTOs.stream().map(item -> InvAccounting.of(context, item)).toList();
     }
@@ -91,6 +92,7 @@ public class InvAccounting extends PersistableEntity<Long> {
                 .sobId(dto.getSobId())
                 .amount(dto.getAmount())
                 .description(dto.getDescription())
+                .secondaryCostElementId(dto.getSecondaryCostElementId())
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
                 .updateBy(context.getRequester())
