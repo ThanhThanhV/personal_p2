@@ -165,6 +165,21 @@ public class InvHeaderController {
         }
     }
 
+    @GetMapping("/v2/{id}")
+    @Operation(summary = "Get invoice header by ID V2")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> findByIdV2(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(invHeaderService.findByIdV2(RequestContext.of(cid, uid), id));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
     @PostMapping("/list/search")
     @Operation(summary = "Get all invoice headers with paging and status filter")
     @ActionMapping(action = ApplicationPermission.VIEW)

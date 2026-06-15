@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
+import com.xdp.inv.dto.response.InvResponseV2;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -466,6 +467,18 @@ public class InvHeaderService {
     public InvHeader findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public InvResponseV2 findByIdV2(RequestContext context, Long id) {
+        InvResponseV2 response = new InvResponseV2();
+        InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+        List<ItemTransactionResponse> items = invTransactionRepo
+                .getByInvHeader(context.getCompanyId(), header.getId()).toList();
+        response.setHeader(header);
+        response.setItems(items);
+        return response;
     }
 
     @Transactional(readOnly = true)
