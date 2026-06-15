@@ -141,6 +141,23 @@ public class ItemSiteService {
         }
     }
 
+    /**
+     * Tra ve toan bo item_site cua company (khong filter theo itemId), ap dung
+     * cung logic COMPANY/SITE config nhu getItemSiteByContext.
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listAll(ItemSiteContextRequest params) {
+        RequestContext context = RequestContext.of(params == null ? null : params.getCompanyId(), "system");
+
+        boolean isCompany = configService.isCompany(context);
+        Set<Long> siteIds = isCompany ? Set.of(0L) : Set.of(-1L);
+        Set<Long> itemIds = Set.of(-1L);
+
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+            return stream.filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
     private Set<Long> toLongSet(Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             return Collections.emptySet();
