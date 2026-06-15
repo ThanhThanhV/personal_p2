@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.PeriodicCostTransaction;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.inv.dto.response.WarehouseTransactionStatsDTO;
@@ -750,6 +751,31 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
             Long cid,
             Set<String> codes
+    );
+
+    @Query("""
+    SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
+        trans.itemId,
+        trans.siteId,
+        trans.unit,
+        trans.quantity,
+        trans.totalAmount,
+        header.transDate,
+        header.transaction
+    )
+    FROM InvTransaction trans
+    JOIN InvHeader header ON header.id = trans.invHeaderId
+    WHERE header.companyId = :companyId
+      AND header.transDate >= :fromDate
+      AND header.transDate <= :toDate
+      AND header.transaction = :type
+    ORDER BY header.transDate ASC
+""")
+    List<PeriodicCostTransaction> findAllByTypeAndDateRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("type") String type
     );
 
 }
