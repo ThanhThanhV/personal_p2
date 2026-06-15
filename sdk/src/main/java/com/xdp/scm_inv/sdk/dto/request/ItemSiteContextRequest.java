@@ -12,9 +12,5 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ItemSiteContextRequest {
-
-    private Long companyId;
-
     private Map<String, Object> data;
-
 }
