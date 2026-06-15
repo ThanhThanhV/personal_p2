@@ -3,7 +3,9 @@ package com.xdp.inv.service;
 import com.xdp.inv.model.ItemSite;
 import com.xdp.inv.repository.ItemSiteRepo;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.dto.ItemSiteDTO;
+import com.xdp.scm_inv.sdk.dto.request.ItemSiteContextRequest;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -13,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -103,6 +106,50 @@ public class ItemSiteService {
         return isCompany
                 ? StringUtils.buildMultiKey(itemId, 0L)
                 : StringUtils.buildMultiKey(itemId, siteId);
+    }
+
+    /**
+     * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
+     * companyId + itemIds (+ siteIds neu config_type = SITE).
+     */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> getItemSiteByContext(ItemSiteContextRequest params) {
+        if (params == null) {
+            return Collections.emptyList();
+        }
+
+        Map<String, Object> data = params.getData();
+        if (data == null || data.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Set<Long> itemIds = toLongSet(data.get("itemIds"));
+        if (itemIds.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Set<Long> siteIds = toLongSet(data.get("siteIds"));
+
+        RequestContext context = RequestContext.of(params.getCompanyId(), "system");
+
+        // Cau hinh theo Hang hoa hoac Nha may
+        boolean isCompany = configService.isCompany(context);
+        siteIds = isCompany ? Set.of(0L) : (ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds);
+
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+            return stream.filter(Objects::nonNull).collect(Collectors.toList());
+        }
+    }
+
+    private Set<Long> toLongSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
+                .collect(Collectors.toSet());
     }
 
 }
