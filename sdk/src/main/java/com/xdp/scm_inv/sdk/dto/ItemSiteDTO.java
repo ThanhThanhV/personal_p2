@@ -35,10 +35,12 @@ public class ItemSiteDTO extends XDPBaseDTO {
 
     Double standardCost;
 
+    Double unitCost;
+
     String description;
 
     public ItemSiteDTO(Long id, Long siteId, Long itemId, String type, String unit,
-                       Double available, Double lastCost, Double averageCost, Double standardCost, String description,
+                       Double available, Double lastCost, Double averageCost, Double standardCost, Double unitCost, String description,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status) {
         this.id = id;
@@ -50,6 +52,7 @@ public class ItemSiteDTO extends XDPBaseDTO {
         this.lastCost = lastCost;
         this.averageCost = averageCost;
         this.standardCost = standardCost;
+        this.unitCost = unitCost;
         this.description = description;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }

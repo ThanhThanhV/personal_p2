@@ -46,7 +46,7 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteDTO(
                     is.id, is.siteId, is.itemId, is.type, is.unit,
-                    is.available, is.lastCost, is.averageCost, is.standardCost, is.description,
+                    is.available, is.lastCost, is.averageCost, is.standardCost, is.unitCost, is.description,
                     is.companyId, is.createDate, is.createBy, is.modifiedDate,
                     is.updateBy, is.version, is.status
                 )
