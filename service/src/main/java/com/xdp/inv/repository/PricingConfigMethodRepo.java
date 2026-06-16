@@ -11,4 +11,6 @@ import java.util.List;
 public interface PricingConfigMethodRepo extends BaseRepo<PricingConfigMethod, Long> {
 
     List<PricingConfigMethod> findByPricingConfigIdIn(Collection<Long> configIds);
+
+    void deleteByPricingConfigId(Long pricingConfigId);
 }

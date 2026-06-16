@@ -9,9 +9,10 @@ import java.util.List;
 @Repository
 public interface PricingPeriodBalanceRepo extends BaseRepo<PricingPeriodBalance, Long> {
 
-    List<PricingPeriodBalance> findByPricingConfigIdAndPeriod(
+    List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndCompanyId(
             Long pricingConfigId,
-            String period
+            String period,
+            Long companyId
     );
 
     List<PricingPeriodBalance> findByPricingConfigIdAndPeriodAndStatus(

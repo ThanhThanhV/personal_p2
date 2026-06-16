@@ -5,7 +5,9 @@ import com.xdp.inv.dto.config.PricingConfigData;
 import com.xdp.inv.model.PricingPeriodBalance;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.PricingPeriodBalanceRepo;
+import com.xdp.inv.service.PricingConfigService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
@@ -26,37 +28,72 @@ import java.util.stream.Collectors;
 @Slf4j
 public class PeriodicPricingService {
 
+    private final PricingConfigService pricingConfigService;
     private final PricingPeriodBalanceRepo balanceRepo;
     private final InvTransactionRepo invTransactionRepo;
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 6;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
 
-    public void calculate(RequestContext context, PricingConfigData config, YearMonth period) {
+    //Đơn giá bình quân = (Tồn đầu kỳ + Nhập trong kỳ) / (Số lượng đầu kỳ + Số lượng nhập trong kỳ)
 
-        Instant fromDate = period.atDay(1)
-                .atStartOfDay(DateUtils.DEFAULT_ZONE_ID)
-                .toInstant();
+    //Giá trị xuất kho = Số lượng xuất * Đơn giá bình quân
 
-        Instant toDate = period.atEndOfMonth()
+    //Tồn cuối kỳ = Tồn đầu kỳ + Nhập - Xuất
+
+    public void calculate(RequestContext context, YearMonth period) {
+
+        PricingConfigData config = getConfig(context, period);
+
+        // Chi tinh khi config co pp PERIODIC_AVERAGE
+        if (!config.getPricingMethods().contains("PERIODIC_AVERAGE")){
+            throw new BusinessException("Method requires PERIODIC AVERAGE");
+        }
+
+        Instant fromDate = period.atDay(1).atStartOfDay(DateUtils.DEFAULT_ZONE_ID).toInstant();
+        Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
+
+        // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
+        Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
+                config,
+                period.minusMonths(1));
+        // Build result
+        Map<String, PricingPeriodBalance> balanceByKey = new HashMap<>();
+        // Xu ly nhap kho
+        processReceipt(context, config, fromDate, toDate, balanceByKey, period);
+        // Xu ly xuat kho
+        processIssue(context, config, fromDate, toDate, balanceByKey, period);
+
+        // Tính toán tồn cuối kỳ
+        calculateClosing(previousBalanceByKey, balanceByKey);
+
+        balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
+    }
+
+    private PricingConfigData getConfig(RequestContext context, YearMonth period) {
+        // Chi 1 config hieu luc tại 1 thời điểm
+        Instant businessDate = period.atEndOfMonth()
                 .atTime(LocalTime.MAX)
                 .atZone(DateUtils.DEFAULT_ZONE_ID)
                 .toInstant();
 
-        //Load số dư cuối kỳ trước → làm opening balance cho kỳ này
-        Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context, config, period.minusMonths(1));
+        List<PricingConfigData> configs = pricingConfigService.getEffectiveConfigs(context, businessDate);
 
-        Map<String, PricingPeriodBalance> balanceByKey = new HashMap<>();
+        if (configs.isEmpty()) {
+            throw new BusinessException("No configs found");
+        }
 
-        processReceipt(context, config, fromDate, toDate, balanceByKey, period);
+        if (configs.size() > 1) {
+            throw new BusinessException("Multiple pricing configs are effective at the same time");
+        }
 
-        processIssue(context, config, fromDate, toDate, balanceByKey, period);
+        PricingConfigData result = configs.getFirst();
 
-        //Tính toán tồn cuối kỳ
-        calculateClosing(previousBalanceByKey, balanceByKey);
+        if (result == null){
+            throw new BusinessException("No config found");
+        }
 
-        balanceRepo.saveAll(new ArrayList<>(balanceByKey.values())
-        );
+        return result;
     }
 
     private void processReceipt(
@@ -68,7 +105,7 @@ public class PeriodicPricingService {
             YearMonth period
     ) {
 
-        List<PeriodicCostTransaction> transactions = loadReceiptTransactions(context, config, fromDate, toDate);
+        List<PeriodicCostTransaction> transactions = loadReceiptTransactions(context, fromDate, toDate);
 
         for (PeriodicCostTransaction tx : transactions) {
 
@@ -93,7 +130,7 @@ public class PeriodicPricingService {
             YearMonth period
     ) {
 
-        List<PeriodicCostTransaction> transactions = loadIssueTransactions(context, config, fromDate, toDate);
+        List<PeriodicCostTransaction> transactions = loadIssueTransactions(context, fromDate, toDate);
 
         for (PeriodicCostTransaction tx : transactions) {
 
@@ -114,6 +151,7 @@ public class PeriodicPricingService {
         for (Map.Entry<String, PricingPeriodBalance> entry : balanceByKey.entrySet()) {
 
             PricingPeriodBalance current = entry.getValue();
+            // Lấy tồn tháng trước
             PricingPeriodBalance previous = previousBalanceByKey.get(entry.getKey());
 
             BigDecimal openingQty = previous == null
@@ -131,12 +169,15 @@ public class PeriodicPricingService {
             BigDecimal availableQty = openingQty.add(receiptQty);
             BigDecimal availableAmount = openingAmount.add(receiptAmount);
 
+            // Đơn giá bình quân
             BigDecimal averageCost = availableQty.compareTo(ZERO) == 0
                     ? ZERO
                     : availableAmount.divide(availableQty, SCALE, RM);
 
+            // Giá trị xuất
             BigDecimal issueAmount = issueQty.multiply(averageCost);
 
+            // Tồn cuối kỳ
             BigDecimal closingQty = openingQty.add(receiptQty).subtract(issueQty);
             BigDecimal closingAmount = availableAmount.subtract(issueAmount);
 
@@ -186,6 +227,9 @@ public class PeriodicPricingService {
 
         balance.setAverageCost(ZERO);
 
+        balance.setCompanyId(context.getCompanyId());
+        balance.setCreateBy(context.getRequester());
+
         return balance;
     }
 
@@ -193,7 +237,6 @@ public class PeriodicPricingService {
             boolean isCompany,
             PeriodicCostTransaction tx
     ) {
-
         return isCompany
                 ? StringUtils.buildMultiKey(
                 tx.getUnit(),
@@ -210,12 +253,12 @@ public class PeriodicPricingService {
     private Map<String, PricingPeriodBalance> loadPreviousBalance(
             RequestContext context,
             PricingConfigData config,
-            YearMonth previousPeriod
-    ) {
+            YearMonth previousPeriod) {
 
-        List<PricingPeriodBalance> previousBalances = balanceRepo.findByPricingConfigIdAndPeriod(
-                        config.getConfig().getId(),
-                        previousPeriod.toString());
+        List<PricingPeriodBalance> previousBalances = balanceRepo.findByPricingConfigIdAndPeriodAndCompanyId(
+                config.getConfig().getId(),
+                previousPeriod.toString(),
+                context.getCompanyId());
 
         if (previousBalances == null || previousBalances.isEmpty()) {
             return new HashMap<>();
@@ -229,7 +272,6 @@ public class PeriodicPricingService {
     }
 
     private String buildBalanceKeyFromEntity(PricingPeriodBalance b) {
-
         return StringUtils.buildMultiKey(
                 b.getUnit(),
                 b.getItemId(),
@@ -239,11 +281,9 @@ public class PeriodicPricingService {
 
     private List<PeriodicCostTransaction> loadReceiptTransactions(
             RequestContext context,
-            PricingConfigData config,
             Instant fromDate,
             Instant toDate
     ) {
-
         return invTransactionRepo.findAllByTypeAndDateRange(
                 context.getCompanyId(),
                 fromDate,
@@ -254,11 +294,9 @@ public class PeriodicPricingService {
 
     private List<PeriodicCostTransaction> loadIssueTransactions(
             RequestContext context,
-            PricingConfigData config,
             Instant fromDate,
             Instant toDate
     ) {
-
         return invTransactionRepo.findAllByTypeAndDateRange(
                 context.getCompanyId(),
                 fromDate,
