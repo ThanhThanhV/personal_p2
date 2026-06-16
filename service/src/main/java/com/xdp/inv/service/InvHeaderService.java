@@ -212,6 +212,7 @@ public class InvHeaderService {
                 request.getItem()
         );
 
+        dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
