@@ -46,11 +46,13 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteDTO(
                     is.id, is.siteId, is.itemId, is.type, is.unit,
-                    is.available, is.lastCost, is.averageCost, is.standardCost, is.description,
+                    is.available, is.lastCost, is.averageCost, is.standardCost, is.unitCost, is.description,
                     is.companyId, is.createDate, is.createBy, is.modifiedDate,
-                    is.updateBy, is.version, is.status
+                    is.updateBy, is.version, is.status,
+                    i.name, i.code
                 )
             FROM ItemSite is
+            LEFT JOIN Item i ON i.id = is.itemId AND i.companyId = is.companyId
             WHERE is.companyId   = :companyId
               AND (-1 IN :siteIds OR is.siteId IN :siteIds)
               AND (-1 IN :itemIds OR is.itemId IN :itemIds)
