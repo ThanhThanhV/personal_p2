@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -152,6 +153,26 @@ public class ItemSiteService {
         try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
+    }
+
+    /** ItemSiteDTO day du, loai trung theo siteId (giu ban ghi dau tien cho moi siteId). */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listSiteIds(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getSiteId);
+    }
+
+    /** ItemSiteDTO day du, loai trung theo itemId (giu ban ghi dau tien cho moi itemId). */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listItemIds(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getItemId);
+    }
+
+    private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, Long> keyFn) {
+        return items.stream()
+                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
+                .values()
+                .stream()
+                .collect(Collectors.toList());
     }
 
     /** Trich cac filter dang list (itemIds, siteIds, ...) tu "data" cua context request. */
