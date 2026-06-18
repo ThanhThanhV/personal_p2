@@ -3,6 +3,7 @@ package com.xdp.inv.handler.export.gr;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.service.external.ExecuteErpMdService;
@@ -14,7 +15,6 @@ import com.xdp.scm_inv.sdk.dto.erp.AccountRefDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
-import com.xdp.inv.model.InvHeader;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_po.sdk.dto.GrTransactionDTO;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,10 @@ import org.apache.commons.lang3.ObjectUtils;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -49,11 +52,6 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected Long getHeaderId(InvHeaderDTO header) {
         return header.getId();
-    }
-
-    @Override
-    protected Long getSiteId(InvHeaderDTO header) {
-        return header.getSiteId();
     }
 
     @Override

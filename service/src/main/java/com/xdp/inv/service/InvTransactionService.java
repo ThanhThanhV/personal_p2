@@ -95,7 +95,7 @@ public class InvTransactionService {
         // Kiem tra ton tai SiteId va Cau hinh kho
         //String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
         //request.setConfigWarehouse(configWarehouse);
-        configWarehouseForTransaction(context, request);
+        //configWarehouseForTransaction(context, request);
 
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 

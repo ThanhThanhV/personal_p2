@@ -57,7 +57,7 @@ public class AdjustTransactionHandler extends BaseTransactionHandler<InvTransact
     ) {
         if (ObjectUtils.isEmpty(records)) return;
 
-        Set<Long> siteIds = Set.of(invHeader.getSiteId());
+        Set<Long> siteIds = idCollector.getSiteIds();
         Set<Long> itemIds = idCollector.getItemIds();
         Set<Long> warehouseIds = idCollector.getWarehouseIds();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();

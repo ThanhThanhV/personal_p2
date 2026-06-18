@@ -2,7 +2,6 @@ package com.xdp.inv.handler.export;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xdp.inv.service.external.ExecuteMdService;
-import com.xdp.workflow.sdk.service.WorkflowApi;
 import com.xdp.inv.utils.MapUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
@@ -15,7 +14,7 @@ import com.xdp.scm_inv.sdk.utils.DateUtils;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.storage.share.dto.*;
 import com.xdp.storage.share.external.AttachmentShareApi;
-import com.xdp.storage.share.external.AttachmentShareV2Api;
+import com.xdp.workflow.sdk.service.WorkflowApi;
 import io.vertx.core.json.JsonObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -32,7 +31,7 @@ import java.util.function.Supplier;
 @Slf4j
 public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends BaseTransactionDTO> implements ExportHandler {
 
-    @Value("${spring.application.name:scm-po-service}")
+    @Value("${spring.application.name:scm-inv-service}")
     protected String application;
 
     protected final ObjectMapper mapper = new ObjectMapper();
@@ -49,8 +48,8 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
     @Autowired
     protected AttachmentShareApi attachmentShareApi;
 
-    @Autowired
-    protected AttachmentShareV2Api attachmentShareV2Api;
+    // @Autowired
+    // protected AttachmentShareV2Api attachmentShareV2Api;
 
     @Autowired
     protected EmployeeSharedService employeeSharedService;
@@ -90,9 +89,6 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             // Bind Business Header
             bindInfoBusinessHeader(context, fillHeader, header, response);
 
-            // Bind Business Site
-            bindInfoBusinessSite(fillHeader, getSiteId(header), response);
-
             // Bind Business TransDate
             bindInfoBusinessTransDate(fillHeader, getTransDate(header), response);
 
@@ -106,6 +102,9 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             for (T transaction : getTransactions(header)) {
                 Map<String, Object> fillTransaction = new HashMap<>();
                 fillTransaction.put("no", count++);
+
+                // Bind Business Site
+                bindInfoBusinessSite(fillTransaction, transaction.getSiteId(), response);
 
                 // Bind Info transaction
                 bindInfoTransaction(context, fillTransaction, header, transaction, response);
@@ -250,9 +249,6 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
         // HEADER
         for (H header : headers) {
-            if (ObjectUtils.isNotEmpty(getSiteId(header))) {
-                result.addSiteId(getSiteId(header));
-            }
             if (ObjectUtils.isNotEmpty(header.getCreateBy())) {
                 result.addUserId(header.getCreateBy());
             }
@@ -351,8 +347,6 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
 
     protected abstract Long getHeaderId(H header);
 
-    protected abstract Long getSiteId(H header);
-
     protected abstract String getEntityName();
 
     protected abstract String getRootType();
@@ -430,11 +424,12 @@ public abstract class AbstractExportHandler<H extends XDPBaseDTO, T extends Base
             data.put("workflowInfos", Collections.emptyList());
             return;
         }
+
         // Call workflow service
-         List<Map<String, Object>> workflowApiHistoryByApps = workflowApi.getHistoryByApp(context, id, entityName, rootType);
+        List<Map<String, Object>> workflowApiHistoryByApps = workflowApi.getHistoryByApp(context, id, entityName, rootType);
         Map<String, Object> workflow = ObjectUtils.isNotEmpty(workflowApiHistoryByApps)
-                 ? workflowApiHistoryByApps.get(workflowApiHistoryByApps.size() - 1)
-                 : null;
+                ? workflowApiHistoryByApps.getLast()
+                : null;
 
         if (ObjectUtils.isEmpty(workflow)) {
             return;

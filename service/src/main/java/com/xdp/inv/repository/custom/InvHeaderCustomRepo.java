@@ -149,24 +149,22 @@ public class InvHeaderCustomRepo {
         ps.setObject(10, DbSanitizer.clean(dto.getApplication()));
         ps.setObject(11, DbSanitizer.clean(dto.getRefType()));
         ps.setObject(12, DbSanitizer.clean(dto.getRefCode()));
-        ps.setObject(13, dto.getSiteId());
-        ps.setObject(14, dto.getToSiteId());
-        ps.setObject(15, DbSanitizer.clean(dto.getTransCode()));
-        ps.setObject(16, DbSanitizer.clean(dto.getTransType()));
-        ps.setObject(17, DateUtils.toTimestamp(dto.getTransDate()));
-        ps.setObject(18, DbSanitizer.clean(dto.getTransaction()));
-        ps.setObject(19, DbSanitizer.clean(dto.getType()));
-        ps.setObject(20, DbSanitizer.clean(dto.getPeriod()));
-        ps.setObject(21, DbSanitizer.clean(dto.getCurrency()));
-        ps.setObject(22, dto.getExchangeRate());
-        ps.setObject(23, DbSanitizer.clean(dto.getExchangeType()));
-        ps.setObject(24, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
-        ps.setObject(25, DbSanitizer.clean(dto.getDocumentNo()));
-        ps.setObject(26, DateUtils.toTimestamp(dto.getDocumentDate()));
-        ps.setObject(27, DateUtils.toTimestamp(dto.getExpiredDate()));
-        ps.setObject(28, dto.getTotalAmount());
-        ps.setObject(29, DbSanitizer.clean(dto.getDescription()));
-        ps.setString(30, DbSanitizer.toSafeJson(dto.getData()));
+        ps.setObject(13, DbSanitizer.clean(dto.getTransCode()));
+        ps.setObject(14, DbSanitizer.clean(dto.getTransType()));
+        ps.setObject(15, DateUtils.toTimestamp(dto.getTransDate()));
+        ps.setObject(16, DbSanitizer.clean(dto.getTransaction()));
+        ps.setObject(17, DbSanitizer.clean(dto.getType()));
+        ps.setObject(18, DbSanitizer.clean(dto.getPeriod()));
+        ps.setObject(19, DbSanitizer.clean(dto.getCurrency()));
+        ps.setObject(20, dto.getExchangeRate());
+        ps.setObject(21, DbSanitizer.clean(dto.getExchangeType()));
+        ps.setObject(22, DateUtils.toTimestamp(dto.getExchangeEffectDate()));
+        ps.setObject(23, DbSanitizer.clean(dto.getDocumentNo()));
+        ps.setObject(24, DateUtils.toTimestamp(dto.getDocumentDate()));
+        ps.setObject(25, DateUtils.toTimestamp(dto.getExpiredDate()));
+        ps.setObject(26, dto.getTotalAmount());
+        ps.setObject(27, DbSanitizer.clean(dto.getDescription()));
+        ps.setString(28, DbSanitizer.toSafeJson(dto.getData()));
     }
 
     private void updatePrePared(PreparedStatement ps, RequestContext context, InvHeaderDTO dto) throws SQLException {
