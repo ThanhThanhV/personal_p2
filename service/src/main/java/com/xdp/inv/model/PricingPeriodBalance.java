@@ -47,6 +47,10 @@ public class PricingPeriodBalance extends PersistableEntity<Long> {
      */
     private Long siteId;
 
+    private Long warehouseId;
+
+    private Long lotId;
+
     private String unit;
 
     private BigDecimal openingQty;

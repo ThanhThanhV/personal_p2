@@ -14,6 +14,14 @@ import java.time.Instant;
 @AllArgsConstructor
 public class PeriodicCostTransaction {
 
+    private Long transactionId;
+
+    private Long warehouseId;
+
+    private Long lotId;
+
+    private String description;
+
     private Long itemId;
 
     private Long siteId;
@@ -29,6 +37,10 @@ public class PeriodicCostTransaction {
     private String transType;
 
     public PeriodicCostTransaction(
+            Long transactionId,
+            Long warehouseId,
+            Long lotId,
+            String description,
             Long itemId,
             Long siteId,
             String unit,
@@ -37,8 +49,12 @@ public class PeriodicCostTransaction {
             Instant transDate,
             String type
     ) {
+        this.transactionId = transactionId;
+        this.description = description;
         this.itemId = itemId;
         this.siteId = siteId;
+        this.warehouseId = warehouseId;
+        this.lotId = lotId;
         this.unit = unit;
         this.quantity = quantity == null ? null : BigDecimal.valueOf(quantity);
         this.amount = totalAmount;
