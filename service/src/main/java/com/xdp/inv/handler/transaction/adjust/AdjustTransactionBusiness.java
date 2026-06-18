@@ -87,7 +87,6 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
-            record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {

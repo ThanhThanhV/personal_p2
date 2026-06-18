@@ -86,14 +86,14 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
 
-        Long invHeaderSiteId = invHeader.getSiteId();
+        /*Long invHeaderSiteId = invHeader.getSiteId();
         if (ObjectUtils.isEmpty(invHeaderSiteId)) {
             throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
-        }
+        }*/
 
         // Kiem tra ton tai SiteId va Cau hinh kho
-        String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
-        request.setConfigWarehouse(configWarehouse);
+        // String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
+        // request.setConfigWarehouse(configWarehouse);
 
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 

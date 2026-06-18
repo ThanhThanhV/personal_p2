@@ -4,13 +4,14 @@ import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
-import com.xdp.inv.repository.InvTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.lib.dto.RequestContext;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
-import com.xdp.scm_inv.sdk.utils.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.MoneyUtils;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -18,8 +19,10 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -44,11 +47,6 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
     @Override
     protected Long getHeaderId(InvHeaderDTO header) {
         return header.getId();
-    }
-
-    @Override
-    protected Long getSiteId(InvHeaderDTO header) {
-        return header.getSiteId();
     }
 
     @Override
@@ -91,9 +89,7 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
 
     @Override
     protected void collectAllId(IdCollector idCollector, InvHeaderDTO header) {
-        if (ObjectUtils.isNotEmpty(header.getToSiteId())) {
-            idCollector.addSiteId(header.getToSiteId());
-        }
+
     }
 
     @Override
@@ -103,6 +99,9 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
         }
         LotTransactionTransferDTO transferDTO = transaction.getLotTransactionTransferDTO();
         if (ObjectUtils.isNotEmpty(transferDTO)) {
+            if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseId())) {
+                idCollector.addSiteId(transferDTO.getSiteId());
+            }
             if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseId())) {
                 idCollector.addWarehouseId(transferDTO.getWarehouseId());
             }
@@ -114,12 +113,6 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
 
     @Override
     protected void bindInfoBusinessHeader(RequestContext context, Map<String, Object> data, InvHeaderDTO header, ExportResponse<InvHeaderDTO> response) {
-        // Lay du lieu Site
-        SiteDTO toSiteDTO = safeGet(response.getSiteDTOMap(), header.getToSiteId(), SiteDTO::new);
-        data.put("toSiteCode", toSiteDTO != null ? toSiteDTO.getCode() : null);
-        data.put("toSiteName", toSiteDTO != null ? toSiteDTO.getName() : null);
-        data.put("toSiteAddress", toSiteDTO != null ? toSiteDTO.getAddress() : null);
-
         // Loai tien te
         UnitInfo unitInfo = safeGet(response.getUnitInfoMap(), header.getCurrency(), UnitInfo::new);
         data.put("currencyCode", unitInfo != null ? unitInfo.getCode() : null);
@@ -150,6 +143,12 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
             WarehouseDTO toWarehouseDTO = safeGet(response.getWarehouseDTOMap(), transferDTO.getWarehouseId(), WarehouseDTO::new);
             data.put("toWarehouseCode", toWarehouseDTO != null ? toWarehouseDTO.getCode() : null);
             data.put("toWarehouseName", toWarehouseDTO != null ? toWarehouseDTO.getName() : null);
+
+            // Lay du lieu Site
+            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transferDTO.getSiteId(), SiteDTO::new);
+            data.put("toSiteCode", siteDTO != null ? siteDTO.getCode() : null);
+            data.put("toSiteName", siteDTO != null ? siteDTO.getName() : null);
+            data.put("toSiteAddress", siteDTO != null ? siteDTO.getAddress() : null);
         }
 
         // Lay du lieu Kho

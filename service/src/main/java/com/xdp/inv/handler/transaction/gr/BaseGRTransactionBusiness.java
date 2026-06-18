@@ -124,7 +124,6 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
-            record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
 
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);

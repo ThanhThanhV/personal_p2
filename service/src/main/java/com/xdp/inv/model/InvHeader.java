@@ -169,8 +169,6 @@ public class InvHeader extends PersistableEntity<Long> {
                 .refType(dto.getRefType())
                 .refCode(dto.getRefCode())
                 .code(dto.getCode())
-                .siteId(dto.getSiteId())
-                .toSiteId(dto.getToSiteId())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
                 .transaction(transaction)
@@ -204,8 +202,6 @@ public class InvHeader extends PersistableEntity<Long> {
                 .application(dto.getApplication())
                 .refCode(dto.getCode())
                 .refType(RefType.DOCUMENT_CANCEL.getValue())
-                .siteId(dto.getSiteId())
-                .toSiteId(dto.getToSiteId())
                 .transCode(dto.getTransCode())
                 .transType(dto.getTransType())
                 .transaction(transaction)
@@ -237,7 +233,6 @@ public class InvHeader extends PersistableEntity<Long> {
         return InvHeader.builder()
                 .id(id)
                 .code(String.format("GR-MERGE-LOT_%s", id))
-                .siteId(lotMaster.getSiteId())
                 .transCode("MERGE-LOT")
                 .transType("MERGE-LOT")
                 .transaction("MERGE")
@@ -272,8 +267,6 @@ public class InvHeader extends PersistableEntity<Long> {
         this.transaction = transaction;
         this.type = dto.getType();
         this.code = dto.getCode();
-        this.siteId = dto.getSiteId();
-        this.toSiteId = dto.getToSiteId();
         this.period = dto.getPeriod();
         this.transDate = dto.getTransDate();
         this.currency = dto.getCurrency();
