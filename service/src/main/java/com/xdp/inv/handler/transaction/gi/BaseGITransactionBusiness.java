@@ -64,9 +64,10 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
-            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // Co the lay configWarehouse tu record neu can
+        String configWarehouse;
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
@@ -141,7 +142,6 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
             // record.setCode(generateCode(context, header));
-            record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {

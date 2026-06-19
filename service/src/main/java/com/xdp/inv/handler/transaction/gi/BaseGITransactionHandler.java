@@ -41,7 +41,7 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
-        Set<Long> siteIds = Set.of(invHeader.getSiteId());
+        Set<Long> siteIds = idCollector.getSiteIds();
         Set<Long> itemIds = idCollector.getItemIds();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
         Set<Long> lotIds = ConcurrentHashMap.newKeySet();

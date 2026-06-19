@@ -244,7 +244,7 @@ public abstract class AbstractImportHandler implements ImportHandler {
         transaction.setTotalAmount(quantity.multiply(unitCost));
         transaction.setCheckId(transaction.getId());
         transaction.setId(SnowflakeId.getInstance().nextId());
-        transaction.setSiteId(header.getSiteId());
+        transaction.setSiteId(transaction.getSiteId());
         transaction.setInvHeaderId(header.getId());
         transaction.setCompanyId(context.getCompanyId());
         transaction.setCreateBy(context.getRequester());
@@ -269,7 +269,6 @@ public abstract class AbstractImportHandler implements ImportHandler {
         List<CompletableFuture<Void>> tasks = headers.stream()
                 .map(header -> CompletableFuture.runAsync(() -> {
                     header.setCheckId(header.getId());
-                    idCollector.addSiteId(header.getSiteId());
                     idCollector.addTransCode(header.getTransCode());
                     idCollector.addDate(header.getTransDate());
 
@@ -426,12 +425,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
         if (ObjectUtils.isNotEmpty(unitInfo)
                 && Objects.equals(unitInfo.getCode(), header.getCurrency())
-                && Boolean.TRUE.equals(unitInfo.isBase())) {
+                && unitInfo.isBase()) {
             header.setExchangeRate(1.0);
         }
 
         Long checkId = header.getId();
-        Long siteId = header.getSiteId();
         String transCode = header.getTransCode();
         Instant documentDate = header.getDocumentDate();
         String currency = header.getCurrency();
@@ -447,20 +445,11 @@ public abstract class AbstractImportHandler implements ImportHandler {
             return;
         }
 
-        String transactionType = transCode.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
+        // String transactionType = transCode.split(ApplicationConstants.Symbol.HYPHEN.getValue())[0];
 
-        if (TransactionType.GI.name().equals(transactionType)
+        /*if (TransactionType.GI.name().equals(transactionType)
                 || TransactionType.GR.name().equals(transactionType)) {
-
-            if (ObjectUtils.isEmpty(siteId)) {
-                errors.addHeader(checkId, "site", ValidationCode.inv_header_validate_required_site_id);
-            } else {
-                // Kiem tra site
-                if (ObjectUtils.isNotEmpty(response) && !response.getSiteDTOMap().containsKey(siteId)) {
-                    errors.addHeader(checkId, "site", ValidationCode.inv_header_validate_not_found_site);
-                }
-            }
-        }
+        }*/
 
         // Validate transDate
         validateHeaderTransDate(header, checkId, response, errors);
@@ -525,6 +514,10 @@ public abstract class AbstractImportHandler implements ImportHandler {
         }
         if (ObjectUtils.isEmpty(transaction.getSiteId())) {
             errors.addTransaction(checkId, "site", ValidationCode.inv_header_validate_required_site_id);
+        }
+        // Kiem tra site
+        if (!response.getSiteDTOMap().containsKey(transaction.getSiteId())) {
+            errors.addHeader(checkId, "site", ValidationCode.inv_header_validate_not_found_site);
         }
 
         //  Kiem tra co phai Loai dieu chinh khong?

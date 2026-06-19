@@ -78,13 +78,11 @@ public class GiSyncHandler extends BaseSyncHandler {
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
             headerDTO.setTransaction(ApplicationConstants.TransactionType.GI.getValue());
-            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
             headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
         }
 
-        if (Objects.equals(ApplicationConstants.TransactionType.GI_SO.getValue(), headerDTO.getTransType())) {
-            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
-        }
+        /*if (Objects.equals(ApplicationConstants.TransactionType.GI_SO.getValue(), headerDTO.getTransType())) {
+        }*/
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
         Set<Long> filterItemIds = new HashSet<>(itemIds);
@@ -156,7 +154,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         if ("error".equals(result.get("status"))) {
             return result;
         }
-        List<CoElement> elements = new ArrayList<>();
+        List<CoElement> elements;
         List<Long> invAccountIds = new ArrayList<>();
         if (!invAccountingDTOs.isEmpty()) {
             invAccountIds = invAccountingDTOs.stream().map(InvAccountingDTO::getId).toList();

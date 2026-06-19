@@ -61,7 +61,6 @@ public class GrSyncHandler extends BaseSyncHandler {
 
         if (Objects.equals(ApplicationConstants.TransactionType.ODOO.getValue(), headerDTO.getTransaction())) {
             headerDTO.setTransaction(ApplicationConstants.TransactionType.GR.getValue());
-            headerDTO.setSiteId(List.copyOf(siteIds).getFirst());
             headerDTO.setApplication(ApplicationConstants.Application.scm_so_service.getValue());
             if (ObjectUtils.isEmpty(headerDTO.getRelatedRef())) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_related_ref);

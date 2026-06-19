@@ -62,6 +62,11 @@ public class InvTransactionDTO extends BaseTransactionDTO {
 
     Long siteId;
 
+    // Den nha may (Cho dieu chuyen)
+    Long toSiteId;
+
+    String configWarehouse;
+
     Long warehouseId;
 
     // Tai khoan ghi co
@@ -146,7 +151,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
                              Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
-                             Instant transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
+                             Instant transDate, Long siteId, Long toSiteId,  Long warehouseId, String credit, String debit, Long coaId, Long sobId,
                              Long locationId, String locationPath, String locationType, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -169,6 +174,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transaction = transaction;
         this.transDate = transDate;
         this.siteId = siteId;
+        this.toSiteId = toSiteId;
         this.warehouseId = warehouseId;
         this.credit = credit;
         this.debit = debit;
@@ -212,6 +218,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
                 .siteId(dto.getSiteId())
+                .toSiteId(dto.getToSiteId())
                 .warehouseId(dto.getWarehouseId())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
@@ -237,6 +244,7 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
+        this.toSiteId = dto.getToSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.locationId = dto.getLocationId();
         this.locationPath = dto.getLocationPath();

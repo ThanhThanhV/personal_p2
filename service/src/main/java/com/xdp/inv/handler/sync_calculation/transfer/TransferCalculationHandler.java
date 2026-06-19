@@ -22,7 +22,8 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.util.*;
-import java.util.function.BiConsumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Transaction - Transfer - Inventory: Dieu chuyen Giao dich cung nha may khac kho
@@ -105,7 +106,6 @@ public class TransferCalculationHandler
         Set<Long> siteIds = new HashSet<>();
         Set<Long> warehouseIds = new HashSet<>();
         //
-        Map<String, List<LotTransactionDTO>> lotTransactionDTOGroupByMap = new HashMap<>();
         Map<String, LotTransactionDTO> lotTransactionMap = new HashMap<>();
         Map<String, Double> totalSourceAvailableByMap = new HashMap<>();
         Map<String, Double> totalTargetAvailableByMap = new HashMap<>();
@@ -115,23 +115,34 @@ public class TransferCalculationHandler
         List<ItemWarehouseHistoryDTO> processItemWarehouseHistories = new ArrayList<>();
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
 
-        // Helper Xu ly Source va Target
-        BiConsumer<LotTransactionDTO, Boolean> processTransaction = (dto, isTarget) -> {
-            String groupKey = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
-            lotTransactionDTOGroupByMap.computeIfAbsent(groupKey, k -> new ArrayList<>()).add(dto);
+        List<LotTransactionDTO> targetTransactions = lotTransactions.stream()
+                .filter(this::isTargetTransaction)
+                .toList();
+        Map<String, LotTransactionDTO> targetTransactionByRefCode = targetTransactions.stream()
+                .filter(dto -> ObjectUtils.isNotEmpty(dto.getRefCode()))
+                .collect(Collectors.toMap(
+                        LotTransactionDTO::getRefCode,
+                        Function.identity(),
+                        (existing, replacement) -> existing
+                ));
 
+        List<LotTransactionDTO> sourceTransactions = lotTransactions.stream()
+                .filter(dto -> !isTargetTransaction(dto))
+                .toList();
+
+        // Helper Xu ly Source va Target
+        Function<LotTransactionDTO, String> putTransactionToMap = dto -> {
             String lotTransactionKey = CalculationBusiness.buildKeyLotTransaction(dto);
             lotTransactionMap.put(lotTransactionKey, dto);
 
-            if (!isTarget) {
-                Optional.ofNullable(dto.getLotId()).ifPresent(lotIds::add);
-                Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-                Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
-                Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
-            }
+            Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
+            Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+
+            return lotTransactionKey;
         };
 
-        lotTransactions.forEach(sourceDTO -> {
+        sourceTransactions.forEach(sourceDTO -> {
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(sourceDTO.getUnitBase(), sourceDTO.getUnit())) {
                 // Gan cho TransactionDTO
@@ -140,29 +151,19 @@ public class TransferCalculationHandler
                 sourceDTO.setQuantity(baseQuantity);
             }
 
-            LotTransactionTransferDTO transferDTO = sourceDTO.getLotTransactionTransferDTO();
+            LotTransactionDTO targetDTO = resolveTargetTransaction(sourceDTO, targetTransactionByRefCode);
 
-            if (ObjectUtils.isEmpty(transferDTO)) {
+            if (ObjectUtils.isEmpty(targetDTO)) {
                 ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
                 return;
-            } else {
-                Optional.ofNullable(transferDTO.getSiteId()).ifPresent(siteIds::add);
-                Optional.ofNullable(transferDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-
-                LotTransactionDTO targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
-                targetDTO.setId(transferDTO.getId());
-                targetDTO.setSiteId(transferDTO.getSiteId());
-                targetDTO.setWarehouseId(transferDTO.getWarehouseId());
-                targetDTO.setLocationId(transferDTO.getLocationId());
-                targetDTO.setQuantity(-transferDTO.getQuantity());
-                targetDTO.setUnitCost(transferDTO.getUnitCost());
-                targetDTO.setRefType(transferDTO.getRefType());
-
-                processTransaction.accept(targetDTO, true);
             }
 
+            normalizeTargetTransaction(sourceDTO, targetDTO);
+            putTransactionToMap.apply(targetDTO);
+
             // Xu ly sourceDTO
-            processTransaction.accept(sourceDTO, false);
+            Optional.ofNullable(sourceDTO.getLotId()).ifPresent(lotIds::add);
+            putTransactionToMap.apply(sourceDTO);
         });
 
         // Lay danh sach va Map ItemWarehouse
@@ -192,9 +193,15 @@ public class TransferCalculationHandler
         }
 
         // Xu ly dieu chinh LotMaster & LotHistory
-        lotTransactions.forEach(dto -> {
-            LotTransactionTransferDTO transferDTO = dto.getLotTransactionTransferDTO();
-            String targetKey = CalculationBusiness.buildKeyLotTransaction(dto, transferDTO);
+        sourceTransactions.forEach(dto -> {
+            LotTransactionDTO targetTransactionDTO = resolveTargetTransaction(dto, targetTransactionByRefCode);
+            if (ObjectUtils.isEmpty(targetTransactionDTO)) {
+                ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_found_data, isThrow);
+                return;
+            }
+            normalizeTargetTransaction(dto, targetTransactionDTO);
+
+            String targetKey = buildTargetLotTransactionKey(dto, targetTransactionDTO);
 
             String sourceKey = CalculationBusiness.buildKeyLotTransaction(dto);
             LotMasterDTO sourceDTO = lotMasterDTOByMap.get(sourceKey);
@@ -227,9 +234,9 @@ public class TransferCalculationHandler
                 targetDTO.setCode(code);
                 targetDTO.setTransCode(header.getTransCode());
                 targetDTO.setId(snowflakeId.nextId());
-                targetDTO.setSiteId(transferDTO.getSiteId());
-                targetDTO.setWarehouseId(transferDTO.getWarehouseId());
-                targetDTO.setLocationId(transferDTO.getLocationId());
+                targetDTO.setSiteId(targetTransactionDTO.getSiteId());
+                targetDTO.setWarehouseId(targetTransactionDTO.getWarehouseId());
+                targetDTO.setLocationId(targetTransactionDTO.getLocationId());
                 targetDTO.setStatus(ApplicationConstants.STATE_ACTIVE);
                 targetDTO.setNew(true);
             } else {
@@ -246,12 +253,12 @@ public class TransferCalculationHandler
             );
 
             // Xu ly Item Site & Item Site History
-            String sourceItemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto, false);
-            String targetItemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto, true);
+            String sourceItemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
+            String targetItemSiteKey = buildItemSiteKey(isCompany, targetTransactionDTO);
 
             // Xu ly ItemWarehouse & ItemWarehouseHistory
             String sourceItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseSource(dto);
-            String targetItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouseTarget(dto, transferDTO);
+            String targetItemWarehouseKey = CalculationBusiness.buildKeyItemWarehouse(targetTransactionDTO);
 
             Object[][] itemWarehouseEntries = {
                     {sourceItemWarehouseKey, oldSourceDTO},
@@ -348,6 +355,71 @@ public class TransferCalculationHandler
 
         target.setUnitCost(unitCost);
         target.setTotalAmount(BigDecimal.valueOf(target.getUnitCost() * target.getAvailable()));
+    }
+
+    private boolean isTargetTransaction(LotTransactionDTO dto) {
+        return Objects.equals(
+                ApplicationConstants.TransferType.TARGET.getValue(),
+                Optional.ofNullable(dto.getRefType()).orElse("").toLowerCase()
+        );
+    }
+
+    private LotTransactionDTO resolveTargetTransaction(
+            LotTransactionDTO sourceDTO,
+            Map<String, LotTransactionDTO> targetTransactionByRefCode
+    ) {
+        LotTransactionDTO targetDTO = targetTransactionByRefCode.get(sourceDTO.getRefCode());
+        if (ObjectUtils.isNotEmpty(targetDTO)) {
+            return targetDTO;
+        }
+
+        LotTransactionTransferDTO transferDTO = sourceDTO.getLotTransactionTransferDTO();
+        if (ObjectUtils.isEmpty(transferDTO)) {
+            return null;
+        }
+
+        targetDTO = MapperUtils.copy(sourceDTO, new LotTransactionDTO());
+        targetDTO.setId(transferDTO.getId());
+        targetDTO.setRefCode(transferDTO.getRefCode());
+        targetDTO.setRefType(transferDTO.getRefType());
+        targetDTO.setSiteId(transferDTO.getSiteId());
+        targetDTO.setWarehouseId(transferDTO.getWarehouseId());
+        targetDTO.setLocationId(transferDTO.getLocationId());
+        targetDTO.setLocationType(transferDTO.getLocationType());
+        targetDTO.setUnit(Optional.ofNullable(transferDTO.getUnit()).orElse(sourceDTO.getUnit()));
+        targetDTO.setQuantity(Optional.ofNullable(transferDTO.getQuantity()).orElse(sourceDTO.getQuantity()));
+        targetDTO.setUnitCost(Optional.ofNullable(transferDTO.getUnitCost()).orElse(sourceDTO.getUnitCost()));
+        return targetDTO;
+    }
+
+    private void normalizeTargetTransaction(LotTransactionDTO sourceDTO, LotTransactionDTO targetDTO) {
+        targetDTO.setLotId(sourceDTO.getLotId());
+        targetDTO.setItemId(sourceDTO.getItemId());
+        targetDTO.setItemCode(sourceDTO.getItemCode());
+        targetDTO.setItemName(sourceDTO.getItemName());
+        targetDTO.setPricingMethod(sourceDTO.getPricingMethod());
+        targetDTO.setUnitBase(sourceDTO.getUnitBase());
+        targetDTO.setStandardCost(sourceDTO.getStandardCost());
+        targetDTO.setUnit(sourceDTO.getUnit());
+        targetDTO.setQuantity(Optional.ofNullable(targetDTO.getQuantity()).orElse(sourceDTO.getQuantity()));
+        targetDTO.setUnitCost(Optional.ofNullable(targetDTO.getUnitCost()).orElse(sourceDTO.getUnitCost()));
+    }
+
+    private String buildTargetLotTransactionKey(LotTransactionDTO sourceDTO, LotTransactionDTO targetDTO) {
+        return StringUtils.buildKey(
+                sourceDTO.getLotId(),
+                sourceDTO.getUnitBase(),
+                sourceDTO.getItemId(),
+                targetDTO.getSiteId(),
+                targetDTO.getWarehouseId(),
+                targetDTO.getLocationId()
+        );
+    }
+
+    private String buildItemSiteKey(boolean isCompany, LotTransactionDTO dto) {
+        return isCompany
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
     }
 
 }
