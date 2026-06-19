@@ -297,4 +297,5 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     void deleteByCompanyIdAndRefCodeIn(Long cid, Set<String> refCodes);
 
+    List<LotTransaction> findAllByRefCodeIn(Set<String> refCodes);
 }
