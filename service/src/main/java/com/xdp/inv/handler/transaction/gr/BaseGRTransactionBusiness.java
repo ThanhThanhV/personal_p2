@@ -46,9 +46,10 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
-            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // Co the lay configWarehouse tu record neu can
+        String configWarehouse;
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();

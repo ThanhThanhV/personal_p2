@@ -55,9 +55,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
-            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // co the lay configWarehouse tu record neu can
+        //String configWarehouse = record.getConfigWarehouse();
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
