@@ -170,7 +170,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -336,7 +358,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -417,7 +461,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
