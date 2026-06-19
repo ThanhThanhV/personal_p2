@@ -170,7 +170,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND EXISTS (
+                                         SELECT 1
+                                         FROM InvTransaction it
+                                         WHERE it.invHeaderId = ih.id
+                                             AND (
+                                                 i.entityId = it.siteId
+                                                 OR i.entityId = it.toSiteId
+                                             )
+                                     )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -336,7 +344,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND EXISTS (
+                                         SELECT 1
+                                         FROM InvTransaction it
+                                         WHERE it.invHeaderId = ih.id
+                                             AND (
+                                                 i.entityId = it.siteId
+                                                 OR i.entityId = it.toSiteId
+                                             )
+                                     )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -417,7 +433,15 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                            	AND EXISTS (
+                                         SELECT 1
+                                         FROM InvTransaction it
+                                         WHERE it.invHeaderId = ih.id
+                                             AND (
+                                                 i.entityId = it.siteId
+                                                 OR i.entityId = it.toSiteId
+                                             )
+                                     )
                             	AND (
                             		i.role = 'admin'
                             		OR (
