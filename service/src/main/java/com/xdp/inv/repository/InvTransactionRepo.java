@@ -1,5 +1,6 @@
 package com.xdp.inv.repository;
 
+import com.xdp.inv.dto.PeriodicCostTransaction;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.scm_inv.sdk.dto.response.QuantitySummaryResponse;
 import com.xdp.inv.dto.response.WarehouseTransactionStatsDTO;
@@ -486,7 +487,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -512,7 +513,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -536,7 +537,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -563,7 +564,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -750,6 +751,35 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
     Stream<RefUsageProjection> getInfoCancelDocumentByRefUsageGRPO(
             Long cid,
             Set<String> codes
+    );
+
+    @Query("""
+    SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
+        trans.id,
+        trans.warehouseId,
+        trans.lotId,
+        trans.description,
+        trans.itemId,
+        trans.siteId,
+        trans.unit,
+        trans.quantity,
+        trans.totalAmount,
+        header.transDate,
+        header.transaction
+    )
+    FROM InvTransaction trans
+    JOIN InvHeader header ON header.id = trans.invHeaderId
+    WHERE header.companyId = :companyId
+      AND header.transDate >= :fromDate
+      AND header.transDate <= :toDate
+      AND header.transaction = :type
+    ORDER BY header.transDate ASC
+""")
+    List<PeriodicCostTransaction> findAllByTypeAndDateRange(
+            @Param("companyId") Long companyId,
+            @Param("fromDate") Instant fromDate,
+            @Param("toDate") Instant toDate,
+            @Param("type") String type
     );
 
 }

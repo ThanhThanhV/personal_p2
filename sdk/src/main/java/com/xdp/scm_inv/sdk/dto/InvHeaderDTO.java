@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -40,12 +41,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
 
     // Ma giao dich
     String code;
-
-    // Nha may
-    Long siteId;
-
-    // Den nha may (Cho dieu chuyen)
-    Long toSiteId;
 
     // Loai giao dich lay tu MD transactionType lay truong Code
     String transCode;
@@ -155,7 +150,7 @@ public class InvHeaderDTO extends XDPBaseDTO {
     }
 
     public InvHeaderDTO(Long id, String code, String type, String refCode, String refType, String application,
-                        Long siteId, Long toSiteId, String transCode, String transType, Instant transDate, String transaction, String period,
+                        String transCode, String transType, Instant transDate, String transaction, String period,
                         String currency, Double exchangeRate, String exchangeType, Instant exchangeEffectDate, String invoiceNo,
                         String documentNo, Instant documentDate, Double totalAmount, Instant expiredDate, String description,
                         Map<String, Object> data,
@@ -168,8 +163,6 @@ public class InvHeaderDTO extends XDPBaseDTO {
         this.refCode = refCode;
         this.refType = refType;
         this.application = application;
-        this.siteId = siteId;
-        this.toSiteId = toSiteId;
         this.transCode = transCode;
         this.transType = transType;
         this.transDate = transDate;

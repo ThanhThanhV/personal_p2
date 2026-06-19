@@ -15,7 +15,6 @@ import com.xdp.kafka.dto.EventRequest;
 import com.xdp.kafka.service.EventPublish;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.tenant.TenantManager;
-import com.xdp.lib.utils.Constants;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.InvAccountingDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
@@ -60,11 +59,11 @@ public class IntegrationService {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
             InvHeader invHeader = getInvHeaderService().findById(context, header);
 
-            boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteId());
+            /*boolean hasPrice = siteService.hasManagePrice(context, invHeader.getSiteId());
             if (!hasPrice) {
                 log.error("---> IntegrationService.syncErpGL() ---> (I) ---> hasPrice: false");
                 return;
-            }
+            }*/
 
             // Loai dieu chuyen thi khong day sang
             String transfer = ApplicationConstants.TransactionType.TRN.name();
@@ -103,16 +102,16 @@ public class IntegrationService {
         try {
             getTenantManager().setCurrentTenant(context.getCompanyId().toString());
 
-            if (ObjectUtils.isEmpty(invHeaderDTO.getSiteId())) {
+            /*if (ObjectUtils.isEmpty(invHeaderDTO.getSiteId())) {
                 log.error("---> IntegrationService.syncErpGL() ---> (I) ---> Not Found SiteID by HeaderID: {}", invHeaderDTO.getId());
                 return;
-            }
+            }*/
 
-            boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteId());
+            /*boolean hasPrice = siteService.hasManagePrice(context, invHeaderDTO.getSiteId());
             if (!hasPrice) {
                 log.error("---> IntegrationService.syncErpGL() ---> (II) ---> hasPrice: false");
                 return;
-            }
+            }*/
 
             GlTransHeaderDTO glHeader = ErpGL.fromDTO(context, invHeaderDTO, invAccountingDTOs, elements);
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();

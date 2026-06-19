@@ -1,15 +1,5 @@
 package com.xdp.inv.handler.export.gi;
 
-import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import org.apache.commons.lang3.ObjectUtils;
-import org.springframework.stereotype.Component;
-
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
 import com.xdp.inv.model.InvHeader;
@@ -26,9 +16,17 @@ import com.xdp.scm_inv.sdk.utils.IdCollector;
 import com.xdp.scm_inv.sdk.utils.MoneyUtils;
 import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.scm_so.sdk.dto.DoTransactionDTO;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -53,11 +51,6 @@ public class GiExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
     @Override
     protected Long getHeaderId(InvHeaderDTO header) {
         return header.getId();
-    }
-
-    @Override
-    protected Long getSiteId(InvHeaderDTO header) {
-        return header.getSiteId();
     }
 
     @Override

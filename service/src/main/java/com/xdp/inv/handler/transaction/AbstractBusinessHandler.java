@@ -30,12 +30,11 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         boolean showError = request.isShowError();
-        String configWarehouse = request.getConfigWarehouse();
 
         for (H record : request.getTransactions()) {
             try {
                 validateCommon(header, record, showError, infoMessages);
-                processRecord(context, header, record, refResponse, showError, configWarehouse, infoMessages);
+                processRecord(context, header, record, refResponse, showError, infoMessages);
             } catch (BusinessException e) {
                 throw new BusinessException(e.getMessage());
             }
@@ -48,7 +47,6 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
             H record,
             RefTransactionResponse refResponse,
             boolean showError,
-            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     );
 

@@ -1,21 +1,17 @@
 package com.xdp.inv.dto.request;
 
-
-// import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import jakarta.persistence.Temporal;
-import jakarta.persistence.TemporalType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -91,7 +87,6 @@ public class InvHeaderBatch implements Serializable {
                 .transCode(transCode)
                 .type(type)
                 .period(period)
-                .siteId(siteId)
                 .transDate(transDate)
                 .currency(currency)
                 .exchangeRate(exchangeRate)
@@ -157,7 +152,6 @@ public class InvHeaderBatch implements Serializable {
                 .code(invHeader.getCode())
                 .transCode(invHeader.getTransCode())
                 .type(invHeader.getType())
-                .siteId(invHeader.getSiteId())
                 .period(invHeader.getPeriod())
                 .transDate(invHeader.getTransDate())
                 .currency(invHeader.getCurrency())
@@ -177,7 +171,6 @@ public class InvHeaderBatch implements Serializable {
                 .code(dto.getCode())
                 .transCode(dto.getTransCode())
                 .type(dto.getType())
-                .siteId(dto.getSiteId())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())

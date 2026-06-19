@@ -3,6 +3,7 @@ package com.xdp.inv.service;
 import com.xdp.inv.dto.request.InvHeaderBatch;
 import com.xdp.inv.dto.request.InvRequest;
 import com.xdp.inv.dto.response.InvResponse;
+import com.xdp.inv.dto.response.InvResponseV2;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.dto.response.TaskCountResponse;
 import com.xdp.inv.dto.search.InvHeaderSearch;
@@ -211,6 +212,7 @@ public class InvHeaderService {
                 request.getItem()
         );
 
+        dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
@@ -220,7 +222,7 @@ public class InvHeaderService {
         validate(context, dto, entity, true);
 
         // Cap nhap Site
-        updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -247,7 +249,7 @@ public class InvHeaderService {
         validateProcessSave(entity);
 
         // Cap nhap Site
-        updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -273,12 +275,12 @@ public class InvHeaderService {
         return new InvResponse().buildInfoResponse(dto, infoMessages);
     }
 
-    public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+    /*public void updateSite(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
         if (entity == null || siteId == null) return;
 
         if (!ApplicationConstants.STATUS_NEW.equals(entity.getStatus())) return;
 
-        if (Objects.equals(entity.getSiteId(), siteId)) return;
+        // if (Objects.equals(entity.getSiteId(), siteId)) return;
 
         validateNotAllowChangeSite(entity);
 
@@ -292,7 +294,7 @@ public class InvHeaderService {
             default -> {
             }
         }
-    }
+    }*/
 
     private void validateNotAllowChangeSite(InvHeader entity) {
         String transType = entity.getTransType();
@@ -354,23 +356,23 @@ public class InvHeaderService {
         lotTransactionRepo.deleteAll(lotTransactions);
     }
 
-    private void handleGR(RequestContext context, InvHeader entity, Long siteId) {
+    /*private void handleGR(RequestContext context, InvHeader entity, Long siteId) {
         updateInvTransactions(context, entity, siteId);
-    }
+    }*/
 
-    private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
+    /*private void handleGI(RequestContext context, InvHeader entity, Long siteId) {
         updateInvTransactions(context, entity, siteId);
         restoreAndDeleteLotTransactions(context, entity);
         entity.setTotalAmount(0d);
-    }
+    }*/
 
-    private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
+    /*private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
         if (!Objects.equals(entity.getSiteId(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
             deleteLotTransactions(context, entity);
         }
-    }
+    }*/
 
-    private void handleADJ(RequestContext context, InvHeader entity, Long siteId) {
+    /*private void handleADJ(RequestContext context, InvHeader entity, Long siteId) {
         ApplicationConstants.AdjustType adjustType =
                 ApplicationConstants.AdjustType.fromValue(entity.getType());
 
@@ -378,7 +380,7 @@ public class InvHeaderService {
 
         updateInvTransactions(context, entity, siteId);
         deleteLotTransactions(context, entity);
-    }
+    }*/
 
     @Transactional
     public InvHeader cloneForMergeLot(RequestContext context, LotMaster lotMaster) {
@@ -466,6 +468,18 @@ public class InvHeaderService {
     public InvHeader findById(RequestContext context, Long id) {
         return repo.findByCompanyIdAndId(context.getCompanyId(), id)
                 .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public InvResponseV2 findByIdV2(RequestContext context, Long id) {
+        InvResponseV2 response = new InvResponseV2();
+        InvHeader header = repo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(InvHeader.class, id));
+        List<ItemTransactionResponse> items = invTransactionRepo
+                .getByInvHeader(context.getCompanyId(), header.getId()).toList();
+        response.setHeader(header);
+        response.setItems(items);
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -856,7 +870,7 @@ public class InvHeaderService {
     }
 
     private void validate(RequestContext context, InvHeaderDTO dto, InvHeader entity, boolean isUpdate) {
-        validateRequired(context, dto.getSiteId(), dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
+        validateRequired(context, dto.getTransCode(), dto.getTransDate(), dto.getDocumentDate(), dto.getCurrency(), dto.getPeriod(), dto.getInvoiceNo());
 
         if (isUpdate) {
             if (!Objects.equals(dto.getCode(), entity.getCode())) {
@@ -869,29 +883,29 @@ public class InvHeaderService {
     }
 
     private void validate(RequestContext context, InvHeader entity) {
-        validateRequired(context, entity.getSiteId(), entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod(), entity.getInvoiceNo());
+        validateRequired(context, entity.getTransCode(), entity.getTransDate(), entity.getDocumentDate(), entity.getCurrency(), entity.getPeriod(), entity.getInvoiceNo());
     }
 
-    private void validateRequired(RequestContext context, Object siteId, Object transCode, Object transDate, Object documentDate, Object currency, Object period, Object invoiceNo) {
+    private void validateRequired(RequestContext context, Object transCode, Object transDate, Object documentDate, Object currency, Object period, Object invoiceNo) {
         if (ObjectUtils.isEmpty(transCode)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_trans_code);
         }
 
-        String transaction = transCode.toString().split("-")[0];
+        // String transaction = transCode.toString().split("-")[0];
 
-        Set<String> allowedTransactions = Set.of(
+        /*Set<String> allowedTransactions = Set.of(
                 TransactionType.GI.name(),
                 TransactionType.GR.name()
-        );
+        );*/
 
-        if (allowedTransactions.contains(transaction)) {
+        /*if (allowedTransactions.contains(transaction)) {
             if (ObjectUtils.isEmpty(siteId)) {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_site_id);
             }
 
             // Kiem tra ton tai SiteId
             siteService.findById(context, Long.valueOf(siteId.toString()));
-        }
+        }*/
 
         if (ObjectUtils.isEmpty(transDate)) {
             throw new BusinessException(ValidationCode.inv_header_validate_required_trans_date);
@@ -989,7 +1003,7 @@ public class InvHeaderService {
         return invHeaders.getFirst();
     }
 
-    private void validateProcessSave(InvHeader invHeader){
+    private void validateProcessSave(InvHeader invHeader) {
         // Chi xoa duoc khi Header o trang thai MOI
         if (!Objects.equals(invHeader.getStatus(), STATUS_NEW)) {
             throw new BusinessException("STATE NEW ONLY");

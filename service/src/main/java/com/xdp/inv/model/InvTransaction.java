@@ -60,6 +60,8 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long siteId;
 
+    Long toSiteId;
+
     Long warehouseId;
 
     // Tai khoan ghi co
@@ -214,6 +216,7 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .itemId(transactionDTO.getItemId())
                 .itemCode(transactionDTO.getItemCode())
                 .siteId(transactionDTO.getSiteId())
+                .toSiteId(transactionDTO.getToSiteId())
                 .warehouseId(transactionDTO.getWarehouseId())
                 .credit(transactionDTO.getCredit())
                 .debit(transactionDTO.getDebit())
@@ -274,6 +277,7 @@ public class InvTransaction extends PersistableEntity<Long> {
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
+        this.toSiteId = dto.getToSiteId();
         this.warehouseId = dto.getWarehouseId();
         this.credit = dto.getCredit();
         this.debit = dto.getDebit();
