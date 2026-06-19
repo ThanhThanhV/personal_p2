@@ -49,19 +49,23 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
                     is.available, is.lastCost, is.averageCost, is.standardCost, is.unitCost, is.description,
                     is.companyId, is.createDate, is.createBy, is.modifiedDate,
                     is.updateBy, is.version, is.status,
-                    i.name, i.code
+                    i.name, i.code, i.goodsGroupId, i.goodsTypeId
                 )
             FROM ItemSite is
             LEFT JOIN Item i ON i.id = is.itemId AND i.companyId = is.companyId
             WHERE is.companyId   = :companyId
-              AND (-1 IN :siteIds OR is.siteId IN :siteIds)
-              AND (-1 IN :itemIds OR is.itemId IN :itemIds)
+              AND (-1 IN :siteIds       OR is.siteId       IN :siteIds)
+              AND (-1 IN :itemIds       OR is.itemId       IN :itemIds)
+              AND (-1 IN :goodsGroupIds OR i.goodsGroupId  IN :goodsGroupIds)
+              AND (-1 IN :goodsTypeIds  OR i.goodsTypeId   IN :goodsTypeIds)
               AND is.status = 1
             """)
     Stream<ItemSiteDTO> getItemSiteDTOsBy(
             @Param("companyId") Long companyId,
             @Param("siteIds") Set<Long> siteIds,
-            @Param("itemIds") Set<Long> itemIds
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("goodsGroupIds") Set<Long> goodsGroupIds,
+            @Param("goodsTypeIds") Set<Long> goodsTypeIds
     );
 
 }
