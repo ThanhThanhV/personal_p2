@@ -70,13 +70,13 @@ public class PeriodicPricingService {
             Instant toDate = period.atEndOfMonth().atTime(LocalTime.MAX).atZone(DateUtils.DEFAULT_ZONE_ID).toInstant();
 
             List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
-            List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context,fromDate, toDate);
+            List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context, fromDate, toDate);
+            List<PeriodicCostTransaction> adjustOutTransactions = loadAdjustOutTransactions(context, fromDate, toDate);
             List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
 
-
-            totalTransactions = receiptTransactions.size() + issueTransactions.size();
+            totalTransactions = receiptTransactions.size() + issueTransactions.size() + adjustOutTransactions.size();
             // Validate
-            validateTransactions(receiptTransactions, issueTransactions);
+            validateTransactions(receiptTransactions, issueTransactions, adjustOutTransactions);
             // Load số dư cuối kỳ trước → làm opening balance cho kỳ này
             Map<String, PricingPeriodBalance> previousBalanceByKey = loadPreviousBalance(context,
                     config,
@@ -90,6 +90,8 @@ public class PeriodicPricingService {
             processReceipt(context, config, balanceByKey, previousBalanceByKey, period, receiptTransactions);
             // Tổng hợp xuất
             processIssue(context, config, balanceByKey, previousBalanceByKey, period, issueTransactions);
+            // Tổng hợp điều chỉnh giảm
+            processAdjustOut(context, config, balanceByKey, previousBalanceByKey, period, adjustOutTransactions);
             //Tổng hợp điều chuyển
             processTransfer(context, config, balanceByKey, previousBalanceByKey, period, transferTransactions);
             // Xác định giá bình quân
@@ -100,12 +102,11 @@ public class PeriodicPricingService {
             balanceRepo.saveAll(new ArrayList<>(balanceByKey.values()));
             // run history
             pricingRunService.markSuccess(run.getId(), totalTransactions);
-        }catch (PricingValidationException ex) {
+        } catch (PricingValidationException ex) {
             // Loi nghiep vu
             pricingRunService.markValidationFailed(run.getId(), totalTransactions, ex.getErrors());
             throw ex;
-        }
-        catch (Exception ex) {
+        } catch (Exception ex) {
             // Loi hệ thong
             pricingRunService.markSystemFailed(run.getId(), totalTransactions, ex);
             throw ex;
@@ -127,9 +128,9 @@ public class PeriodicPricingService {
             String key = buildCostingKey(level, tx);
 
             PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
-                        PricingPeriodBalance prev = previousBalanceByKey.get(k);
-                        return createBalance(context, config, tx, period, prev, level);
-                    });
+                PricingPeriodBalance prev = previousBalanceByKey.get(k);
+                return createBalance(context, config, tx, period, prev, level);
+            });
 
             balance.setReceiptQty(Optional.ofNullable(balance.getReceiptQty()).orElse(ZERO).add(tx.getQuantity()));
             balance.setReceiptAmount(Optional.ofNullable(balance.getReceiptAmount()).orElse(ZERO).add(tx.getAmount()));
@@ -148,6 +149,29 @@ public class PeriodicPricingService {
         String level = resolveLevel(config);
 
         for (PeriodicCostTransaction tx : issueTransactions) {
+
+            String key = buildCostingKey(level, tx);
+
+            PricingPeriodBalance balance = balanceByKey.computeIfAbsent(key, k -> {
+                PricingPeriodBalance prev = previousBalanceByKey.get(k);
+                return createBalance(context, config, tx, period, prev, level);
+            });
+
+            balance.setIssueQty(Optional.ofNullable(balance.getIssueQty()).orElse(ZERO).add(tx.getQuantity()));
+        }
+    }
+
+    private void processAdjustOut(
+            RequestContext context,
+            PricingConfigData config,
+            Map<String, PricingPeriodBalance> balanceByKey,
+            Map<String, PricingPeriodBalance> previousBalanceByKey,
+            YearMonth period,
+            List<PeriodicCostTransaction> adjustOutTransactions
+    ) {
+        String level = resolveLevel(config);
+
+        for (PeriodicCostTransaction tx : adjustOutTransactions) {
 
             String key = buildCostingKey(level, tx);
 
@@ -186,15 +210,15 @@ public class PeriodicPricingService {
             BigDecimal transferOutAmount = transferOutQty.multiply(avg);
             BigDecimal transferInAmount = transferInAmountByKey.getOrDefault(key, ZERO);
             BigDecimal closingQty = openingQty
-                            .add(receiptQty)
-                            .add(transferInQty)
-                            .subtract(issueQty)
-                            .subtract(transferOutQty);
+                    .add(receiptQty)
+                    .add(transferInQty)
+                    .subtract(issueQty)
+                    .subtract(transferOutQty);
             BigDecimal closingAmount = openingAmount
-                            .add(receiptAmount)
-                            .add(transferInAmount)
-                            .subtract(issueAmount)
-                            .subtract(transferOutAmount);
+                    .add(receiptAmount)
+                    .add(transferInAmount)
+                    .subtract(issueAmount)
+                    .subtract(transferOutAmount);
             balance.setAverageCost(avg);
             balance.setIssueAmount(issueAmount);
             balance.setTransferInAmount(transferInAmount);
@@ -219,7 +243,7 @@ public class PeriodicPricingService {
         return result;
     }
 
-    private void normalizedIds(String level, PeriodicCostTransaction tx, PricingPeriodBalance balance){
+    private void normalizedIds(String level, PeriodicCostTransaction tx, PricingPeriodBalance balance) {
         balance.setSiteId(null);
         balance.setWarehouseId(null);
         balance.setLotId(null);
@@ -258,7 +282,7 @@ public class PeriodicPricingService {
 
         PricingConfigData result = configs.getFirst();
 
-        if (result == null){
+        if (result == null) {
             throw new BusinessException("No config found");
         }
 
@@ -308,7 +332,6 @@ public class PeriodicPricingService {
 
         return balance;
     }
-
 
 
     private boolean isInclude(String level, String target) {
@@ -398,6 +421,19 @@ public class PeriodicPricingService {
         );
     }
 
+    private List<PeriodicCostTransaction> loadAdjustOutTransactions(
+            RequestContext context,
+            Instant fromDate,
+            Instant toDate
+    ) {
+        return invTransactionRepo.findAllByTypeAndDateRange(
+                context.getCompanyId(),
+                fromDate,
+                toDate,
+                "ADJ-OUT"
+        );
+    }
+
     private void resetBalances(Collection<PricingPeriodBalance> balances) {
 
         for (PricingPeriodBalance b : balances) {
@@ -431,12 +467,14 @@ public class PeriodicPricingService {
 
     private void validateTransactions(
             List<PeriodicCostTransaction> receiptTransactions,
-            List<PeriodicCostTransaction> issueTransactions
+            List<PeriodicCostTransaction> issueTransactions,
+            List<PeriodicCostTransaction> adjustOutTransactions
     ) {
 
         List<PricingValidationError> errors = new ArrayList<>();
 
-        Stream.concat(receiptTransactions.stream(), issueTransactions.stream())
+        Stream.of(receiptTransactions, issueTransactions, adjustOutTransactions)
+                .flatMap(Collection::stream)
                 .forEach(tx -> validateTransaction(tx, errors));
 
         if (!errors.isEmpty()) {
@@ -628,10 +666,10 @@ public class PeriodicPricingService {
 
         // Gom nhóm các balance theo itemId
         Map<Long, List<String>> keysByItem = balances.entrySet()
-                        .stream()
-                        .collect(Collectors
-                                .groupingBy(e -> e.getValue().getItemId(),
-                                        Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
+                .stream()
+                .collect(Collectors
+                        .groupingBy(e -> e.getValue().getItemId(),
+                                Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
 
         // key = balanceKey (site/kho/lô)
         // value = average cost của node đó
@@ -662,14 +700,14 @@ public class PeriodicPricingService {
         for (TransferEdge edge : transfers) {
             // Duyệt từng giao dịch điều chuyển từ source → target
             PricingPeriodBalance source = balanceByKey.computeIfAbsent(
-                            edge.getSourceKey(),
-                            k -> createBalance(context, config, edge.getSourceNode(),
-                                    period, previousBalanceByKey.get(k), level));
+                    edge.getSourceKey(),
+                    k -> createBalance(context, config, edge.getSourceNode(),
+                            period, previousBalanceByKey.get(k), level));
 
             PricingPeriodBalance target = balanceByKey.computeIfAbsent(
-                            edge.getTargetKey(),
-                            k -> createBalance(context, config, edge.getTargetNode(),
-                                    period, previousBalanceByKey.get(k), level));
+                    edge.getTargetKey(),
+                    k -> createBalance(context, config, edge.getTargetNode(),
+                            period, previousBalanceByKey.get(k), level));
             //Cộng dồn số lượng điều chuyển
             source.setTransferOutQty(nz(source.getTransferOutQty()).add(edge.getQuantity()));
             target.setTransferInQty(nz(target.getTransferInQty()).add(edge.getQuantity()));
@@ -697,8 +735,8 @@ public class PeriodicPricingService {
             BigDecimal availableQty = nz(balance.getOpeningQty()).add(nz(balance.getReceiptQty()));
             BigDecimal availableAmount = nz(balance.getOpeningAmount()).add(nz(balance.getReceiptAmount()));
             BigDecimal avg = availableQty.compareTo(ZERO) == 0
-                            ? ZERO
-                            : availableAmount.divide(availableQty, SCALE, RM);
+                    ? ZERO
+                    : availableAmount.divide(availableQty, SCALE, RM);
 
             result.put(entry.getKey(), avg);
         }
