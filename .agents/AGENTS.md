@@ -1,7 +1,7 @@
 # SCM Inventory Service (scm-inv-service) - Hướng dẫn cho AI Agents
 
 > [!NOTE]
-> **NHẬT KÝ THẢO LUẬN:** Ngoài tài liệu nghiệp vụ tĩnh này, hãy đọc các file nhật ký hội thoại hàng ngày trong thư mục [chats/](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/chats) để cập nhật nhật ký hội thoại hàng ngày, tiến trình thực hiện công việc và các quyết định nghiệp vụ mới nhất từ User.
+> **NHẬT KÝ THẢO LUẬN:** Ngoài tài liệu nghiệp vụ tĩnh này, hãy đọc các file nhật ký hội thoại hàng ngày trong thư mục [.agents/chats/](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/chats) để cập nhật nhật ký hội thoại hàng ngày, tiến trình thực hiện công việc và các quyết định nghiệp vụ mới nhất từ User.
 
 ---
 
@@ -42,7 +42,7 @@ Dự án được tổ chức thành 2 module Gradle chính:
 
 ## 3. Thực thể dữ liệu chính (Core Data Models)
 
-*   **`InvHeader`**: Đại diện cho phần thông tin chung (Header) của phiếu kho (Mã giao dịch `code`, loại giao dịch `transType`, ngày chứng từ `documentDate`, tổng tiền `totalAmount`, trạng thái `status`...).
+*   **`InvHeader`**: Đại diện cho phần thông tin chung (Header) của phiếu kho (Mã giao dịch `code`, loại giao dịch `transType`, ngày chứng từ `documentDate`, tổng tiền `totalAmount`, trạng thái `status`...). *Chú ý: Các trường `siteId` và `toSiteId` đã bị loại bỏ khỏi thực thể `InvHeader` và DTO.*
 *   **`InvTransaction`**: Đại diện cho các dòng chi tiết (Detail Lines) của phiếu kho (Số lượng `quantity`, đơn giá `unitCost`, tổng tiền `totalAmount`, tham chiếu lô `lotId`...).
 *   **`Item`**: Master data của hàng hóa/vật tư.
 *   **`Warehouse` & `Site`**: Master data của kho bãi và nhà máy (Phân cấp kho: `WAREHOUSE` -> `ZONE` -> `RACK` -> `ROW`).
@@ -50,7 +50,7 @@ Dự án được tổ chức thành 2 module Gradle chính:
 *   **`ItemSite`**: Lưu thông tin giá vốn (giá trung bình `averageCost`, giá tiêu chuẩn `standardCost`, giá mua gần nhất `lastCost`) của vật tư tại cấp độ nhà máy (`Site`).
 *   **`LotMaster` & `LotHistory`**: Quản lý thông tin số lô, hạn sử dụng, số lượng khả dụng của từng lô hàng cụ thể.
 *   **`ItemWarehouseAllocation`**: Ghi nhận lượng hàng tồn kho được giữ trước (reservation) cho các đơn hàng SO, DO hoặc phiếu xuất GI.
-*   **`PricingConfig` & `PricingConfigMethod`**: Thiết lập và quản lý phương pháp tính giá vật tư theo kỳ (`period`) và phạm vi áp dụng (`COMPANY`/`SITE`).
+*   **`PricingConfig` & `PricingConfigMethod`**: Thiết lập và quản lý phương pháp tính giá vật tư theo kỳ (`period`) và phạm vi áp dụng (`COMPANY`/`SITE`). *Đã được tích hợp bộ API REST hoàn chỉnh tại `/pricing-config` (CRUD và Search).*
 *   **`PricingPeriodBalance`**: Bảng số dư và cân đối tính toán giá vốn của vật tư theo từng kỳ kế toán.
 
 ---
@@ -123,5 +123,12 @@ Hệ thống liên kết chặt chẽ với các dịch vụ khác thông qua c�
 *   **Lệnh `!sync-git`**: Khi User nhập `!sync-git`, AI bắt buộc phải thực hiện quy trình sau:
     1.  Chạy lệnh Git (`git log -n 5 --oneline` và `git diff HEAD~5 HEAD` hoặc tương đương) để phân tích tối đa 5 commits mới nhất của các thành viên khác trong nhóm.
     2.  Xác định các thay đổi quan trọng về nghiệp vụ, API, cấu trúc bảng dữ liệu hoặc logic tính toán.
-    3.  Cập nhật trực tiếp các thông tin nghiệp vụ mới này vào các mục tương ứng trong file `AGENTS.md`.
-    4.  Tự động tạo hoặc ghi nhận nhật ký ngày hôm nay vào thư mục `chats/` để lưu vết lịch sử đồng bộ.
+    3.  Cập nhật trực tiếp các thông tin nghiệp vụ mới này vào các mục tương ứng trong file `.agents/AGENTS.md`.
+    4.  Tự động tạo hoặc ghi nhận nhật ký ngày hôm nay vào thư mục `.agents/chats/` để lưu vết lịch sử đồng bộ.
+
+---
+
+## 8. Quy tắc tổ chức tài liệu (Document Organization Rules)
+
+*   **Tổ chức tập trung**: Tất cả các tài liệu bổ sung liên quan đến tác vụ (bao gồm `skills` tùy chỉnh, `learning`, tài liệu phân tích nghiệp vụ mới dạng `.md`) được tạo ra trong quá trình phát triển bắt buộc phải lưu trữ tập trung tại thư mục `.agents/` (ví dụ: `.agents/learning.md`, `.agents/skills/`, v.v.). Không tạo các tệp tài liệu này ở thư mục gốc hoặc các thư mục mã nguồn khác trừ khi có yêu cầu cụ thể từ User.
+
