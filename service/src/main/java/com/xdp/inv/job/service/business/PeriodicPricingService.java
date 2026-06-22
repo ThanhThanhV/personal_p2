@@ -44,7 +44,6 @@ public class PeriodicPricingService {
     private static final BigDecimal ZERO = BigDecimal.ZERO;
     private static final int SCALE = 4;
     private static final RoundingMode RM = RoundingMode.HALF_UP;
-    private static final List<String> ORDER = List.of("COMPANY", "SITE", "WAREHOUSE", "LOT");
 
     //Đơn giá bình quân = (Tồn đầu kỳ + Nhập trong kỳ) / (Số lượng đầu kỳ + Số lượng nhập trong kỳ)
 
@@ -72,7 +71,7 @@ public class PeriodicPricingService {
 
             List<PeriodicCostTransaction> receiptTransactions = loadReceiptTransactions(context, fromDate, toDate);
             List<PeriodicCostTransaction> issueTransactions = loadIssueTransactions(context,fromDate, toDate);
-            List<TransferEdge> transferTransactions = loadTransferTransactions();
+            List<TransferEdge> transferTransactions = loadTransferTransactions(context, fromDate, toDate, level);
 
 
             totalTransactions = receiptTransactions.size() + issueTransactions.size();
@@ -310,29 +309,13 @@ public class PeriodicPricingService {
         return balance;
     }
 
-    private String buildCostingKey(String level, PeriodicCostTransaction tx) {
 
-        List<Object> parts = new ArrayList<>();
-
-        parts.add(tx.getUnit());
-        parts.add(tx.getItemId());
-
-        if (isInclude(level, "SITE")) {
-            parts.add(tx.getSiteId());
-        }
-
-        if (isInclude(level, "WAREHOUSE")) {
-            parts.add(tx.getWarehouseId());
-        }
-
-        if (isInclude(level, "LOT")) {
-            parts.add(tx.getLotId());
-        }
-
-        return StringUtils.buildMultiKey(parts.toArray());
-    }
 
     private boolean isInclude(String level, String target) {
+        List<String> ORDER = Arrays.stream(ApplicationConstants.ConfigKey.values())
+                .map(ApplicationConstants.ConfigKey::key)
+                .toList();
+
         int levelIndex = ORDER.indexOf(level);
         int targetIndex = ORDER.indexOf(target);
 
@@ -551,9 +534,12 @@ public class PeriodicPricingService {
         };
     }
 
-    private List<TransferEdge> loadTransferTransactions() {
+    private List<TransferEdge> loadTransferTransactions(RequestContext context,
+                                                        Instant fromDate,
+                                                        Instant toDate,
+                                                        String level) {
 
-        List<LotTransaction> txs = lotTransactionRepo.findAllByRefCodeIn(Set.of("TEST1", "TEST2", "TEST3"));
+        List<LotTransaction> txs = lotTransactionRepo.findAllByPeriod(context.getCompanyId(), fromDate, toDate);
 
         if (txs.isEmpty()) {
             return Collections.emptyList();
@@ -572,9 +558,9 @@ public class PeriodicPricingService {
 
             for (LotTransaction tx : group) {
 
-                if ("source".equals(tx.getRefType())) {
+                if (ApplicationConstants.RefTypeLot.SOURCE.key().equals(tx.getRefType())) {
                     source = tx;
-                } else if ("target".equals(tx.getRefType())) {
+                } else if (ApplicationConstants.RefTypeLot.TARGET.key().equals(tx.getRefType())) {
                     target = tx;
                 }
             }
@@ -593,8 +579,8 @@ public class PeriodicPricingService {
             // normalize quantity (KHÔNG đổi class nên xử lý tại đây)
             edge.setQuantity(fromSource.getQuantity().abs());
 
-            edge.setSourceKey(buildBalanceKey(source));
-            edge.setTargetKey(buildBalanceKey(target));
+            edge.setSourceKey(buildBalanceKey(source, level));
+            edge.setTargetKey(buildBalanceKey(target, level));
 
 
             edge.setSourceNode(fromSource);
@@ -606,10 +592,31 @@ public class PeriodicPricingService {
         return result;
     }
 
-    private String buildBalanceKey(LotTransaction tx) {
-        return tx.getSiteId() + "_"
-                + tx.getWarehouseId() + "_"
-                + tx.getLotId();
+    private String buildBalanceKey(LotTransaction tx, String level) {
+        PeriodicCostTransaction wrapper = new PeriodicCostTransaction(tx);
+        return buildCostingKey(level, wrapper);
+    }
+
+    private String buildCostingKey(String level, PeriodicCostTransaction tx) {
+
+        List<Object> parts = new ArrayList<>();
+
+        parts.add(tx.getUnit());
+        parts.add(tx.getItemId());
+
+        if (isInclude(level, "SITE")) {
+            parts.add(tx.getSiteId());
+        }
+
+        if (isInclude(level, "WAREHOUSE")) {
+            parts.add(tx.getWarehouseId());
+        }
+
+        if (isInclude(level, "LOT")) {
+            parts.add(tx.getLotId());
+        }
+
+        return StringUtils.buildMultiKey(parts.toArray());
     }
 
     private BigDecimal nz(BigDecimal value) {
@@ -754,7 +761,7 @@ public class PeriodicPricingService {
             matrix[target][source] = matrix[target][source].subtract(edge.getQuantity());
         }
 
-        // Giải hệ phương trình tuyến tính: tìm vector giá bình quân cho từng node
+        // Tìm giá bình quân cho từng node
         BigDecimal[] avg = gaussianSolve(matrix, rhs);
 
         for (int i = 0; i < n; i++) {
@@ -798,19 +805,25 @@ public class PeriodicPricingService {
             }
         }
 
+        // Nghiệm (average cost của các node)
         BigDecimal[] x = new BigDecimal[n];
 
+        // Tìm nghiệm
         for (int r = n - 1; r >= 0; r--) {
 
+            // Khởi tạo bằng giá trị vế phải của phương trình
             BigDecimal sum = b[r];
 
+            // Trừ đi phần đóng góp của các nghiệm đã biết ở phía sau
             for (int c = r + 1; c < n; c++) {
                 sum = sum.subtract(a[r][c].multiply(x[c]));
             }
 
+            // Tính nghiệm của ẩn tại dòng hiện tại
             x[r] = sum.divide(a[r][r], SCALE, RM);
         }
 
+        // Trả về average cost của các node trong nhóm transfer
         return x;
     }
 
