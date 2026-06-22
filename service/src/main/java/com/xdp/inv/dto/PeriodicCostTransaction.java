@@ -1,5 +1,6 @@
 package com.xdp.inv.dto;
 
+import com.xdp.inv.model.LotTransaction;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -60,6 +61,25 @@ public class PeriodicCostTransaction {
         this.amount = totalAmount;
         this.transDate = transDate;
         this.transType = type;
+    }
+
+    public PeriodicCostTransaction(LotTransaction tx) {
+        this.transactionId = tx.getId();
+        this.warehouseId = tx.getWarehouseId();
+        this.lotId = tx.getLotId();
+        this.itemId = tx.getItemId();
+        this.siteId = tx.getSiteId();
+
+        this.unit = tx.getUnit();
+
+        this.quantity = tx.getQuantity() == null
+                ? BigDecimal.ZERO
+                : BigDecimal.valueOf(tx.getQuantity());
+
+        this.transDate = tx.getCreateDate();
+
+        this.transType = tx.getRefType();
+
     }
 }
 

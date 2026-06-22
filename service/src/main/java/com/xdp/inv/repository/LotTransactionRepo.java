@@ -297,4 +297,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     void deleteByCompanyIdAndRefCodeIn(Long cid, Set<String> refCodes);
 
+    List<LotTransaction> findAllByRefCodeIn(Set<String> refCodes);
+
+    @Query("""
+                SELECT lt
+                FROM LotTransaction lt
+                JOIN InvHeader h ON h.id = lt.invHeaderId
+                WHERE h.status = 1
+                  AND h.transDate BETWEEN :fromDate AND :toDate
+                  AND h.companyId = :cid
+            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                                        @Param("fromDate") Instant fromDate,
+                                                        @Param("toDate") Instant toDate);
 }
