@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.models.CouchDbEntity;
 
 import java.util.List;

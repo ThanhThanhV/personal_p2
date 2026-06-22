@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -28,21 +29,31 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 // Lich su Lo hang hoa
 public class LotHistoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID lô hàng master")
     Long lotMasterId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
+    @Schema(description = "Kho mã")
     String warehouseCode;
+    @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+    @Schema(description = "Loại vị trí kho")
     String locationType;
 
     // Ngay giao dich
@@ -51,45 +62,63 @@ public class LotHistoryDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
+    @Schema(description = "Mã loại giao dịch")
     String transCode;
 
+    @Schema(description = "Loại giao dịch")
     String transType;
 
+    @Schema(description = "Action")
     String action;
 
+    @Schema(description = "Command")
     String command;
 
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     @Builder.Default
+    @Schema(description = "Số lượng giao dịch")
     Double quantity = 0D;
 
     @Builder.Default
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available = 0D;
 
+    @Schema(description = "Transaction tham chiếu")
     String transactionRef;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     @Builder.Default
+    @Schema(description = "Đơn giá vốn vật tư")
     Double unitCost = 0D;
 
     // Total amount = unitCost * quantity
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
 
     // Quan ly lo Goc
+    @Schema(description = "Parent loại")
     String parentType;
 
+    @Schema(description = "ID cấp cha")
     Long parentId;
 
+    @Schema(description = "Week")
     String week;
 
+    @Schema(description = "Old data")
     Map<String, Object> oldData;
 
+    @Schema(description = "Source lô hàng ids")
     List<Long> sourceLotIds;
 
     private static LotHistoryDTO initHistory(

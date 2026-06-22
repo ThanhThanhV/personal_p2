@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.*;
@@ -19,16 +20,21 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class LotSplitRequest {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
 
+    @Schema(description = "Items")
     List<LotSplitItem> items;
 
+    @Schema(description = "Số lượng giao dịch")
     Double quantity;
 
     @JsonIgnore
+    @Schema(description = "Remainder")
     private Double remainder;
 
     @Builder.Default
+    @Schema(description = "Tổng split")
     private Double totalSplit = 0.0;
 
     public void calculateQuantities() {

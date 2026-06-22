@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -12,12 +13,16 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 public class CostItemSearch {
 
+    @Schema(description = "ID transaction")
     private Long transactionId;
+    @Schema(description = "ID vật tư / hàng hóa")
     private Long itemId;
     //tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
+    @Schema(description = "Keyword")
     private String keyword = "#";
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     private Integer status = -1;
 
     public String getKeyword() {

@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.md.sdk.dto.TransactionTypeDTO;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.scm_inv.sdk.dto.*;
@@ -21,8 +22,10 @@ import java.util.*;
 // Thong tin du lieu chung
 public class RefTransactionResponse {
 
+    @Schema(description = "Is công ty")
     boolean isCompany;
 
+    @Schema(description = "Unit thông tin")
     UnitInfo unitInfo;
 
     @Builder.Default
@@ -79,6 +82,7 @@ public class RefTransactionResponse {
     Set<Long> deleteTransactionIds = new HashSet<>();
 
     @Builder.Default
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount = BigDecimal.ZERO;
 
 }

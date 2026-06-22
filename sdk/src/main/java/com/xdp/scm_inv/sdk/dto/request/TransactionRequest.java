@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -18,11 +19,14 @@ import java.util.Set;
 public class TransactionRequest<H> {
 
     @Builder.Default
+    @Schema(description = "Show error")
     boolean showError = false;
 
     @Builder.Default
+    @Schema(description = "Restore")
     boolean restore = false;
 
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
     @Builder.Default

@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.condition;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 
 import java.util.Arrays;

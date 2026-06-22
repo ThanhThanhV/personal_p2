@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -19,8 +20,10 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseSearch extends BasicSearch {
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Nhà máy ids")
     Set<Long> siteIds;
 
     public Set<Long> resolveSiteIds() {

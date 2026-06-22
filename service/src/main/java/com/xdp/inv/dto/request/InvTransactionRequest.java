@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -20,8 +21,10 @@ public class InvTransactionRequest {
     @Builder.Default
     Set<Long> deleteIds = Set.of(-1L);
 
+    @Schema(description = "Danh sách các dòng giao dịch chi tiết")
     List<InvTransactionDTO> transactions;
 
+    @Schema(description = "Show error")
     boolean showError;
 
     public Set<Long> getDeleteIds() {

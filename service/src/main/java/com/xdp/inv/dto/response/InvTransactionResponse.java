@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.InvAccounting;
 import com.xdp.inv.model.InvTransaction;
 import lombok.AllArgsConstructor;
@@ -20,41 +21,57 @@ import java.util.List;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvTransactionResponse {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
 
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
 
     // ID cua Vi tri trong Kho
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
 
     // Duong dan cua Vi tri trong Kho
+    @Schema(description = "Đường dẫn vị trí kho")
     String locationPath;
 
     // Loai cua Vi tri trong Kho
+    @Schema(description = "Loại vị trí kho")
     String locationType;
 
+    @Schema(description = "Số lượng giao dịch")
     Double quantity;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Đơn giá vốn vật tư")
     Double unitCost;
 
     // Total amount = unitCost * quantity
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
 
     //state
+    @Schema(description = "Trạng thái xử lý")
     String state;
 
     /*@JsonFormat(
@@ -62,6 +79,7 @@ public class InvTransactionResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày tạo bản ghi")
     Instant createDate;
 
     /*@JsonFormat(
@@ -69,18 +87,25 @@ public class InvTransactionResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày cập nhật bản ghi")
     Instant modifiedDate;
 
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status;
 
+    @Schema(description = "ID công ty / Tenant ID")
     Long companyId;
 
+    @Schema(description = "Người tạo bản ghi")
     String createBy;
 
+    @Schema(description = "Người cập nhật bản ghi")
     String updateBy;
 
+    @Schema(description = "Tài khoản")
     List<InvAccounting> account;
 
+    @Schema(description = "Lô hàng")
     List<PickItem> lot;
 
     public static InvTransactionResponse of(InvTransaction invTransaction, List<InvAccounting> accounts, List<PickItem> items) {

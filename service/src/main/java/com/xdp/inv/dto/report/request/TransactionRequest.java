@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.report.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -19,33 +20,49 @@ import java.util.Optional;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionRequest {
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "Transaction mã")
     String transactionCode;
 
+    @Schema(description = "Document number")
     String documentNumber;
 
+    @Schema(description = "Ngày giao dịch")
     LocalDateTime transDate;
 
+    @Schema(description = "ID lô hàng")
     Long lotId;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
 
+    @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
 
+    @Schema(description = "Đơn giá vốn vật tư")
     BigDecimal unitCost;
 
+    @Schema(description = "Số tiền/giá trị")
     BigDecimal amount;
 
+    @Schema(description = "Transaction loại")
     String transactionType;
 
+    @Schema(description = "Đã hủy chứng từ hay không")
     Boolean canceled;
 
+    @Schema(description = "Mã tham chiếu")
     String refCode;
+    @Schema(description = "Loại tham chiếu")
     String refType;
+    @Schema(description = "Tài khoản kế toán ghi Có")
     String credit;
+    @Schema(description = "Tài khoản kế toán ghi Nợ")
     String debit;
 
     public static TransactionRequest convertDTO(InvHeaderResponse response) {

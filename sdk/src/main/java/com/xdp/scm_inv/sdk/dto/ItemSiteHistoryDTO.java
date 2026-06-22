@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -23,36 +24,51 @@ import java.util.Objects;
 // Lich su Hang hoa tai Nha may
 public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID vật tư/hàng hóa nhà máy")
     Long itemSiteId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Số lượng giao dịch")
     Double quantity;
 
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available;
 
+    @Schema(description = "Last giá vốn")
     Double lastCost;
 
+    @Schema(description = "Average giá vốn")
     Double averageCost;
 
+    @Schema(description = "Giá tiêu chuẩn")
     Double standardCost;
 
+    @Schema(description = "Week")
     String week;
 
+    @Schema(description = "Action")
     String action;
 
+    @Schema(description = "Command")
     String command;
 
+    @Schema(description = "Transaction ids")
     List<Long> transactionIds;
 
+    @Schema(description = "Old data")
     Map<String, Object> oldData;
 
     public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,

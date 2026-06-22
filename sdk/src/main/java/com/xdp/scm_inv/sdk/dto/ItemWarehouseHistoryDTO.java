@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -23,61 +24,87 @@ import java.util.Objects;
 // Lich su Hang hoa trong kho
 public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID vật tư/hàng hóa kho")
     Long itemWarehouseId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
+    @Schema(description = "Kho mã")
     String warehouseCode;
+    @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+    @Schema(description = "Location mã")
     String locationCode;
+    @Schema(description = "Loại vị trí kho")
     String locationType;
+    @Schema(description = "Location tên")
     String locationName;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID lô hàng transaction")
     Long lotTransactionId;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
+    @Schema(description = "Số lượng giao dịch")
     Double quantity;
 
     // Ton kho thuc te = onHand - allocated
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available;
 
     // So luong hang thuc te
+    @Schema(description = "Số lượng tồn kho thực tế (OnHand)")
     Double onHand;
 
     // So luong giu
+    @Schema(description = "Số lượng tồn kho đã giữ chỗ (Allocated)")
     Double allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
+    @Schema(description = "Allocated Đơn bán hàng (SO)")
     Double allocatedSo = 0D;
 
     // So luong giu cua Xuat kho
     @Builder.Default
+    @Schema(description = "Allocated Xuất kho (GI)")
     Double allocatedGi = 0D;
 
     // Chung tu huy
+    @Schema(description = "Cancelled")
     Boolean cancelled;
 
+    @Schema(description = "Week")
     String week;
 
+    @Schema(description = "Action")
     String action;
 
+    @Schema(description = "Command")
     String command;
 
+    @Schema(description = "Old data")
     Map<String, Object> oldData;
 
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,

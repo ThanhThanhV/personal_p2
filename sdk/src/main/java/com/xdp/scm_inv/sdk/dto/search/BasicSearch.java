@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,35 +19,46 @@ import java.util.Set;
 public class BasicSearch {
 
     // ===== Default constants =====
+    @Schema(description = "String")
     static final String DEFAULT_STRING = "#";
+    @Schema(description = "Long")
     static final Long DEFAULT_LONG = -1L;
+    @Schema(description = "Int")
     static final Integer DEFAULT_INT = -1;
     static final Set<String> DEFAULT_STRING_SET = Set.of(DEFAULT_STRING);
     static final Set<Long> DEFAULT_LONG_SET = Set.of(DEFAULT_LONG);
 
     // Tìm kiếm theo mã giao dịch, mã hóa đơn , số chứng từ
     @Builder.Default
+    @Schema(description = "Keyword")
     String keyword = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 
     @Builder.Default
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
 
     @Builder.Default
+    @Schema(description = "Mã định danh (ID)")
     Long id = DEFAULT_LONG;
 
     @Builder.Default
+    @Schema(description = "Mã nghiệp vụ giao dịch")
     String transaction = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit = DEFAULT_STRING;
 
     @Builder.Default
+    @Schema(description = "Units")
     Set<String> units = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Ids")
     Set<Long> ids = DEFAULT_LONG_SET;
 
     /*@JsonFormat(
@@ -54,6 +66,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "From ngày")
     Instant fromDate;
 
     /*@JsonFormat(
@@ -61,6 +74,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "To ngày")
     Instant toDate;
 
     /*@JsonFormat(
@@ -68,6 +82,7 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Start ngày")
     Instant startDate;
 
     /*@JsonFormat(
@@ -75,21 +90,27 @@ public class BasicSearch {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "End ngày")
     Instant endDate;
 
     @Builder.Default
+    @Schema(description = "Vật tư/hàng hóa types")
     Set<String> itemTypes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Ignore vật tư/hàng hóa types")
     Set<String> ignoreItemTypes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Types")
     Set<String> types = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Tham chiếu codes")
     Set<String> refCodes = DEFAULT_STRING_SET;
 
     @Builder.Default
+    @Schema(description = "Is permission")
     boolean isPermission = false;
 
     public Set<Long> getIds() {

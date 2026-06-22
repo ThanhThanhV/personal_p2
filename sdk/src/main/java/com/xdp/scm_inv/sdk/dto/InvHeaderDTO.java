@@ -2,6 +2,7 @@ package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -27,33 +28,45 @@ import java.util.Map;
 // Phieu nhap/xuat/transfer/adjust kho
 public class InvHeaderDTO extends XDPBaseDTO {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
 
+    @Schema(description = "ID kiểm tra")
     Long checkId;
 
+    @Schema(description = "Ứng dụng nguồn")
     String application;
 
+    @Schema(description = "Loại tham chiếu")
     String refType;
 
+    @Schema(description = "Mã tham chiếu")
     String refCode;
 
+    @Schema(description = "Tham chiếu liên quan")
     String relatedRef;
 
     // Ma giao dich
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
     // Loai giao dich lay tu MD transactionType lay truong Code
+    @Schema(description = "Mã loại giao dịch")
     String transCode;
 
     // Loai giao dich lay tu MD transactionType lay truong Type
+    @Schema(description = "Loại giao dịch")
     String transType;
 
+    @Schema(description = "Mã nghiệp vụ giao dịch")
     String transaction;
 
     // Loai: IN/OUT/TRANSFER
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
     // Ky hach toan
+    @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     String period;
 
     // Ngay giao dich
@@ -62,15 +75,19 @@ public class InvHeaderDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
     // Loai tien te
+    @Schema(description = "Loại tiền tệ (VND, USD...)")
     String currency;
 
     // Ty gia
+    @Schema(description = "Tỷ giá hối đoái")
     Double exchangeRate;
 
     // Loai ty gia
+    @Schema(description = "Loại tỷ giá")
     String exchangeType;
 
     // Ngay hieu luc ty gia
@@ -79,12 +96,15 @@ public class InvHeaderDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày hiệu lực tỷ giá")
     Instant exchangeEffectDate;
 
     // So hoa don
+    @Schema(description = "Số hóa đơn")
     String invoiceNo;
 
     // So chung tu
+    @Schema(description = "Số chứng từ")
     String documentNo;
 
     // Ngay chung tu
@@ -93,9 +113,11 @@ public class InvHeaderDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày chứng từ")
     Instant documentDate;
 
     // Tong gia von hang hoa
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     Double totalAmount;
 
     // Ngay het han giao dich
@@ -104,33 +126,42 @@ public class InvHeaderDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày hết hạn giao dịch")
     Instant expiredDate;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     @Builder.Default
+    @Schema(description = "Tự động đồng bộ tính toán kho")
     boolean syncAuto = true;
 
     // Nguoi phu trach
+    @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
 
     // Co the huy chung tu
     @Builder.Default
     @JsonProperty("isCancelable")
+    @Schema(description = "Trạng thái có thể hủy chứng từ hay không")
     boolean isCancelable = false;
 
     // Da huy chung tu
+    @Schema(description = "Đã hủy chứng từ hay không")
     Boolean canceled;
 
+    @Schema(description = "Dữ liệu bổ sung dạng Map JSON")
     Map<String, Object> data;
 
     @Builder.Default
     Map<String, Object> workflowConfig = new HashMap<>();
 
     // Danh sach du lieu giao dich
+    @Schema(description = "Danh sách các dòng giao dịch chi tiết")
     List<InvTransactionDTO> transactions;
 
     // Danh sach du lieu giao dich lo
+    @Schema(description = "Danh sách giao dịch lô chi tiết")
     List<LotTransactionDTO> lotTransactionDTOs;
 
     public Instant getTransDate() {

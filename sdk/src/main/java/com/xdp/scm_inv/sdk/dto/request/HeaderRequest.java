@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import lombok.AllArgsConstructor;
@@ -33,9 +34,11 @@ public class HeaderRequest {
     @Builder.Default
     Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
 
+    @Schema(description = "Is công ty")
     boolean isCompany;
 
     // ===== OUTPUT COLLECT =====
+    @Schema(description = "Đầu phiếu")
     InvHeaderDTO header;
 
     @Builder.Default

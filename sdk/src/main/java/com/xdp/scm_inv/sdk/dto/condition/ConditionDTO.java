@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.condition;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,16 +19,19 @@ public class ConditionDTO {
     /**
      * code của attribute (age, color_wine, ...)
      */
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
     /**
      * Kieu du lieu cua attribute
      */
+    @Schema(description = "Data loại")
     ConditionConstants.DataType dataType;
 
     /**
      * Toan tu so sanh
      */
+    @Schema(description = "Operator")
     String operator;
 
     /**
@@ -36,6 +40,7 @@ public class ConditionDTO {
      * - STRING IN: ["red", "blue"]
      * - DATE BETWEEN: ["2024-01-01", "2024-12-31"]
      */
+    @Schema(description = "Default value")
     List<Object> defaultValue;
 
     public ConditionConstants.Operator getResolvedOperator() {

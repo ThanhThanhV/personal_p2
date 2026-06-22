@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.dto.response.LotInventoryResponse;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -14,44 +15,64 @@ import lombok.experimental.SuperBuilder;
 // Thong tin Lot
 public class LotInventoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID transaction")
     Long transactionId;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "ID đầu phiếu")
     Long headerId;
 
+    @Schema(description = "Đầu phiếu mã")
     String headerCode;
 
+    @Schema(description = "ID lô hàng")
     Long lotId;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Init số lượng")
     Double initQuantity;
 
+    @Schema(description = "Available số lượng")
     Double availableQuantity;
 
+    @Schema(description = "Nhập kho (GR) số lượng")
     Double grQuantity;
 
+    @Schema(description = "Xuất kho (GI) số lượng")
     Double giQuantity;
 
+    @Schema(description = "Merge in")
     Double mergeIn;
 
+    @Schema(description = "Merge out")
     Double mergeOut;
 
+    @Schema(description = "Split in")
     Double splitIn;
 
+    @Schema(description = "Split out")
     Double splitOut;
 
+    @Schema(description = "Adjust in")
     Double adjustIn;
 
+    @Schema(description = "Adjust out")
     Double adjustOut;
 
+    @Schema(description = "Điều chuyển in")
     Double transferIn;
 
+    @Schema(description = "Điều chuyển out")
     Double transferOut;
 
     public static LotInventoryDTO toDTO(LotInventoryResponse response) {

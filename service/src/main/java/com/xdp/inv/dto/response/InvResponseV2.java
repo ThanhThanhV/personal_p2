@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.model.InvHeader;
 import lombok.*;
@@ -16,6 +17,8 @@ import java.util.List;
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InvResponseV2 {
+    @Schema(description = "Đầu phiếu")
     InvHeader header;
+    @Schema(description = "Items")
     List<ItemTransactionResponse> items;
 }

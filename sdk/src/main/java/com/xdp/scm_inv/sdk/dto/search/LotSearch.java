@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.search;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -18,34 +19,45 @@ import java.util.Set;
 public class LotSearch {
 
     @Builder.Default
+    @Schema(description = "Keyword")
     String keyword = "#";
 
     @Builder.Default
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code = "#";
 
     @Builder.Default
+    @Schema(description = "Mã số lô hàng")
     String lotCode = "#";
 
     @Builder.Default
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode = "#";
 
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = -1;
 
+    @Schema(description = "From expired")
     Instant fromExpired;
 
+    @Schema(description = "To expired")
     Instant toExpired;
 
     @Builder.Default
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = -1L;
 
     @Builder.Default
+    @Schema(description = "ID kho hàng")
     Long warehouseId = -1L;
 
     @Builder.Default
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId = -1L;
 
     @Builder.Default
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId = -1L;
 
     @Builder.Default

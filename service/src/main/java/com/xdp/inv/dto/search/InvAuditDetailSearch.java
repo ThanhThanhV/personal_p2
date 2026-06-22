@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.search;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
@@ -10,16 +11,21 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 public class InvAuditDetailSearch {
     @Builder.Default
+    @Schema(description = "Keyword")
     String keyword = "#";
 
     @Builder.Default
+    @Schema(description = "Trạng thái xử lý")
     String state = "#";
     @Builder.Default
+    @Schema(description = "Mã số lô hàng")
     String lotCode = "#";
     @Builder.Default
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode = "#";
 
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     private Integer status = -1;
 
 

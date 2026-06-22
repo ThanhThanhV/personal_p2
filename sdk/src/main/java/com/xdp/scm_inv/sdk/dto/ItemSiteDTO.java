@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -19,28 +20,39 @@ import java.util.Objects;
 // Hang hoa tai Nha may
 public class ItemSiteDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available;
 
+    @Schema(description = "Last giá vốn")
     Double lastCost;
 
+    @Schema(description = "Average giá vốn")
     Double averageCost;
 
+    @Schema(description = "Giá tiêu chuẩn")
     Double standardCost;
 
+    @Schema(description = "Đơn giá vốn vật tư")
     Double unitCost;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
     public ItemSiteDTO(Long id, Long siteId, Long itemId, String type, String unit,
