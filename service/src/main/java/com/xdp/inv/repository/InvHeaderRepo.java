@@ -215,6 +215,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                 AND wi.role = 'responsible'
                                 AND wi.involveId = :uid)
                        )
+                        
                 )
             ORDER BY ih.createDate DESC
             """)

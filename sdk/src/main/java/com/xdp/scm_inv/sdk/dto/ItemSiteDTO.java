@@ -55,11 +55,15 @@ public class ItemSiteDTO extends XDPBaseDTO {
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    Long goodsGroupId;
+
+    Long goodsTypeId;
+
     public ItemSiteDTO(Long id, Long siteId, Long itemId, String type, String unit,
                        Double available, Double lastCost, Double averageCost, Double standardCost, Double unitCost, String description,
                        Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                        String updateBy, Long version, Integer status,
-                       String itemName, String itemCode) {
+                       String itemName, String itemCode, Long goodsGroupId, Long goodsTypeId) {
         this.id = id;
         this.siteId = siteId;
         this.itemId = itemId;
@@ -73,6 +77,8 @@ public class ItemSiteDTO extends XDPBaseDTO {
         this.description = description;
         this.itemName = itemName;
         this.itemCode = itemCode;
+        this.goodsGroupId = goodsGroupId;
+        this.goodsTypeId = goodsTypeId;
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 

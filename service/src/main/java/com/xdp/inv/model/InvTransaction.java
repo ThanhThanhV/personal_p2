@@ -60,6 +60,8 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     Long siteId;
 
+    Long toSiteId;
+
     Long warehouseId;
 
     // Tai khoan ghi co

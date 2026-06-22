@@ -148,6 +148,9 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Trạng thái của phiếu kho")
     Integer headerStatus;
 
+    @Schema(description = "Cau hinh check kho")
+    String configWarehouse;
+
     @Schema(description = "Danh sách hạch toán kế toán chi tiết")
     List<InvAccountingDTO> invAccountingDTOs;
 

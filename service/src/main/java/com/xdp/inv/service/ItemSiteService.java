@@ -59,7 +59,9 @@ public class ItemSiteService {
         try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
                 context.getCompanyId(),
                 siteIds,
-                itemIds
+                itemIds,
+                Set.of(-1L),
+                Set.of(-1L)
         )) {
             return stream
                     .filter(Objects::nonNull)
@@ -110,7 +112,7 @@ public class ItemSiteService {
     }
 
     /** Cac filter dang list duoc ho tro trong "data" cua context request. */
-    private static final Set<String> SUPPORTED_LIST_FILTERS = Set.of("itemIds", "siteIds");
+    private static final Set<String> SUPPORTED_LIST_FILTERS = Set.of("itemIds", "siteIds", "goodsGroupIds", "goodsTypeIds");
 
     /**
      * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
@@ -129,13 +131,15 @@ public class ItemSiteService {
             throw new BusinessException("itemIds must not be null or empty");
         }
 
-        Set<Long> siteIds = filters.getOrDefault("siteIds", Collections.emptySet());
+        Set<Long> siteIds      = filters.getOrDefault("siteIds",      Collections.emptySet());
+        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
+        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
 
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
         siteIds = isCompany ? Set.of(0L) : (ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds, goodsGroupIds, goodsTypeIds)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
@@ -148,9 +152,9 @@ public class ItemSiteService {
     public List<ItemSiteDTO> listAll(RequestContext context) {
         boolean isCompany = configService.isCompany(context);
         Set<Long> siteIds = isCompany ? Set.of(0L) : Set.of(-1L);
-        Set<Long> itemIds = Set.of(-1L);
+        Set<Long> wildcard = Set.of(-1L);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, wildcard, wildcard, wildcard)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }

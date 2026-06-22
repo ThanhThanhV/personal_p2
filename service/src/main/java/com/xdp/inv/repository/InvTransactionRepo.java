@@ -755,6 +755,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     @Query("""
     SELECT new com.xdp.inv.dto.PeriodicCostTransaction(
+        trans.id,
+        trans.warehouseId,
+        trans.lotId,
+        trans.description,
         trans.itemId,
         trans.siteId,
         trans.unit,
