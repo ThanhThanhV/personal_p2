@@ -112,6 +112,8 @@ public interface CategoryRepo extends BaseRepo<Category, Long> {
             Pageable pageable
     );
 
+    List<Category> findByCompanyIdAndType(Long cid, String type);
+
     @Query("SELECT c FROM Category c" +
             "    WHERE c.companyId = :companyId " +
             "       AND (c.type = :type) " +

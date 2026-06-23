@@ -1,0 +1,117 @@
+package com.xdp.inv.model.pos;
+
+import com.xdp.inv.dto.pos.DoDetailsDTO;
+import com.xdp.lib.annotation.IdSnowflake;
+import com.xdp.lib.models.PersistableEntity;
+import com.xdp.lib.utils.MapperUtils;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import lombok.*;
+import lombok.experimental.SuperBuilder;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Entity
+@Setter
+@Getter
+@SuperBuilder
+@AllArgsConstructor
+@NoArgsConstructor
+@EqualsAndHashCode(callSuper = false)
+@Table(name = "do_details", indexes = {
+        @Index(name = "do_details_ref_idx", columnList = "companyId,itemId")
+})
+public class DoDetails extends PersistableEntity<Long> {
+
+    @Id
+    @IdSnowflake
+    private Long id;
+    private Long itemId;
+    private Long centerId;
+    private Long invOrganizationId;
+    private Long convertUnitId;
+    private String convertUnitCode;
+    private Boolean gift;
+    private BigDecimal itemConvertUnitQuantity; // so luong quy doi
+    private Double quantity;
+    private BigDecimal discount; // chiet khau %
+    private BigDecimal discountAmt;
+    private BigDecimal unitPrice;
+    private BigDecimal price;
+    private Long taxId;
+    private String taxCode;
+    private BigDecimal taxAmount;
+    private BigDecimal totalPrice;
+    private Long doId;
+    private Long lotId;
+    private Long lotItemId; // Lo
+    private Long positionId; // Vi tri luu kho
+    private Long valuationClassId; // mã định khoản
+    private Long profitCenter; // segmentId
+    private BigDecimal totalPriceFromTax;
+    private Integer indexItem;
+    private BigDecimal costPrice;
+    private BigDecimal costAmt;
+    private Long invOrgId; // kho chính
+    private Long storeInvOrgId; // khu vực lưu trữ
+    private Long segmentValueId; // trung tam luu tru
+
+    private String workOderError; // luồng xử lý
+    private String arError; // luồng xử lý
+    private String warehouseError; // luồng
+
+    public static DoDetails of(Long cid, String uid, DoDetailsDTO doDetailsDTO) {
+        DoDetails doDetails = DoDetails.builder()
+                .itemId(doDetailsDTO.getItemId())
+                .centerId(doDetailsDTO.getCenterId())
+                .invOrganizationId(doDetailsDTO.getInvOrganizationId())
+                .convertUnitId(doDetailsDTO.getConvertUnitId())
+                .convertUnitCode(doDetailsDTO.getConvertUnitCode())
+                .gift(doDetailsDTO.getGift())
+                .quantity(doDetailsDTO.getQuantity())
+                .discount(doDetailsDTO.getDiscount())
+                .discountAmt(doDetailsDTO.getDiscountAmt())
+                .taxAmount(doDetailsDTO.getTaxAmount())
+                .unitPrice(doDetailsDTO.getUnitPrice())
+                .price(doDetailsDTO.getPrice())
+                .taxId(doDetailsDTO.getTaxId())
+                .taxCode(doDetailsDTO.getTaxCode())
+                .arError(doDetailsDTO.getArError())
+                .totalPrice(doDetailsDTO.getTotalPrice())
+                .doId(doDetailsDTO.getDoId())
+                .invOrgId(doDetailsDTO.getInvOrgId())
+                .storeInvOrgId(doDetailsDTO.getStoreInvOrgId())
+                .segmentValueId(doDetailsDTO.getSegmentValueId())
+                .lotId(doDetailsDTO.getLotId())
+                .lotItemId(doDetailsDTO.getLotItemId())
+                .positionId(doDetailsDTO.getPositionId())
+                .valuationClassId(doDetailsDTO.getValuationClassId())
+                .totalPriceFromTax(doDetailsDTO.getTotalPriceFromTax())
+                .profitCenter(doDetailsDTO.getProfitCenter())
+                .indexItem(doDetailsDTO.getIndexItem())
+                .itemConvertUnitQuantity(doDetailsDTO.getItemConvertUnitQuantity())
+                .build();
+        doDetails.setCompanyId(cid);
+        doDetails.setCreateBy(uid);
+        return doDetails;
+    }
+
+    public static DoDetailsDTO toDTOEntity(DoDetails doDetails) {
+        DoDetailsDTO doDetailsDTO = new DoDetailsDTO();
+        MapperUtils.copy(doDetails, doDetailsDTO);
+        return doDetailsDTO;
+    }
+
+    public DoDetailsDTO toDTO() {
+        return toDTOEntity(this);
+    }
+
+    public static List<DoDetailsDTO> toDTOs(List<DoDetails> doDetails) {
+        return doDetails.stream().map(DoDetails::toDTO).collect(Collectors.toList());
+    }
+
+}

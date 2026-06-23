@@ -36,6 +36,9 @@ import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.LotTransactionDTO;
+import com.xdp.inv.dto.pos.PosEventConstants;
+import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
+import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.dto.request.WorkflowRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants.RefType;
@@ -214,6 +217,52 @@ public class InvHeaderService {
 
         dto.setId(header.getId());
         return new InvResponse().buildInfoResponse(dto, infoMessages);
+    }
+
+    /**
+     * Tạo InvHeader + InvTransaction cho luồng POS (không qua workflow).
+     * Khác createV2 ở chỗ: bỏ qua validate transactionType từ MD
+     * và cho phép set code thủ công (dùng billId làm code).
+     *
+     * @param context      RequestContext
+     * @param headerDTO    InvHeaderDTO đã được build sẵn (code, transType, ...)
+     * @param txRequest    Danh sách InvTransactionDTO
+     * @return InvHeader đã được lưu (status = NEW, chưa approved)
+     */
+    @Transactional
+    public InvHeader createInvHeaderForPos(RequestContext context,
+                                           InvHeaderDTO headerDTO,
+                                           TransactionRequest<InvTransactionDTO> txRequest) {
+        headerDTO.init(context);
+
+        // Build entity với code đã được set sẵn (POS-{billId})
+        InvHeader header = InvHeader.of(context, headerDTO);
+        // Giữ nguyên code từ DTO (không generate lại)
+        header.setCode(headerDTO.getCode());
+        header.setDocumentNo(headerDTO.getDocumentNo());
+
+        // Kiểm tra kỳ kế toán mở
+        supportService.checkIsOpenPeriod(context, ApplicationConstants.MODULE_ID.INV, header.getTransDate());
+
+        // Save header
+        header = repo.save(header);
+
+        // Lưu mapping loại giao dịch
+        transactionTypeMappingService.processSave(context, header);
+
+        // Lưu transactions (chi tiết phiếu)
+        if (ObjectUtils.isNotEmpty(txRequest) && ObjectUtils.isNotEmpty(txRequest.getTransactions())) {
+            Map<Long, List<InfoMessageDTO>> infoMessages = getTransactionProcessor().process(
+                    context,
+                    PosEventConstants.GI_POS_TRANS_TYPE, // "GI-POS"
+                    header,
+                    txRequest
+            );
+            log.info("---> InvHeaderService.createInvHeaderForPos() ---> Transactions saved. headerId={}, msgs={}",
+                    header.getId(), infoMessages.size());
+        }
+
+        return header;
     }
 
     @Transactional
@@ -683,6 +732,19 @@ public class InvHeaderService {
         if (status.equals(ApplicationConstants.STATUS_APPROVED)) {
             processSync(context, headerDTO, prevStatus);
         }
+    }
+
+    /**
+     * Expose processSync cho luồng POS (bypass workflow nhưng dùng ĐÚNG logic approve).
+     * Bao gồm đầy đủ:
+     *   1. checkIsOpenPeriod
+     *   2. GICalculationHandler.calculate() → cập nhật ItemWarehouse, LotMaster, ItemSite, ItemSiteHistory
+     *   3. IntegrationService.syncErpGL() → sync sang ERP GL kế toán
+     *   4. Lưu LogSyncData (SUCCESS/ERROR + thời gian)
+     */
+    @Transactional
+    public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
+        processSync(context, headerDTO, prevStatus);
     }
 
     private void processSync(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {
