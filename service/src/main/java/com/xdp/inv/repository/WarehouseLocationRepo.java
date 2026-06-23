@@ -29,6 +29,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyIdAndWarehouseId(Long cid, Long warehouseId);
 
+    List<WarehouseLocation> findByCompanyIdAndWarehouseIdIn(Long companyId, Set<Long> warehouseIds);
+
     List<WarehouseLocation> findByCompanyIdAndParentId(Long companyId, Long parentId);
 
     List<WarehouseLocation> findByCompanyIdAndParentIdIsNull(Long companyId);
@@ -132,6 +134,26 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             FROM {h-schema}warehouse_location wl
             INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
             WHERE wl.company_id = :cid AND wl.id IN (:ids)
+            
+            UNION ALL
+            
+            SELECT 
+                w.id AS id,
+                w.code AS code,
+                w.name AS name,
+                w.site_id AS site_id,
+                w.id AS location_id,
+                NULL AS path_code,
+                NULL AS path_name,
+                w.status AS status
+            FROM {h-schema}warehouse w
+            WHERE w.company_id = :cid 
+              AND w.id IN (:ids)
+              AND NOT EXISTS (
+                  SELECT 1 
+                  FROM {h-schema}warehouse_location wl2 
+                  WHERE wl2.company_id = :cid AND wl2.id = w.id
+              )
              """, nativeQuery = true)
     Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
@@ -143,6 +165,21 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                          wl.path_name AS path_name
                      FROM {h-schema}warehouse_location wl
                      WHERE wl.company_id = :cid AND wl.id IN (:ids)
+                     
+                     UNION ALL
+                     
+                     SELECT
+                         w.id   AS id,
+                         w.code AS path_code,
+                         w.name AS path_name
+                     FROM {h-schema}warehouse w
+                     WHERE w.company_id = :cid 
+                       AND w.id IN (:ids)
+                       AND NOT EXISTS (
+                           SELECT 1 
+                           FROM {h-schema}warehouse_location wl2 
+                           WHERE wl2.company_id = :cid AND wl2.id = w.id
+                       )
                     """,
             nativeQuery = true
     )

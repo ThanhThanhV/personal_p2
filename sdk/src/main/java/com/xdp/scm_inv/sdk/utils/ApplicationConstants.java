@@ -1202,6 +1202,7 @@ public class ApplicationConstants extends Constants {
         // Warehouse Location
         warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
         warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
+        warehouse_location_validate_required("11107", "warehouse_location.validate.required", "warehouse_location.validate.required"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

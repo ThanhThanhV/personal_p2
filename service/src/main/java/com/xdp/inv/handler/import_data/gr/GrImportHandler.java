@@ -44,12 +44,10 @@ public class GrImportHandler extends AbstractImportHandler {
             WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
                 transaction.setLocationType(location.getType());
-                if (ObjectUtils.isEmpty(transaction.getLocationPath())) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                    String locationPath = pathCode.isEmpty()
-                            ? location.getCode()
-                            : pathCode + "||" + location.getCode();
-                    transaction.setLocationPath(locationPath);
+            } else {
+                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationId);
+                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
+                    transaction.setLocationType(warehouse.getType());
                 }
             }
         }

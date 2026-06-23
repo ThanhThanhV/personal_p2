@@ -73,7 +73,6 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long locationId = record.getLocationId();
-        Long warehouseId = record.getWarehouseId();
         Double quantity = record.getQuantity();
 
         double oldQuantity = 0.0;
@@ -99,22 +98,31 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
         boolean ignoreUpdateLot = false;
 
-        if (ObjectUtils.isNotEmpty(locationId)) {
+        Long warehouseId = null;
+        if (ObjectUtils.isEmpty(locationId)) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+        } else {
             WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
+                warehouseId = location.getWarehouseId();
                 if (Boolean.FALSE.equals(location.getIsLeaf())) {
                     handleInfoMessages(showError, infoMessages, checkId, "location",
                             ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
                 }
                 record.setLocationType(location.getType());
-                if (ObjectUtils.isEmpty(record.getLocationPath())) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse(StringUtils.EMPTY);
-                    String locationPath = pathCode.isEmpty()
-                            ? location.getCode()
-                            : pathCode + "||" + location.getCode();
-                    record.setLocationPath(locationPath);
+            } else {
+                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationId);
+                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
+                    warehouseId = warehouse.getId();
+                    record.setLocationId(warehouseId);
+                    record.setLocationType(warehouse.getType());
+                } else {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
                 }
             }
+            record.setWarehouseId(warehouseId);
         }
 
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());

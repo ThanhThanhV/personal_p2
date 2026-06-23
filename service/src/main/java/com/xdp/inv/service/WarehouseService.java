@@ -21,6 +21,10 @@ import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.inv.dto.response.WarehouseFlatNode;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.SiteRepo;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -54,6 +58,10 @@ public class WarehouseService {
     final WarehouseClient warehouseClient;
 
     final WarehouseLocationService warehouseLocationService;
+
+    final WarehouseLocationRepo warehouseLocationRepo;
+
+    final SiteRepo siteRepo;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -324,5 +332,122 @@ public class WarehouseService {
     @Transactional(readOnly = true)
     public List<Warehouse> findBySiteIdIn(RequestContext context, List<Long> siteId, Integer status) {
         return repo.findByCompanyIdAndSiteIdInAndStatus(context.getCompanyId(), siteId, status).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseFlatNode> getWarehouseTree(RequestContext context, Long siteId) {
+        Long companyId = context.getCompanyId();
+
+        // 1. Fetch all active Sites
+        List<Site> sites;
+        if (siteId != null) {
+            sites = siteRepo.findByCompanyIdAndId(companyId, siteId).stream()
+                    .filter(s -> s.getStatus() != null && s.getStatus() == 1)
+                    .toList();
+        } else {
+            sites = siteRepo.findByCompanyId(companyId).stream()
+                    .filter(s -> s.getStatus() != null && s.getStatus() == 1)
+                    .toList();
+        }
+
+        Map<Long, Site> sitesMap = sites.stream()
+                .collect(Collectors.toMap(Site::getId, Function.identity()));
+
+        // 2. Fetch all active Warehouses
+        List<Warehouse> warehouses;
+        if (siteId != null) {
+            warehouses = repo.findByCompanyIdAndSiteId(companyId, siteId).stream()
+                    .filter(w -> w.getStatus() != null && w.getStatus() == 1)
+                    .toList();
+        } else {
+            warehouses = repo.findByCompanyId(companyId).stream()
+                    .filter(w -> w.getStatus() != null && w.getStatus() == 1)
+                    .toList();
+        }
+
+        Map<Long, Warehouse> warehousesMap = warehouses.stream()
+                .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
+
+        // 3. Fetch all active Locations
+        List<WarehouseLocation> locations;
+        if (siteId != null) {
+            Set<Long> warehouseIds = warehouses.stream().map(Warehouse::getId).collect(Collectors.toSet());
+            if (warehouseIds.isEmpty()) {
+                locations = Collections.emptyList();
+            } else {
+                locations = warehouseLocationRepo.findByCompanyIdAndWarehouseIdIn(companyId, warehouseIds).stream()
+                        .filter(loc -> loc.getStatus() != null && loc.getStatus() == 1)
+                        .toList();
+            }
+        } else {
+            locations = warehouseLocationRepo.findByCompanyId(companyId).stream()
+                    .filter(loc -> loc.getStatus() != null && loc.getStatus() == 1)
+                    .toList();
+        }
+
+        List<WarehouseFlatNode> result = new ArrayList<>();
+
+        // Add Sites (Roots, parentId = 0)
+        for (Site s : sites) {
+            result.add(WarehouseFlatNode.builder()
+                    .id(s.getId())
+                    .code(s.getCode())
+                    .name(s.getName())
+                    .type("site")
+                    .parentId(0L)
+                    .siteId(s.getId())
+                    .siteCode(s.getCode())
+                    .siteName(s.getName())
+                    .status(s.getStatus())
+                    .build());
+        }
+
+        // Add Warehouses (Children of Sites, parentId = siteId)
+        for (Warehouse w : warehouses) {
+            Site site = sitesMap.get(w.getSiteId());
+            String siteCode = site != null ? site.getCode() : "";
+            String siteName = site != null ? site.getName() : "";
+
+            result.add(WarehouseFlatNode.builder()
+                    .id(w.getId())
+                    .code(w.getCode())
+                    .name(w.getName())
+                    .type("warehouse")
+                    .parentId(w.getSiteId())
+                    .siteId(w.getSiteId())
+                    .siteCode(siteCode)
+                    .siteName(siteName)
+                    .maxLocationType(w.getMaxLocationType())
+                    .status(w.getStatus())
+                    .build());
+        }
+
+        // Add Locations (Children of Warehouses or other Locations)
+        for (WarehouseLocation wl : locations) {
+            Warehouse wh = warehousesMap.get(wl.getWarehouseId());
+            Long locSiteId = wh != null ? wh.getSiteId() : null;
+            Site site = locSiteId != null ? sitesMap.get(locSiteId) : null;
+            String siteCode = site != null ? site.getCode() : "";
+            String siteName = site != null ? site.getName() : "";
+
+            Long parentId = wl.getParentId();
+            if (parentId == null || parentId.equals(0L)) {
+                parentId = wl.getWarehouseId();
+            }
+
+            result.add(WarehouseFlatNode.builder()
+                    .id(wl.getId())
+                    .code(wl.getCode())
+                    .name(wl.getName())
+                    .type(wl.getType())
+                    .parentId(parentId)
+                    .siteId(locSiteId)
+                    .siteCode(siteCode)
+                    .siteName(siteName)
+                    .status(wl.getStatus())
+                    .build());
+        }
+
+        return result;
     }
 }

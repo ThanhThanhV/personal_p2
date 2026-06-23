@@ -564,30 +564,35 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
-        if (ObjectUtils.isNotEmpty(locationId)) {
+        Long warehouseId = null;
+        if (ObjectUtils.isEmpty(locationId)) {
+            errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_required);
+        } else {
             WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
+                warehouseId = location.getWarehouseId();
                 if (Boolean.FALSE.equals(location.getIsLeaf())) {
                     errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_invalid_leaf);
                 }
-
-                if (ObjectUtils.isEmpty(transaction.getLocationPath())) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                    String locationPath = pathCode.isEmpty()
-                            ? location.getCode()
-                            : pathCode + "||" + location.getCode();
-                    transaction.setLocationPath(locationPath);
+            } else {
+                WarehouseDTO warehouse = response.getWarehouseDTOMap().get(locationId);
+                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
+                    warehouseId = warehouse.getId();
+                    transaction.setLocationId(warehouseId);
+                } else {
+                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_validate_not_found);
                 }
             }
+            transaction.setWarehouseId(warehouseId);
         }
-        if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(transaction.getWarehouseId());
+        if (ObjectUtils.isNotEmpty(warehouseId)) {
+            WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(warehouseId);
             if (ObjectUtils.isEmpty(warehouseDTO)) {
                 errors.addTransaction(checkId, "warehouse", ValidationCode.transaction_validate_not_found_warehouse);
             } else {
                 String configWarehouse = warehouseDTO.getMaxLocationType();
                 if (ObjectUtils.isNotEmpty(configWarehouse)) {
-                    boolean isSameLocation = Objects.equals(locationId, transaction.getWarehouseId());
+                    boolean isSameLocation = Objects.equals(locationId, warehouseId);
                     String targetType = "";
                     if (isSameLocation) {
                         targetType = warehouseDTO.getType();
