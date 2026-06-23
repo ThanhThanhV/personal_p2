@@ -69,6 +69,7 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
+    @Deprecated
     public String getConfigWarehouse() {
         return Optional.ofNullable(config.get("warehouseConfig"))
                 .map(m -> (Map<?, ?>) m)

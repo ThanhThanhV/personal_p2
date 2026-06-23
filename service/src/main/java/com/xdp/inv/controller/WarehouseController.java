@@ -253,63 +253,7 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/{id}/children")
-    @Operation(summary = "Get direct children of a warehouse")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getChildren(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable ID") @PathVariable("id") Long id
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(warehouseService.findChildren(RequestContext.of(cid, uid), id));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 
-    @GetMapping("/roots")
-    @Operation(summary = "Get all root warehouses (warehouses without parent)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getRootWarehouses(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(warehouseService.findRootWarehouses(RequestContext.of(cid, uid)));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/leaves")
-    @Operation(summary = "Get all leaf warehouses (warehouses without children)")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getLeafWarehouses(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(warehouseService.findLeafWarehouses(RequestContext.of(cid, uid)));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
-
-    @GetMapping("/type/{type}")
-    @Operation(summary = "Get warehouses by type")
-    @ActionMapping(action = ApplicationPermission.VIEW)
-    public ResponseEntity<?> getByType(
-            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
-            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable Type") @PathVariable String type
-    ) {
-        try {
-            return ResponseUtils.handlerSuccess(warehouseService.findByType(RequestContext.of(cid, uid), type));
-        } catch (Exception e) {
-            return ResponseUtils.handlerException(e);
-        }
-    }
 
     @GetMapping("/all/warehouse")
     @Operation(summary = "Get warehouses by type")

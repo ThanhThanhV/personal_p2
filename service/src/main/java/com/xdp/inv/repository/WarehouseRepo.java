@@ -1,6 +1,5 @@
 package com.xdp.inv.repository;
 
-import com.xdp.inv.dto.response.PathResponse;
 import com.xdp.inv.dto.response.WarehouseResponse;
 import com.xdp.inv.dto.response.WarehouseSiteResponse;
 import com.xdp.inv.model.Warehouse;
@@ -67,7 +66,6 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status
     );
 
-
     @Query("SELECT w.name as name, w.code as code, w.id as id, w.siteId as siteId,s.name as siteName FROM Warehouse w inner join Site s on w.siteId=s.id " +
             "    WHERE w.companyId = :companyId " +
             "    AND w.id in (:ids) and w.status = :status and s.status = :status " +
@@ -110,26 +108,9 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("status") Integer status
     );
 
-    // Hierarchy related queries
-    List<Warehouse> findByCompanyIdAndParentId(Long companyId, Long parentId);
-
-    List<Warehouse> findByCompanyIdAndParentIdIsNull(Long companyId);
-
-    List<Warehouse> findByCompanyIdAndType(Long companyId, String type);
-
-    List<Warehouse> findByCompanyIdAndIsLeafTrue(Long companyId);
-
-    @Query("""
-                SELECT MAX(wh.modifiedDate)
-                FROM Warehouse wh
-                WHERE wh.companyId = :cid
-            """)
-    Instant getMaxLastModifiedDate(@Param("cid") Long cid);
-
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
-                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -145,8 +126,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
-                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -162,8 +142,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId,
-                    wh.pathCode, wh.pathName, wh.level, wh.description,
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.description,
                     wh.companyId, wh.createDate, wh.createBy, wh.modifiedDate,
                     wh.updateBy, wh.version, wh.status
                 )
@@ -179,7 +158,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseDTO(
-                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.parentId, wh.status
+                    wh.id, wh.code, wh.name, wh.type, wh.siteId, wh.maxLocationType, wh.status
                 )
                 FROM Warehouse wh
                 WHERE wh.companyId = :cid
@@ -198,7 +177,6 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
                     w.name      AS name,
                     w.code      AS code,
                     w.id        AS id,
-                    w.parentId  AS parentId,
                     w.siteId    AS siteId,
                     s.name      AS siteName
                 FROM Warehouse w
@@ -210,114 +188,6 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
     Stream<WarehouseResponse> getAllWarehouse(
             @Param("cid") Long cid,
             @Param("types") Set<String> types
-    );
-
-    @Query(value = """
-             WITH RECURSIVE warehouse_tree AS (
-                -- Bắt đầu từ các node con được truyền vào
-                SELECT \s
-                    wh1.id,
-                    wh1.code,
-                    wh1.parent_id,
-                    wh1.code::TEXT AS full_path_code,
-                    wh1.name::TEXT AS full_path_name,
-                    wh1.id AS root_id
-                FROM {h-schema}warehouse wh1
-                WHERE wh1.company_id = :cid
-                  AND wh1.id IN (:ids)
-                       
-                UNION ALL
-                       
-                -- Đệ quy tìm cha và nối code
-                SELECT \s
-                    wh2.id,
-                    wh2.code,
-                    wh2.parent_id,
-                    (wh2.code || '||' || wt.full_path_code) AS full_path_code,
-                    (wh2.name || '||' || wt.full_path_name) AS full_path_name,
-                    wt.root_id
-                FROM {h-schema}warehouse wh2
-                JOIN warehouse_tree wt ON wt.parent_id = wh2.id
-            )
-            SELECT DISTINCT ON (root_id)
-                root_id AS id,
-                full_path_code AS path_code,
-                full_path_name AS path_name
-            FROM warehouse_tree
-            ORDER BY root_id, LENGTH(full_path_code) DESC
-             """, nativeQuery = true)
-    List<PathResponse> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
-
-    @Query(value = """
-            WITH RECURSIVE warehouse_path AS (
-                -- Bắt đầu từ node hiện tại
-                SELECT\s
-                    wh1.id,
-                    wh1.name,
-                    wh1.parent_id,
-                    wh1.type,
-                    wh1.id AS location_id
-                FROM {h-schema}warehouse wh1
-                WHERE wh1.company_id = :cid AND wh1.id in (:ids)
-                        
-                UNION ALL
-                        
-                -- Đi ngược lên theo parent_id
-                SELECT\s
-                    wh2.id,
-                    wh2.name,
-                    wh2.parent_id,
-                    wh2.type,
-                    wp.location_id
-                FROM {h-schema}warehouse wh2
-                INNER JOIN warehouse_path wp ON wh2.id = wp.parent_id
-            )
-            SELECT *
-                FROM warehouse_path
-                WHERE type = 'warehouse'
-             """, nativeQuery = true)
-    Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
-
-    @Query(
-            value = """
-                    WITH RECURSIVE tree AS (
-                         SELECT
-                             c.id              AS leaf_id,
-                             c.parent_id,
-                             c.code,
-                             c.name,
-                             c.code::text      AS path_code,
-                             c.name::text      AS path_name
-                         FROM {h-schema}warehouse c
-                         WHERE c.id IN (:ids)
-                           AND c.company_id = :cid
-                     
-                         UNION ALL
-                     
-                         SELECT
-                             t.leaf_id,
-                             p.parent_id,
-                             p.code,
-                             p.name,
-                             p.code || ' >> ' || t.path_code AS path_code,
-                             p.name || ' >> ' || t.path_name AS path_name
-                         FROM {h-schema}warehouse p
-                         JOIN tree t
-                             ON p.id = t.parent_id
-                            AND p.company_id = :cid
-                     )
-                     SELECT
-                         leaf_id   AS id,
-                         path_code,
-                         path_name
-                     FROM tree
-                     WHERE parent_id = 0;
-                    """,
-            nativeQuery = true
-    )
-    Stream<WarehouseResponse> findPathNameByIds(
-            @Param("cid") Long cid,
-            @Param("ids") Set<Long> ids
     );
 
     List<Warehouse> findAllByIdInAndCompanyId(Set<Long> ids, Long companyId);
@@ -339,4 +209,5 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("siteId") List<Long> siteId,
             @Param("status") Integer status
     );
+
 }

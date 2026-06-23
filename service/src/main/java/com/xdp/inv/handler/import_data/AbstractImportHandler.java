@@ -78,6 +78,9 @@ public abstract class AbstractImportHandler implements ImportHandler {
     protected WarehouseService warehouseService;
 
     @Autowired
+    protected WarehouseLocationService warehouseLocationService;
+
+    @Autowired
     protected ItemWarehouseService itemWarehouseService;
 
     @Autowired
@@ -561,20 +564,54 @@ public abstract class AbstractImportHandler implements ImportHandler {
             errors.addTransaction(checkId, "unit", ValidationCode.transaction_validate_not_found_unit);
         }
 
-        if (ObjectUtils.isNotEmpty(locationId) && ObjectUtils.isEmpty(transaction.getLocationPath())) {
-            WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
+        if (ObjectUtils.isNotEmpty(locationId)) {
+            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
-                String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
-                String locationPath = pathCode.isEmpty()
-                        ? location.getCode()
-                        : pathCode + "||" + location.getCode();
-                transaction.setLocationPath(locationPath);
+                if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                    errors.addTransaction(checkId, "location", ValidationCode.warehouse_location_validate_invalid_leaf);
+                }
+
+                if (ObjectUtils.isEmpty(transaction.getLocationPath())) {
+                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
+                    String locationPath = pathCode.isEmpty()
+                            ? location.getCode()
+                            : pathCode + "||" + location.getCode();
+                    transaction.setLocationPath(locationPath);
+                }
             }
         }
         if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
             WarehouseDTO warehouseDTO = response.getWarehouseDTOMap().get(transaction.getWarehouseId());
             if (ObjectUtils.isEmpty(warehouseDTO)) {
                 errors.addTransaction(checkId, "warehouse", ValidationCode.transaction_validate_not_found_warehouse);
+            } else {
+                String configWarehouse = warehouseDTO.getMaxLocationType();
+                if (ObjectUtils.isNotEmpty(configWarehouse)) {
+                    boolean isSameLocation = Objects.equals(locationId, transaction.getWarehouseId());
+                    String targetType = "";
+                    if (isSameLocation) {
+                        targetType = warehouseDTO.getType();
+                    } else {
+                        WarehouseLocationDTO locationDTO = response.getWarehouseLocationDTOMap().get(locationId);
+                        if (locationDTO != null) {
+                            targetType = locationDTO.getType();
+                        }
+                    }
+
+                    String field = isSameLocation ? "warehouse" : "location";
+
+                    if (!configWarehouse.equalsIgnoreCase(targetType)) {
+                        errors.getTransactions()
+                                .computeIfAbsent(checkId, k -> new ArrayList<>())
+                                .add(InfoMessageDTO.builder()
+                                        .field(field)
+                                        .message(com.xdp.lib.utils.MessageContext.getMessage(
+                                                ValidationCode.warehouse_validate_invalid_type_site_used.getMsg(),
+                                                new Object[]{configWarehouse}
+                                        ))
+                                        .build());
+                    }
+                }
             }
         }
     }

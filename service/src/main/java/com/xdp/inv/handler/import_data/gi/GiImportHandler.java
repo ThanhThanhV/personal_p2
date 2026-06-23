@@ -131,9 +131,6 @@ public class GiImportHandler extends AbstractImportHandler {
                 }
 
                 Long locationId = transaction.getLocationId();
-                if (ObjectUtils.isNotEmpty(locationId)) {
-                    warehouseIds.add(locationId);
-                }
 
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
@@ -167,6 +164,12 @@ public class GiImportHandler extends AbstractImportHandler {
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
+        }
+
+        // Load WarehouseLocation neu chua co
+        if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
+            Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
+            response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }
 

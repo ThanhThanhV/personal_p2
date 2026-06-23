@@ -682,4 +682,17 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("goodsGroupIds") Set<Long> goodsGroupIds,
             @Param("goodsTypeIds") Set<Long> goodsTypeIds
     );
+
+    @Query("""
+            SELECT COUNT(iw) > 0
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.locationId = :locationId
+              AND (iw.onHand > 0 OR iw.allocated > 0)
+              AND iw.status = 1
+            """)
+    boolean existsActiveInventoryByLocation(
+            @Param("companyId") Long companyId,
+            @Param("locationId") Long locationId
+    );
 }

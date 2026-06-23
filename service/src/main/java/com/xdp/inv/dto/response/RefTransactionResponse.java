@@ -38,6 +38,9 @@ public class RefTransactionResponse {
     Map<Long, WarehouseDTO> warehouseDTOMap = new HashMap<>();
 
     @Builder.Default
+    Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = new HashMap<>();
+
+    @Builder.Default
     Map<Long, SiteDTO> siteDTOMap = new HashMap<>();
 
     @Builder.Default

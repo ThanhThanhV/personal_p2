@@ -21,7 +21,6 @@ import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
@@ -33,6 +32,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -49,11 +49,11 @@ public class WarehouseService {
 
     final WarehouseCustomRepo customRepo;
 
-    // final WarehouseCacheService warehouseCacheService;
-
     final SiteService siteService;
 
     final WarehouseClient warehouseClient;
+
+    final WarehouseLocationService warehouseLocationService;
 
     @Transactional(readOnly = true)
     public void checkExists(RequestContext context, WarehouseDTO dto) {
@@ -72,9 +72,6 @@ public class WarehouseService {
         if (ObjectUtils.isEmpty(dto.getSiteId())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_site_required);
         }
-        if (StringUtils.isEmpty(dto.getType())) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
-        }
 
         // Validate dimensions if provided
         if (dto.getLength() != null || dto.getWidth() != null || dto.getHeight() != null) {
@@ -87,21 +84,18 @@ public class WarehouseService {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_weight_unit_required);
         }
 
-        // Validate Site
-        validateConfigSite(context, dto.getSiteId(), dto.getType());
+        // Validate Site config
+        validateConfigSite(context, dto.getSiteId(), "warehouse");
     }
 
     private void validateConfigSite(RequestContext context, Long siteId, String checkType) {
         Site site = siteService.findById(context, siteId);
-
-        WarehouseType newType = WarehouseType.fromValue(checkType);
-
         Map<String, Object> warehouseConfig = SiteService.normalizeWarehouseConfig(site);
-
-        WarehouseType maxType = WarehouseType.fromValue(
+        ApplicationConstants.WarehouseType maxType = ApplicationConstants.WarehouseType.fromValue(
                 warehouseConfig.get("maxType").toString()
         );
 
+        ApplicationConstants.WarehouseType newType = ApplicationConstants.WarehouseType.fromValue(checkType);
         if (!maxType.allowType(newType)) {
             throw new BusinessException(
                     ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_exceeding_level
@@ -109,88 +103,13 @@ public class WarehouseService {
         }
     }
 
-    /*private void validateParentChild(Warehouse parent, WarehouseDTO child) {
-        // Validate warehouse type hierarchy
-        switch (parent.getType().toLowerCase()) {
-            case "warehouse":
-                if (!child.getType().equalsIgnoreCase("zone")) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
-                }
-                break;
-            case "zone":
-                if (!child.getType().equalsIgnoreCase("rack")) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
-                }
-                break;
-            case "rack":
-                if (!child.getType().equalsIgnoreCase("shelf")) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
-                }
-                break;
-            case "shelf":
-                if (!child.getType().equalsIgnoreCase("bin")) {
-                    throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_child_type);
-                }
-                break;
-            case "bin":
-                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_bin_no_children);
-            default:
-                throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_invalid_type);
-        }
-    }*/
-
-    private void validateParentChild(Warehouse parent, WarehouseDTO child) {
-        WarehouseType parentType = WarehouseType.fromValue(parent.getType());
-        WarehouseType childType = WarehouseType.fromValue(child.getType());
-
-        if (!parentType.canHaveChild()) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_no_children,
-                    parentType.getValue()
-            );
-        }
-
-        if (!parentType.isValidChild(childType.getValue())) {
-            throw new BusinessException(
-                    ApplicationConstants.ValidationCode.warehouse_invalid_child_type,
-                    parentType.getValue(),       // {0}
-                    parentType.getChildValue()   // {1}
-            );
-        }
-    }
-
-    @Transactional
-    protected void updateHierarchyFields(RequestContext context, Warehouse warehouse) {
-        if (warehouse.getParentId() == null || (warehouse.getParentId().equals(0L))) {
-            warehouse.setLevel(1);
-            warehouse.setIsLeaf(true);
-        } else {
-            Warehouse parent = findById(context, warehouse.getParentId());
-            warehouse.setLevel(parent.getLevel() + 1);
-            warehouse.setIsLeaf(true);
-            // Update parent's isLeaf status
-            parent.setIsLeaf(false);
-            repo.save(parent);
-        }
-    }
-
     @Transactional
     public Warehouse create(RequestContext context, WarehouseDTO dto) {
         valid(context, dto);
-        // Validate parent if specified
-        if (dto.getParentId() != null && !dto.getParentId().equals(0L)) {
-            Warehouse parent = findById(context, dto.getParentId());
-            validateParentChild(parent, dto);
-        }
         checkExists(context, dto);
-        // Xu ly path
-        processPath(context, dto);
         Warehouse warehouse = repo.save(Warehouse.of(context, dto));
-        updateHierarchyFields(context, warehouse);
 
-        warehouse = repo.save(warehouse);
-
-        // Gan vao cache
+        // Sync Cache
         WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
         warehouseClient.putCache(context, List.of(warehouseDTO));
 
@@ -203,27 +122,11 @@ public class WarehouseService {
     @Transactional
     public Warehouse update(RequestContext context, Long id, WarehouseDTO dto) {
         Warehouse warehouse = findById(context, id);
-
-        // Store old parent ID to check if it changed
-        Long oldParentId = warehouse.getParentId();
-
         valid(context, dto);
-
-        if (ObjectUtils.isEmpty(dto.getPathCode())) {
-            // Xu ly path
-            processPath(context, dto);
-        }
-
         warehouse.update(context, dto);
-
-        // If parent changed, update hierarchy
-        if (!java.util.Objects.equals(oldParentId, warehouse.getParentId())) {
-            updateHierarchyFields(context, warehouse);
-        }
-
         warehouse = repo.save(warehouse);
 
-        // Gan vao cache
+        // Sync Cache
         WarehouseDTO warehouseDTO = MapperUtils.copy(warehouse, new WarehouseDTO());
         warehouseClient.putCache(context, List.of(warehouseDTO));
 
@@ -276,7 +179,6 @@ public class WarehouseService {
         Map<Long, WarehouseDTO> cached = warehouseClient.getCacheByIds(context, finds);
 
         if (ObjectUtils.isNotEmpty(cached)) {
-            // Gan vao cache
             results.putAll(cached);
             finds.removeAll(cached.keySet());
         }
@@ -362,26 +264,6 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<Warehouse> findChildren(RequestContext context, Long parentId) {
-        return repo.findByCompanyIdAndParentId(context.getCompanyId(), parentId);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Warehouse> findRootWarehouses(RequestContext context) {
-        return repo.findByCompanyIdAndParentIdIsNull(context.getCompanyId());
-    }
-
-    @Transactional(readOnly = true)
-    public List<Warehouse> findByType(RequestContext context, String type) {
-        return repo.findByCompanyIdAndType(context.getCompanyId(), type);
-    }
-
-    @Transactional(readOnly = true)
-    public List<Warehouse> findLeafWarehouses(RequestContext context) {
-        return repo.findByCompanyIdAndIsLeafTrue(context.getCompanyId());
-    }
-
-    @Transactional(readOnly = true)
     public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
     }
@@ -398,7 +280,6 @@ public class WarehouseService {
             EventRequest<Map<String, Object>> eventRequest = new EventRequest<>();
             Map<String, Object> payload = new HashMap<>();
 
-            // Convert warehouse to map
             Map<String, Object> siteInfo = MapUtils.toMap(warehouse);
             payload.put("warehouse", siteInfo);
             payload.put("action", action);
@@ -409,14 +290,12 @@ public class WarehouseService {
             eventRequest.setCompanyId(context.getCompanyId());
             eventRequest.setEvent("sync-entity");
 
-            // Publish event
             StaticContextAccessor.getBean(EventPublish.class)
                     .publish("md-service", context.getCompanyId(), eventRequest);
 
             log.debug("Published warehouse event: {} for warehouse: {}", action, warehouse.getId());
         } catch (Exception e) {
             log.error("Failed to send warehouse event for warehouse: {}", warehouse.getId(), e);
-            // Don't throw exception - event publishing should not break main flow
         }
     }
 
@@ -427,10 +306,7 @@ public class WarehouseService {
 
     @Transactional(readOnly = true)
     public Stream<WarehouseResponse> findWarehouseByIds(RequestContext context, Set<Long> findIds) {
-        if (ObjectUtils.isEmpty(findIds)) {
-            return Stream.empty();
-        }
-        return repo.findWarehouseByIds(context.getCompanyId(), findIds);
+        return warehouseLocationService.findWarehouseByIds(context, findIds);
     }
 
     @Transactional(readOnly = true)
@@ -438,68 +314,11 @@ public class WarehouseService {
             RequestContext context,
             Set<Long> findIds
     ) {
-        if (ObjectUtils.isEmpty(findIds)) {
-            return Stream.empty();
-        }
-
-        try (Stream<WarehouseResponse> stream = repo.findPathNameByIds(context.getCompanyId(), findIds)) {
-            return stream.toList().stream();
-        } catch (Exception e) {
-            log.error("---> Error findPathNameByIds, companyId={}, ids={}, error={}", context.getCompanyId(), findIds, e.getMessage());
-            return Stream.empty();
-        }
-    }
-
-    private void processPath(RequestContext context, WarehouseDTO dto) {
-        Long parentId = dto.getParentId();
-        if (ObjectUtils.isEmpty(parentId) || parentId == 0L) {
-            return;
-        }
-
-        Map<Long, PathResponse> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
-                .stream()
-                .collect(Collectors.toMap(PathResponse::getId, Function.identity()));
-
-        PathResponse data = dataByMap.get(parentId);
-        if (ObjectUtils.isNotEmpty(data)) {
-            dto.setPathCode(data.getPathCode());
-            dto.setPathName(data.getPathName());
-        }
+        return warehouseLocationService.findPathNameByIds(context, findIds);
     }
 
     public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
-        List<Warehouse> all = repo.findByCompanyId(companyId);
-        Map<Long, Warehouse> warehouseMap = all.stream()
-                .collect(Collectors.toMap(Warehouse::getId, Function.identity()));
-
-        Map<Long, LocationResolved> result = new HashMap<>();
-        for (Warehouse w : all) {
-            // Xây dựng cho tất cả các warehouse, không chỉ cell
-            LocationResolved resolved = new LocationResolved();
-            resolved.setLocationId(w.getId());
-
-            Warehouse current = w;
-            while (current != null) {
-                switch (current.getType()) {
-                    case "warehouse":
-                        resolved.setWarehouse(current.getName());
-                        break;
-                    case "zone":
-                        resolved.setZone(current.getName());
-                        break;
-                    case "rack":
-                        resolved.setRack(current.getName());
-                        break;
-                    case "cell":
-                        resolved.setCell(current.getName());
-                        break;
-                    // Nếu có type khác, có thể bỏ qua
-                }
-                current = warehouseMap.get(current.getParentId());
-            }
-            result.put(w.getId(), resolved);
-        }
-        return result;
+        return warehouseLocationService.buildLocationMap(companyId);
     }
 
     @Transactional(readOnly = true)

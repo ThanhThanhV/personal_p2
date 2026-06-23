@@ -9,6 +9,7 @@ import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.dto.erp.TransCoaDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
@@ -40,7 +41,7 @@ public class GrImportHandler extends AbstractImportHandler {
     ) {
         Long locationId = transaction.getLocationId();
         if (ObjectUtils.isNotEmpty(locationId)) {
-            WarehouseDTO location = response.getWarehouseDTOMap().get(locationId);
+            WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
                 transaction.setLocationType(location.getType());
                 if (ObjectUtils.isEmpty(transaction.getLocationPath())) {
@@ -84,9 +85,6 @@ public class GrImportHandler extends AbstractImportHandler {
         headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
                 Long locationId = transaction.getLocationId();
-                if (ObjectUtils.isNotEmpty(locationId)) {
-                    warehouseIds.add(locationId);
-                }
 
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
@@ -101,6 +99,12 @@ public class GrImportHandler extends AbstractImportHandler {
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
             Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
+        }
+
+        // Load WarehouseLocation neu chua co
+        if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
+            Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, idCollector.getLocationIds());
+            response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }
 

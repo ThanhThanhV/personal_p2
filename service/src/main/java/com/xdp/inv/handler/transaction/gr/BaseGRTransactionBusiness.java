@@ -5,6 +5,7 @@ import com.xdp.inv.handler.transaction.AbstractBusinessHandler;
 import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.service.InvAccountingService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -12,10 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 import static com.xdp.inv.utils.ValidateUtils.handleInfoMessages;
 
@@ -82,8 +80,12 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setPricingMethod(itemDTO.getPricingMethod());
 
         if (ObjectUtils.isNotEmpty(locationId)) {
-            WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
+            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
+                if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                }
                 record.setLocationType(location.getType());
                 if (ObjectUtils.isEmpty(record.getLocationPath())) {
                     String pathCode = Optional.ofNullable(location.getPathCode()).orElse("");
@@ -101,19 +103,23 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
 
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
-        configWarehouse = siteDTO.getConfigWarehouse();
+        configWarehouse = warehouseDTO.getMaxLocationType();
 
         if (ObjectUtils.isNotEmpty(configWarehouse)) {
             boolean isSameLocation = Objects.equals(locationId, warehouseId);
-
-            WarehouseDTO targetWarehouse = isSameLocation
-                    ? warehouseDTO
-                    : refResponse.getWarehouseDTOMap().getOrDefault(locationId, new WarehouseDTO());
+            String targetType = "";
+            if (isSameLocation) {
+                targetType = warehouseDTO.getType();
+            } else {
+                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationId);
+                if (locationDTO != null) {
+                    targetType = locationDTO.getType();
+                }
+            }
 
             String field = isSameLocation ? "warehouse" : "location";
 
-            if (!configWarehouse.equalsIgnoreCase(targetWarehouse.getType())) {
+            if (!configWarehouse.equalsIgnoreCase(targetType)) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, field,
                         ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,
