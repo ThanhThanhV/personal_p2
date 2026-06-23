@@ -109,6 +109,12 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "oldMaterialNumber", description = "Ma vat tu thay the (Lay tu Danh muc Vat tu)")
     String oldMaterialNumber;
 
+    @Schema(name = "vendorId", description = "ID nha cung cap")
+    Long vendorId;
+
+    @Schema(name = "orgId", description = "ID to chuc")
+    Long orgId;
+
     Map<String, Double> convertedQuantities;
 
     List<ItemExchangeDTO> exchanges;
@@ -133,6 +139,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, Double standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -158,6 +165,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.accountId = accountId;
         this.cogsAccount = cogsAccount;
         this.revenueAccount = revenueAccount;
+        this.vendorId = vendorId;
+        this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
@@ -170,6 +179,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, Double standardCost, Integer leadTime, Long safetyStock, Boolean stock,
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, String oldMaterialNumber,
+                   Long vendorId, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -200,6 +210,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.weightUnit = weightUnit;
         this.size = size;
         this.oldMaterialNumber = oldMaterialNumber;
+        this.vendorId = vendorId;
+        this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

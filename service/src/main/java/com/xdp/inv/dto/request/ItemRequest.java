@@ -82,6 +82,12 @@ public class ItemRequest implements Serializable {
     @Schema(name = "oldMaterialNumber", description = "Ma vat tu thay the (Lay tu Danh muc Vat tu)")
     String oldMaterialNumber;
 
+    @Schema(name = "vendorId", description = "ID nha cung cap")
+    Long vendorId;
+
+    @Schema(name = "orgId", description = "ID to chuc")
+    Long orgId;
+
     List<ItemAttributeRequest> attributes;
 
     @Builder.Default

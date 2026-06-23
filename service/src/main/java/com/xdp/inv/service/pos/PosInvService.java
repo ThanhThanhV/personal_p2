@@ -99,9 +99,6 @@ public class PosInvService {
 
             // 3. Build danh sách InvTransactionDTO từ DoDetailsDTO (resolve siteId từ Warehouse)
             List<InvTransactionDTO> transactionDTOs = buildInvTransactions(companyId, doHeaderDTO);
-            if (!transactionDTOs.isEmpty() && transactionDTOs.get(0).getSiteId() != null) {
-                headerDTO.setSiteId(transactionDTOs.get(0).getSiteId());
-            }
             if (transactionDTOs.isEmpty()) {
                 log.info("---> PosInvService.processCreate() ---> All items in the order belong to ignored goods types. Skip warehouse slip creation. billId={}",
                         doHeaderDTO.getBillId());
