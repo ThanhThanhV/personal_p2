@@ -37,9 +37,14 @@ public class BasicSearch {
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = DEFAULT_INT;
 
+    @Deprecated
     @Builder.Default
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
+
+    @Builder.Default
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode = DEFAULT_STRING;
 
     @Builder.Default
     @Schema(description = "Mã định danh (ID)")
@@ -147,7 +152,11 @@ public class BasicSearch {
     }
 
     public void setSiteId(Long siteId) {
-        this.siteId = ObjectUtils.isEmpty(siteId) ? DEFAULT_INT : siteId;
+        this.siteId = ObjectUtils.isEmpty(siteId) ? DEFAULT_LONG : siteId;
+    }
+
+    public void setSiteCode(String siteCode) {
+        this.siteCode = ObjectUtils.isEmpty(siteCode) ? DEFAULT_STRING : siteCode;
     }
 
     public void setId(Long id) {

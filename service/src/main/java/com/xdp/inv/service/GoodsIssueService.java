@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.service;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
 
+*/
 /**
  * Service xử lý xuất kho (GI - Goods Issue) với logic:
  * 1. Tính toán số lượng theo đơn vị cơ sở
@@ -29,7 +31,8 @@ import java.util.stream.Collectors;
  * 3. Tính toán lot allocation theo phương pháp tính giá
  * 4. Tạo/cập nhật LotTransaction
  * 5. Cập nhật ItemWarehouse (allocated, available)
- */
+ *//*
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -41,13 +44,15 @@ public class GoodsIssueService {
     private final LotTransactionRepo lotTransactionRepo;
     private final ItemSiteRepo itemSiteRepo;
 
-    /**
+    */
+/**
      * Xử lý xuất kho cho InvTransaction với transaction type = "GI"
      *
      * @param context        RequestContext
      * @param item           Item object
      * @param invTransaction InvTransaction cần xử lý
-     */
+     *//*
+
     @Transactional
     public void processGoodsIssue(RequestContext context, Item item, InvTransaction invTransaction) {
         log.info("Processing goods issue for InvTransaction: {}, Item: {}, Quantity: {}",
@@ -86,13 +91,15 @@ public class GoodsIssueService {
     }
 
 
-    /**
+    */
+/**
      * Tính toán và thực hiện PICK lot cho đơn mua hàng
      *
      * @param context RequestContext
      * @param request LotPickRequest
      * @return LotPickResponse
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<LotPickItem> calculateLotPick(RequestContext context, LotPickRequest request) {
         if (request == null) {
@@ -215,9 +222,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Lấy giá item từ ItemSite theo phương pháp tính giá
-     */
+     *//*
+
     private Double getItemPriceFromItemSite(RequestContext context, Long itemId, Long siteId, String unit, String pricingMethod) {
         try {
             Optional<com.xdp.inv.model.ItemSite> itemSiteOpt = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(
@@ -253,9 +262,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Hủy 1 item GI: hoàn lại allocated ở ItemWarehouse và chuyển LotTransaction sang CANCELLED
-     */
+     *//*
+
     @Transactional
     public Map<String, Object> cancelGoodsIssueItem(RequestContext context, InvHeader invHeader, InvTransaction invTransaction) {
         try {
@@ -314,9 +325,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Cập nhật allocated của ItemWarehouse, có xử lý chuyển đổi đơn vị về đơn vị cơ sở trước khi cập nhật
-     */
+     *//*
+
     private void updateItemWarehouseAllocated(RequestContext context,
                                               Long itemId,
                                               Long siteId,
@@ -374,11 +387,13 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Hủy toàn bộ phiếu xuất hàng (theo InvHeader):
      * - Hoàn lại allocated ở ItemWarehouse cho tất cả reservation còn NEW
      * - Chuyển toàn bộ LotTransaction liên quan sang trạng thái CANCELLED
-     */
+     *//*
+
     @Transactional
     public Map<String, Object> cancelGoodsIssue(RequestContext context, Long invHeaderId, String reason) {
         try {
@@ -427,11 +442,13 @@ public class GoodsIssueService {
     }
 
 
-    /**
+    */
+/**
      * Xử lý trường hợp update InvTransaction - tính toán chênh lệch và cập nhật
      *
      * @return true nếu cần tính toán lại, false nếu không cần
-     */
+     *//*
+
     private boolean handleUpdateCase(RequestContext context, Item item, InvTransaction invTransaction, Double newBaseQuantity) {
         // Tìm tất cả LotTransaction cũ cho InvTransaction này
         List<LotTransaction> existingLotTransactions = lotTransactionRepo.findByInvHeaderAndInvTransactionId(
@@ -479,9 +496,11 @@ public class GoodsIssueService {
         return true;
     }
 
-    /**
+    */
+/**
      * Xử lý tăng số lượng - tìm lot khả dụng và tạo LotTransaction mới
-     */
+     *//*
+
     private void handleQuantityIncrease(RequestContext context, Item item, InvTransaction invTransaction, Double additionalQuantity) {
         // Tìm lot khả dụng cho số lượng cần thêm
         List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocation(
@@ -504,7 +523,7 @@ public class GoodsIssueService {
         List<LotTransaction> newLotTransactions = new ArrayList<>();
         for (LotAllocationResult allocation : additionalAllocations) {
             LotTransaction lotTransaction = LotTransaction.createReserve(
-                    context, invTransaction, item, allocation.getLotId(),
+                    context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(),
                     allocation.getAllocateQuantity(), allocation.getUnitCost()
             );
             newLotTransactions.add(lotTransaction);
@@ -517,9 +536,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Xử lý giảm số lượng - cập nhật hoặc xóa LotTransaction hiện tại
-     */
+     *//*
+
     private void handleQuantityDecrease(RequestContext context, Item item, InvTransaction invTransaction,
                                         List<LotTransaction> existingLotTransactions, Double reduceQuantity) {
         Double remainingToReduce = reduceQuantity;
@@ -561,9 +582,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Cập nhật ItemWarehouse với chênh lệch số lượng
-     */
+     *//*
+
     private void updateItemWarehouseDifference(RequestContext context, Item item, InvTransaction invTransaction, Double quantityDifference) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
@@ -594,9 +617,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Kiểm tra tồn kho có đủ không
-     */
+     *//*
+
     private void validateInventoryAvailability(RequestContext context, Item item, InvTransaction invTransaction, Double requiredQuantity) {
         // Tìm ItemWarehouse record
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
@@ -622,9 +647,11 @@ public class GoodsIssueService {
         log.debug("Inventory validation passed. Available: {}, Required: {}", availableQuantity, requiredQuantity);
     }
 
-    /**
+    */
+/**
      * Tính toán lot allocation theo phương pháp tính giá
-     */
+     *//*
+
     private List<LotAllocationResult> calculateLotAllocation(RequestContext context, Item item, InvTransaction invTransaction, Double requiredQuantity) {
         // Tìm tất cả LotTransaction với status = 5 (NEW) cho item này
         List<LotTransaction> existingReservations = lotTransactionRepo.findByInvHeaderAndPickStatus(
@@ -675,9 +702,11 @@ public class GoodsIssueService {
     }
 
 
-    /**
+    */
+/**
      * Thực hiện tính toán lot allocation
-     */
+     *//*
+
     private List<LotAllocationResult> performLotAllocation(List<LotMaster> availableLots,
                                                            List<LotTransaction> existingReservations,
                                                            Double requiredQuantity) {
@@ -728,9 +757,11 @@ public class GoodsIssueService {
         return allocations;
     }
 
-    /**
+    */
+/**
      * Tạo hoặc cập nhật LotTransaction
-     */
+     *//*
+
     private void createOrUpdateLotTransactions(RequestContext context, Item item, InvTransaction invTransaction, List<LotAllocationResult> allocations) {
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
@@ -755,7 +786,7 @@ public class GoodsIssueService {
                 lotTransactions.add(lotTransaction);
             } else {
                 // Tạo LotTransaction mới
-                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getAllocateQuantity(), allocation.getUnitCost());
+                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(), allocation.getAllocateQuantity(), allocation.getUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }
@@ -765,9 +796,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Cập nhật ItemWarehouse (allocated, available)
-     */
+     *//*
+
     private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, Double allocatedQuantity) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
@@ -799,9 +832,11 @@ public class GoodsIssueService {
         }
     }
 
-    /**
+    */
+/**
      * Inner class để lưu kết quả allocation
-     */
+     *//*
+
     private static class LotAllocationResult {
         private Long lotId;
         private String lotCode;
@@ -809,18 +844,22 @@ public class GoodsIssueService {
         private Double allocateQuantity;
         private Double unitCost;
 
-        /*@JsonFormat(
+        */
+/*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
                 pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
-        )*/
+        )*//*
+
         private Instant expiredDate;
 
-        /*@JsonFormat(
+        */
+/*@JsonFormat(
                 shape = JsonFormat.Shape.STRING,
                 pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
                 timezone = "Asia/Ho_Chi_Minh"
-        )*/
+        )*//*
+
         private Instant receiverDate;
 
         // Getters and Setters
@@ -885,3 +924,4 @@ public class GoodsIssueService {
         return StaticContextAccessor.getBean(LotTransactionService.class);
     }
 }
+*/

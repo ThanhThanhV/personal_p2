@@ -78,6 +78,18 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         record.setItemCode(itemDTO.getCode());
         record.setPricingMethod(itemDTO.getPricingMethod());
 
+        // Resolve siteCode and lotCode
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
+        if (siteDTO != null) {
+            record.setSiteCode(siteDTO.getCode());
+        }
+        if (record.getLotId() != null) {
+            LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+            if (lotDTO != null) {
+                record.setLotCode(lotDTO.getCode());
+            }
+        }
+
         Long warehouseId = null;
         if (ObjectUtils.isEmpty(locationId)) {
             handleInfoMessages(showError, infoMessages, checkId, "location",
@@ -91,11 +103,13 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
                             ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
                 }
                 record.setLocationType(location.getType());
+                record.setLocationCode(location.getCode());
             } else {
                 WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationId);
                 if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
                     warehouseId = warehouse.getId();
                     record.setLocationId(warehouseId);
+                    record.setLocationCode(warehouse.getCode());
                     record.setLocationType(warehouse.getType());
                 } else {
                     handleInfoMessages(showError, infoMessages, checkId, "location",
@@ -109,6 +123,8 @@ public abstract class BaseGRTransactionBusiness extends AbstractBusinessHandler<
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        } else {
+            record.setWarehouseCode(warehouseDTO.getCode());
         }
 
         configWarehouse = warehouseDTO.getMaxLocationType();

@@ -29,6 +29,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
     @Schema(description = "Kho mã")
@@ -36,6 +37,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Deprecated
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
     @Schema(description = "Location mã")
@@ -45,11 +47,19 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Location tên")
     String locationName;
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
 
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
@@ -109,7 +119,7 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
 
     public ItemWarehouseHistoryDTO(Long id, Long itemWarehouseId, Long warehouseId, String warehouseCode, String warehouseName,
                                    Long locationId, String locationCode, String locationType, String locationName,
-                                   Long siteId, Long itemId, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
+                                   Long siteId, String siteCode, Long itemId, String itemCode, Long invHeaderId, Long invTransactionId, Long lotTransactionId, String unit,
                                    Instant transDate, Double quantity, Double available, Double onHand,
                                    Double allocated, Double allocatedSo, Double allocatedGi,
                                    Boolean cancelled, String week, String action, String command, Map<String, Object> oldData,
@@ -125,7 +135,9 @@ public class ItemWarehouseHistoryDTO extends XDPBaseDTO {
         this.locationType = locationType;
         this.locationName = locationName;
         this.siteId = siteId;
+        this.siteCode = siteCode;
         this.itemId = itemId;
+        this.itemCode = itemCode;
         this.invHeaderId = invHeaderId;
         this.invTransactionId = invTransactionId;
         this.lotTransactionId = lotTransactionId;

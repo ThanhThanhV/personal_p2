@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.WarehouseSummaryService;
@@ -62,3 +63,4 @@ public class WarehouseSummaryController {
         }
     }
 }
+*/

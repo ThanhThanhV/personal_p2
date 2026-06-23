@@ -39,6 +39,7 @@ public class WarehouseLocationCustomRepo {
                               x.status,
                               x.company_id,
                               x.warehouse_id,
+                              x.warehouse_code,
                               x.parent_id,
                               x.code,
                               x.name,
@@ -64,6 +65,7 @@ public class WarehouseLocationCustomRepo {
                                   xx.status,
                                   xx.company_id,
                                   xx.warehouse_id,
+                                  xx.warehouse_code,
                                   xx.parent_id,
                                   xx.code,
                                   xx.name,
@@ -112,6 +114,7 @@ public class WarehouseLocationCustomRepo {
         dto.setStatus(rs.getInt("status"));
 
         dto.setWarehouseId(rs.getLong("warehouse_id"));
+        dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setParentId(rs.getLong("parent_id"));
 
         dto.setCode(rs.getString("code"));

@@ -1,21 +1,32 @@
 package com.xdp.inv.dto.report.projection;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 
 public interface WarehouseMonthlyQtyProjection {
 
     Long getCompanyId();
 
+    @Deprecated
     Long getSiteId();
 
+    String getSiteCode();
+
+    @Deprecated
     Long getWarehouseId();
 
+    String getWarehouseCode();
+
+    @Deprecated
     Long getLocationId();
+
+    String getLocationCode();
 
     String getLocationType();
 
+    @Deprecated
     Long getItemId();
+
+    String getItemCode();
 
     String getUnit();
 

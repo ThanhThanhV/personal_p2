@@ -45,6 +45,7 @@ public class WarehouseCustomRepo {
                           x.name,
                           x.type,
                           x.site_id,
+                          x.site_code,
                           x.max_location_type,
                           x.modified_date,
                           0 AS parent_id,
@@ -59,9 +60,9 @@ public class WarehouseCustomRepo {
                         AND (x.status = :status OR :status = -1)
                         AND (x.id = :id OR :id = -1)
                         AND (-1 IN (:siteIds) OR x.site_id IN (:siteIds))
-                        
+                    
                       UNION ALL
-                      
+                    
                       SELECT 
                           wl.id,
                           wl.status,
@@ -70,6 +71,7 @@ public class WarehouseCustomRepo {
                           wl.name,
                           wl.type,
                           w.site_id,
+                          w.site_code,
                           NULL AS max_location_type,
                           wl.modified_date,
                           COALESCE(wl.parent_id, wl.warehouse_id) AS parent_id,
@@ -85,7 +87,7 @@ public class WarehouseCustomRepo {
                         AND (wl.status = :status OR :status = -1)
                         AND (wl.id = :id OR :id = -1)
                         AND (-1 IN (:siteIds) OR w.site_id IN (:siteIds))
-                        
+                    
                       ORDER BY name, create_date DESC
                     """);
 
@@ -115,6 +117,7 @@ public class WarehouseCustomRepo {
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
         dto.setSiteId(rs.getLong("site_id"));
+        dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));
         dto.setModifiedDate(toInstant(rs, "modified_date"));

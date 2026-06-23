@@ -32,13 +32,23 @@ public class InvAuditSearch {
     static final Set<Long> DEFAULT_LONG_SET = Set.of(DEFAULT_LONG);
     static final Set<Integer> DEFAULT_INT_SET = Set.of(DEFAULT_INT);
 
+    @Deprecated
     @Builder.Default
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = DEFAULT_LONG;
 
     @Builder.Default
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode = DEFAULT_STRING;
+
+    @Deprecated
+    @Builder.Default
     @Schema(description = "ID kho hàng")
     Long warehouseId = DEFAULT_LONG;
+
+    @Builder.Default
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode = DEFAULT_STRING;
 
     @Builder.Default
     @Schema(description = "Mã đối tượng / Mã giao dịch")
@@ -111,6 +121,20 @@ public class InvAuditSearch {
             return "#";
         }
         return period.toUpperCase();
+    }
+
+    public String getSiteCode() {
+        if (siteCode == null || siteCode.isEmpty()) {
+            return "#";
+        }
+        return siteCode.toUpperCase();
+    }
+
+    public String getWarehouseCode() {
+        if (warehouseCode == null || warehouseCode.isEmpty()) {
+            return "#";
+        }
+        return warehouseCode.toUpperCase();
     }
 
     public Integer getStatus() {

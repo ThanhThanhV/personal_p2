@@ -29,11 +29,19 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
 
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
@@ -71,7 +79,7 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Old data")
     Map<String, Object> oldData;
 
-    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
+    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, String siteCode, Long itemId, String itemCode, Long invHeaderId,
                               String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
                               Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -79,7 +87,9 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         this.id = id;
         this.itemSiteId = itemSiteId;
         this.siteId = siteId;
+        this.siteCode = siteCode;
         this.itemId = itemId;
+        this.itemCode = itemCode;
         this.invHeaderId = invHeaderId;
         this.type = type;
         this.unit = unit;

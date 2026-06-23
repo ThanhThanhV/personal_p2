@@ -38,8 +38,10 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     Long auditId;
 
+    @Deprecated
     Long itemId;
 
+    @Deprecated
     Long lotId;
 
     String itemCode;

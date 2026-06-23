@@ -15,19 +15,36 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
 
+    @Deprecated
     @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId AND itemSite.itemId = :itemId")
     Optional<ItemSite> findByCompanyIdAndSiteIdAndItemId(@Param("companyId") Long companyId,
                                                          @Param("siteId") Long siteId,
                                                          @Param("itemId") Long itemId);
 
+    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode AND itemSite.itemCode = :itemCode")
+    Optional<ItemSite> findByCompanyIdAndSiteCodeAndItemCode(@Param("companyId") Long companyId,
+                                                             @Param("siteCode") String siteCode,
+                                                             @Param("itemCode") String itemCode);
+
+    @Deprecated
     @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId AND itemSite.itemId = :itemId AND itemSite.unit = :unit")
     Optional<ItemSite> findByCompanyIdAndSiteIdAndItemIdAndUnit(@Param("companyId") Long companyId,
                                                                 @Param("siteId") Long siteId,
                                                                 @Param("itemId") Long itemId,
                                                                 @Param("unit") String unit);
 
+    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode AND itemSite.itemCode = :itemCode AND itemSite.unit = :unit")
+    Optional<ItemSite> findByCompanyIdAndSiteCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
+                                                                    @Param("siteCode") String siteCode,
+                                                                    @Param("itemCode") String itemCode,
+                                                                    @Param("unit") String unit);
+
+    @Deprecated
     @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteId = :siteId")
     List<ItemSite> findByCompanyIdAndSiteId(@Param("companyId") Long companyId, @Param("siteId") Long siteId);
+
+    @Query("SELECT itemSite FROM ItemSite itemSite WHERE itemSite.companyId = :companyId AND itemSite.siteCode = :siteCode")
+    List<ItemSite> findByCompanyIdAndSiteCode(@Param("companyId") Long companyId, @Param("siteCode") String siteCode);
 
     @Query("""
             SELECT is

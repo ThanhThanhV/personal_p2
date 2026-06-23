@@ -52,6 +52,7 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "Index")
     Long index;
 
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
@@ -64,11 +65,19 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa tài khoản")
     String itemAccountId;
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
+
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
 
     /*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
@@ -88,8 +97,12 @@ public class LotMasterDTO extends XDPBaseDTO {
     Instant expiredDate;
 
     // ID Vi tri trong Kho
+    @Deprecated
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode;
 
     // Loai Vi tri trong Kho
     @Schema(description = "Loại vị trí kho")

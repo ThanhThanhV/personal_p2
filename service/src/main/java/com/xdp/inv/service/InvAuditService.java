@@ -169,14 +169,16 @@ public class InvAuditService {
         if (search.getStatusWork() == -1) {
             return invAuditRepo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getCode(),
-                    search.getSiteId(), search.getWarehouseId(),
+                    search.getSiteId(), search.getSiteCode(),
+                    search.getWarehouseId(), search.getWarehouseCode(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
         return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
-                search.getSiteId(), search.getWarehouseId(),
+                search.getSiteId(), search.getSiteCode(),
+                search.getWarehouseId(), search.getWarehouseCode(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );

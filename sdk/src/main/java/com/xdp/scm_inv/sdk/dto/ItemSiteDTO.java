@@ -20,9 +20,14 @@ import java.util.Objects;
 // Hang hoa tai Nha may
 public class ItemSiteDTO extends XDPBaseDTO {
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 

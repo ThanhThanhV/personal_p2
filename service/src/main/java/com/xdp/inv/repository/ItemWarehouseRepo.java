@@ -332,6 +332,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("ids") Set<Long> ids
     );
 
+    @Deprecated
     @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
             "iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
     Optional<ItemWarehouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
@@ -339,6 +340,14 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                                                                    @Param("warehouseId") Long warehouseId,
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
+
+    @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteCode = :siteCode AND " +
+            "iw.warehouseCode = :warehouseCode AND iw.itemCode = :itemCode AND iw.unit = :unit")
+    Optional<ItemWarehouse> findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
+                                                                                         @Param("siteCode") String siteCode,
+                                                                                         @Param("warehouseCode") String warehouseCode,
+                                                                                         @Param("itemCode") String itemCode,
+                                                                                         @Param("unit") String unit);
 
     /*@Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
             " FROM ItemWarehouse iw inner join Item i on i.id = iw.itemId " +

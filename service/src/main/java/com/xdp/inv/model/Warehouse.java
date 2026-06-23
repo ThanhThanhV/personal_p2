@@ -23,7 +23,7 @@ import java.util.Optional;
         @Index(name = "warehouse_idx_code", columnList = "companyId, code"),
         @Index(name = "warehouse_idx_name", columnList = "companyId, name"),
         @Index(name = "warehouse_idx_type", columnList = "companyId, type"),
-        @Index(name = "warehouse_idx_site", columnList = "companyId, siteId"),
+        @Index(name = "warehouse_idx_site_code", columnList = "companyId, siteCode"),
         @Index(name = "warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,7 +33,10 @@ public class Warehouse extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    @Deprecated
     Long siteId;
+
+    String siteCode;
 
     String code;
 
@@ -59,6 +62,7 @@ public class Warehouse extends PersistableEntity<Long> {
                 .code(dto.getCode())
                 .name(dto.getName())
                 .siteId(dto.getSiteId())
+                .siteCode(dto.getSiteCode())
                 .description(dto.getDescription())
                 .type(dto.getType())
                 .policy(dto.getPolicy())
@@ -77,6 +81,7 @@ public class Warehouse extends PersistableEntity<Long> {
     public void update(RequestContext context, WarehouseDTO dto) {
         this.setName(dto.getName());
         this.setSiteId(dto.getSiteId());
+        this.setSiteCode(dto.getSiteCode());
         this.setDescription(dto.getDescription());
         this.setType(dto.getType());
         this.setPolicy(dto.getPolicy());

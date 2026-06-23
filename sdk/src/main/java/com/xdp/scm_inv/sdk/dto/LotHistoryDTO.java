@@ -38,21 +38,37 @@ public class LotHistoryDTO extends XDPBaseDTO {
     @Schema(description = "ID lô hàng master")
     Long lotMasterId;
 
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
+
     @Schema(description = "Kho mã")
     String warehouseCode;
+
     @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Deprecated
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode;
+
     @Schema(description = "Loại vị trí kho")
     String locationType;
 
@@ -121,6 +137,9 @@ public class LotHistoryDTO extends XDPBaseDTO {
     @Schema(description = "Source lô hàng ids")
     List<Long> sourceLotIds;
 
+    @Schema(description = "Mã lô hàng master")
+    String lotCode;
+
     private static LotHistoryDTO initHistory(
             LotMasterDTO lotMasterDTO,
             InvHeaderDTO invHeaderDTO,
@@ -131,10 +150,15 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
         historyDTO.setId(SnowflakeId.getInstance().nextId());
         historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setLotCode(lotMasterDTO.getCode());
         historyDTO.setItemId(lotMasterDTO.getItemId());
+        historyDTO.setItemCode(lotMasterDTO.getItemCode());
         historyDTO.setSiteId(lotMasterDTO.getSiteId());
+        historyDTO.setSiteCode(lotMasterDTO.getSiteCode());
         historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
+        historyDTO.setWarehouseCode(lotMasterDTO.getWarehouseCode());
         historyDTO.setLocationId(lotMasterDTO.getLocationId());
+        historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
         historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());

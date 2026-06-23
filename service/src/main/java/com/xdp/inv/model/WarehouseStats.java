@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -21,9 +22,9 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "warehouse_stats_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "warehouse_stats_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "warehouse_stats_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "warehouse_stats_site_code_idx", columnList = "companyId, siteCode"),
+        @Index(name = "warehouse_stats_warehouse_code_idx", columnList = "companyId, warehouseCode"),
+        @Index(name = "warehouse_stats_item_code_idx", columnList = "companyId, itemCode"),
         @Index(name = "warehouse_stats_period_idx", columnList = "companyId, period"),
         @Index(name = "warehouse_stats_status_idx", columnList = "companyId, status"),
 })
@@ -33,9 +34,17 @@ public class WarehouseStats extends PersistableEntity<Long> {
     @Id
     @IdSnowflake
     Long id;
+    @Deprecated
     private Long siteId;
+    private String siteCode;
+
+    @Deprecated
     private Long warehouseId;
+    private String warehouseCode;
+
+    @Deprecated
     private Long itemId;
+    private String itemCode;
     private String period;
 
     // Beginning of period values
@@ -61,3 +70,4 @@ public class WarehouseStats extends PersistableEntity<Long> {
     private Double turnoverRate;
     private String lastTransactionDate;
 }
+*/

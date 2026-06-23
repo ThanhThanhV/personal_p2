@@ -24,7 +24,9 @@ public interface LotMasterRequest {
     // Long getFromWarehouseId();
 
     Long getSiteId();
+    String getSiteCode();
     Long getWarehouseId();
+    String getWarehouseCode();
 
     Long getLocationId();
     String getLocationCode();

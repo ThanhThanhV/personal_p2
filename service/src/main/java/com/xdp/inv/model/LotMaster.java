@@ -38,16 +38,15 @@ import static com.xdp.inv.utils.ValidateUtils.handleError;
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
         @Index(name = "lot_master_idx_code", columnList = "companyId, code"),
-        @Index(name = "lot_master_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "lot_master_idx_item_code", columnList = "companyId, itemCode"),
-        @Index(name = "lot_master_idx_warehouse_id", columnList = "companyId, warehouseId"),
-        @Index(name = "lot_master_idx_location_id", columnList = "companyId, locationId"),
-        @Index(name = "lot_master_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "lot_master_idx_warehouse_code", columnList = "companyId, warehouseCode"),
+        @Index(name = "lot_master_idx_location_code", columnList = "companyId, locationCode"),
+        @Index(name = "lot_master_idx_site_warehouse_code", columnList = "companyId, siteCode, warehouseCode"),
         @Index(name = "lot_master_idx_inv_transaction_id", columnList = "companyId, invTransactionId"),
         @Index(name = "lot_master_idx_status", columnList = "companyId, status"),
         @Index(name = "lot_master_idx_expired_date", columnList = "companyId, expiredDate"),
         @Index(name = "lot_master_idx_receiver_date", columnList = "companyId, receiverDate"),
-        @Index(name = "lot_master_idx_item_warehouse_status", columnList = "companyId, itemId, warehouseId, status"),
+        @Index(name = "lot_master_idx_item_warehouse_status_code", columnList = "companyId, itemCode, warehouseCode, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Slf4j
@@ -74,11 +73,18 @@ public class LotMaster extends PersistableEntity<Long> {
 
     String itemCode;
 
+    @Deprecated
     Long itemId;
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long warehouseId;
+
+    String warehouseCode;
 
     // Ngày nhập hàng default = ngày giao dịch của inv header
     /*@JsonFormat(
@@ -99,7 +105,10 @@ public class LotMaster extends PersistableEntity<Long> {
     Instant expiredDate;
 
     // ID Vi tri trong Kho
+    @Deprecated
     Long locationId;
+
+    String locationCode;
 
     // Loai Vi tri trong Kho
     String locationType;
@@ -185,9 +194,12 @@ public class LotMaster extends PersistableEntity<Long> {
                 .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
                 .siteId(master.getSiteId())
+                .siteCode(master.getSiteCode())
                 .warehouseId(master.getWarehouseId())
+                .warehouseCode(master.getWarehouseCode())
                 .expiredDate(master.getExpiredDate())
                 .locationId(master.getLocationId())
+                .locationCode(master.getLocationCode())
                 .locationType(master.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -347,9 +359,12 @@ public class LotMaster extends PersistableEntity<Long> {
                 .itemId(request.getItemId())
                 .receiverDate(request.getTransDate())
                 .siteId(request.getSiteId())
+                .siteCode(request.getSiteCode())
                 .warehouseId(request.getWarehouseId())
+                .warehouseCode(request.getWarehouseCode())
                 .expiredDate(expiredDate)
                 .locationId(request.getLocationId())
+                .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -378,9 +393,12 @@ public class LotMaster extends PersistableEntity<Long> {
                 .itemId(request.getItemId())
                 .receiverDate(request.getReceiverDate())
                 .siteId(request.getSiteId())
+                .siteCode(request.getSiteCode())
                 .warehouseId(request.getWarehouseId())
+                .warehouseCode(request.getWarehouseCode())
                 .expiredDate(request.getExpiredDate())
                 .locationId(request.getLocationId())
+                .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
                 .available(request.getQuantity()) // Ban đầu available = quantity
@@ -393,6 +411,7 @@ public class LotMaster extends PersistableEntity<Long> {
 
     public void update(RequestContext context, LotMasterDTO dto) {
         this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
         this.locationType = dto.getLocationType();
 
         // Audit

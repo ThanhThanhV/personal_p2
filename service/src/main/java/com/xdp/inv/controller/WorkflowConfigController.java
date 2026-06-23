@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("workflow-config")
 @RequiredArgsConstructor
+@Deprecated
 public class WorkflowConfigController {
 
     @Autowired

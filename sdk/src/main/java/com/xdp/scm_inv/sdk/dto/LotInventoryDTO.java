@@ -18,14 +18,26 @@ public class LotInventoryDTO extends XDPBaseDTO {
     @Schema(description = "ID transaction")
     Long transactionId;
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
 
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
+
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
 
     @Schema(description = "ID đầu phiếu")
     Long headerId;
@@ -33,8 +45,12 @@ public class LotInventoryDTO extends XDPBaseDTO {
     @Schema(description = "Đầu phiếu mã")
     String headerCode;
 
+    @Deprecated
     @Schema(description = "ID lô hàng")
     Long lotId;
+
+    @Schema(description = "Mã lô hàng")
+    String lotCode;
 
     @Schema(description = "Đơn vị tính giao dịch")
     String unit;
@@ -79,11 +95,15 @@ public class LotInventoryDTO extends XDPBaseDTO {
         return LotInventoryDTO.builder()
                 .transactionId(response.getItemId())
                 .siteId(response.getSiteId())
+                .siteCode(response.getSiteCode())
                 .warehouseId(response.getWarehouseId())
+                .warehouseCode(response.getWarehouseCode())
                 .itemId(response.getItemId())
+                .itemCode(response.getItemCode())
                 .headerId(response.getHeaderId())
                 .headerCode(response.getHeaderCode())
                 .lotId(response.getLotId())
+                .lotCode(response.getLotCode())
                 .unit(response.getUnit())
                 .initQuantity(response.getInitQuantity())
                 .availableQuantity(response.getAvailableQuantity())

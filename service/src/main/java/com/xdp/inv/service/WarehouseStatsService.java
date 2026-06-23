@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.*;
@@ -25,10 +26,12 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+*/
 /**
  * Service for warehouse statistics based on InvHeader and InvTransaction
  * Provides comprehensive warehouse analytics and reporting
- */
+ *//*
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -39,9 +42,11 @@ public class WarehouseStatsService {
     private final WarehouseStatsRepo warehouseStatsRepo;
     private final ItemExchangeService itemExchangeService;
 
-    /**
+    */
+/**
      * Generate comprehensive warehouse statistics for a specific warehouse
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public WarehouseStatsResponse getWarehouseStatistics(RequestContext context, Long siteId, Long warehouseId,
                                                          String period, Instant fromDate, Instant toDate) {
@@ -67,9 +72,11 @@ public class WarehouseStatsService {
                 .build();
     }
 
-    /**
+    */
+/**
      * Generate warehouse statistics for all warehouses in a site
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<WarehouseStatsResponse> getSiteWarehouseStatistics(RequestContext context, Long siteId,
                                                                    String period, Instant fromDate, Instant toDate) {
@@ -83,9 +90,11 @@ public class WarehouseStatsService {
                 .collect(Collectors.toList());
     }
 
-    /**
+    */
+/**
      * Generate period-based warehouse metrics
-     */
+     *//*
+
     @Transactional
     public void generatePeriodMetrics(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Generating period metrics for siteId: {}, warehouseId: {}, period: {}",
@@ -118,10 +127,12 @@ public class WarehouseStatsService {
         log.info("Generated {} period metrics for warehouse: {}", metrics.size(), warehouseId);
     }
 
-    /**
+    */
+/**
      * Generate cumulative warehouse statistics for a period
      * This method calculates cumulative values from the beginning of the period to the current date
-     */
+     *//*
+
     @Transactional
     public void generateCumulativeWarehouseStats(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Generating cumulative warehouse statistics for siteId: {}, warehouseId: {}, period: {}",
@@ -157,10 +168,12 @@ public class WarehouseStatsService {
         }
     }
 
-    /**
+    */
+/**
      * Generate comprehensive warehouse statistics and save to WarehouseStats
      * This method aggregates all metrics and creates summary statistics
-     */
+     *//*
+
     @Transactional
     public void generateWarehouseStats(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Generating comprehensive warehouse statistics for siteId: {}, warehouseId: {}, period: {}",
@@ -195,9 +208,11 @@ public class WarehouseStatsService {
         }
     }
 
-    /**
+    */
+/**
      * Calculate comprehensive warehouse statistics for a specific item
-     */
+     *//*
+
     private WarehouseStats calculateComprehensiveWarehouseStats(RequestContext context, Long siteId, Long warehouseId,
                                                                 Long itemId, String period, List<WarehouseMetrics> itemMetrics) {
         if (itemMetrics.isEmpty()) {
@@ -299,9 +314,11 @@ public class WarehouseStatsService {
                 .build();
     }
 
-    /**
+    */
+/**
      * Compute previous period key for format YYYYMM. Handles year boundary.
-     */
+     *//*
+
     private String getPreviousPeriod(String currentPeriod) {
         if (currentPeriod == null || currentPeriod.length() != 6) {
             return null;
@@ -321,23 +338,29 @@ public class WarehouseStatsService {
         }
     }
 
-    /**
+    */
+/**
      * Check if transaction type is inbound
-     */
+     *//*
+
     private boolean isInboundTransaction(String type) {
         return "GR".equals(type) || "TI".equals(type) || "ADJ".equals(type);
     }
 
-    /**
+    */
+/**
      * Check if transaction type is outbound
-     */
+     *//*
+
     private boolean isOutboundTransaction(String type) {
         return "GI".equals(type) || "TO".equals(type);
     }
 
-    /**
+    */
+/**
      * Get comprehensive warehouse statistics from WarehouseStats
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<WarehouseStats> getComprehensiveWarehouseStats(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Getting comprehensive warehouse statistics for siteId: {}, warehouseId: {}, period: {}",
@@ -347,9 +370,11 @@ public class WarehouseStatsService {
                 context.getCompanyId(), siteId, warehouseId, period);
     }
 
-    /**
+    */
+/**
      * Get aggregated warehouse statistics from WarehouseStats
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAggregatedWarehouseStatsFromStats(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Getting aggregated warehouse statistics from WarehouseStats for siteId: {}, warehouseId: {}, period: {}",
@@ -363,9 +388,11 @@ public class WarehouseStatsService {
                 .collect(Collectors.toList());
     }
 
-    /**
+    */
+/**
      * Get comprehensive statistics for all warehouses in a site
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<WarehouseStats> getSiteComprehensiveWarehouseStats(RequestContext context, Long siteId, String period) {
         log.info("Getting site comprehensive warehouse statistics for siteId: {}, period: {}", siteId, period);
@@ -374,9 +401,11 @@ public class WarehouseStatsService {
                 context.getCompanyId(), siteId, period);
     }
 
-    /**
+    */
+/**
      * Get comprehensive statistics with cumulative data
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Map<String, Object> getComprehensiveStatsWithCumulative(RequestContext context, Long siteId, Long warehouseId, String period) {
         log.info("Getting comprehensive stats with cumulative data for siteId: {}, warehouseId: {}, period: {}",
@@ -407,9 +436,11 @@ public class WarehouseStatsService {
         return result;
     }
 
-    /**
+    */
+/**
      * Convert aggregated stats result to Map
-     */
+     *//*
+
     private Map<String, Object> convertToAggregatedStatsMap(Object[] result) {
         Map<String, Object> statsMap = new HashMap<>();
         statsMap.put("warehouseId", result[0]);
@@ -425,9 +456,11 @@ public class WarehouseStatsService {
         return statsMap;
     }
 
-    /**
+    */
+/**
      * Calculate summary from WarehouseStats list
-     */
+     *//*
+
     private Map<String, Object> calculateStatsSummary(List<WarehouseStats> stats) {
         if (stats.isEmpty()) {
             Map<String, Object> emptySummary = new HashMap<>();
@@ -490,9 +523,11 @@ public class WarehouseStatsService {
         return summary;
     }
 
-    /**
+    */
+/**
      * Get warehouse statistics with cumulative data
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public WarehouseStatsResponse getWarehouseStatisticsWithCumulative(RequestContext context, Long siteId, Long warehouseId,
                                                                        String period, Instant fromDate, Instant toDate) {
@@ -529,9 +564,11 @@ public class WarehouseStatsService {
                 .build();
     }
 
-    /**
+    */
+/**
      * Get warehouse statistics with pagination
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public Page<WarehouseStatsResponse> getWarehouseStatisticsPage(RequestContext context, Long siteId,
                                                                    Long warehouseId, String period,
@@ -547,9 +584,11 @@ public class WarehouseStatsService {
         return new PageImpl<>(allStats, pageable, allStats.size());
     }
 
-    /**
+    */
+/**
      * Get transaction statistics for a specific warehouse
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<WarehouseTransactionStatsResponse> getTransactionStatistics(RequestContext context,
                                                                             Long siteId, Long warehouseId,
@@ -568,9 +607,11 @@ public class WarehouseStatsService {
         return calculateTransactionStats(transactions);
     }
 
-    /**
+    */
+/**
      * Get aggregated warehouse statistics by period using optimized query
-     */
+     *//*
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAggregatedWarehouseStats(RequestContext context,
                                                                  Long siteId, Long warehouseId,
@@ -609,9 +650,11 @@ public class WarehouseStatsService {
                 context.getCompanyId(), siteId, warehouseId, fromDate, toDate);
     }
 
-    /**
+    */
+/**
      * Get list of periods from start of current period to current date
-     */
+     *//*
+
     private List<String> getPeriodsFromStartToCurrent(String currentPeriod) {
         List<String> periods = new ArrayList<>();
         LocalDate now = LocalDate.now();
@@ -649,9 +692,11 @@ public class WarehouseStatsService {
         return periods;
     }
 
-    /**
+    */
+/**
      * Calculate cumulative metric from multiple period metrics
-     */
+     *//*
+
     private WarehouseMetrics calculateCumulativeMetric(RequestContext context, WarehouseMetrics firstMetric,
                                                        List<WarehouseMetrics> metrics, String period) {
         if (metrics.isEmpty()) {
@@ -702,9 +747,11 @@ public class WarehouseStatsService {
                 .build();
     }
 
-    /**
+    */
+/**
      * Calculate cumulative summary from cumulative metrics
-     */
+     *//*
+
     private WarehouseSummaryResponse calculateCumulativeSummary(List<WarehouseMetrics> cumulativeMetrics, String period) {
         if (cumulativeMetrics.isEmpty()) {
             return WarehouseSummaryResponse.builder()
@@ -745,9 +792,11 @@ public class WarehouseStatsService {
                 .build();
     }
 
-    /**
+    */
+/**
      * Convert WarehouseMetrics to WarehouseMetricsResponse
-     */
+     *//*
+
     private WarehouseMetricsResponse convertToMetricsResponse(WarehouseMetrics metrics) {
         return WarehouseMetricsResponse.builder()
                 .id(metrics.getId())
@@ -988,3 +1037,4 @@ public class WarehouseStatsService {
     }
 
 }
+*/

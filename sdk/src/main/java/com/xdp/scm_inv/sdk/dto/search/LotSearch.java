@@ -44,18 +44,34 @@ public class LotSearch {
     @Schema(description = "To expired")
     Instant toExpired;
 
+    @Deprecated
     @Builder.Default
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId = -1L;
 
     @Builder.Default
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode = "#";
+
+    @Deprecated
+    @Builder.Default
     @Schema(description = "ID kho hàng")
     Long warehouseId = -1L;
 
     @Builder.Default
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode = "#";
+
+    @Deprecated
+    @Builder.Default
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId = -1L;
 
+    @Builder.Default
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode = "#";
+
+    @Deprecated
     @Builder.Default
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId = -1L;
@@ -63,18 +79,32 @@ public class LotSearch {
     @Builder.Default
     Set<String> lotCodes = Set.of("#");
 
+    @Deprecated
     @Builder.Default
     Set<Long> lotIds = Set.of(-1L);
 
+    @Deprecated
     @Builder.Default
     Set<Long> siteIds = Set.of(-1L);
 
     @Builder.Default
+    Set<String> siteCodes = Set.of("#");
+
+    @Deprecated
+    @Builder.Default
     Set<Long> warehouseIds = Set.of(-1L);
 
     @Builder.Default
+    Set<String> warehouseCodes = Set.of("#");
+
+    @Deprecated
+    @Builder.Default
     Set<Long> itemIds = Set.of(-1L);
 
+    @Builder.Default
+    Set<String> itemCodes = Set.of("#");
+
+    @Deprecated
     @Builder.Default
     Set<Long> locationIds = Set.of(-1L);
 
@@ -180,6 +210,30 @@ public class LotSearch {
 
     public void setLocationCodes(Set<String> locationCodes) {
         this.locationCodes = ObjectUtils.isEmpty(locationCodes) ? Set.of("#") : locationCodes;
+    }
+
+    public void setSiteCode(String siteCode) {
+        this.siteCode = ObjectUtils.isEmpty(siteCode) ? "#" : siteCode;
+    }
+
+    public void setWarehouseCode(String warehouseCode) {
+        this.warehouseCode = ObjectUtils.isEmpty(warehouseCode) ? "#" : warehouseCode;
+    }
+
+    public void setLocationCode(String locationCode) {
+        this.locationCode = ObjectUtils.isEmpty(locationCode) ? "#" : locationCode;
+    }
+
+    public void setSiteCodes(Set<String> siteCodes) {
+        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes;
+    }
+
+    public void setWarehouseCodes(Set<String> warehouseCodes) {
+        this.warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? Set.of("#") : warehouseCodes;
+    }
+
+    public void setItemCodes(Set<String> itemCodes) {
+        this.itemCodes = ObjectUtils.isEmpty(itemCodes) ? Set.of("#") : itemCodes;
     }
 
     public void setStatus(Integer status) {

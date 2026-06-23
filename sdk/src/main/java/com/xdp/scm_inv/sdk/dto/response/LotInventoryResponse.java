@@ -4,11 +4,17 @@ public interface LotInventoryResponse {
 
     Long getTransactionId();
 
+    @Deprecated
     Long getSiteId();
+    String getSiteCode();
 
+    @Deprecated
     Long getWarehouseId();
+    String getWarehouseCode();
 
+    @Deprecated
     Long getItemId();
+    String getItemCode();
 
     Long getHeaderId();
 
@@ -16,7 +22,9 @@ public interface LotInventoryResponse {
 
     Long getCompanyId();
 
+    @Deprecated
     Long getLotId();
+    String getLotCode();
 
     String getUnit();
 

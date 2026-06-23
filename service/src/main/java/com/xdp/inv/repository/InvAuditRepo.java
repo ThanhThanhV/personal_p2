@@ -29,7 +29,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
                     ia.warehouseId AS warehouseId,
+                    ia.warehouseCode AS warehouseCode,
                     ia.siteId AS siteId,
+                    ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
                     i.involveId AS involveId,
@@ -48,7 +50,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                   AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
                   AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
                   AND (-1 = :siteId OR ia.siteId = :siteId)
+                  AND ('#' = :siteCode OR ia.siteCode = :siteCode)
                   AND (-1 = :warehouseId OR ia.warehouseId = :warehouseId)
+                  AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
                   AND ('#' IN :creators OR ia.createBy IN :creators)
                   AND (-1 = :status OR ia.status = :status)
                   AND (
@@ -82,7 +86,6 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                                 AND wi.role = 'responsible'
                                 AND wi.involveId = :uid)
                        )
-                        
                 )
                 ORDER BY ia.createDate DESC
             """)
@@ -91,7 +94,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("uid") String uid,
             @Param("code") String code,
             @Param("siteId") Long siteId,
+            @Param("siteCode") String siteCode,
             @Param("warehouseId") Long warehouseId,
+            @Param("warehouseCode") String warehouseCode,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,
@@ -109,7 +114,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                     ia.fromDate AS fromDate,
                     ia.toDate AS toDate,
                     ia.warehouseId AS warehouseId,
+                    ia.warehouseCode AS warehouseCode,
                     ia.siteId AS siteId,
+                    ia.siteCode AS siteCode,
                     ia.purpose AS purpose,
                     ia.description AS description,
                     i.involveId AS involveId,
@@ -128,7 +135,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
                   AND (CAST(:fromDate AS timestamp) IS NULL OR ia.fromDate >= :fromDate)
                   AND (CAST(:toDate AS timestamp) IS NULL OR ia.toDate <= :toDate)
                   AND (-1 = :siteId OR ia.siteId = :siteId)
+                  AND ('#' = :siteCode OR ia.siteCode = :siteCode)
                   AND (-1 = :warehouseId OR ia.warehouseId = :warehouseId)
+                  AND ('#' = :warehouseCode OR ia.warehouseCode = :warehouseCode)
                   AND ('#' IN :creators OR ia.createBy IN :creators)
                   AND (-1 = :status OR ia.status = :status)
                   AND (
@@ -156,7 +165,9 @@ public interface InvAuditRepo extends JpaRepository<InvAudit, Long> {
             @Param("uid") String uid,
             @Param("code") String code,
             @Param("siteId") Long siteId,
+            @Param("siteCode") String siteCode,
             @Param("warehouseId") Long warehouseId,
+            @Param("warehouseCode") String warehouseCode,
             @Param("period") String period,
             @Param("fromDate") Instant fromDate,
             @Param("toDate") Instant toDate,

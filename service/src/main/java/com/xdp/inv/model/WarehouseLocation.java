@@ -23,7 +23,7 @@ import java.util.Optional;
         @Index(name = "warehouse_location_idx_code", columnList = "companyId, code"),
         @Index(name = "warehouse_location_idx_name", columnList = "companyId, name"),
         @Index(name = "warehouse_location_idx_type", columnList = "companyId, type"),
-        @Index(name = "warehouse_location_idx_warehouse", columnList = "companyId, warehouseId"),
+        @Index(name = "warehouse_location_idx_warehouse_code", columnList = "companyId, warehouseCode"),
         @Index(name = "warehouse_location_idx_parent", columnList = "companyId, parentId"),
         @Index(name = "warehouse_location_idx_status", columnList = "companyId, status"),
 })
@@ -34,7 +34,10 @@ public class WarehouseLocation extends PersistableEntity<Long> {
     @Id
     Long id;
 
+    @Deprecated
     Long warehouseId;
+
+    String warehouseCode;
 
     Long parentId;
 
@@ -66,6 +69,7 @@ public class WarehouseLocation extends PersistableEntity<Long> {
         WarehouseLocation location = WarehouseLocation.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .warehouseId(dto.getWarehouseId())
+                .warehouseCode(dto.getWarehouseCode())
                 .parentId(dto.getParentId())
                 .code(dto.getCode())
                 .name(dto.getName())
@@ -89,6 +93,7 @@ public class WarehouseLocation extends PersistableEntity<Long> {
 
     public void update(RequestContext context, WarehouseLocationDTO dto) {
         this.setWarehouseId(dto.getWarehouseId());
+        this.setWarehouseCode(dto.getWarehouseCode());
         this.setName(dto.getName());
         this.setDescription(dto.getDescription());
         this.setType(dto.getType());

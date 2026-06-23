@@ -42,9 +42,14 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Deprecated
     @Schema(description = "ID lô hàng")
     Long lotId;
 
+    @Schema(description = "Mã lô hàng")
+    String lotCode;
+
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
@@ -77,11 +82,19 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
+
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
 
     // Tai khoan ghi co
     @Schema(description = "Tài khoản kế toán ghi Có")
@@ -100,8 +113,12 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     Long sobId;
 
     // ID Vi tri trong kho
+    @Deprecated
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode;
 
     // Duong dan Vi tri trong kho
     @Schema(description = "Đường dẫn vị trí kho")
@@ -250,15 +267,19 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
                 .lotId(dto.getLotId())
+                .lotCode(dto.getLotCode())
                 .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
                 .siteId(dto.getSiteId())
+                .siteCode(dto.getSiteCode())
                 .warehouseId(dto.getWarehouseId())
+                .warehouseCode(dto.getWarehouseCode())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
                 .locationId(dto.getLocationId())
+                .locationCode(dto.getLocationCode())
                 .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
                 .quantity(dto.getQuantity())
@@ -278,8 +299,13 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
+        this.siteCode = dto.getSiteCode();
         this.warehouseId = dto.getWarehouseId();
+        this.warehouseCode = dto.getWarehouseCode();
         this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
+        this.lotId = dto.getLotId();
+        this.lotCode = dto.getLotCode();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();

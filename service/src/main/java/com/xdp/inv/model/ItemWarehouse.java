@@ -22,14 +22,14 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_warehouse_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_warehouse_idx_item_available", columnList = "companyId, itemId, available"),
-        @Index(name = "item_warehouse_idx_warehouse_id", columnList = "companyId, warehouseId"),
-        @Index(name = "item_warehouse_idx_location_id", columnList = "companyId, locationId"),
-        @Index(name = "item_warehouse_idx_site_id", columnList = "companyId, siteId"),
-        @Index(name = "item_warehouse_idx_item_warehouse_id", columnList = "companyId, itemId, warehouseId"),
-        @Index(name = "item_warehouse_idx_item_site_id", columnList = "companyId, itemId, siteId"),
-        @Index(name = "item_warehouse_idx_site_warehouse_id", columnList = "companyId, siteId, warehouseId"),
+        @Index(name = "item_warehouse_idx_item_code", columnList = "companyId, itemCode"),
+        @Index(name = "item_warehouse_idx_item_available_code", columnList = "companyId, itemCode, available"),
+        @Index(name = "item_warehouse_idx_warehouse_code", columnList = "companyId, warehouseCode"),
+        @Index(name = "item_warehouse_idx_location_code", columnList = "companyId, locationCode"),
+        @Index(name = "item_warehouse_idx_site_code", columnList = "companyId, siteCode"),
+        @Index(name = "item_warehouse_idx_item_warehouse_code", columnList = "companyId, itemCode, warehouseCode"),
+        @Index(name = "item_warehouse_idx_item_site_code", columnList = "companyId, itemCode, siteCode"),
+        @Index(name = "item_warehouse_idx_site_warehouse_code", columnList = "companyId, siteCode, warehouseCode"),
         @Index(name = "item_warehouse_idx_status", columnList = "companyId, status"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -40,15 +40,27 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
+    @Deprecated
     Long warehouseId;
 
+    String warehouseCode;
+
+    @Deprecated
     Long locationId;
+
+    String locationCode;
 
     String locationType;
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long itemId;
+
+    String itemCode;
 
     String unit;
 

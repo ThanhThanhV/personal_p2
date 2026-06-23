@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.repository;
 
 import com.xdp.inv.model.WarehouseStats;
@@ -111,4 +112,4 @@ public interface WarehouseStatsRepo extends BaseRepo<WarehouseStats, Long> {
             @Param("warehouseId") Long warehouseId,
             @Param("itemId") Long itemId,
             @Param("periods") List<String> periods);
-}
+}*/

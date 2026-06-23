@@ -24,23 +24,23 @@ import java.util.Map;
         indexes = {
                 @Index(
                         name = "item_warehouse_history_idx_main",
-                        columnList = "companyId, transDate, siteId, warehouseId, itemId"
+                        columnList = "companyId, transDate, siteCode, warehouseCode, itemCode"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_stock_key",
-                        columnList = "companyId, itemId, siteId, warehouseId, locationId"
+                        columnList = "companyId, itemCode, siteCode, warehouseCode, locationCode"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_item",
-                        columnList = "companyId, itemId, transDate"
+                        columnList = "companyId, itemCode, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_warehouse",
-                        columnList = "companyId, warehouseId, transDate"
+                        columnList = "companyId, warehouseCode, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_location",
-                        columnList = "companyId, warehouseId, locationId, transDate"
+                        columnList = "companyId, warehouseCode, locationCode, transDate"
                 ),
                 @Index(
                         name = "item_warehouse_history_idx_header",
@@ -76,15 +76,27 @@ public class ItemWarehouseHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
+    @Deprecated
     Long warehouseId;
 
+    String warehouseCode;
+
+    @Deprecated
     Long locationId;
+
+    String locationCode;
 
     String locationType;
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long itemId;
+
+    String itemCode;
 
     Long invHeaderId;
 

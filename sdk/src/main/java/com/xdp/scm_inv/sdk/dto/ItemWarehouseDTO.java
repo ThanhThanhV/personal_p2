@@ -23,6 +23,7 @@ import java.util.*;
 // Hang hoa trong kho
 public class ItemWarehouseDTO extends XDPBaseDTO {
 
+    @Deprecated
     @Schema(description = "ID kho hàng")
     Long warehouseId;
     @Schema(description = "Kho mã")
@@ -30,6 +31,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Deprecated
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
     @Schema(description = "Location mã")
@@ -39,6 +41,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Location tên")
     String locationName;
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
     @Schema(description = "Nhà máy mã")
@@ -46,6 +49,7 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Nhà máy tên")
     String siteName;
 
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")

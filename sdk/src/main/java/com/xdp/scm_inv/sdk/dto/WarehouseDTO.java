@@ -19,8 +19,12 @@ import java.util.Map;
 // Danh muc Kho
 public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
 
+    @Deprecated
     @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
+
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
 
     @Schema(description = "ID cha")
     Long parentId;

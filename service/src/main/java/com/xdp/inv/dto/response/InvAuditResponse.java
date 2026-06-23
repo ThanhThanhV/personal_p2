@@ -17,9 +17,15 @@ public interface InvAuditResponse {
     //kỳ kiểm kê
     String getPeriod();
 
+    @Deprecated
     Long getWarehouseId();
 
+    String getWarehouseCode();
+
+    @Deprecated
     Long getSiteId();
+
+    String getSiteCode();
 
     String getPurpose();
 
