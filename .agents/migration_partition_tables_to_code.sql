@@ -1,0 +1,91 @@
+-- MIGRATION SCRIPT FOR PARTITIONED TABLES: lot_history, item_warehouse_history, item_site_history
+-- Execute this script directly in your database client (e.g., DBeaver, pgAdmin)
+-- Date: 2026-06-24
+
+-- ============================================================================
+-- 1. TABLE: lot_history
+-- ============================================================================
+
+-- Step 1: Drop old ID-based indexes on the parent table
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_main;
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_stock_key;
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_item;
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_warehouse;
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_location;
+DROP INDEX IF EXISTS scm_inv_service.lot_history_idx_lot_master;
+
+-- Step 2: Add new code-based columns to the partitioned parent table
+ALTER TABLE scm_inv_service.lot_history ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_history ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_history ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.lot_history ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+
+-- Step 3: Populate new code-based columns from old ID columns
+UPDATE scm_inv_service.lot_history lh SET site_code = s.code FROM scm_inv_service.site s WHERE lh.site_id = s.id AND lh.site_code IS NULL;
+UPDATE scm_inv_service.lot_history lh SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE lh.warehouse_id = w.id AND lh.warehouse_code IS NULL;
+UPDATE scm_inv_service.lot_history lh SET item_code = i.code FROM scm_inv_service.item i WHERE lh.item_id = i.id AND lh.item_code IS NULL;
+UPDATE scm_inv_service.lot_history lh SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE lh.location_id = wl.id AND lh.location_code IS NULL;
+
+-- Step 4: Create new code-based indexes on the parent table
+CREATE INDEX IF NOT EXISTS lot_history_idx_main ON scm_inv_service.lot_history (company_id, trans_date, site_code, warehouse_code, item_code);
+CREATE INDEX IF NOT EXISTS lot_history_idx_stock_key ON scm_inv_service.lot_history (company_id, item_code, site_code, warehouse_code, location_code);
+CREATE INDEX IF NOT EXISTS lot_history_idx_item ON scm_inv_service.lot_history (company_id, item_code, trans_date);
+CREATE INDEX IF NOT EXISTS lot_history_idx_warehouse ON scm_inv_service.lot_history (company_id, warehouse_code, trans_date);
+CREATE INDEX IF NOT EXISTS lot_history_idx_location ON scm_inv_service.lot_history (company_id, warehouse_code, location_code, trans_date);
+CREATE INDEX IF NOT EXISTS lot_history_idx_lot_master ON scm_inv_service.lot_history (company_id, lot_master_id, trans_date);
+
+
+-- ============================================================================
+-- 2. TABLE: item_warehouse_history
+-- ============================================================================
+
+-- Step 1: Drop old ID-based indexes on the parent table
+DROP INDEX IF EXISTS scm_inv_service.item_warehouse_history_idx_main;
+DROP INDEX IF EXISTS scm_inv_service.item_warehouse_history_idx_stock_key;
+DROP INDEX IF EXISTS scm_inv_service.item_warehouse_history_idx_item;
+DROP INDEX IF EXISTS scm_inv_service.item_warehouse_history_idx_warehouse;
+DROP INDEX IF EXISTS scm_inv_service.item_warehouse_history_idx_location;
+
+-- Step 2: Add new code-based columns to the partitioned parent table
+ALTER TABLE scm_inv_service.item_warehouse_history ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse_history ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse_history ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_warehouse_history ADD COLUMN IF NOT EXISTS location_code VARCHAR(255);
+
+-- Step 3: Populate new code-based columns from old ID columns
+UPDATE scm_inv_service.item_warehouse_history iwh SET site_code = s.code FROM scm_inv_service.site s WHERE iwh.site_id = s.id AND iwh.site_code IS NULL;
+UPDATE scm_inv_service.item_warehouse_history iwh SET warehouse_code = w.code FROM scm_inv_service.warehouse w WHERE iwh.warehouse_id = w.id AND iwh.warehouse_code IS NULL;
+UPDATE scm_inv_service.item_warehouse_history iwh SET item_code = i.code FROM scm_inv_service.item i WHERE iwh.item_id = i.id AND iwh.item_code IS NULL;
+UPDATE scm_inv_service.item_warehouse_history iwh SET location_code = wl.code FROM scm_inv_service.warehouse_location wl WHERE iwh.location_id = wl.id AND iwh.location_code IS NULL;
+
+-- Step 4: Create new code-based indexes on the parent table
+CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_main ON scm_inv_service.item_warehouse_history (company_id, trans_date, site_code, warehouse_code, item_code);
+CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_stock_key ON scm_inv_service.item_warehouse_history (company_id, item_code, site_code, warehouse_code, location_code);
+CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_item ON scm_inv_service.item_warehouse_history (company_id, item_code, trans_date);
+CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_warehouse ON scm_inv_service.item_warehouse_history (company_id, warehouse_code, trans_date);
+CREATE INDEX IF NOT EXISTS item_warehouse_history_idx_location ON scm_inv_service.item_warehouse_history (company_id, warehouse_code, location_code, trans_date);
+
+
+-- ============================================================================
+-- 3. TABLE: item_site_history
+-- ============================================================================
+
+-- Step 1: Drop old ID-based indexes on the parent table
+DROP INDEX IF EXISTS scm_inv_service.item_site_history_idx_main;
+DROP INDEX IF EXISTS scm_inv_service.item_site_history_idx_stock_key;
+DROP INDEX IF EXISTS scm_inv_service.item_site_history_idx_item;
+DROP INDEX IF EXISTS scm_inv_service.item_site_history_idx_site;
+
+-- Step 2: Add new code-based columns to the partitioned parent table
+ALTER TABLE scm_inv_service.item_site_history ADD COLUMN IF NOT EXISTS site_code VARCHAR(255);
+ALTER TABLE scm_inv_service.item_site_history ADD COLUMN IF NOT EXISTS item_code VARCHAR(255);
+
+-- Step 3: Populate new code-based columns from old ID columns
+UPDATE scm_inv_service.item_site_history ish SET site_code = s.code FROM scm_inv_service.site s WHERE ish.site_id = s.id AND ish.site_code IS NULL;
+UPDATE scm_inv_service.item_site_history ish SET item_code = i.code FROM scm_inv_service.item i WHERE ish.item_id = i.id AND ish.item_code IS NULL;
+
+-- Step 4: Create new code-based indexes on the parent table
+CREATE INDEX IF NOT EXISTS item_site_history_idx_main ON scm_inv_service.item_site_history (company_id, create_date, site_code, item_code);
+CREATE INDEX IF NOT EXISTS item_site_history_idx_stock_key ON scm_inv_service.item_site_history (company_id, item_code, site_code);
+CREATE INDEX IF NOT EXISTS item_site_history_idx_item ON scm_inv_service.item_site_history (company_id, item_code, create_date);
+CREATE INDEX IF NOT EXISTS item_site_history_idx_site ON scm_inv_service.item_site_history (company_id, site_code, create_date);
