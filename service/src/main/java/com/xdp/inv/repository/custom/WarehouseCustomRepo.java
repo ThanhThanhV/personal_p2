@@ -50,6 +50,7 @@ public class WarehouseCustomRepo {
                           x.site_id,
                           x.site_code,
                           x.max_location_type,
+                          x.description,
                           x.modified_date,
                           0 AS parent_id,
                           x.create_date
@@ -95,6 +96,7 @@ public class WarehouseCustomRepo {
         dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));
+        dto.setDescription(rs.getString("description"));
         dto.setModifiedDate(toInstant(rs, "modified_date"));
 
         return dto;
