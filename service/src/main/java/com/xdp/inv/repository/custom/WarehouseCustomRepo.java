@@ -35,8 +35,11 @@ public class WarehouseCustomRepo {
     public List<WarehouseDTO> getListBy(RequestContext context, WarehouseSearch search) {
         try {
             Set<Long> siteIds = search.resolveSiteIds();
+            if (siteIds.isEmpty()) {
+                siteIds.add(-1L);
+            }
 
-            String sql = ("""
+            String sql = """
                       SELECT 
                           x.id,
                           x.status,
@@ -47,6 +50,7 @@ public class WarehouseCustomRepo {
                           x.site_id,
                           x.site_code,
                           x.max_location_type,
+                          x.description,
                           x.modified_date,
                           0 AS parent_id,
                           x.create_date
@@ -54,42 +58,14 @@ public class WarehouseCustomRepo {
                       WHERE x.company_id = :cid
                         AND (
                           LOWER(CONCAT(COALESCE(x.code, ''), COALESCE(x.name, ''))) LIKE
-                          CONCAT('%%', LOWER(:keyword), '%%')
+                          CONCAT('%', LOWER(:keyword), '%')
                               OR :keyword = '#'
                           )
                         AND (x.status = :status OR :status = -1)
                         AND (x.id = :id OR :id = -1)
                         AND (-1 IN (:siteIds) OR x.site_id IN (:siteIds))
-                    
-                      UNION ALL
-                    
-                      SELECT 
-                          wl.id,
-                          wl.status,
-                          wl.company_id,
-                          wl.code,
-                          wl.name,
-                          wl.type,
-                          w.site_id,
-                          w.site_code,
-                          NULL AS max_location_type,
-                          wl.modified_date,
-                          COALESCE(wl.parent_id, wl.warehouse_id) AS parent_id,
-                          wl.create_date
-                      FROM {db_schema}.warehouse_location wl
-                      INNER JOIN {db_schema}.warehouse w ON w.id = wl.warehouse_id
-                      WHERE wl.company_id = :cid
-                        AND (
-                          LOWER(CONCAT(COALESCE(wl.code, ''), COALESCE(wl.name, ''))) LIKE
-                          CONCAT('%%', LOWER(:keyword), '%%')
-                              OR :keyword = '#'
-                          )
-                        AND (wl.status = :status OR :status = -1)
-                        AND (wl.id = :id OR :id = -1)
-                        AND (-1 IN (:siteIds) OR w.site_id IN (:siteIds))
-                    
-                      ORDER BY name, create_date DESC
-                    """);
+                      ORDER BY x.name, x.create_date DESC
+                    """;
 
             sql = sql.replace("{db_schema}", dbSchema);
 
@@ -120,6 +96,7 @@ public class WarehouseCustomRepo {
         dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));
+        dto.setDescription(rs.getString("description"));
         dto.setModifiedDate(toInstant(rs, "modified_date"));
 
         return dto;
