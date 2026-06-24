@@ -10,6 +10,7 @@ import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.AccessLevel;
 import lombok.experimental.FieldDefaults;
@@ -69,9 +70,6 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
             }
 
             Long locationId = dto.getLocationId();
-            if (ObjectUtils.isNotEmpty(locationId)) {
-                warehouseIds.add(locationId);
-            }
 
             WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
@@ -84,6 +82,10 @@ public abstract class BaseGRTransactionHandler extends BaseTransactionHandler<In
         // Lay du lieu Warehouse
         Map<Long, WarehouseDTO> warehouseDTOByMap = warehouseService.getMapDTOByIds(context, warehouseIds);
         refResponse.setWarehouseDTOMap(warehouseDTOByMap);
+
+        // Load WarehouseLocation
+        Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
+        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
     }
 
     @Override

@@ -30,10 +30,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             SELECT
                 h.company_id AS companyId,
                 h.site_id AS siteId,
+                h.site_code AS siteCode,
                 h.warehouse_id AS warehouseId,
+                h.warehouse_code AS warehouseCode,
                 COALESCE(h.location_id, h.warehouse_id) AS locationId,
+                COALESCE(h.location_code, h.warehouse_code) AS locationCode,
                 COALESCE(MAX(h.location_type), MAX(w.type)) AS locationType,
                 h.item_id AS itemId,
+                h.item_code AS itemCode,
                 MAX(h.unit) AS unit,
 
                 SUM(
@@ -61,9 +65,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             GROUP BY
                 h.company_id,
                 h.site_id,
+                h.site_code,
                 h.warehouse_id,
+                h.warehouse_code,
                 COALESCE(h.location_id, h.warehouse_id),
-                h.item_id
+                COALESCE(h.location_code, h.warehouse_code),
+                h.item_id,
+                h.item_code
             """, nativeQuery = true)
     Stream<WarehouseMonthlyQtyProjection> sumQtyByMonth(
             @Param("companyId") Long companyId,
@@ -78,10 +86,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     it.site_id,
+                    it.site_code,
                     it.warehouse_id,
+                    it.warehouse_code,
                     COALESCE(it.location_id, it.warehouse_id) AS location_id,
+                    COALESCE(it.location_code, it.warehouse_code) AS location_code,
                     it.location_type AS location_type,
                     it.item_id,
+                    it.item_code,
                     it.unit AS unit,
                     CASE
                         WHEN lh.command = 'DECREASE'
@@ -109,10 +121,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     lt.site_id,
+                    lt.site_code,
                     lt.warehouse_id,
+                    lt.warehouse_code,
                     COALESCE(lt.location_id, lt.warehouse_id) AS location_id,
+                    COALESCE(lt.location_code, lt.warehouse_code) AS location_code,
                     lt.location_type AS location_type,
                     it.item_id,
+                    it.item_code,
                     lt.unit AS unit,
                     CASE
                         WHEN lth.command = 'DECREASE'
@@ -159,10 +175,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     lt.site_id,
+                    lt.site_code,
                     lt.warehouse_id,
+                    lt.warehouse_code,
                     COALESCE(lt.location_id, lt.warehouse_id) AS location_id,
+                    COALESCE(lt.location_code, lt.warehouse_code) AS location_code,
                     lt.location_type AS location_type,
                     it.item_id,
+                    it.item_code,
                     lt.unit AS unit,
                     CASE
                         WHEN lth.command = 'DECREASE'
@@ -208,14 +228,22 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     COALESCE(lt.site_id, it.site_id) AS site_id,
+                    COALESCE(lt.site_code, it.site_code) AS site_code,
                     COALESCE(lt.warehouse_id, it.warehouse_id) AS warehouse_id,
+                    COALESCE(lt.warehouse_code, it.warehouse_code) AS warehouse_code,
                     COALESCE(
                         lt.location_id,
                         it.location_id,
                         COALESCE(lt.warehouse_id, it.warehouse_id)
                     ) AS location_id,
+                    COALESCE(
+                        lt.location_code,
+                        it.location_code,
+                        COALESCE(lt.warehouse_code, it.warehouse_code)
+                    ) AS location_code,
                     COALESCE(lt.location_type, it.location_type) AS location_type,
                     it.item_id,
+                    it.item_code,
                     COALESCE(lt.unit, it.unit) AS unit,
                     CASE
                         WHEN ih.transaction = 'ADJ-IN'
@@ -243,10 +271,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     lt.site_id,
+                    lt.site_code,
                     lt.warehouse_id,
+                    lt.warehouse_code,
                     COALESCE(lt.location_id, lt.warehouse_id) AS location_id,
+                    COALESCE(lt.location_code, lt.warehouse_code) AS location_code,
                     lt.location_type AS location_type,
                     lt.item_id,
+                    lt.item_code,
                     lt.unit AS unit,
                     CASE
                         WHEN lt.ref_type = 'source'
@@ -271,10 +303,14 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                 SELECT
                     ih.company_id,
                     lh.site_id,
+                    lh.site_code,
                     lh.warehouse_id,
+                    lh.warehouse_code,
                     COALESCE(lh.location_id, lh.warehouse_id) AS location_id,
+                    COALESCE(lh.location_code, lh.warehouse_code) AS location_code,
                     lh.location_type AS location_type,
                     lh.item_id,
+                    lh.item_code,
                     lh.unit AS unit,
                     CASE
                         WHEN lh.command = 'INCREASE'
@@ -297,9 +333,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             SELECT
                 mm.company_id AS companyId,
                 mm.site_id AS siteId,
+                mm.site_code AS siteCode,
                 mm.warehouse_id AS warehouseId,
+                mm.warehouse_code AS warehouseCode,
                 mm.location_id AS locationId,
+                mm.location_code AS locationCode,
                 mm.item_id AS itemId,
+                mm.item_code AS itemCode,
 
                 MAX(mm.unit) AS unit,
                 COALESCE(MAX(mm.location_type), MAX(w.type)) AS locationType,
@@ -325,9 +365,13 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
             GROUP BY
                 mm.company_id,
                 mm.site_id,
+                mm.site_code,
                 mm.warehouse_id,
+                mm.warehouse_code,
                 mm.location_id,
-                mm.item_id
+                mm.location_code,
+                mm.item_id,
+                mm.item_code
             """, nativeQuery = true)
     Stream<WarehouseMonthlyAmountProjection> sumAmountByMonth(
             @Param("companyId") Long companyId,

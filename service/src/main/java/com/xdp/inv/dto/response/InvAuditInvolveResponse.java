@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.response;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.model.InvAudit;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
@@ -15,11 +16,15 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class InvAuditInvolveResponse {
+    @Schema(description = "Mã định danh (ID)")
     private Long id;
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     private String code;
+    @Schema(description = "Tên đối tượng")
     private String name;
 
     // Kỳ kiểm kê
+    @Schema(description = "Kỳ kiểm kê")
     private String period;
 
     // Ngày kiểm kê
@@ -28,6 +33,7 @@ public class InvAuditInvolveResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "From ngày")
     Instant fromDate;
 
     /*@JsonFormat(
@@ -35,29 +41,44 @@ public class InvAuditInvolveResponse {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "To ngày")
     Instant toDate;
 
+    @Schema(description = "Mô tả / Ghi chú")
     private String description;
+    @Schema(description = "ID kho hàng")
     private Long warehouseId;
+    @Schema(description = "ID nhà máy / chi nhánh")
     private Long siteId;
 
     // Muc dich
+    @Schema(description = "Purpose")
     private String purpose;
 
+    @Schema(description = "Update Kiểm kê")
     private Boolean updateAudit;
 
     // Thong tin ben Quy trinh
+    @Schema(description = "ID người chịu trách nhiệm")
     String responsibleId;
+    @Schema(description = "ID process instance")
     Long processInstanceId;
+    @Schema(description = "Trạng thái xử lý")
     String state;
 
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     private Integer status;
+    @Schema(description = "Người tạo bản ghi")
     private String createBy;
+    @Schema(description = "Ngày tạo bản ghi")
     private Instant createDate;
+    @Schema(description = "Người cập nhật bản ghi")
     private String updateBy;
+    @Schema(description = "Ngày cập nhật bản ghi")
     private Instant modifiedDate;
 
     //Structure: {"role":{uid:{"title":"","org":""}}}
+    @Schema(description = "Involves")
     private Map<String, Map<String, Object>> involves;
 
     @Builder.Default

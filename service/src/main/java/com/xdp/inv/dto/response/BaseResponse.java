@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.dto.InfoMessageDTO;
 import com.xdp.scm_inv.sdk.dto.XDPBaseDTO;
@@ -22,8 +23,10 @@ import java.util.Map;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class BaseResponse<H extends XDPBaseDTO, B extends InfoResponse> {
 
+    @Schema(description = "Đầu phiếu")
     H header;
 
+    @Schema(description = "Vật tư/hàng hóa")
     B item;
 
     @SuppressWarnings("unchecked")

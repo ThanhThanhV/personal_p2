@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.response.ItemWarehouseResponse;
@@ -22,54 +23,81 @@ import java.util.*;
 // Hang hoa trong kho
 public class ItemWarehouseDTO extends XDPBaseDTO {
 
+    @Deprecated
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
+    @Schema(description = "Kho mã")
     String warehouseCode;
+    @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Deprecated
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+    @Schema(description = "Location mã")
     String locationCode;
+    @Schema(description = "Loại vị trí kho")
     String locationType;
+    @Schema(description = "Location tên")
     String locationName;
 
+    @Deprecated
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
+    @Schema(description = "Nhà máy mã")
     String siteCode;
+    @Schema(description = "Nhà máy tên")
     String siteName;
 
+    @Deprecated
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     // Ton kho thuc te = onHand - allocated
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available;
 
     // So luong hang thuc te
+    @Schema(description = "Số lượng tồn kho thực tế (OnHand)")
     Double onHand;
 
     // Ton kho nho nhat
+    @Schema(description = "Min on hand")
     Integer minOnHand;
 
     // Ton kho lon nhat
+    @Schema(description = "Max on hand")
     Integer maxOnHand;
 
     // So luong giu
+    @Schema(description = "Số lượng tồn kho đã giữ chỗ (Allocated)")
     Double allocated;
 
     // So luong giu cua Don ban hang
     @Builder.Default
+    @Schema(description = "Allocated Đơn bán hàng (SO)")
     Double allocatedSo = 0D;
 
     // So luong giu cua Xuat kho
     @Builder.Default
+    @Schema(description = "Allocated Xuất kho (GI)")
     Double allocatedGi = 0D;
 
     // So luong PO con lai
     @Builder.Default
+    @Schema(description = "Số lượng Đơn mua hàng (PO)")
     Double quantityPo = 0D;
 
     // So luong PP con lai
     @Builder.Default
+    @Schema(description = "Số lượng pp")
     Double quantityPp = 0D;
 
     @Builder.Default

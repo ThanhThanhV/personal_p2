@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.report.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -15,17 +16,28 @@ import java.util.Arrays;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionSRequest {
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+    @Schema(description = "Transaction mã")
     String transactionCode;
+    @Schema(description = "Document number")
     String documentNumber;
+    @Schema(description = "Ngày giao dịch")
     LocalDateTime transDate;
+    @Schema(description = "ID lô hàng")
     Long lotId;
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
     Long locationId;                  // <-- thêm
+    @Schema(description = "Số lượng giao dịch")
     BigDecimal quantity;
+    @Schema(description = "Đơn giá vốn vật tư")
     BigDecimal unitCost;
+    @Schema(description = "Số tiền/giá trị")
     BigDecimal amount;
+    @Schema(description = "Transaction loại")
     String transactionType;
 
     public static TransactionSRequest convertDTO(Object[] row) {

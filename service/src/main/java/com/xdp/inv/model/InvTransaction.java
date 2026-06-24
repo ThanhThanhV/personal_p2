@@ -1,7 +1,6 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.Constants;
@@ -30,13 +29,11 @@ import java.util.Optional;
 @Table(indexes = {
         @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
         @Index(name = "inv_transaction_idx_code", columnList = "companyId, code"),
-        @Index(name = "inv_transaction_idx_item_id", columnList = "companyId, itemId"),
         @Index(name = "inv_transaction_idx_item_code", columnList = "companyId, itemCode"),
         @Index(name = "inv_transaction_idx_state", columnList = "companyId, state"),
         @Index(name = "inv_transaction_idx_status", columnList = "companyId, status"),
-        @Index(name = "inv_transaction_idx_site_id", columnList = "companyId, siteId"),
-        @Index(name = "inv_transaction_idx_inv_header_id", columnList = "companyId, invHeaderId"),
-        @Index(name = "inv_transaction_idx_warehouse_id", columnList = "companyId, warehouseId"),
+        @Index(name = "inv_transaction_idx_site_code", columnList = "companyId, siteCode"),
+        @Index(name = "inv_transaction_idx_warehouse_code", columnList = "companyId, warehouseCode"),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -52,17 +49,30 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long invHeaderId;
 
+    @Deprecated
     Long lotId;
 
+    String lotCode;
+
+    @Deprecated
     Long itemId;
 
     String itemCode;
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long toSiteId;
 
+    String toSiteCode;
+
+    @Deprecated
     Long warehouseId;
+
+    String warehouseCode;
 
     // Tai khoan ghi co
     String credit;
@@ -77,7 +87,10 @@ public class InvTransaction extends PersistableEntity<Long> {
     Long sobId;
 
     // ID Vi tri trong kho
+    @Deprecated
     Long locationId;
+
+    String locationCode;
 
     // Duong dan Vi tri trong kho
     String locationPath;
@@ -114,71 +127,6 @@ public class InvTransaction extends PersistableEntity<Long> {
         return BigDecimal.valueOf(quantity * unitCost);
     }
 
-    /*public static InvTransaction of(RequestContext context, InvTransactionDTO dto, Item item) {
-        return InvTransaction.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .code(dto.getCode())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
-                .invHeaderId(dto.getInvHeaderId())
-                .itemId(dto.getItemId())
-                .itemCode(item.getCode())
-                .siteId(dto.getSiteId())
-                .warehouseId(dto.getWarehouseId())
-                .credit(dto.getCredit())
-                .debit(dto.getDebit())
-                .coaId(dto.getCoaId())
-                .sobId(dto.getSobId())
-                .locationId(dto.getLocationId())
-                .locationPath(dto.getLocationPath())
-                .locationType(dto.getLocationType())
-                .quantity(dto.getQuantity())
-                .unit(dto.getUnit())
-                .unitCost(dto.getUnitCost())
-                .totalAmount(dto.getTotalAmount())
-                .state(dto.getState())
-                .description(dto.getDescription())
-                .build();
-    }*/
-
-    /*public static InvTransaction of(RequestContext context, InvTransactionDTO dto) {
-        double quantity = Optional.ofNullable(dto.getQuantity()).orElse(0.0);
-        double unitCost = Optional.ofNullable(dto.getUnitCost()).orElse(0.0);
-        Long id = Optional.ofNullable(dto.getId()).orElse(SnowflakeId.getInstance().nextId());
-        return InvTransaction.builder()
-                .id(id)
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .code(dto.getCode())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(Constants.ENTITY_ACTIVE)
-                .invHeaderId(dto.getInvHeaderId())
-                .lotId(dto.getLotId())
-                .itemId(dto.getItemId())
-                .itemCode(dto.getItemCode())
-                .siteId(dto.getSiteId())
-                .warehouseId(dto.getWarehouseId())
-                .credit(dto.getCredit())
-                .debit(dto.getDebit())
-                .coaId(dto.getCoaId())
-                .sobId(dto.getSobId())
-                .locationId(dto.getLocationId())
-                .locationPath(dto.getLocationPath())
-                .quantity(dto.getQuantity())
-                .unit(dto.getUnit())
-                .unitCost(dto.getUnitCost())
-                .totalAmount(BigDecimal.valueOf(quantity * unitCost))
-                .state(dto.getState())
-                .description(dto.getDescription())
-                .build();
-    }*/
-
     public static InvTransaction cloneForLot(RequestContext context, InvHeader header, LotMaster lotMaster) {
         double quantity = Optional.ofNullable(lotMaster.getQuantity()).orElse(0.0);
         double unitCost = Optional.ofNullable(lotMaster.getUnitCost()).orElse(0.0);
@@ -188,11 +136,15 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(id)
                 .invHeaderId(header.getId())
                 .lotId(lotMaster.getId())
+                .lotCode(lotMaster.getCode())
                 .itemId(lotMaster.getItemId())
                 .itemCode(lotMaster.getItemCode())
                 .siteId(lotMaster.getSiteId())
+                .siteCode(lotMaster.getSiteCode())
                 .warehouseId(lotMaster.getWarehouseId())
+                .warehouseCode(lotMaster.getWarehouseCode())
                 .locationId(lotMaster.getLocationId())
+                .locationCode(lotMaster.getLocationCode())
                 .locationType(lotMaster.getLocationType())
                 .quantity(quantity)
                 .unit(lotMaster.getUnit())
@@ -213,22 +165,23 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
                 .lotId(transactionDTO.getLotId())
+                .lotCode(transactionDTO.getLotCode())
                 .itemId(transactionDTO.getItemId())
                 .itemCode(transactionDTO.getItemCode())
                 .siteId(transactionDTO.getSiteId())
-                .toSiteId(transactionDTO.getToSiteId())
+                .siteCode(transactionDTO.getSiteCode())
                 .warehouseId(transactionDTO.getWarehouseId())
+                .warehouseCode(transactionDTO.getWarehouseCode())
                 .credit(transactionDTO.getCredit())
                 .debit(transactionDTO.getDebit())
                 .coaId(transactionDTO.getCoaId())
                 .sobId(transactionDTO.getSobId())
                 .locationId(transactionDTO.getLocationId())
+                .locationCode(transactionDTO.getLocationCode())
                 .locationPath(transactionDTO.getLocationPath())
                 .refHeaderCode(oldHeader.getCode())
                 .refCode(transactionDTO.getCode())
                 .refId(transactionDTO.getId())
-                .locationPath(transactionDTO.getLocationPath())
-                .locationPath(transactionDTO.getLocationPath())
                 .quantity(transactionDTO.getQuantity())
                 .unit(transactionDTO.getUnit())
                 .unitCost(transactionDTO.getUnitCost())
@@ -245,45 +198,20 @@ public class InvTransaction extends PersistableEntity<Long> {
                 .build();
     }
 
-    /*private static InvTransaction baseBuilder(
-            RequestContext context,
-            InvHeader invHeader,
-            String itemCode,
-            BigDecimal quantity,
-            BigDecimal unitCost,
-            BigDecimal totalAmount,
-            String code
-    ) {
-        return InvTransaction.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .invHeaderId(invHeader.getId())
-                .code(code)
-                .itemCode(itemCode)
-                .quantity(quantity.doubleValue())
-                .unitCost(unitCost.doubleValue())
-                .totalAmount(totalAmount)
-                .companyId(context.getCompanyId())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .version(0L)
-                .isNew(true)
-                .build();
-    }*/
-
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
         this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
         this.siteId = dto.getSiteId();
-        this.toSiteId = dto.getToSiteId();
+        this.siteCode = dto.getSiteCode();
         this.warehouseId = dto.getWarehouseId();
+        this.warehouseCode = dto.getWarehouseCode();
         this.credit = dto.getCredit();
         this.debit = dto.getDebit();
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
         this.locationId = dto.getLocationId();
+        this.locationCode = dto.getLocationCode();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
         this.quantity = dto.getQuantity();

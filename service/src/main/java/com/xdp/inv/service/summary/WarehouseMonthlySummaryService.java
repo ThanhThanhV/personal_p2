@@ -140,6 +140,18 @@ public class WarehouseMonthlySummaryService {
                             .build()
             );
 
+            if (movement != null) {
+                entity.setSiteCode(movement.getSiteCode());
+                entity.setWarehouseCode(movement.getWarehouseCode());
+                entity.setLocationCode(movement.getLocationCode());
+                entity.setItemCode(movement.getItemCode());
+            } else if (prev != null) {
+                entity.setSiteCode(prev.getSiteCode());
+                entity.setWarehouseCode(prev.getWarehouseCode());
+                entity.setLocationCode(prev.getLocationCode());
+                entity.setItemCode(prev.getItemCode());
+            }
+
             entity.setUnit(resolveUnit(movement, null, prev));
             entity.setLocationType(movement.getLocationType());
 
@@ -243,6 +255,11 @@ public class WarehouseMonthlySummaryService {
 
                 fillKey(dto, key);
 
+                dto.setSiteCode(p.getSiteCode());
+                dto.setWarehouseCode(p.getWarehouseCode());
+                dto.setLocationCode(p.getLocationCode());
+                dto.setItemCode(p.getItemCode());
+
                 dto.setLocationType(p.getLocationType());
                 dto.setUnit(p.getUnit());
                 dto.setImportQty(nvl(p.getImportQty()));
@@ -256,6 +273,11 @@ public class WarehouseMonthlySummaryService {
                 WarehouseMonthlySummaryDTO dto = getOrCreate(result, key);
 
                 fillKey(dto, key);
+
+                dto.setSiteCode(p.getSiteCode());
+                dto.setWarehouseCode(p.getWarehouseCode());
+                dto.setLocationCode(p.getLocationCode());
+                dto.setItemCode(p.getItemCode());
 
                 dto.setLocationType(p.getLocationType());
                 dto.setUnit(p.getUnit());
@@ -316,9 +338,13 @@ public class WarehouseMonthlySummaryService {
         return new WarehouseMonthlySummaryRecord(
                 cid,
                 key.siteId(),
+                period.getSiteCode() != null ? period.getSiteCode() : (opening.getSiteCode() != null ? opening.getSiteCode() : (base != null ? base.getSiteCode() : null)),
                 key.warehouseId(),
+                period.getWarehouseCode() != null ? period.getWarehouseCode() : (opening.getWarehouseCode() != null ? opening.getWarehouseCode() : (base != null ? base.getWarehouseCode() : null)),
                 key.locationId(),
+                period.getLocationCode() != null ? period.getLocationCode() : (opening.getLocationCode() != null ? opening.getLocationCode() : (base != null ? base.getLocationCode() : null)),
                 key.itemId(),
+                period.getItemCode() != null ? period.getItemCode() : (opening.getItemCode() != null ? opening.getItemCode() : (base != null ? base.getItemCode() : null)),
                 resolveUnit(period, opening, base),
 
                 openingQty,

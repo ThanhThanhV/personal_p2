@@ -121,7 +121,7 @@ public class SoTransactionService {
             if (!restore) {
                 allocated += quantity;
 
-                LotTransaction lotTransaction = LotTransaction.build(context, dto);
+                LotTransaction lotTransaction = LotTransaction.build(context, dto, item, itemWarehouse);
                 lotTransactions.add(lotTransaction);
             }
 

@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.md;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
@@ -19,7 +20,9 @@ import java.time.Instant;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class ItemSyncRequest {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
+    @Schema(description = "ID công ty / Tenant ID")
     Long companyId;
 
     /*@JsonFormat(
@@ -27,6 +30,7 @@ public class ItemSyncRequest {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày tạo bản ghi")
     Instant createDate;
 
     /*@JsonFormat(
@@ -34,19 +38,31 @@ public class ItemSyncRequest {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày cập nhật bản ghi")
     Instant modifiedDate;
 
+    @Schema(description = "Stock")
     Boolean stock;
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status;
+    @Schema(description = "Người tạo bản ghi")
     String createBy;
+    @Schema(description = "Người cập nhật bản ghi")
     String updateBy;
     @Builder.Default
     String pricingMethod = ApplicationConstants.PricingMethod.LIFO.name();
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
+    @Schema(description = "Sku")
     String sku;
+    @Schema(description = "Tên đối tượng")
     String name;
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
+    @Schema(description = "ID goods loại")
     Long goodsTypeId;
+    @Schema(description = "ID goods nhóm")
     Long goodsGroupId;
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 }

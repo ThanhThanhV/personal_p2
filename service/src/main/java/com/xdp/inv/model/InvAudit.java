@@ -30,8 +30,8 @@ import java.util.Optional;
         @Index(name = "inv_audit_idx_company_code", columnList = "companyId, code"),
         @Index(name = "inv_audit_idx_company_status", columnList = "companyId, status"),
         @Index(name = "inv_audit_idx_company_period", columnList = "companyId, period"),
-        @Index(name = "inv_audit_idx_warehouse_id", columnList = "companyId, warehouseId"),
-        @Index(name = "inv_audit_idx_site_id", columnList = "companyId, siteId"),
+        @Index(name = "inv_audit_idx_warehouse_code", columnList = "companyId, warehouseCode"),
+        @Index(name = "inv_audit_idx_site_code", columnList = "companyId, siteCode"),
         @Index(name = "inv_audit_idx_from_date", columnList = "companyId, fromDate"),
         @Index(name = "inv_audit_idx_to_date", columnList = "companyId, toDate"),
         @Index(name = "inv_audit_idx_responsible_id", columnList = "companyId, responsibleId"),
@@ -53,10 +53,16 @@ public class InvAudit extends PersistableEntity<Long> {
     String period;
 
     // Kho kiem ke
+    @Deprecated
     Long warehouseId;
 
+    String warehouseCode;
+
     // Co so kiem ke
+    @Deprecated
     Long siteId;
+
+    String siteCode;
 
     // Tu ngay kiem ke
     /*@JsonFormat(
@@ -106,7 +112,9 @@ public class InvAudit extends PersistableEntity<Long> {
                 .fromDate(request.getFromDate())
                 .toDate(request.getToDate())
                 .warehouseId(request.getWarehouseId())
+                .warehouseCode(request.getWarehouseCode())
                 .siteId(request.getSiteId())
+                .siteCode(request.getSiteCode())
                 .purpose(request.getPurpose())
                 .description(request.getDescription())
                 .responsibleId(Optional.ofNullable(request.getResponsibleId()).orElse(context.getRequester()))
@@ -129,7 +137,9 @@ public class InvAudit extends PersistableEntity<Long> {
         setFromDate(request.getFromDate());
         setToDate(request.getToDate());
         setWarehouseId(request.getWarehouseId());
+        setWarehouseCode(request.getWarehouseCode());
         setSiteId(request.getSiteId());
+        setSiteCode(request.getSiteCode());
         setPurpose(request.getPurpose());
         setDescription(request.getDescription());
         setStatus(request.getStatus());

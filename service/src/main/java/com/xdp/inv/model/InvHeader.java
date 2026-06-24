@@ -57,12 +57,6 @@ public class InvHeader extends PersistableEntity<Long> {
     @Column(nullable = false, length = 30)
     String code;
 
-    // Nha may
-    Long siteId;
-
-    // Den nha may (Cho dieu chuyen)
-    Long toSiteId;
-
     // Loai giao dich lay tu MD transactionType lay truong Code
     @Column(nullable = false, length = 15)
     String transCode;

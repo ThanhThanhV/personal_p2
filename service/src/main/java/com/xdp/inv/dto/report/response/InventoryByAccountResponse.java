@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.report.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -10,7 +11,9 @@ import java.time.LocalDateTime;
 @Getter
 public class InventoryByAccountResponse {
 
+    @Schema(description = "Mã tham chiếu")
     String refCode;
+    @Schema(description = "Loại tham chiếu")
     String refType;
 
     Long itemId; // hàng hóa
@@ -42,9 +45,11 @@ public class InventoryByAccountResponse {
 
     String accountName; // tên tài khoản
     BigDecimal debitAmount = BigDecimal.ZERO; // số tiền ghi nợ
+    @Schema(description = "Debit tên")
     String debitName;
 
     BigDecimal creditAmount = BigDecimal.ZERO; // số tiền ghi có
+    @Schema(description = "Credit tên")
     String creditName;
 
     Boolean canceled; // đã bị hủy hay chưa

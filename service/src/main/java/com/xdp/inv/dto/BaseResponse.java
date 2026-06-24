@@ -1,5 +1,6 @@
 package com.xdp.inv.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.Map;
 
 public interface BaseResponse {

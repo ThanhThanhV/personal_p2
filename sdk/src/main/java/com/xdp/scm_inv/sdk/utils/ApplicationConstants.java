@@ -1199,6 +1199,10 @@ public class ApplicationConstants extends Constants {
         warehouse_validate_invalid_type_no_children("11102", "warehouse.validate.invalid.type.no_children", "warehouse.validate.invalid.type.no_children"),
         warehouse_validate_invalid_type_exceeding_level("11103", "warehouse.validate.invalid.type.exceeding_level", "warehouse.validate.invalid.type.exceeding_level"),
         warehouse_validate_invalid_type_site_used("11104", "warehouse.validate.invalid.type.site_used", "warehouse.validate.invalid.type.site_used"),
+        // Warehouse Location
+        warehouse_location_validate_invalid_leaf("11105", "warehouse_location.validate.invalid.leaf", "warehouse_location.validate.invalid.leaf"),
+        warehouse_location_validate_invalid_parent_has_stock("11106", "warehouse_location.validate.invalid.parent_has_stock", "warehouse_location.validate.invalid.parent_has_stock"),
+        warehouse_location_validate_required("11107", "warehouse_location.validate.required", "warehouse_location.validate.required"),
         //
         import_error("3000", "import_error", "import_error"),
         not_found("3001", "not_found", "not_found"),

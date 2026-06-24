@@ -206,6 +206,7 @@ public class SiteService {
         }
     }*/
 
+    @Deprecated
     @Transactional(readOnly = true)
     public String getConfigWarehouse(RequestContext context, Long siteId) {
         Site site = findById(context, siteId);

@@ -27,6 +27,7 @@ import java.time.Instant;
         @Index(name = "workflow_config_uniq", columnList = "companyId, entity, type", unique = true)
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Deprecated
 public class WorkflowConfig extends PersistableEntity<Long> {
 
     @Id

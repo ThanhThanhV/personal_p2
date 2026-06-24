@@ -77,6 +77,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected WarehouseService warehouseService;
 
     @Autowired
+    protected WarehouseLocationService warehouseLocationService;
+
+    @Autowired
     protected InvTransactionService invTransactionService;
 
     @Autowired

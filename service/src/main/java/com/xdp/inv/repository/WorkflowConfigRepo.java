@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@Deprecated
 public interface WorkflowConfigRepo extends BaseRepo<WorkflowConfig, Long> {
 
     Optional<WorkflowConfig> findByCompanyIdAndEntityAndType(Long companyId, String entity, String type);

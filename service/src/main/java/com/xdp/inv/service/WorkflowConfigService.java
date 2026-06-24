@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 
 @Service
+@Deprecated
 public class WorkflowConfigService {
     @Autowired
     private WorkflowConfigRepo repo;

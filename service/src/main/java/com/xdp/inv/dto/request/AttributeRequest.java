@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.dto.AttributeDTO;
 import lombok.*;
 import lombok.experimental.FieldDefaults;

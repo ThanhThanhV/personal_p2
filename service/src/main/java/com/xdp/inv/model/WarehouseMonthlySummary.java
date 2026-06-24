@@ -27,33 +27,33 @@ import java.time.LocalDate;
                         columnNames = {
                                 "companyId",
                                 "monthDate",
-                                "siteId",
-                                "warehouseId",
-                                "locationId",
-                                "itemId"
+                                "siteCode",
+                                "warehouseCode",
+                                "locationCode",
+                                "itemCode"
                         }
                 )
         },
         indexes = {
                 @Index(
                         name = "warehouse_monthly_summary_idx_main",
-                        columnList = "companyId, monthDate, siteId, warehouseId, locationId, itemId"
+                        columnList = "companyId, monthDate, siteCode, warehouseCode, locationCode, itemCode"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_item",
-                        columnList = "companyId, itemId, monthDate"
+                        columnList = "companyId, itemCode, monthDate"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_warehouse",
-                        columnList = "companyId, warehouseId, monthDate"
+                        columnList = "companyId, warehouseCode, monthDate"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_location",
-                        columnList = "companyId, warehouseId, locationId, monthDate"
+                        columnList = "companyId, warehouseCode, locationCode, monthDate"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_site",
-                        columnList = "companyId, siteId, monthDate"
+                        columnList = "companyId, siteCode, monthDate"
                 ),
                 @Index(
                         name = "warehouse_monthly_summary_idx_status",
@@ -72,19 +72,31 @@ public class WarehouseMonthlySummary extends PersistableEntity<Long> {
     @Column(nullable = false)
     LocalDate monthDate; // luôn là ngày đầu tháng: 2026-05-01
 
+    @Deprecated
     @Column(nullable = false)
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     @Column(nullable = false)
     Long warehouseId;
 
+    String warehouseCode;
+
+    @Deprecated
     @Column(nullable = false)
     Long locationId;
 
+    String locationCode;
+
     String locationType;
 
+    @Deprecated
     @Column(nullable = false)
     Long itemId;
+
+    String itemCode;
 
     String unit;
 

@@ -25,7 +25,7 @@ import java.time.Instant;
         name = "item_warehouse_allocation",
         indexes = {
                 @Index(name = "item_wh_allocation_idx_ref", columnList = "companyId, refId"),
-                @Index(name = "item_wh_allocation_idx_group", columnList = "companyId, itemId, warehouseId, siteId, state"),
+                @Index(name = "item_wh_allocation_idx_group_code", columnList = "companyId, itemCode, warehouseCode, siteCode, state"),
                 @Index(name = "item_wh_allocation_idx_header", columnList = "companyId, type, headerId"),
                 @Index(name = "item_wh_allocation_idx_transaction", columnList = "companyId, transactionId"),
                 @Index(name = "item_wh_allocation_idx_transaction_ref", columnList = "companyId, transactionId, type, state"),
@@ -47,20 +47,32 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     @Column(name = "item_warehouse_id")
     Long itemWarehouseId;
 
+    @Deprecated
     @Column(name = "site_id", nullable = false)
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     @Column(name = "warehouse_id", nullable = false)
     Long warehouseId;
 
+    String warehouseCode;
+
+    @Deprecated
     @Column(name = "location_id", nullable = false)
     Long locationId;
+
+    String locationCode;
 
     @Column(name = "location_type", length = 30)
     String locationType;
 
+    @Deprecated
     @Column(name = "item_id", nullable = false)
     Long itemId;
+
+    String itemCode;
 
     // SO / GI / TRANSFER ...
     @Column(name = "type", nullable = false, length = 20)
@@ -95,10 +107,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             RequestContext context,
             Long itemWarehouseId,
             Long itemId,
+            String itemCode,
             Long warehouseId,
+            String warehouseCode,
             Long locationId,
+            String locationCode,
             String locationType,
             Long siteId,
+            String siteCode,
             String type,
             Long headerId,
             Long transactionId,
@@ -110,10 +126,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .itemWarehouseId(itemWarehouseId)
                 .itemId(itemId)
+                .itemCode(itemCode)
                 .warehouseId(warehouseId)
+                .warehouseCode(warehouseCode)
                 .locationId(locationId)
+                .locationCode(locationCode)
                 .locationType(locationType)
                 .siteId(siteId)
+                .siteCode(siteCode)
                 .type(type)
                 .headerId(headerId)
                 .transactionId(transactionId)
@@ -134,10 +154,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 context,
                 itemWarehouseId,
                 tran.getItemId(),
+                tran.getItemCode(),
                 tran.getWarehouseId(),
+                tran.getWarehouseCode(),
                 tran.getLocationId(),
+                tran.getLocationCode(),
                 tran.getLocationType(),
                 tran.getSiteId(),
+                tran.getSiteCode(),
                 ApplicationConstants.AllocationType.GI.getValue(),
                 tran.getInvHeaderId(),
                 tran.getId(),
@@ -153,14 +177,19 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             Double quantity
     ) {
         Long warehouseId = dto.getWarehouseId();
+        String warehouseCode = dto.getWarehouseCode();
         return base(
                 context,
                 itemWarehouseId,
                 dto.getItemId(),
+                dto.getItemCode(),
                 warehouseId,
+                warehouseCode,
                 warehouseId, // SO khong co location
+                warehouseCode,
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
                 dto.getSiteId(),
+                dto.getSiteCode(),
                 ApplicationConstants.AllocationType.SO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),
@@ -176,14 +205,19 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             Double quantity
     ) {
         Long warehouseId = dto.getWarehouseId();
+        String warehouseCode = dto.getWarehouseCode();
         ItemWarehouseAllocation r = base(
                 context,
                 refAllocation.getItemWarehouseId(),
                 dto.getItemId(),
+                dto.getItemCode(),
                 warehouseId,
+                warehouseCode,
                 warehouseId,
+                warehouseCode,
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
                 dto.getSiteId(),
+                dto.getSiteCode(),
                 ApplicationConstants.AllocationType.DO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),

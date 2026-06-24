@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -13,9 +14,14 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class WarehouseSummaryResponse {
+    @Schema(description = "Tổng số lượng")
     private Double totalQuantity;
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     private BigDecimal totalAmount;
+    @Schema(description = "Tổng transactions")
     private Long totalTransactions;
+    @Schema(description = "Transaction loại counts")
     private Map<String, Long> transactionTypeCounts;
+    @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     private String period;
 }

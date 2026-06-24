@@ -8,6 +8,7 @@ import com.xdp.inv.service.ItemExchangeService;
 import com.xdp.inv.service.ItemWarehouseService;
 import com.xdp.inv.service.LotService;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -72,7 +73,6 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
         Long locationId = record.getLocationId();
-        Long warehouseId = record.getWarehouseId();
         Double quantity = record.getQuantity();
 
         double oldQuantity = 0.0;
@@ -95,42 +95,75 @@ public abstract class BaseGITransactionBusiness extends AbstractBusinessHandler<
         String pricingMethod = itemDTO.getPricingMethod();
         record.setPricingMethod(pricingMethod);
 
+        // Resolve siteCode and lotCode
+        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
+        if (siteDTO != null) {
+            record.setSiteCode(siteDTO.getCode());
+        }
+        if (record.getLotId() != null) {
+            LotMasterDTO lotDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+            if (lotDTO != null) {
+                record.setLotCode(lotDTO.getCode());
+            }
+        }
+
         boolean isMethodLot = Objects.equals(pricingMethod, ApplicationConstants.PricingMethod.LOT.name());
         boolean ignoreUpdateLot = false;
 
-        if (ObjectUtils.isNotEmpty(locationId)) {
-            WarehouseDTO location = refResponse.getWarehouseDTOMap().get(locationId);
+        Long warehouseId = null;
+        if (ObjectUtils.isEmpty(locationId)) {
+            handleInfoMessages(showError, infoMessages, checkId, "location",
+                    ApplicationConstants.ValidationCode.warehouse_location_validate_required);
+        } else {
+            WarehouseLocationDTO location = refResponse.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
+                warehouseId = location.getWarehouseId();
+                if (Boolean.FALSE.equals(location.getIsLeaf())) {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_leaf);
+                }
                 record.setLocationType(location.getType());
-                if (ObjectUtils.isEmpty(record.getLocationPath())) {
-                    String pathCode = Optional.ofNullable(location.getPathCode()).orElse(StringUtils.EMPTY);
-                    String locationPath = pathCode.isEmpty()
-                            ? location.getCode()
-                            : pathCode + "||" + location.getCode();
-                    record.setLocationPath(locationPath);
+                record.setLocationCode(location.getCode());
+            } else {
+                WarehouseDTO warehouse = refResponse.getWarehouseDTOMap().get(locationId);
+                if (warehouse != null && ObjectUtils.isNotEmpty(warehouse.getId())) {
+                    warehouseId = warehouse.getId();
+                    record.setLocationId(warehouseId);
+                    record.setLocationCode(warehouse.getCode());
+                    record.setLocationType(warehouse.getType());
+                } else {
+                    handleInfoMessages(showError, infoMessages, checkId, "location",
+                            ApplicationConstants.ValidationCode.warehouse_validate_not_found);
                 }
             }
+            record.setWarehouseId(warehouseId);
         }
 
         WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
         if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
+        } else {
+            record.setWarehouseCode(warehouseDTO.getCode());
         }
 
-        SiteDTO siteDTO = refResponse.getSiteDTOMap().get(record.getSiteId());
-        configWarehouse = siteDTO.getConfigWarehouse();
+        configWarehouse = warehouseDTO.getMaxLocationType();
 
         if (ObjectUtils.isNotEmpty(configWarehouse)) {
             boolean isSameLocation = Objects.equals(locationId, warehouseId);
-
-            WarehouseDTO targetWarehouse = isSameLocation
-                    ? warehouseDTO
-                    : refResponse.getWarehouseDTOMap().getOrDefault(locationId, new WarehouseDTO());
+            String targetType = "";
+            if (isSameLocation) {
+                targetType = warehouseDTO.getType();
+            } else {
+                WarehouseLocationDTO locationDTO = refResponse.getWarehouseLocationDTOMap().get(locationId);
+                if (locationDTO != null) {
+                    targetType = locationDTO.getType();
+                }
+            }
 
             String field = isSameLocation ? "warehouse" : "location";
 
-            if (!configWarehouse.equalsIgnoreCase(targetWarehouse.getType())) {
+            if (!configWarehouse.equalsIgnoreCase(targetType)) {
                 handleInfoMessages(
                         showError, infoMessages, checkId, field,
                         ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_site_used,

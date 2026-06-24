@@ -80,9 +80,6 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
             }
 
             Long locationId = dto.getLocationId();
-            if (ObjectUtils.isNotEmpty(locationId)) {
-                warehouseIds.add(locationId);
-            }
 
             WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
@@ -124,6 +121,10 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         // Load Warehouse
         Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
+
+        // Load WarehouseLocation
+        Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
+        refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
     }
 
     @Override

@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -8,9 +9,14 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LocationResolved {
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     private Long locationId;
+    @Schema(description = "Kho")
     private String warehouse;
+    @Schema(description = "Zone")
     private String zone;
+    @Schema(description = "Rack")
     private String rack;
+    @Schema(description = "Cell")
     private String cell;
 }

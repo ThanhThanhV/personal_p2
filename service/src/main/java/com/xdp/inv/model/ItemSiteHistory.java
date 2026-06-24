@@ -25,19 +25,19 @@ import java.util.Map;
         indexes = {
                 @Index(
                         name = "item_site_history_idx_main",
-                        columnList = "companyId, createDate, siteId, itemId"
+                        columnList = "companyId, createDate, siteCode, itemCode"
                 ),
                 @Index(
                         name = "item_site_history_idx_stock_key",
-                        columnList = "companyId, itemId, siteId"
+                        columnList = "companyId, itemCode, siteCode"
                 ),
                 @Index(
                         name = "item_site_history_idx_item",
-                        columnList = "companyId, itemId, createDate"
+                        columnList = "companyId, itemCode, createDate"
                 ),
                 @Index(
                         name = "item_site_history_idx_site",
-                        columnList = "companyId, siteId, createDate"
+                        columnList = "companyId, siteCode, createDate"
                 ),
                 @Index(
                         name = "item_site_history_idx_header",
@@ -65,9 +65,15 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long itemId;
+
+    String itemCode;
 
     Long invHeaderId;
 
@@ -96,32 +102,5 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
     @Column(name = "old_data", columnDefinition = "TEXT")
     @Convert(converter = HashMapConverter.class)
     Map<String, Object> oldData;
-
-    /*public static ItemSiteHistory of(RequestContext context, Long siteId, Long itemId) {
-        return ItemSiteHistory.builder()
-                .companyId(context.getCompanyId())
-                .siteId(siteId)
-                .itemId(itemId)
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATE_ACTIVE)
-                .build();
-    }*/
-
-    /*public static ItemSiteHistory of(RequestContext context, Long siteId, Long itemId, String unit) {
-        return ItemSiteHistory.builder()
-                .companyId(context.getCompanyId())
-                .siteId(siteId)
-                .itemId(itemId)
-                .unit(unit)
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .status(ApplicationConstants.STATE_ACTIVE)
-                .build();
-    }*/
 
 }

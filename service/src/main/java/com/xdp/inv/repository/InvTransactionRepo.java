@@ -25,7 +25,10 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 
+    @Deprecated
     List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
+
+    List<InvTransaction> findByCompanyIdAndItemCode(Long cid, String itemCode);
 
     List<InvTransaction> findByCompanyIdAndState(Long cid, String state);
 
@@ -487,7 +490,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -513,7 +516,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -537,7 +540,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
@@ -564,7 +567,7 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
                 trans.id, trans.code, header.type, trans.refId, trans.refCode, trans.refHeaderCode,
                 trans.invHeaderId, trans.lotId, trans.itemId, trans.itemCode, it.unit, it.shelfLife,
                 it.pricingMethod, header.transCode, header.transType, header.transaction, header.transDate,
-                trans.siteId, trans.toSiteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
+                trans.siteId, trans.warehouseId, trans.credit, trans.debit, trans.coaId,trans.sobId,
                 trans.locationId, trans.locationPath, trans.locationType, trans.quantity,
                 trans.unit, it.standardCost, trans.unitCost, trans.totalAmount,
                 trans.state, trans.description, header.status,
