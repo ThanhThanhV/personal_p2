@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
 import java.util.Set;
 
 @Slf4j
@@ -107,7 +108,7 @@ public class WarehouseLocationController {
     }
 
     @PostMapping("get-by-ids")
-    @Operation(summary = "Get locations by IDs")
+    @Operation(summary = "Get map of warehouse locations by IDs")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getByIds(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
@@ -121,19 +122,23 @@ public class WarehouseLocationController {
         }
     }
 
-    @GetMapping("/warehouse/{warehouseId}")
+    @PostMapping("/warehouse/{warehouseId}")
     @Operation(summary = "Get list of locations in a warehouse")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getListBy(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
             @Parameter(description = "Path Variable Warehouse ID") @PathVariable("warehouseId") Long warehouseId,
-            @Parameter(description = "Param Keyword") @RequestParam(name = "keyword", defaultValue = "#") String keyword,
-            @Parameter(description = "Param Types") @RequestParam(name = "types", defaultValue = "#") Set<String> types,
-            @Parameter(description = "Param Status") @RequestParam(name = "status", defaultValue = "-1") Integer status
+            @Parameter(description = "Payload Search") @RequestBody BasicSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getListBy(RequestContext.of(cid, uid), warehouseId, keyword, types, status));
+            return ResponseUtils.handlerSuccess(service.getListBy(
+                    RequestContext.of(cid, uid), 
+                    warehouseId, 
+                    search.getKeyword(), 
+                    search.getTypes(), 
+                    search.getStatus()
+            ));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

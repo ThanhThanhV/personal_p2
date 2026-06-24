@@ -190,4 +190,17 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findAllByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
+    @Query("SELECT wl FROM WarehouseLocation wl " +
+           "WHERE wl.companyId = :companyId " +
+           "  AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds) " +
+           "  AND wl.status = 1 " +
+           "  AND (LOWER(wl.code) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
+           "       OR LOWER(wl.name) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    List<WarehouseLocation> findMatchedLocations(
+            @Param("companyId") Long companyId,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("hasWarehouseIds") boolean hasWarehouseIds,
+            @Param("keyword") String keyword
+    );
+
 }

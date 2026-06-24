@@ -26,13 +26,22 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     List<Warehouse> findByCompanyIdAndSiteId(Long cid, Long siteId);
 
-    @Query("SELECT w FROM Warehouse w" +
-            "    WHERE w.companyId = :companyId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(w.code, ''), " +
-            "               COALESCE(w.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR w.status = :status) " +
-            "    ORDER BY w.name,w.createDate DESC,w.status  ")
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND (
+                    LOWER(
+                        CONCAT(
+                            COALESCE(w.code, ''),
+                            COALESCE(w.name, '')
+                        )
+                    ) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+              )
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.name, w.createDate DESC, w.status
+            """)
     Page<Warehouse> findByCompanyId(
             @Param("companyId") Long companyId,
             @Param("keyword") String keyword,
@@ -40,15 +49,24 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT w FROM Warehouse w" +
-            "    WHERE w.companyId = :companyId " +
-            "       AND w.siteId = :siteId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(w.code, ''), " +
-            "               COALESCE(w.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')  AND (-1 = :status OR w.status = :status) " +
-            "    ORDER BY w.createDate DESC ")
-    Page<Warehouse> findByCompanyIdAndSiteId(
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND w.siteId = :siteId
+              AND (
+                    LOWER(
+                        CONCAT(
+                            COALESCE(w.code, ''),
+                            COALESCE(w.name, '')
+                        )
+                    ) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+              )
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.createDate DESC
+            """)
+    Page<Warehouse> searchBySiteId(
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
             @Param("keyword") String keyword,
@@ -56,20 +74,42 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             Pageable pageable
     );
 
-    @Query("SELECT w.name as name, w.code as code, w.id as id, w.siteId as siteId,s.name as siteName FROM Warehouse w inner join Site s on w.siteId=s.id " +
-            "    WHERE w.companyId = :companyId " +
-            "    AND w.type in (:types) and w.status = :status and s.status = :status " +
-            "    ORDER BY w.name,w.createDate DESC ")
+    @Query("""
+            SELECT
+                w.name AS name,
+                w.code AS code,
+                w.id AS id,
+                w.siteId AS siteId,
+                s.name AS siteName
+            FROM Warehouse w
+            INNER JOIN Site s ON w.siteId = s.id
+            WHERE w.companyId = :companyId
+              AND w.type IN (:types)
+              AND w.status = :status
+              AND s.status = :status
+            ORDER BY w.name, w.createDate DESC
+            """)
     List<WarehouseSiteResponse> getAllWarehouseSite(
             @Param("companyId") Long companyId,
             @Param("types") Set<String> types,
             @Param("status") Integer status
     );
 
-    @Query("SELECT w.name as name, w.code as code, w.id as id, w.siteId as siteId,s.name as siteName FROM Warehouse w inner join Site s on w.siteId=s.id " +
-            "    WHERE w.companyId = :companyId " +
-            "    AND w.id in (:ids) and w.status = :status and s.status = :status " +
-            "    ORDER BY w.name,w.createDate DESC ")
+    @Query("""
+            SELECT
+                w.name AS name,
+                w.code AS code,
+                w.id AS id,
+                w.siteId AS siteId,
+                s.name AS siteName
+            FROM Warehouse w
+            INNER JOIN Site s ON w.siteId = s.id
+            WHERE w.companyId = :companyId
+              AND w.id IN (:ids)
+              AND w.status = :status
+              AND s.status = :status
+            ORDER BY w.name, w.createDate DESC
+            """)
     Stream<WarehouseSiteResponse> getAllWarehouseByIds(
             @Param("companyId") Long companyId,
             @Param("ids") Set<Long> ids,
@@ -209,5 +249,4 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("siteId") List<Long> siteId,
             @Param("status") Integer status
     );
-
 }

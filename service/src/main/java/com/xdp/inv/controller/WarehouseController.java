@@ -217,7 +217,7 @@ public class WarehouseController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(cid, uid), siteId, search, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteId(RequestContext.of(cid, uid), siteId, search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -233,7 +233,7 @@ public class WarehouseController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getAllBySiteId(RequestContext.of(cid, uid), search.getSiteId(), search, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteId(RequestContext.of(cid, uid), search.getSiteId(), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
@@ -252,7 +252,6 @@ public class WarehouseController {
             return ResponseUtils.handlerException(e);
         }
     }
-
 
 
     @GetMapping("/all/warehouse")
@@ -306,10 +305,11 @@ public class WarehouseController {
     public ResponseEntity<?> getWarehouseTree(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Id of Site") @RequestParam(name = "siteId", required = false) Long siteId
+            @Parameter(description = "Id of Site") @RequestParam(name = "siteId", required = false) Long siteId,
+            @Parameter(description = "Search keyword") @RequestParam(name = "search", required = false) String search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseTree(RequestContext.of(cid, uid), siteId));
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseTree(RequestContext.of(cid, uid), siteId, search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

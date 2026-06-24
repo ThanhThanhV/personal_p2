@@ -111,6 +111,7 @@ public class InvTransactionService {
         return response;
     }
 
+    @Deprecated
     private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request){
         for (InvTransactionDTO invTransactionDTO : request.getTransactions()) {
             // n + 1 query -> next TODO
