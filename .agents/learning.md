@@ -44,9 +44,10 @@ Tài liệu này ghi chép các kiến thức nghiệp vụ cốt lõi, bài h�
 > Mỗi khi giải quyết xong một lỗi khó hoặc cài đặt một nghiệp vụ mới phức tạp, Agent nên ghi nhận vào phần này để các phiên Agent tiếp theo có thể kế thừa ngay lập tức mà không mất thời gian nghiên cứu lại từ đầu.
 
 *   **2026-06-24 - Nâng cấp Cột Code & Khắc phục lỗi DDL cho Bảng Phân Vùng**:
-    *   **Vấn đề**: Các bảng phân vùng PostgreSQL (`lot_history`, `item_warehouse_history`, `item_site_history`) gặp lỗi khi Hibernate `ddl-auto: update` cố gắng tự động thêm cột (`site_code`, `warehouse_code`, `item_code`, `location_code`) hoặc tạo lại Index.
+    *   **Vấn đề**: Các bảng phân vùng PostgreSQL (`lot_history`, `item_warehouse_history`, `item_site_history`, `warehouse_monthly_summary`) gặp lỗi khi Hibernate `ddl-auto: update` cố gắng tự động thêm cột (`site_code`, `warehouse_code`, `item_code`, `location_code`) hoặc tạo lại Index.
     *   **Khắc phục**: 
-        *   Tất cả các thao tác DDL (thêm cột, tạo index, unique index) đối với các bảng phân vùng phải được thực hiện thông qua script SQL chạy trực tiếp trên CSDL để tránh lỗi của Hibernate.
-        *   Khi tạo Index, Unique Index hoặc Primary Key trên bảng phân vùng, bắt buộc phải bao gồm cả cột phân vùng (như `trans_date` hoặc `create_date`).
-        *   Đã lưu trữ script chuyển đổi dữ liệu và index chi tiết từ dạng ID sang Code tại file [.agents/migration_partition_tables_to_code.sql](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/migration_partition_tables_to_code.sql).
+        *   Tất cả các thao tác DDL (thêm cột, tạo index, unique index/constraint) đối với các bảng phân vùng phải được thực hiện thông qua script SQL chạy trực tiếp trên CSDL để tránh lỗi của Hibernate.
+        *   Khi tạo Index, Unique Index hoặc Primary Key trên bảng phân vùng, bắt buộc phải bao gồm cả cột phân vùng (như `trans_date`, `create_date` hoặc `month_date`).
+        *   Đã lưu trữ kịch bản script chuyển đổi dữ liệu và index chi tiết từ dạng ID sang Code tại file [.agents/migration_partition_tables_to_code.sql](file:///D:/SOURCE_CODE/sicix-v3/erp/scm/scm-inv-service/.agents/migration_partition_tables_to_code.sql).
+
 
