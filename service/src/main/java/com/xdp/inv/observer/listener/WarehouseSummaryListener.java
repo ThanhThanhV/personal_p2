@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.observer.listener;
 
 import com.xdp.inv.observer.event.WarehouseSummaryEvent;
@@ -32,3 +33,4 @@ public class WarehouseSummaryListener {
         warehouseSummaryService.summaryWarehouse(event.getCompanyId(), event.getItemWareHouseHistoryIds());
     }
 }
+*/
