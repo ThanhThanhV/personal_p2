@@ -83,7 +83,7 @@ public class PosService {
                 if (doHeader.getState() != null && doHeader.getState().equals("DELETE")) {
                     throw new BusinessException("Trạng thái đơn đã bị hủy!");
                 }
-                throw new BusinessException("4012", "Đã tồn tại mã billId: " + doHeader.getBillId() + " chức năng hiện không cho phép cập nhật!");
+//                throw new BusinessException("4012", "Đã tồn tại mã billId: " + doHeader.getBillId() + " chức năng hiện không cho phép cập nhật!");
 
                 // revet lại data trước khi cập nhật
 //                try {
@@ -99,32 +99,34 @@ public class PosService {
 //                } catch (Exception e) {
 //                    throw new BusinessException("Xảy ra lỗi xử lý lại data đơn bán háng trước đó trước: " + e.getMessage());
 //                }
-                // Cập nhật tất cả các trường từ request
-//                doHeader.setDoCode(request.getDoCode());
-//                doHeader.setDoName(request.getDoName());
-//                doHeader.setBillId(request.getBillId());
-//                doHeader.setCustomerId(request.getCustomerId());
-//                doHeader.setDeliDate(request.getDeliDate());
-//                doHeader.setDeliReqDate(request.getDeliReqDate());
-//                doHeader.setDoStage(request.getDoStage());
-//                doHeader.setSoType(request.getSoType());
-//                doHeader.setModule(request.getModule());
-//                doHeader.setFuncType(request.getFuncType());
-//                doHeader.setRefId(request.getRefId());
-//                doHeader.setCurrencyId(request.getCurrencyId());
-//                doHeader.setDescription(request.getDescription());
-//                doHeader.setCenterId(request.getCenterId());
-//                doHeader.setObjectType(request.getObjectType());
-//                doHeader.setIsReturn(request.getIsReturn());
-//                doHeader.setProcessInstanceId(request.getProcessInstanceId());
-//                doHeader.setState(request.getState());
-//                doHeader.setInvoiceDate(request.getInvoiceDate());
-//                doHeader.setInvoiceSerial(request.getInvoiceSerial());
-//                doHeader.setInvoiceFormat(request.getInvoiceFormat());
-//                doHeader.setInvoiceNo(request.getInvoiceNo());
-//                doHeader.setSegmentValueId(request.getSegmentValueId());
-//                update = true;
-//                // 1. Lấy danh sách DoDetails hiện có từ database
+//                 Cập nhật tất cả các trường từ request
+                doHeader.setDoCode(request.getDoCode());
+                doHeader.setDoName(request.getDoName());
+                doHeader.setBillId(request.getBillId());
+                doHeader.setCustomerId(request.getCustomerId());
+                doHeader.setDeliDate(request.getDeliDate());
+                doHeader.setDeliReqDate(request.getDeliReqDate());
+                doHeader.setDoStage(request.getDoStage());
+                doHeader.setSoType(request.getSoType());
+                doHeader.setModule(request.getModule());
+                doHeader.setFuncType(request.getFuncType());
+                doHeader.setRefId(request.getRefId());
+                doHeader.setCurrencyId(request.getCurrencyId());
+                doHeader.setCurrencyCode(request.getCurrencyCode());
+                doHeader.setCustomerCode(request.getCustomerCode());
+                doHeader.setDescription(request.getDescription());
+                doHeader.setCenterId(request.getCenterId());
+                doHeader.setObjectType(request.getObjectType());
+                doHeader.setIsReturn(request.getIsReturn());
+                doHeader.setProcessInstanceId(request.getProcessInstanceId());
+                doHeader.setState(request.getState());
+                doHeader.setInvoiceDate(request.getInvoiceDate());
+                doHeader.setInvoiceSerial(request.getInvoiceSerial());
+                doHeader.setInvoiceFormat(request.getInvoiceFormat());
+                doHeader.setInvoiceNo(request.getInvoiceNo());
+                doHeader.setSegmentValueId(request.getSegmentValueId());
+                update = true;
+                // 1. Lấy danh sách DoDetails hiện có từ database
 //                List<DoDetails> existingDetails = detailsRepo.findByCompanyIdAndDoId(cid, doHeader.getId());
 //                doHeaderOldDto.setDoHeader(doHeader);
 //                doHeaderOldDto.setCid(cid);
@@ -235,7 +237,8 @@ public class PosService {
                     if (Objects.isNull(doPaymentDTO.getPaymentMethod())) {
                         throw new BusinessException("Trường paymentMethod không được để trống");
                     }
-                    if (!methodDTOMap.containsKey(doPaymentDTO.getPaymentMethod())) {
+                    PaymentMethodDTO paymentMethodDTO = methodDTOMap.get(doPaymentDTO.getPaymentMethod());
+                    if (paymentMethodDTO == null) {
                         throw new BusinessException("Mã thanh toán không tồn tại paymentMethod: " + doPaymentDTO.getPaymentMethod());
                     }
 
@@ -247,12 +250,14 @@ public class PosService {
                         // Cập nhật các trường từ DTO - cần bổ sung các trường theo DoPaymentDTO
                         doPayment.setPaymentAmt(doPaymentDTO.getPaymentAmt());
                         doPayment.setPaymentMethod(doPaymentDTO.getPaymentMethod());
+                        doPayment.setPaymentMethodId(paymentMethodDTO.getId());
 
                     } else {
                         // THÊM: Tạo record mới
                         doPayment = new DoPayment();
                         doPayment.setPaymentAmt(doPaymentDTO.getPaymentAmt());
                         doPayment.setPaymentMethod(doPaymentDTO.getPaymentMethod());
+                        doPayment.setPaymentMethodId(paymentMethodDTO.getId());
                     }
                     doPayment.setCompanyId(cid);
                     doPayment.setUpdateBy(uid);

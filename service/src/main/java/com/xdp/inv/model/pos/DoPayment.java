@@ -25,6 +25,7 @@ public class DoPayment extends PersistableEntity<Long> {
     @IdSnowflake
     private Long id;
     private String paymentMethod;
+    private Long paymentMethodId;
     private BigDecimal paymentAmt;
     private Long doId;
 }

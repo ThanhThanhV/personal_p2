@@ -20,5 +20,6 @@ public class DoPaymentDTO extends XDPBaseDTO {
     private Long id;
     private Long doId;
     private String paymentMethod;
+    private Long paymentMethodId;
     private BigDecimal paymentAmt;
 }
