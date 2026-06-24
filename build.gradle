@@ -83,6 +83,7 @@ subprojects {
             dependency "com.xdp:scm-po-sdk:${scmPoSdkVersion}"
             dependency "com.xdp:scm-so-sdk:${scmSoSdkVersion}"
             dependency "com.xdp:scm-invoice-sdk:${scmInvoiceSdkVersion}"
+            dependency "com.xdp.erp:accounting-share-v2:${erpAccountingSdkVersion}"
             // Lib Other
             dependency "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springDocVersion}"
             dependency "commons-validator:commons-validator:${commonsValidatorVersion}"

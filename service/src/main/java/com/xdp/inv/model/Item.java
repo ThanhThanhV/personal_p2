@@ -107,6 +107,10 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     // Ma vat tu
     String oldMaterialNumber;
 
+    Long vendorId;
+
+    Long orgId;
+
     /*@Convert(converter = HashMapConverter.class)
     @Column(columnDefinition = "jsonb")
     Map<String, Object> attributes;*/
@@ -149,6 +153,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .weightUnit(dto.getWeightUnit())
                 .size(dto.getSize())
                 .oldMaterialNumber(dto.getOldMaterialNumber())
+                .vendorId(dto.getVendorId())
+                .orgId(dto.getOrgId())
                 // Info Audit
                 .companyId(context.getCompanyId())
                 .createBy(context.getRequester())
@@ -199,6 +205,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
         this.setWeightUnit(request.getWeightUnit());
         this.setSize(request.getSize());
         this.setOldMaterialNumber(request.getOldMaterialNumber());
+        this.setVendorId(request.getVendorId());
+        this.setOrgId(request.getOrgId());
         // Info Audit
         this.setUpdateBy(context.getRequester());
         this.setModifiedDate(context.getRequestTime());
@@ -244,6 +252,8 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
                 .weightUnit(getWeightUnit())
                 .size(getSize())
                 .oldMaterialNumber(getOldMaterialNumber())
+                .vendorId(getVendorId())
+                .orgId(getOrgId())
                 // Info Audit
                 .companyId(getCompanyId())
                 .version(getVersion())

@@ -29,23 +29,31 @@ public class ItemRequest implements Serializable {
 
     @Schema(description = "Mã định danh (ID)")
     Long id;
+
     @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
+
     @Schema(description = "Tên đối tượng")
     String name;
+
     @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     @Schema(description = "ID goods loại")
     Long goodsTypeId;
+
     @Schema(description = "ID goods origin")
     Long goodsOriginId;
+
     @Schema(description = "ID goods nhóm")
     Long goodsGroupId;
+
     @Schema(description = "Goods nhóm mã")
     String goodsGroupCode;
+
     @Schema(description = "ID goods property")
     Long goodsPropertyId;
+
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
@@ -72,8 +80,10 @@ public class ItemRequest implements Serializable {
 
     @Schema(description = "Hạn sử dụng (số ngày)")
     Integer shelfLife;
+
     @Schema(description = "Min on hand")
     Integer minOnHand;
+
     @Schema(description = "Max on hand")
     Integer maxOnHand;
 
@@ -108,7 +118,12 @@ public class ItemRequest implements Serializable {
     @Schema(description = "Old material number")
     String oldMaterialNumber;
 
-    @Schema(description = "Attributes")
+    @Schema(name = "vendorId", description = "ID nha cung cap")
+    Long vendorId;
+
+    @Schema(name = "orgId", description = "ID to chuc")
+    Long orgId;
+
     List<ItemAttributeRequest> attributes;
 
     @Builder.Default

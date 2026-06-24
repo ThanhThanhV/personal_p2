@@ -85,7 +85,9 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                         it.create_by,
                         it.create_date,
                         it.update_by,
-                        it.modified_date
+                        it.modified_date,
+                        it.vendor_id,
+                        it.org_id
                     FROM {{schema}}.item it
                     LEFT JOIN {{schema}}.category cgg
                            ON cgg.id = it.goods_group_id AND cgg.type = 'goods-group'
@@ -255,6 +257,12 @@ public class ItemCustomRepo extends AbstractSqlProvider {
                             ? modifiedDate.toInstant()
                             : null
             );
+
+            long vendorId = rs.getLong("vendor_id");
+            dto.setVendorId(rs.wasNull() ? null : vendorId);
+
+            long orgId = rs.getLong("org_id");
+            dto.setOrgId(rs.wasNull() ? null : orgId);
 
             return dto;
         };
