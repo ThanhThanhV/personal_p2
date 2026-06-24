@@ -269,10 +269,10 @@ public class WarehouseService {
                 .collect(Collectors.toMap(WarehouseDTO::getId, Function.identity(), (a, b) -> a));
     }
 
-    @Transactional(readOnly = true)
+    /*@Transactional(readOnly = true)
     public List<WarehouseSiteResponse> getWarehouseSite(RequestContext context) {
         return repo.getAllWarehouseSite(context.getCompanyId(), Set.of("warehouse"), ApplicationConstants.ENTITY_ACTIVE);
-    }
+    }*/
 
     @Transactional(readOnly = true)
     public List<WarehouseResponse> getAllWarehouse(RequestContext context) {

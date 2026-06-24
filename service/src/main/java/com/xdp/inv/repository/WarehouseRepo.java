@@ -74,7 +74,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             Pageable pageable
     );
 
-    @Query("""
+    /*@Query("""
             SELECT
                 w.name AS name,
                 w.code AS code,
@@ -93,7 +93,7 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("companyId") Long companyId,
             @Param("types") Set<String> types,
             @Param("status") Integer status
-    );
+    );*/
 
     @Query("""
             SELECT

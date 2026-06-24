@@ -53,10 +53,7 @@ public class WarehouseLocationService {
         });
     }
 
-    private void validateMaxLocationType(RequestContext context, WarehouseLocationDTO dto) {
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
-                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, dto.getWarehouseId()));
-        
+    private void validateMaxLocationType(Warehouse warehouse, WarehouseLocationDTO dto) {
         String maxLocType = warehouse.getMaxLocationType();
         if (StringUtils.isNotEmpty(maxLocType)) {
             WarehouseType maxTypeEnum = WarehouseType.fromValue(maxLocType);
@@ -97,7 +94,13 @@ public class WarehouseLocationService {
         if (StringUtils.isEmpty(dto.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
-        validateMaxLocationType(context, dto);
+
+        // Fetch Warehouse to map warehouseCode and validate type
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
+                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, dto.getWarehouseId()));
+        dto.setWarehouseCode(warehouse.getCode());
+
+        validateMaxLocationType(warehouse, dto);
         validateParentLocationStock(context, dto);
     }
 

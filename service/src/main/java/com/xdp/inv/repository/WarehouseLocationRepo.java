@@ -37,14 +37,23 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyIdAndIsLeafTrue(Long companyId);
 
-    @Query("SELECT wl FROM WarehouseLocation wl" +
-            "    WHERE wl.companyId = :companyId " +
-            "       AND wl.warehouseId = :warehouseId " +
-            "       AND (LOWER(CONCAT( " +
-            "               COALESCE(wl.code, ''), " +
-            "               COALESCE(wl.name, ''))) " +
-            "           LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#') AND (-1 = :status OR wl.status = :status) " +
-            "    ORDER BY wl.createDate DESC ")
+    @Query("""
+            SELECT wl
+            FROM WarehouseLocation wl
+            WHERE wl.companyId = :companyId
+              AND wl.warehouseId = :warehouseId
+              AND (
+                    LOWER(
+                        CONCAT(
+                            COALESCE(wl.code, ''),
+                            COALESCE(wl.name, '')
+                        )
+                    ) LIKE CONCAT('%', LOWER(:keyword), '%')
+                    OR :keyword = '#'
+              )
+              AND (-1 = :status OR wl.status = :status)
+            ORDER BY wl.createDate DESC
+            """)
     Page<WarehouseLocation> findByCompanyIdAndWarehouseId(
             @Param("companyId") Long companyId,
             @Param("warehouseId") Long warehouseId,
@@ -154,7 +163,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                   FROM {h-schema}warehouse_location wl2 
                   WHERE wl2.company_id = :cid AND wl2.id = w.id
               )
-             """, nativeQuery = true)
+            """, nativeQuery = true)
     Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
     @Query(
@@ -165,9 +174,9 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
                          wl.path_name AS path_name
                      FROM {h-schema}warehouse_location wl
                      WHERE wl.company_id = :cid AND wl.id IN (:ids)
-                     
+                    
                      UNION ALL
-                     
+                    
                      SELECT
                          w.id   AS id,
                          w.code AS path_code,
@@ -190,12 +199,17 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findAllByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
-    @Query("SELECT wl FROM WarehouseLocation wl " +
-           "WHERE wl.companyId = :companyId " +
-           "  AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds) " +
-           "  AND wl.status = 1 " +
-           "  AND (LOWER(wl.code) LIKE LOWER(CONCAT('%', :keyword, '%')) " +
-           "       OR LOWER(wl.name) LIKE LOWER(CONCAT('%', :keyword, '%')))")
+    @Query("""
+            SELECT wl
+            FROM WarehouseLocation wl
+            WHERE wl.companyId = :companyId
+              AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds)
+              AND wl.status = 1
+              AND (
+                    LOWER(wl.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR LOWER(wl.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              )
+            """)
     List<WarehouseLocation> findMatchedLocations(
             @Param("companyId") Long companyId,
             @Param("warehouseIds") Set<Long> warehouseIds,
