@@ -447,6 +447,11 @@ public class ItemService {
     }
 
     @Transactional(readOnly = true)
+    public Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
+        return itemRepo.getByWarehouseSuggest(context.getCompanyId(), siteId, search.getIds(), search.getKeyword(), pageable);
+    }
+
+    @Transactional(readOnly = true)
     public List<ItemSuggestResponse> getAll(RequestContext context, BasicSearch search) {
         return itemRepo.getAll(context.getCompanyId(), search.getKeyword()).toList();
     }
