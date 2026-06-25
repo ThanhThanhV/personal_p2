@@ -395,7 +395,8 @@ public class CalculationBusiness {
             Map<String, Double> totalSourceAvailableByMap,
             Map<String, Double> totalTargetAvailableByMap,
             Map<String, ItemSiteDTO> itemSiteDTOByMap,
-            List<ItemSiteHistoryDTO> histories
+            List<ItemSiteHistoryDTO> histories,
+            Double transactionUnitCost
     ) {
         // SOURCE: giam
         processItemSite(
@@ -410,16 +411,109 @@ public class CalculationBusiness {
         );
 
         // TARGET: tang
-        processItemSite(
-                context,
-                convertItemKey(targetItemSiteKey),
-                invHeaderDTO,
-                totalTargetAvailableByMap,
-                "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
-                true,
-                itemSiteDTOByMap,
-                histories
-        );
+        ItemSiteKey sourceKey = convertItemKey(sourceItemSiteKey);
+        ItemSiteKey targetKey = convertItemKey(targetItemSiteKey);
+
+        boolean isDifferentSite = !Objects.equals(sourceKey.siteId, targetKey.siteId);
+
+        if (isDifferentSite) {
+            // Recalculate average cost for target site
+            processItemSiteWithCostRecalculation(
+                    context,
+                    targetKey,
+                    invHeaderDTO,
+                    totalTargetAvailableByMap,
+                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET WITH RECALC",
+                    itemSiteDTOByMap,
+                    histories,
+                    sourceKey,
+                    transactionUnitCost
+            );
+        } else {
+            // Same site, just increase available quantity
+            processItemSite(
+                    context,
+                    targetKey,
+                    invHeaderDTO,
+                    totalTargetAvailableByMap,
+                    "---> CREATE FROM TRANSACTION ---> TRANSFER TARGET",
+                    true,
+                    itemSiteDTOByMap,
+                    histories
+            );
+        }
+    }
+
+    private static void processItemSiteWithCostRecalculation(
+            RequestContext context,
+            ItemSiteKey targetKey,
+            InvHeaderDTO invHeaderDTO,
+            Map<String, Double> totalAvailableByMap,
+            String description,
+            Map<String, ItemSiteDTO> itemSiteDTOByMap,
+            List<ItemSiteHistoryDTO> histories,
+            ItemSiteKey sourceKey,
+            Double transactionUnitCost
+    ) {
+        String targetKeyStr = targetKey.toKey();
+        ItemSiteDTO targetSiteDTO = itemSiteDTOByMap.get(targetKeyStr);
+
+        // Determine the receipt unit cost (from source site average cost, fallback to transaction unit cost)
+        ItemSiteDTO sourceSiteDTO = itemSiteDTOByMap.get(sourceKey.toKey());
+        double receiptUnitCost = 0.0;
+        if (sourceSiteDTO != null && sourceSiteDTO.getAverageCost() != null && sourceSiteDTO.getAverageCost() > 0.0) {
+            receiptUnitCost = sourceSiteDTO.getAverageCost();
+        } else if (transactionUnitCost != null) {
+            receiptUnitCost = transactionUnitCost;
+        }
+
+        double transferredQty = totalAvailableByMap.getOrDefault(targetKeyStr, 0.0);
+        double transferredAmount = transferredQty * receiptUnitCost;
+
+        double newAvailable = transferredQty;
+        double totalAmount = transferredAmount;
+
+        Map<String, Object> oldData = new HashMap<>();
+
+        if (ObjectUtils.isEmpty(targetSiteDTO)) {
+            ItemSite itemSite = ItemSite.of(context, targetKey.siteId, targetKey.itemId, targetKey.unit);
+            targetSiteDTO = MapperUtils.copy(itemSite, new ItemSiteDTO());
+            targetSiteDTO.setDescription(description);
+            targetSiteDTO.setAvailable(newAvailable);
+        } else {
+            oldData = ItemSiteDTO.buildOldData(targetSiteDTO);
+
+            double oldAvailable = Optional.ofNullable(targetSiteDTO.getAvailable()).orElse(0D);
+            double oldAvgCost = Optional.ofNullable(targetSiteDTO.getAverageCost()).orElse(0D);
+            double oldAmount = oldAvailable * oldAvgCost;
+
+            totalAmount += oldAmount;
+            newAvailable += oldAvailable;
+
+            targetSiteDTO.setAvailable(newAvailable);
+        }
+
+        // Calculate target average cost
+        if (newAvailable > 0) {
+            BigDecimal amount = BigDecimal.valueOf(totalAmount)
+                    .divide(
+                            BigDecimal.valueOf(newAvailable),
+                            java.math.MathContext.DECIMAL128
+                    );
+
+            targetSiteDTO.setStandardCost(amount.doubleValue());
+            targetSiteDTO.setAverageCost(amount.doubleValue());
+        } else {
+            targetSiteDTO.setStandardCost(0.0);
+            targetSiteDTO.setAverageCost(0.0);
+        }
+
+        ItemSiteHistoryDTO historyDTO = ItemSiteHistoryDTO.buildHistory(invHeaderDTO, targetSiteDTO, oldData, true);
+        historyDTO.setQuantity(transferredQty);
+        historyDTO.setAvailable(newAvailable);
+
+        histories.add(historyDTO);
+        itemSiteDTOByMap.put(targetKeyStr, targetSiteDTO);
     }
 
     private static void processItemSite(

@@ -294,7 +294,8 @@ public class TransferCalculationHandler
                     totalSourceAvailableByMap,
                     totalTargetAvailableByMap,
                     itemSiteDTOByMap,
-                    processItemSiteHistories
+                    processItemSiteHistories,
+                    dto.getUnitCost()
             );
         });
 

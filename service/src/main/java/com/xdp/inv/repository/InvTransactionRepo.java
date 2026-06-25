@@ -25,6 +25,8 @@ public interface InvTransactionRepo extends BaseRepo<InvTransaction, Long> {
 
     Optional<InvTransaction> findByCompanyIdAndId(Long cid, Long id);
 
+    List<InvTransaction> findByCompanyIdAndRefCodeIn(Long companyId, Set<String> refCodes);
+
     @Deprecated
     List<InvTransaction> findByCompanyIdAndItemId(Long cid, Long itemId);
 

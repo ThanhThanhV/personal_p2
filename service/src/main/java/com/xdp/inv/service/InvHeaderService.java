@@ -224,9 +224,9 @@ public class InvHeaderService {
      * Khác createV2 ở chỗ: bỏ qua validate transactionType từ MD
      * và cho phép set code thủ công (dùng billId làm code).
      *
-     * @param context      RequestContext
-     * @param headerDTO    InvHeaderDTO đã được build sẵn (code, transType, ...)
-     * @param txRequest    Danh sách InvTransactionDTO
+     * @param context   RequestContext
+     * @param headerDTO InvHeaderDTO đã được build sẵn (code, transType, ...)
+     * @param txRequest Danh sách InvTransactionDTO
      * @return InvHeader đã được lưu (status = NEW, chưa approved)
      */
     @Transactional
@@ -737,10 +737,10 @@ public class InvHeaderService {
     /**
      * Expose processSync cho luồng POS (bypass workflow nhưng dùng ĐÚNG logic approve).
      * Bao gồm đầy đủ:
-     *   1. checkIsOpenPeriod
-     *   2. GICalculationHandler.calculate() → cập nhật ItemWarehouse, LotMaster, ItemSite, ItemSiteHistory
-     *   3. IntegrationService.syncErpGL() → sync sang ERP GL kế toán
-     *   4. Lưu LogSyncData (SUCCESS/ERROR + thời gian)
+     * 1. checkIsOpenPeriod
+     * 2. GICalculationHandler.calculate() → cập nhật ItemWarehouse, LotMaster, ItemSite, ItemSiteHistory
+     * 3. IntegrationService.syncErpGL() → sync sang ERP GL kế toán
+     * 4. Lưu LogSyncData (SUCCESS/ERROR + thời gian)
      */
     @Transactional
     public void processSyncForPos(RequestContext context, InvHeaderDTO headerDTO, Integer prevStatus) {

@@ -75,6 +75,7 @@ public class LotTransactionController {
         }
     }
 
+    @Deprecated
     @PutMapping("/process-save-by-transfer/{invHeaderId}")
     @ActionMapping(action = {Permission.UPDATE, Permission.ADMIN})
     ResponseEntity<?> processSaveByTransfer(
@@ -115,6 +116,20 @@ public class LotTransactionController {
         try {
             service.deleteBy(RequestContext.of(cid, uid), request);
             return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @GetMapping("/trace-lineage/{lotMasterId}")
+    @ActionMapping(action = Permission.VIEW)
+    ResponseEntity<?> traceLineage(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Path Variable LotMasterID") @PathVariable(value = "lotMasterId") Long lotMasterId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getLotLineage(RequestContext.of(cid, uid), lotMasterId));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
