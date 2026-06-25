@@ -24,6 +24,9 @@ public class ApplicationConstants extends Constants {
     public static final int STATUS_ACTIVE = 1;
     public static final int STATUS_INACTIVE = 0;
 
+    public static final String VIET_DIACRITICS = "AÀẢÃÁẠĂẰẲẴẮẶÂẦẨẪẤẬEÈẺẼÉẸÊỀỂỄẾỆIÌỈĨÍỊOÒỎÕÓỌÔỒỔỖỐỘƠỜỞỠỚỢUÙỦŨÚỤƯỪỬỮỨỰYỲỶỸÝĐaàảãáạăằẳẵắặâầẩẫấậeèẻẽéẹêềểễếệiìỉĩíịoòỏõóọôồổỗốộơờởỡớợuùủũúụưừửữứựyỳỷỹýđ";
+    public static final String VIET_ALPHABETS = "aaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyydaaaaaaaaaaaaaaaaaaeeeeeeeeeeeeiiiiiioooooooooooooooooouuuuuuuuuuuuyyyyyd";
+
     // Status Workflow
     public static final Integer STATUS_APPROVED = 1;
     public static final Integer STATUS_PENDING = 2;

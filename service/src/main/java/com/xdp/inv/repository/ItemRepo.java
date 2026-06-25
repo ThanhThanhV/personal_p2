@@ -15,6 +15,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,9 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemRepo extends BaseRepo<Item, Long> {
+
+    String TRANSLATE_I = "(LOWER(TRANSLATE(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.name, '')), '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')) LIKE CONCAT('%', LOWER(TRANSLATE(:keyword, '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')), '%') OR :keyword = '#')";
+    String TRANSLATE_IT = "(LOWER(TRANSLATE(CONCAT(COALESCE(it.code, ''), ' ', COALESCE(it.name, '')), '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')) LIKE CONCAT('%', LOWER(TRANSLATE(:keyword, '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')), '%') OR :keyword = '#')";
 
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
@@ -79,7 +84,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 and i.id= :itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -104,7 +109,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -122,7 +127,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -146,13 +151,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 INNER JOIN Category gg ON gg.id = it.goodsGroupId
                 INNER JOIN Category gt ON gt.id = it.goodsTypeId
                 WHERE it.companyId = :companyId
-                  AND (
-                        LOWER(CONCAT(
-                            COALESCE(it.code, ''),
-                            COALESCE(it.name, '')
-                        )) LIKE CONCAT('%', LOWER(:keyword), '%')
-                        OR :keyword = '#'
-                      )
+                  AND """ + TRANSLATE_IT + """
                   AND (-1 IN :goodsTypeIds OR it.goodsTypeId IN :goodsTypeIds)
                   AND (-1 IN :goodsGroupIds OR it.goodsGroupId IN :goodsGroupIds)
                   AND (-1 IN :goodsOriginIds OR it.goodsOriginId IN :goodsOriginIds)
@@ -311,11 +310,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE i.company_id = :companyId
-              AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                        LIKE CONCAT('%', LOWER(:keyword), '%')
-                    OR :keyword = '#'
-                  )
+              AND """ + TRANSLATE_I + """
               AND i.status = 1
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
@@ -328,11 +323,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     INNER JOIN {h-schema}category c ON c.id = i.goods_group_id
                     INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
                     WHERE i.company_id = :companyId
-                        AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                                LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#'
-                        )
+                        AND """ + TRANSLATE_I + """
                         AND i.status = 1
                         AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
                         AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
@@ -402,7 +393,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE wh.company_id = :cid
                 AND i.status = 1
                 AND site_id= :siteId
-                AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                AND """ + TRANSLATE_I + """
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
                         c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
@@ -417,10 +408,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         AND i.status = 1
                         AND wh.available > 0
                         AND wh.site_id = :siteId 
-                        AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#' 
-                        )
+                        AND """ + TRANSLATE_I + """
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
@@ -495,7 +483,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE wh.company_id = :cid
                 AND i.status = 1
                 AND site_id= :siteId
-                AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                AND """ + TRANSLATE_I + """
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
                         c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
@@ -510,10 +498,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         AND i.status = 1
                         AND wh.available > 0
                         AND wh.site_id = :siteId 
-                        AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#' 
-                        )
+                        AND """ + TRANSLATE_I + """
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(
@@ -552,11 +537,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :companyId
-              AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                        LIKE CONCAT('%', LOWER(:keyword), '%')
-                    OR :keyword = '#'
-                  )
+              AND """ + TRANSLATE_I + """
               AND i.status = 1
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC
