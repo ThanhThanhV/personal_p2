@@ -299,17 +299,16 @@ public class WarehouseController {
         }
     }
 
-    @GetMapping("/tree")
+    @PostMapping("/tree")
     @Operation(summary = "Get full warehouse and location tree structure grouped by site")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseTree(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Id of Site") @RequestParam(name = "siteId", required = false) Long siteId,
-            @Parameter(description = "Search keyword") @RequestParam(name = "search", required = false) String search
+            @Parameter(description = "Payload Search") @RequestBody WarehouseSearch search
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseTree(RequestContext.of(cid, uid), siteId, search));
+            return ResponseUtils.handlerSuccess(warehouseService.getWarehouseTree(RequestContext.of(cid, uid), search));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
