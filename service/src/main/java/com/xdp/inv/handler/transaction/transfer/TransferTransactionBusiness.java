@@ -213,7 +213,9 @@ public class TransferTransactionBusiness extends AbstractBusinessHandler<InvTran
             baseUnit = itemDTO.getUnit();
         }
         srcTransaction.setUnitBase(baseUnit);
+        srcTransaction.setBaseQuantity(baseQuantity);
         targetTransaction.setUnitBase(baseUnit);
+        targetTransaction.setBaseQuantity(baseQuantity);
 
         // Process lot transactions (source and target)
         if (ObjectUtils.isNotEmpty(record.getLotTransactions())) {
