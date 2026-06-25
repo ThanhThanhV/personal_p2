@@ -52,6 +52,16 @@ public class GICalculationHandler
     @Autowired
     private ItemWarehouseAllocationCustomRepo itemWarehouseAllocationCustomRepo;
 
+    @Autowired
+    private com.xdp.inv.service.WmsConfigService wmsConfigService;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.xdp.inv.handler.pipeline.GIPipelineExecutor giPipelineExecutor;
+
+    private static final ThreadLocal<Boolean> pipelineActive = ThreadLocal.withInitial(() -> false);
+
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GI.name();
@@ -104,6 +114,32 @@ public class GICalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        if (pipelineActive.get()) {
+            return executeCoreCalculate(context, prevStatus, header, isThrow);
+        }
+
+        try {
+            pipelineActive.set(true);
+
+            // Lay du lieu InvTransaction
+            List<InvTransactionDTO> invTransactions = invTransactionRepo
+                    .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
+                    .toList();
+
+            com.xdp.inv.dto.GIVoucherContext voContext = com.xdp.inv.dto.GIVoucherContext.builder()
+                    .header(header)
+                    .transactions(invTransactions)
+                    .build();
+
+            giPipelineExecutor.execute(context, voContext);
+
+            return Map.of("status", "success");
+        } finally {
+            pipelineActive.remove();
+        }
+    }
+
+    private Map<String, Object> executeCoreCalculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );
@@ -118,7 +154,11 @@ public class GICalculationHandler
                 .getLotTransactionBy(context.getCompanyId(), header.getId())
                 .toList();
 
-        CalculationResult result = initAllocation(context, invTransactions);
+        com.xdp.scm_inv.sdk.dto.TenantWmsConfig wmsConfig = wmsConfigService.getWmsConfig(context);
+        CalculationResult result = wmsConfig.isEnableAllocation() ?
+                initAllocation(context, invTransactions) :
+                CalculationResult.builder().build();
+
         result.setValidate(validate);
         result.setInvTransactions(invTransactions);
         result.setLotTransactions(lotTransactions);
@@ -151,7 +191,11 @@ public class GICalculationHandler
                 header, ApplicationConstants.STATUS_NEW, getType(), checkApprovedStatuses, isThrow
         );
 
-        CalculationResult result = initAllocation(context, invTransactions);
+        com.xdp.scm_inv.sdk.dto.TenantWmsConfig wmsConfig = wmsConfigService.getWmsConfig(context);
+        CalculationResult result = wmsConfig.isEnableAllocation() ?
+                initAllocation(context, invTransactions) :
+                CalculationResult.builder().build();
+
         result.setValidate(validate);
         result.setInvTransactions(invTransactions);
         result.setInvAccountings(invAccountings);

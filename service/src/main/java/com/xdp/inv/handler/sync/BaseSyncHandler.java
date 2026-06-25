@@ -87,6 +87,12 @@ public abstract class BaseSyncHandler implements SyncHandler {
     @Autowired
     protected CoElementService coElementService;
 
+    @Autowired
+    protected WmsEnrichmentService wmsEnrichmentService;
+
+    @Autowired
+    protected WmsRequestService wmsRequestService;
+
     protected CalculationHandlerFactory getCalculationHandlerFactory() {
         return StaticContextAccessor.getBean(CalculationHandlerFactory.class);
     }
@@ -202,6 +208,20 @@ public abstract class BaseSyncHandler implements SyncHandler {
             TransactionType transactionType,
             HeaderRequest request
     ) {
+        // 1. Enrich code fields in DTOs before hạch toán to save correct codes to core tables
+        try {
+            if (wmsEnrichmentService != null) {
+                if (request.getInvTransactions() != null) {
+                    wmsEnrichmentService.enrichTransactionDTOs(context, request.getInvTransactions());
+                }
+                if (request.getLotTransactions() != null) {
+                    wmsEnrichmentService.enrichLotTransactionDTOs(context, request.getLotTransactions());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Failed to enrich DTO codes in sync pipeline: {}", e.getMessage());
+        }
+
         Map<String, Object> result = new HashMap<>();
         result.put("status", "success");
 
@@ -219,6 +239,17 @@ public abstract class BaseSyncHandler implements SyncHandler {
             } catch (Exception e) {
                 addMessage(result, e.getMessage());
                 throw new BusinessException(e.getMessage(), e);
+            }
+        }
+
+        // 2. Trigger WMS planning / operations generation if sync succeeded
+        if ("success".equals(result.get("status")) || !result.containsKey("status")) {
+            try {
+                if (wmsRequestService != null) {
+                    wmsRequestService.processWmsSync(context, request.getHeader(), request.getInvTransactions());
+                }
+            } catch (Exception e) {
+                log.error("Failed to process WMS sync records: {}", e.getMessage(), e);
             }
         }
 

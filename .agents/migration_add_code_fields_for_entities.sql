@@ -6,8 +6,7 @@ ALTER TABLE scm_inv_service.inv_transaction
     ADD COLUMN IF NOT EXISTS warehouse_code VARCHAR(255),
     ADD COLUMN IF NOT EXISTS location_code VARCHAR(255),
     ADD COLUMN IF NOT EXISTS site_code VARCHAR(255),
-    ADD COLUMN IF NOT EXISTS lot_code VARCHAR(255),
-    ADD COLUMN IF NOT EXISTS to_site_code VARCHAR(255);
+    ADD COLUMN IF NOT EXISTS lot_code VARCHAR(255);
 
 CREATE INDEX IF NOT EXISTS idx_inv_trans_warehouse_code ON scm_inv_service.inv_transaction(company_id, warehouse_code);
 CREATE INDEX IF NOT EXISTS idx_inv_trans_location_code ON scm_inv_service.inv_transaction(company_id, location_code);

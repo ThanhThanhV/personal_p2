@@ -43,6 +43,15 @@ public class GRCalculationHandler
     @Autowired
     private RefUsagePoProcessor refUsagePoProcessor;
 
+    @Autowired
+    private com.xdp.inv.service.WmsConfigService wmsConfigService;
+
+    @Autowired
+    @org.springframework.context.annotation.Lazy
+    private com.xdp.inv.handler.pipeline.GRPipelineExecutor grPipelineExecutor;
+
+    private static final ThreadLocal<Boolean> pipelineActive = ThreadLocal.withInitial(() -> false);
+
     @Override
     public String getType() {
         return ApplicationConstants.TransactionType.GR.name();
@@ -51,6 +60,31 @@ public class GRCalculationHandler
     @Override
     @Transactional
     public Map<String, Object> calculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
+        if (pipelineActive.get()) {
+            return executeCoreCalculate(context, prevStatus, header, isThrow);
+        }
+
+        try {
+            pipelineActive.set(true);
+
+            List<InvTransactionDTO> transactions = invTransactionRepo
+                    .getInvTransactionDTOsBy(context.getCompanyId(), header.getId(), true)
+                    .toList();
+
+            com.xdp.inv.dto.GRVoucherContext voContext = com.xdp.inv.dto.GRVoucherContext.builder()
+                    .header(header)
+                    .transactions(transactions)
+                    .build();
+
+            grPipelineExecutor.execute(context, voContext);
+
+            return Map.of("status", "success");
+        } finally {
+            pipelineActive.remove();
+        }
+    }
+
+    private Map<String, Object> executeCoreCalculate(RequestContext context, Integer prevStatus, InvHeaderDTO header, boolean isThrow) {
         Map<String, Object> validate = CalculationValidator.validate(
                 header, prevStatus, getType(), checkApprovedStatuses, isThrow
         );

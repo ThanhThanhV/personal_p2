@@ -65,11 +65,6 @@ public class InvTransaction extends PersistableEntity<Long> {
     String siteCode;
 
     @Deprecated
-    Long toSiteId;
-
-    String toSiteCode;
-
-    @Deprecated
     Long warehouseId;
 
     String warehouseCode;
