@@ -48,25 +48,26 @@ Nhằm tách biệt Inventory Service với database của PO/SO microservices, 
 | `code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã yêu cầu (ví dụ: `REQ-GR-202606001`) |
 | `type` | VARCHAR(20) | NOT NULL | Loại yêu cầu: `REQ-GR` (Nhập), `REQ-GI` (Xuất) |
 | `ref_type` | VARCHAR(20) | NOT NULL | Nguồn yêu cầu: `SO`, `PO`, `TRANSFER_REQ` |
-| `ref_id` | BIGINT | NOT NULL | ID của chứng từ gốc (ví dụ: SO ID) |
 | `ref_code` | VARCHAR(50) | NOT NULL | Mã đơn gốc (ví dụ: SO Code) |
-| `status` | VARCHAR(20) | NOT NULL | Trạng thái: `NEW`, `PARTIALLY_EXECUTED`, `COMPLETED`, `CANCELLED` |
-| `created_by` | VARCHAR(50) | NOT NULL | Người tạo |
-| `created_date` | TIMESTAMP | NOT NULL | Ngày tạo |
+| `status` | INTEGER | NOT NULL | Trạng thái: `STATUS_NEW` (5), `STATUS_PARTIALLY_EXECUTED` (15), `STATUS_COMPLETED` (1)... |
+| `create_by` | VARCHAR(50) | NOT NULL | Người tạo |
+| `update_by` | VARCHAR(50) | NOT NULL | Người cập nhật |
+| `create_date` | TIMESTAMP | NOT NULL | Ngày tạo |
+| `modified_date` | TIMESTAMP | NOT NULL | Ngày sửa |
 
 #### 2. Bảng `inv_request_line` (Chi tiết yêu cầu)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
-| `request_header_id` | BIGINT | FK -> `inv_request_header` | Liên kết với header |
-| `item_id` | BIGINT | NOT NULL | ID Vật tư |
+| `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
+| `request_code` | VARCHAR(50) | NOT NULL | Liên kết với header qua requestCode |
 | `item_code` | VARCHAR(50) | NOT NULL | Mã vật tư |
 | `req_quantity` | DECIMAL(18,4)| NOT NULL | Số lượng yêu cầu ban đầu |
 | `executed_quantity` | DECIMAL(18,4)| NOT NULL DEFAULT 0 | Số lượng đã thực xuất/nhập thực tế |
 | `unit` | VARCHAR(20) | NOT NULL | Đơn vị tính |
-| `warehouse_id` | BIGINT | NULL | Kho yêu cầu (nếu có) |
-| `location_id` | BIGINT | NULL | Vị trí yêu cầu (nếu có) |
-| `lot_id` | BIGINT | NULL | Lô yêu cầu chỉ định (nếu có) |
+| `warehouse_code` | VARCHAR(100)| NULL | Kho yêu cầu (nếu có) |
+| `location_code` | VARCHAR(100)| NULL | Vị trí yêu cầu (nếu có) |
+| `lot_code` | VARCHAR(100)| NULL | Lô yêu cầu chỉ định (nếu có) |
 
 ---
 
@@ -80,24 +81,27 @@ Nhằm tách biệt Inventory Service với database của PO/SO microservices, 
 | `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
 | `code` | VARCHAR(50) | UNIQUE, NOT NULL | Mã lệnh (ví dụ: `PICK-202606001` hoặc `PUT-202606001`) |
 | `type` | VARCHAR(20) | NOT NULL | Loại: `PICKING` (Lấy hàng), `PUTAWAY` (Cất hàng) |
-| `status` | VARCHAR(20) | NOT NULL | Trạng thái: `PENDING`, `IN_PROGRESS`, `COMPLETED` |
-| `ref_request_id` | BIGINT | NULL | Tham chiếu tới `inv_request_header` (nếu có) |
-| `ref_voucher_id` | BIGINT | NULL | Tham chiếu tới `inv_header` (ví dụ: ID của GR đối với Put-away) |
+| `status` | INTEGER | NOT NULL | Trạng thái: `STATUS_NEW` (5), `STATUS_COMPLETED` (1)... |
+| `ref_request_code` | VARCHAR(50) | NULL | Tham chiếu tới `inv_request_header.code` |
+| `ref_voucher_code` | VARCHAR(50) | NULL | Tham chiếu tới `inv_header.code` (ví dụ: GR Code đối với Put-away) |
 | `operator_by` | VARCHAR(50) | NULL | Nhân viên kho thực hiện quét mã |
-| `created_date` | TIMESTAMP | NOT NULL | Ngày tạo |
+| `create_by` | VARCHAR(50) | NOT NULL | Người tạo |
+| `update_by` | VARCHAR(50) | NOT NULL | Người cập nhật |
+| `create_date` | TIMESTAMP | NOT NULL | Ngày tạo |
+| `modified_date` | TIMESTAMP | NOT NULL | Ngày sửa |
 
 #### 2. Bảng `inv_operation_line` (Chi tiết lệnh vận hành)
 | Tên cột | Kiểu dữ liệu | Ràng buộc | Mô tả |
 | :--- | :--- | :--- | :--- |
 | `id` | BIGINT | PRIMARY KEY | Snowflake ID |
-| `operation_header_id` | BIGINT | FK -> `inv_operation_header`| Liên kết với header |
-| `item_id` | BIGINT | NOT NULL | ID Vật tư |
+| `company_id` | BIGINT | NOT NULL | Phân tách Tenant |
+| `operation_code` | VARCHAR(50) | NOT NULL | Liên kết với header qua operationCode |
 | `item_code` | VARCHAR(50) | NOT NULL | Mã vật tư |
-| `from_location_id` | BIGINT | NULL | Vị trí ô kệ lấy hàng (đối với Picking) |
-| `to_location_id` | BIGINT | NULL | Vị trí ô kệ cất vào (đối với Put-away) |
+| `from_location_code` | VARCHAR(100)| NULL | Vị trí ô kệ lấy hàng (đối với Picking) |
+| `to_location_code` | VARCHAR(100)| NULL | Vị trí ô kệ cất vào (đối với Put-away) |
 | `target_quantity` | DECIMAL(18,4)| NOT NULL | Số lượng cần vận hành |
 | `actual_quantity` | DECIMAL(18,4)| NOT NULL DEFAULT 0 | Số lượng thực tế nhân viên đã quét thành công |
-| `lot_id` | BIGINT | NULL | ID của Lô hàng vận hành |
+| `lot_code` | VARCHAR(100)| NULL | Mã lô hàng vận hành |
 
 ---
 
