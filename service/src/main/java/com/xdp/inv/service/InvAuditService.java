@@ -52,7 +52,7 @@ public class InvAuditService {
     final InvolveService involveService;
 
     final SupportService supportService;
-    final WorkflowConfigService workflowConfigService;
+    // final WorkflowConfigService workflowConfigService;
     final WorkflowService workflowService;
 
     /**
@@ -278,10 +278,9 @@ public class InvAuditService {
 
         String entityName = StringUtils.toEntityName(InvAudit.class);
 
-        WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entityName, null);
+        // WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entityName, null);
 
-        log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}, rootType: {}",
-                workflowConfig.getWorkflowCode(), entityName, null);
+        // log.info("---> InvAuditService.startRequest() ---> workflowCode: {}, entityName: {}, rootType: {}", workflowConfig.getWorkflowCode(), entityName, null);
 
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(entity).getMap());
         workflowService.startRequest(context, entity.getId(), entityName, null, entity.getName(), variables);
