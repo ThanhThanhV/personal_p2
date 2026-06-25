@@ -105,8 +105,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     ON it.inv_header_id = ih.id
                    AND it.company_id = ih.company_id
                 JOIN scm_inv_service.lot_history lh
-                    ON lh.inv_header_id = ih.id
-                   AND lh.item_id = it.item_id
+                    ON lh.inv_transaction_id = it.id
                    AND lh.action = 'GR'
                    AND lh.company_id = ih.company_id
                 WHERE ih.company_id = :companyId
@@ -149,8 +148,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method = 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_header_id = ih.id
-                   AND lth.item_id = it.item_id
+                    ON lth.inv_transaction_id = lt.id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -203,8 +201,7 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                    AND i.company_id = ih.company_id
                    AND i.pricing_method <> 'AVERAGE'
                 JOIN scm_inv_service.lot_history lth
-                    ON lth.inv_header_id = ih.id
-                   AND lth.item_id = it.item_id
+                    ON lth.inv_transaction_id = lt.id
                    AND lth.action = 'GI'
                    AND lth.company_id = ih.company_id
                 LEFT JOIN LATERAL (
@@ -247,9 +244,9 @@ public interface WarehouseMonthlySummaryRepo extends JpaRepository<WarehouseMont
                     COALESCE(lt.unit, it.unit) AS unit,
                     CASE
                         WHEN ih.transaction = 'ADJ-IN'
-                            THEN ABS(COALESCE(it.total_amount, 0))
+                            THEN ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
                         WHEN ih.transaction = 'ADJ-OUT'
-                            THEN -ABS(COALESCE(it.total_amount, 0))
+                            THEN -ABS(COALESCE(lt.quantity * lt.unit_cost, it.total_amount, 0))
                         ELSE 0
                     END AS amount
                 FROM scm_inv_service.inv_header ih

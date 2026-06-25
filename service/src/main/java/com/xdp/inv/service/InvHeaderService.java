@@ -78,7 +78,7 @@ public class InvHeaderService {
     final ItemWarehouseRepo itemWarehouseRepo;
     final TransactionTypeMappingService transactionTypeMappingService;
     final SiteService siteService;
-    final WorkflowConfigService workflowConfigService;
+    // final WorkflowConfigService workflowConfigService;
     final WorkflowService workflowService;
     final SupportService supportService;
     final UnitSharedService unitSharedService;
@@ -634,12 +634,15 @@ public class InvHeaderService {
         }
 
         String entity = StringUtils.toEntityName(InvHeader.class);
-        String rootType = ApplicationConstants.WorkflowRootType.resolveFromTransType(
-                invHeader.getTransType(), invHeader.getTransaction());
-        WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
-        if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
+        String rootType = ApplicationConstants
+                .WorkflowRootType
+                .resolveFromTransType(invHeader.getTransType(), invHeader.getTransaction());
+
+        // WorkflowConfig workflowConfig = workflowConfigService.findByEntityAndType(context, entity, invHeader.getTransType());
+        /*if (StringUtils.isEmpty(workflowConfig.getWorkflowCode())) {
             throw new BusinessException(ValidationCode.not_found_config_workflow);
-        }
+        }*/
+
         Map<String, Object> variables = MapUtils.processMapperData(JsonObject.mapFrom(invHeader).getMap());
         workflowService.startRequest(context, invHeader.getId(), entity, rootType, invHeader.getCode(), variables);
         invHeader.setStatus(ApplicationConstants.STATUS_PENDING);

@@ -104,21 +104,16 @@ public class WarehouseMonthlySummaryService {
 
         for (WarehouseSummaryKey key : keys) {
             WarehouseMonthlySummary prev = prevMap.get(key);
-            WarehouseMonthlySummaryDTO movement =
-                    movementMap.getOrDefault(key, null);
-
-            if (ObjectUtils.isEmpty(movement)) {
-                throw new BusinessException("1997", "Not Found movement");
-            }
+            WarehouseMonthlySummaryDTO movement = movementMap.get(key);
 
             BigDecimal openingQty = nvl(prev == null ? null : prev.getClosingQty());
             BigDecimal openingAmount = nvl(prev == null ? null : prev.getClosingAmount());
 
-            BigDecimal importQty = nvl(movement.getImportQty());
-            BigDecimal exportQty = nvl(movement.getExportQty());
+            BigDecimal importQty = nvl(movement == null ? null : movement.getImportQty());
+            BigDecimal exportQty = nvl(movement == null ? null : movement.getExportQty());
 
-            BigDecimal importAmount = nvl(movement.getImportAmount());
-            BigDecimal exportAmount = nvl(movement.getExportAmount());
+            BigDecimal importAmount = nvl(movement == null ? null : movement.getImportAmount());
+            BigDecimal exportAmount = nvl(movement == null ? null : movement.getExportAmount());
 
             BigDecimal closingQty = openingQty
                     .add(importQty)
@@ -127,6 +122,11 @@ public class WarehouseMonthlySummaryService {
             BigDecimal closingAmount = openingAmount
                     .add(importAmount)
                     .subtract(exportAmount);
+
+            // Clean up residual value if closing quantity is zero
+            if (closingQty.compareTo(BigDecimal.ZERO) == 0) {
+                closingAmount = BigDecimal.ZERO;
+            }
 
             WarehouseMonthlySummary entity = currentMap.computeIfAbsent(
                     key,
@@ -153,7 +153,7 @@ public class WarehouseMonthlySummaryService {
             }
 
             entity.setUnit(resolveUnit(movement, null, prev));
-            entity.setLocationType(movement.getLocationType());
+            entity.setLocationType(movement != null ? movement.getLocationType() : (prev != null ? prev.getLocationType() : null));
 
             entity.setOpeningQty(openingQty);
             entity.setOpeningAmount(openingAmount);
@@ -321,6 +321,10 @@ public class WarehouseMonthlySummaryService {
                 .add(nvl(opening.getImportAmount()))
                 .subtract(nvl(opening.getExportAmount()));
 
+        if (openingQty.compareTo(BigDecimal.ZERO) == 0) {
+            openingAmount = BigDecimal.ZERO;
+        }
+
         BigDecimal importQty = nvl(period.getImportQty());
         BigDecimal exportQty = nvl(period.getExportQty());
 
@@ -334,6 +338,10 @@ public class WarehouseMonthlySummaryService {
         BigDecimal closingAmount = openingAmount
                 .add(importAmount)
                 .subtract(exportAmount);
+
+        if (closingQty.compareTo(BigDecimal.ZERO) == 0) {
+            closingAmount = BigDecimal.ZERO;
+        }
 
         return new WarehouseMonthlySummaryRecord(
                 cid,
