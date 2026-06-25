@@ -83,6 +83,9 @@ public class SiteService {
         // Send event notification
         sendSiteEvent(context, saveSite, ApplicationConstants.CMD_CREATE);
 
+        // Update cache
+        siteClient.putCache(context, List.of(saveSite.toDTO()));
+
         return saveSite;
     }
 
@@ -101,6 +104,9 @@ public class SiteService {
         // Send event notification
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
 
+        // Update cache
+        siteClient.putCache(context, List.of(updatedSite.toDTO()));
+
         return updatedSite;
     }
 
@@ -115,6 +121,10 @@ public class SiteService {
         site.changeStatus(context, status);
         Site updatedSite = repo.save(site);
         sendSiteEvent(context, updatedSite, ApplicationConstants.CMD_UPDATE);
+
+        // Update cache
+        siteClient.putCache(context, List.of(updatedSite.toDTO()));
+
         return site;
     }
 
