@@ -15,6 +15,7 @@ public class WarehouseFlatNode {
     private String name;
     private String type;
     private Long parentId;
+    private String parentCode;
     private Long siteId;
     private String siteCode;
     private String siteName;

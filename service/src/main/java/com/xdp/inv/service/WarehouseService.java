@@ -437,6 +437,7 @@ public class WarehouseService {
                     .name(w.getName())
                     .type("warehouse")
                     .parentId(0L)
+                    .parentCode(null)
                     .siteId(w.getSiteId())
                     .siteCode(site != null ? site.getCode() : "")
                     .siteName(site != null ? site.getName() : "")
@@ -458,12 +459,21 @@ public class WarehouseService {
                 parentId = wl.getWarehouseId();
             }
 
+            String parentCode;
+            if (wl.getParentId() == null || wl.getParentId().equals(0L)) {
+                parentCode = wh.getCode();
+            } else {
+                WarehouseLocation parentLoc = locationsMap.get(wl.getParentId());
+                parentCode = parentLoc != null ? parentLoc.getCode() : null;
+            }
+
             result.add(WarehouseFlatNode.builder()
                     .id(wl.getId())
                     .code(wl.getCode())
                     .name(wl.getName())
                     .type(wl.getType())
                     .parentId(parentId)
+                    .parentCode(parentCode)
                     .siteId(wh.getSiteId())
                     .siteCode(site != null ? site.getCode() : "")
                     .siteName(site != null ? site.getName() : "")
