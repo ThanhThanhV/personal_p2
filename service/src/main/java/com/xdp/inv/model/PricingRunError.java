@@ -32,7 +32,7 @@ public class PricingRunError extends PersistableEntity<Long> {
 
     private String description;
 
-    private Long itemId;
+    private String itemCode;
 
     private String errorMessage;
 
@@ -42,7 +42,7 @@ public class PricingRunError extends PersistableEntity<Long> {
                 .pricingRunId(run.getId())
                 .transactionId(error.getTransactionId())
                 .description(error.getDescription())
-                .itemId(error.getItemId())
+                .itemCode(error.getItemCode())
                 .errorMessage(error.getErrorMessage())
                 .companyId(run.getCompanyId())
                 .build();
@@ -51,7 +51,7 @@ public class PricingRunError extends PersistableEntity<Long> {
     public static List<PricingRunError> fromErrors(
             PricingRun run,
             List<PricingValidationError> errors
-    ){
+    ) {
 
         if (errors == null || errors.isEmpty()) {
             return Collections.emptyList();

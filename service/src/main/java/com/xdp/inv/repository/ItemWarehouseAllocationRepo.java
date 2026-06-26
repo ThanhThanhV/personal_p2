@@ -36,9 +36,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
@@ -59,9 +59,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status
@@ -82,9 +82,9 @@ public interface ItemWarehouseAllocationRepo extends BaseRepo<ItemWarehouseAlloc
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseAllocationDTO(
-                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteId,
-                iwhr.warehouseId, iwhr.locationId, iwhr.locationType,
-                iwhr.itemId, iwhr.type, iwhr.headerId, iwhr.transactionId,
+                iwhr.id, iwhr.refId, iwhr.itemWarehouseId, iwhr.siteCode,
+                iwhr.warehouseCode, iwhr.locationCode, iwhr.locationType,
+                iwhr.itemCode, iwhr.type, iwhr.headerId, iwhr.transactionId,
                 iwhr.reservedQuantity, iwhr.executedQuantity, iwhr.remainingQuantity, iwhr.state,
                 iwhr.companyId, iwhr.createDate, iwhr.createBy, iwhr.modifiedDate,
                 iwhr.updateBy, iwhr.version, iwhr.status

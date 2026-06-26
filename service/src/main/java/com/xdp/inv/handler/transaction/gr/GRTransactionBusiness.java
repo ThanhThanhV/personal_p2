@@ -34,7 +34,7 @@ public class GRTransactionBusiness extends BaseGRTransactionBusiness {
             ItemDTO itemDTO,
             double oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
 

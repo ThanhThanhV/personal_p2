@@ -62,10 +62,10 @@ public class ItemWarehouseAllocationService {
     record AllocationData(
             Long cid, boolean isCompany,
             List<InvTransaction> transactions,
-            Map<Long, ItemDTO> itemDTOMap,
+            Map<String, ItemDTO> itemDTOMap,
             Map<String, ItemWarehouse> itemWarehouseMap,
             Map<String, ItemSite> itemSiteMap,
-            Map<Long, LotMasterDTO> lotMasterDTOMap,
+            Map<String, LotMasterDTO> lotMasterDTOMap,
             Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap,
             Map<Long, List<LotTransaction>> lotTransactionGroupMap,
             Map<Long, Double> lotQuantityMap,
@@ -90,26 +90,27 @@ public class ItemWarehouseAllocationService {
             );
         }
 
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
         Set<Long> transIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<String> lotCodes = new HashSet<>();
 
         for (InvTransaction t : transactions) {
-            itemIds.add(t.getItemId());
-            siteIds.add(t.getSiteId());
-            warehouseIds.add(t.getWarehouseId());
+            itemCodes.add(t.getItemCode());
+            siteCodes.add(t.getSiteCode());
+            warehouseCodes.add(t.getWarehouseCode());
             transIds.add(t.getId());
         }
 
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
+        Map<String, ItemDTO> itemDTOMap = itemService.findByCodes(context, itemCodes).stream()
+                .collect(Collectors.toMap(ItemDTO::getCode, Function.identity()));
 
         Map<String, ItemWarehouse> itemWarehouseMap = itemWarehouseService
-                .getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+                .getItemWarehouseByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         Map<String, ItemSite> itemSiteMap = itemSiteService
-                .loadItemSiteMap(cid, itemIds, siteIds, isCompany);
+                .loadItemSiteMap(cid, itemCodes, siteCodes, isCompany);
 
         Map<Long, List<LotTransaction>> lotTransactionGroupMap = new HashMap<>();
         Map<Long, Double> lotQuantityMap = new HashMap<>();
@@ -117,8 +118,8 @@ public class ItemWarehouseAllocationService {
 
         try (Stream<LotTransaction> s = lotTransactionRepo.findByCompanyIdAndInvTransactionIdIn(cid, transIds)) {
             s.forEach(lot -> {
-                if (ObjectUtils.isNotEmpty(lot.getLotId())) {
-                    lotIds.add(lot.getLotId());
+                if (ObjectUtils.isNotEmpty(lot.getLotCode())) {
+                    lotCodes.add(lot.getLotCode());
                 }
                 lotTransactions.add(lot);
                 lotTransactionGroupMap.computeIfAbsent(lot.getInvTransactionId(), k -> new ArrayList<>()).add(lot);
@@ -129,11 +130,11 @@ public class ItemWarehouseAllocationService {
         }
 
         // Lot dich danh
-        Map<Long, LotMasterDTO> lotMasterDTOMap = lotService.getLotMasterDTOByMap(context, lotIds);
+        Map<String, LotMasterDTO> lotMasterDTOMap = lotService.getLotMasterDTOByMap(context, lotCodes);
 
         // Lot theo key (itemId, siteId, warehouseId, locationId) -> de dung cho truong hop khong phai lot method ma van co lot transaction
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = lotService
-                .getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+                .getLotMasterDTOGroupByMap(context, Set.of("#"), itemCodes, siteCodes, warehouseCodes);
 
         return new AllocationData(
                 cid, isCompany, transactions,
@@ -164,10 +165,10 @@ public class ItemWarehouseAllocationService {
 
             // Tao key de lay ItemWarehouse, neu LocationId khong co thi se lay theo WarehouseId
             String key = itemWarehouseService.buildItemWarehouseKey(
-                    tran.getItemId(),
-                    tran.getWarehouseId(),
-                    tran.getLocationId(),
-                    tran.getSiteId()
+                    tran.getItemCode(),
+                    tran.getWarehouseCode(),
+                    tran.getLocationCode(),
+                    tran.getSiteCode()
             );
 
             ItemWarehouse itemWarehouse = data.itemWarehouseMap().get(key);
@@ -222,20 +223,20 @@ public class ItemWarehouseAllocationService {
 
         Long cid = context.getCompanyId();
 
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
 
         for (BaseTransactionDTO so : DTOs) {
-            itemIds.add(so.getItemId());
-            siteIds.add(so.getSiteId());
-            warehouseIds.add(so.getWarehouseId());
+            itemCodes.add(so.getItemCode());
+            siteCodes.add(so.getSiteCode());
+            warehouseCodes.add(so.getWarehouseCode());
         }
 
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, itemIds);
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, itemCodes);
 
         Map<String, ItemWarehouse> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+                itemWarehouseService.getItemWarehouseByCodesMap(cid, itemCodes, warehouseCodes, siteCodes);
 
         if (ObjectUtils.isEmpty(itemWarehouseMap)) {
             throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
@@ -245,10 +246,10 @@ public class ItemWarehouseAllocationService {
 
         for (BaseTransactionDTO dto : DTOs) {
             String key = itemWarehouseService.buildItemWarehouseKey(
-                    dto.getItemId(),
-                    dto.getWarehouseId(),
-                    dto.getWarehouseId(),
-                    dto.getSiteId()
+                    dto.getItemCode(),
+                    dto.getWarehouseCode(),
+                    dto.getWarehouseCode(),
+                    dto.getSiteCode()
             );
 
             ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);
@@ -257,13 +258,13 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_found);
             }
 
-            ItemDTO itemDTO = itemDTOMap.get(dto.getItemId());
+            ItemDTO itemDTO = itemDTOMap.get(dto.getItemCode());
 
             double qty = convertToBase(
                     context,
                     dto.getQuantity(),
                     dto.getUnit(),
-                    dto.getItemId(),
+                    dto.getItemCode(),
                     itemDTO
             );
 
@@ -271,7 +272,7 @@ public class ItemWarehouseAllocationService {
                 throw new BusinessException(ValidationCode.item_warehouse_validate_not_enough);
             }
 
-            allocations.add(ItemWarehouseAllocation.ofSO(context, itemWarehouse.getId(), dto, qty));
+            allocations.add(ItemWarehouseAllocation.ofSO(context, itemWarehouse, dto, qty));
 
             updateWarehouseAllocation(itemWarehouse, ApplicationConstants.AllocationType.SO, qty);
         }
@@ -301,16 +302,16 @@ public class ItemWarehouseAllocationService {
 
         Set<Long> transactionIds = new HashSet<>();
         Set<Long> headerIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
 
         for (BaseTransactionDTO so : DTOs) {
             headerIds.add(so.getHeaderId());
             transactionIds.add(so.getId());
-            itemIds.add(so.getItemId());
-            siteIds.add(so.getSiteId());
-            warehouseIds.add(so.getWarehouseId());
+            itemCodes.add(so.getItemCode());
+            siteCodes.add(so.getSiteCode());
+            warehouseCodes.add(so.getWarehouseCode());
         }
 
         if (ObjectUtils.isEmpty(transactionIds)) {
@@ -331,14 +332,14 @@ public class ItemWarehouseAllocationService {
         }
 
         Map<String, ItemWarehouse> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+                itemWarehouseService.getItemWarehouseByCodesMap(cid, itemCodes, warehouseCodes, siteCodes);
 
         for (ItemWarehouseAllocation allocation : allocations) {
             String key = itemWarehouseService.buildItemWarehouseKey(
-                    allocation.getItemId(),
-                    allocation.getWarehouseId(),
-                    allocation.getWarehouseId(),
-                    allocation.getSiteId()
+                    allocation.getItemCode(),
+                    allocation.getWarehouseCode(),
+                    allocation.getWarehouseCode(),
+                    allocation.getSiteCode()
             );
 
             ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);
@@ -554,7 +555,7 @@ public class ItemWarehouseAllocationService {
             AllocationData data,
             InvTransaction tran
     ) {
-        ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+        ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
         if (item == null) return;
 
         List<LotTransaction> lotTrans = data.lotTransactionGroupMap().get(tran.getId());
@@ -589,7 +590,7 @@ public class ItemWarehouseAllocationService {
         for (LotTransaction lt : lotTrans) {
             double required = nvl(lt.getQuantity());
 
-            LotMasterDTO currentLot = data.lotMasterDTOMap().get(lt.getLotId());
+            LotMasterDTO currentLot = data.lotMasterDTOMap().get(lt.getLotCode());
 
             String key = lotService.buildLotGroupKey(lt);
             List<LotMasterDTO> candidateLots = data.lotMasterDTOGroupByMap().get(key);
@@ -640,7 +641,7 @@ public class ItemWarehouseAllocationService {
 
                 remain = allocateRemainToNewLot(
                         context, candidateLots, lt, newLotTransactions,
-                        remain, currentLot.getId(), avgCost
+                        remain, currentLot.getCode(), avgCost
                 );
 
                 if (remain > 0) {
@@ -678,7 +679,7 @@ public class ItemWarehouseAllocationService {
 
             if (!assigned) {
                 // Update truc tiep tren LotTransaction cu
-                lt.setLotId(lot.getId());
+                lt.setLotCode(lot.getCode());
                 lt.setQuantity(used);
 
                 if (avgCost > 0) {
@@ -689,7 +690,7 @@ public class ItemWarehouseAllocationService {
             } else {
                 // Clone du lieu moi
                 LotTransaction cloneLT = LotTransaction.clone(context, lt);
-                cloneLT.setLotId(lot.getId());
+                cloneLT.setLotCode(lot.getCode());
                 cloneLT.setQuantity(used);
 
                 if (avgCost > 0) {
@@ -714,7 +715,7 @@ public class ItemWarehouseAllocationService {
             List<LotTransaction> lotTrans
     ) {
         for (LotTransaction lt : lotTrans) {
-            LotMasterDTO lotDTO = data.lotMasterDTOMap().get(lt.getLotId());
+            LotMasterDTO lotDTO = data.lotMasterDTOMap().get(lt.getLotCode());
 
             if (ObjectUtils.isEmpty(lotDTO)) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_found);
@@ -732,11 +733,11 @@ public class ItemWarehouseAllocationService {
             LotTransaction lt,
             List<LotTransaction> newLotTransactions,
             double required,
-            Long excludeLotId,
+            String excludeLotCode,
             double avgCost
     ) {
         for (LotMasterDTO lotDTO : lotDTOs) {
-            if (lotDTO.getId().equals(excludeLotId)) {
+            if (lotDTO.getCode().equals(excludeLotCode)) {
                 continue;
             }
 
@@ -746,7 +747,7 @@ public class ItemWarehouseAllocationService {
             double used = Math.min(required, available);
 
             LotTransaction cloneLT = LotTransaction.clone(context, lt);
-            cloneLT.setLotId(lotDTO.getId());
+            cloneLT.setLotCode(lotDTO.getCode());
             cloneLT.setQuantity(used);
 
             if (avgCost > 0) {
@@ -765,7 +766,7 @@ public class ItemWarehouseAllocationService {
     }
 
     private double resolveAvgCost(AllocationData data, InvTransaction tran) {
-        ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+        ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
 
         if (item == null ||
                 !ApplicationConstants.PricingMethod.AVERAGE
@@ -776,8 +777,8 @@ public class ItemWarehouseAllocationService {
 
         String key = itemSiteService.buildKey(
                 data.isCompany(),
-                tran.getItemId(),
-                tran.getSiteId()
+                tran.getItemCode(),
+                tran.getSiteCode()
         );
 
         ItemSite site = data.itemSiteMap().get(key);
@@ -812,7 +813,7 @@ public class ItemWarehouseAllocationService {
     }
 
     /*private void applyAvgCostIfNeeded(AllocationData data, InvTransaction tran) {
-        ItemDTO item = data.itemDTOMap().get(tran.getItemId());
+        ItemDTO item = data.itemDTOMap().get(tran.getItemCode());
 
         if (item == null ||
                 !ApplicationConstants.PricingMethod.AVERAGE
@@ -821,7 +822,7 @@ public class ItemWarehouseAllocationService {
             return;
         }
 
-        String key = itemSiteService.buildKey(data.isCompany(), tran.getItemId(), tran.getSiteId());
+        String key = itemSiteService.buildKey(data.isCompany(), tran.getItemCode(), tran.getSiteCode());
 
         ItemSite site = data.itemSiteMap().get(key);
 
@@ -953,6 +954,32 @@ public class ItemWarehouseAllocationService {
         }
 
         return itemExchangeService.convertQuantity(context, itemId, unit, unitBase, qty);
+    }
+
+    private double convertToBase(
+            RequestContext context,
+            Double quantity,
+            String unit,
+            String itemCode,
+            ItemDTO itemDTO
+    ) {
+        if (ObjectUtils.isEmpty(itemDTO)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found);
+        }
+
+        String unitBase = itemDTO.getUnit();
+
+        if (ObjectUtils.isEmpty(unitBase)) {
+            throw new BusinessException(ValidationCode.item_validate_not_found_unit_base);
+        }
+
+        double qty = Optional.ofNullable(quantity).orElse(0d);
+
+        if (Objects.equals(unitBase, unit)) {
+            return qty;
+        }
+
+        return itemExchangeService.convertQuantity(context, itemCode, unit, unitBase, qty);
     }
 
     public Map<Long, ItemWarehouseAllocationDTO> getAllocationDTOByMap(

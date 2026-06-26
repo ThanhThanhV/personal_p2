@@ -35,7 +35,7 @@ public class InventoryReportDetailService {
         LocalDateTime start = search.getReportMonth().atStartOfDay();
 
 //        List<TransactionRequest> filteredByItem = allTransactions.parallelStream()
-//                .filter(t -> t.getItemId().equals(614472738736640L))
+//                .filter(t -> t.getItemCode().equals(614472738736640L))
 //                .collect(Collectors.toList());
 
 // Sau đó mới phân chia theo ngày

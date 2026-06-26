@@ -11,8 +11,8 @@ import lombok.Data;
 @Builder
 public class ItemCostRequest {
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    public Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    public String itemCode;
     @Schema(description = "Giá tiêu chuẩn")
     public Double standardCost;
 

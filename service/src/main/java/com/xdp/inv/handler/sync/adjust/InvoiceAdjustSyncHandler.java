@@ -91,8 +91,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
-            siteIds.add(transaction.getSiteId());
-            itemIds.add(transaction.getItemId());
+            siteIds.add(transaction.getSiteCode());
+            itemIds.add(transaction.getItemCode());
         }
         headerDTO.setTotalAmount(totalAmount.doubleValue());
 
@@ -108,14 +108,14 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
 
             Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
             String baseUnit = transaction.getUnit();
             if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
                 baseQuantity = itemExchangeService.convertQuantity(
                         context,
-                        transaction.getItemId(),
+                        transaction.getItemCode(),
                         transaction.getUnit(),
                         itemDTO.getUnit(),
                         transaction.getQuantity()

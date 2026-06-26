@@ -104,8 +104,8 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         if (ObjectUtils.isNotEmpty(transaction.getDebit())) {
             idCollector.addAccountCode(transaction.getDebit());
         }
-        if (ObjectUtils.isNotEmpty(transaction.getLocationId())) {
-            idCollector.addLocationId(transaction.getLocationId());
+        if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) {
+            idCollector.addLocationCode(transaction.getLocationCode());
         }
     }
 
@@ -146,10 +146,10 @@ public class GrExportHandler extends AbstractExportHandler<InvHeaderDTO, InvTran
         GrTransactionDTO grTransactionDTO = safeGet(response.getGrTransactionDTOMap(), transaction.getRefId(), GrTransactionDTO::new);
         data.put("refQuantity", grTransactionDTO.getQuantity());
 
-        Long locationId = transaction.getLocationId();
-        data.put("locationId", locationId);
+        String locationCode = transaction.getLocationCode();
+        data.put("locationCode", locationCode);
 
-        WarehouseResponse warehouseResponse = response.getWarehousePathMap().get(locationId);
+        WarehouseResponse warehouseResponse = response.getWarehousePathMap().get(locationCode);
         data.put("locationPathCode", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathCode() : StringUtils.EMPTY);
         data.put("locationPathName", ObjectUtils.isNotEmpty(warehouseResponse) ? warehouseResponse.getPathName() : StringUtils.EMPTY);
 

@@ -123,14 +123,14 @@ public class ShiftHandoverReportService {
         for (Object[] row : rawList) {
             try {
                 ShiftHandoverReportRequest dto = new ShiftHandoverReportRequest();
-                dto.setItemId(toLong(row[0]));
+                dto.setItemCode(toLong(row[0]));
                 dto.setTransactionCode(toString(row[1]));
                 dto.setDocumentNumber(toString(row[2]));
                 dto.setTransDate(toLocalDateTime(row[3]));
-                dto.setLotId(toLong(row[4]));
-                dto.setSiteId(toLong(row[5]));
-                dto.setWarehouseId(toLong(row[6]));
-                dto.setLocationId(toLong(row[7]));
+                dto.setLotCode(toLong(row[4]));
+                dto.setSiteCode(toLong(row[5]));
+                dto.setWarehouseCode(toLong(row[6]));
+                dto.setLocationCode(toLong(row[7]));
                 dto.setDescription(toString(row[8]));
                 dto.setCreateBy(toString(row[9]));
                 dto.setQuantity(toBigDecimal(row[10]));
@@ -221,15 +221,15 @@ public class ShiftHandoverReportService {
                                                          Map<String, String> userFullNameMap) {
 
         // 1. Kiểm tra thông tin bắt buộc (tương đương INNER JOIN trong SQL)
-        String siteName = siteNameMap.get(txn.getSiteId());
+        String siteName = siteNameMap.get(txn.getSiteCode());
         if (siteName == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteCode());
             return null;
         }
 
-        Item itemInfo = itemMap.get(txn.getItemId());
+        Item itemInfo = itemMap.get(txn.getItemCode());
         if (itemInfo == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemCode());
             return null;
         }
 
@@ -240,15 +240,15 @@ public class ShiftHandoverReportService {
             return null;
         }
 
-        String lotCode = lotCodeMap.get(txn.getLotId());
+        String lotCode = lotCodeMap.get(txn.getLotCode());
         if (lotCode == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy lô: {}", txn.getLotId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy lô: {}", txn.getLotCode());
             return null;
         }
 
-        LocationResolved loc = locationMap.get(txn.getLocationId());
+        LocationResolved loc = locationMap.get(txn.getLocationCode());
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
             return null;
         }
 

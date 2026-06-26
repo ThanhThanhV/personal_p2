@@ -65,14 +65,14 @@ public class GiSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-                siteIds.add(transaction.getSiteId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
+                siteIds.add(transaction.getSiteCode());
             }
-            if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
-                itemIds.add(transaction.getItemId());
+            if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
+                itemIds.add(transaction.getItemCode());
             }
-            if (ObjectUtils.isNotEmpty(transaction.getWarehouseId())) {
-                warehouseIds.add(transaction.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(transaction.getWarehouseCode())) {
+                warehouseIds.add(transaction.getWarehouseCode());
             }
         }
 
@@ -109,7 +109,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
             String pricingMethod = itemDTO.getPricingMethod();
 
             Double baseQuantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
@@ -117,7 +117,7 @@ public class GiSyncHandler extends BaseSyncHandler {
             if (!Objects.equals(transaction.getUnit(), itemDTO.getUnit()) && baseQuantity > 0) {
                 baseQuantity = itemExchangeService.convertQuantity(
                         context,
-                        transaction.getItemId(),
+                        transaction.getItemCode(),
                         transaction.getUnit(),
                         itemDTO.getUnit(),
                         transaction.getQuantity()

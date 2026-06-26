@@ -32,16 +32,16 @@ public class RefTransactionResponse {
     Map<Long, List<InfoMessageDTO>> infoMessages = new HashMap<>();
 
     @Builder.Default
-    Map<Long, ItemDTO> itemDTOMap = new HashMap<>();
+    Map<String, ItemDTO> itemDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, WarehouseDTO> warehouseDTOMap = new HashMap<>();
+    Map<String, WarehouseDTO> warehouseDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = new HashMap<>();
+    Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, SiteDTO> siteDTOMap = new HashMap<>();
+    Map<String, SiteDTO> siteDTOMap = new HashMap<>();
 
     @Builder.Default
     Map<String, ItemSiteDTO> itemSiteDTOMap = new HashMap<>();
@@ -56,7 +56,7 @@ public class RefTransactionResponse {
     Map<Long, LotTransactionDTO> lotTransactionDTOMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, LotMasterDTO> lotMasterDTOMap = new HashMap<>();
+    Map<String, LotMasterDTO> lotMasterDTOMap = new HashMap<>();
 
     @Builder.Default
     Map<String, TransactionTypeDTO> transactionTypeDTOMap = new HashMap<>();

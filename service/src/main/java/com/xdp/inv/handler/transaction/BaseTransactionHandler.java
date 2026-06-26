@@ -13,6 +13,8 @@ import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.StaticContextAccessor;
 import com.xdp.scm_inv.sdk.client.ItemClient;
+import com.xdp.scm_inv.sdk.client.SiteClient;
+import com.xdp.scm_inv.sdk.client.WarehouseClient;
 import com.xdp.scm_inv.sdk.dto.*;
 import com.xdp.scm_inv.sdk.dto.request.TransactionRequest;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -27,7 +29,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 
 import javax.sql.DataSource;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -62,16 +63,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected LotMasterRepo lotMasterRepo;
 
     @Autowired
+    protected LotService lotService;
+
+    @Autowired
     protected ItemSiteService itemSiteService;
 
     @Autowired
-    protected SiteService siteService;
-
-    @Autowired
     protected ItemWarehouseService itemWarehouseService;
-
-    @Autowired
-    protected ItemClient itemClient;
 
     @Autowired
     protected WarehouseService warehouseService;
@@ -83,13 +81,19 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
     protected InvTransactionService invTransactionService;
 
     @Autowired
-    protected LotTransactionService lotTransactionService;
-
-    @Autowired
     protected SupportService supportService;
 
     @Autowired
     protected ConfigService configService;
+
+    @Autowired
+    protected SiteClient siteClient;
+
+    @Autowired
+    protected WarehouseClient warehouseClient;
+
+    @Autowired
+    protected ItemClient itemClient;
 
     @Autowired
     protected TenantManager tenantManager;
@@ -136,13 +140,13 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         Map<Long, List<InfoMessageDTO>> infoMessages = new ConcurrentHashMap<>();
         if (ObjectUtils.isEmpty(records) && ObjectUtils.isEmpty(deleteIds)) return infoMessages;
 
-        // 1, Gom danh sach ID (itemId, warehouseId, siteId...)
-        IdCollector idCollector = collectAllIds(records);
+        // 1, Gom danh sach CODES
+        IdCollector idCollector = collectAllCodes(records);
 
         // 2, Load du lieu tham chieu tu nhieu nguon (Song song)
         RefTransactionResponse refResponse = loadReferences(context, invHeader, idCollector, deleteIds);
 
-        // 3.1, Bo sung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
+        // 3.1, Bo dung lay du lieu mo rong (ItemWarehouse, LotTransaction,...)
         enrichReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
         // 4, Goi handler nghiep vu tuong ung
@@ -166,8 +170,9 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         return infoMessages;
     }
 
-    // Gom du lieu IDs
-    protected IdCollector collectAllIds(List<H> records) {
+
+    // Gom du lieu CODES
+    protected IdCollector collectAllCodes(List<H> records) {
         if (ObjectUtils.isEmpty(records)) {
             return new IdCollector();
         }
@@ -175,9 +180,11 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
         IdCollector idCollector = new IdCollector();
         records.forEach(record -> {
             idCollector.addRecordId(record.getId());
-            idCollector.addItemId(record.getItemId());
-            idCollector.addWarehouseId(record.getWarehouseId());
-            idCollector.addSiteId(record.getSiteId());
+            idCollector.addItemCode(record.getItemCode());
+            idCollector.addWarehouseCode(record.getWarehouseCode());
+            idCollector.addSiteCode(record.getSiteCode());
+            idCollector.addLocationCode(record.getLocationCode());
+            idCollector.addLotCode(record.getLotCode());
             idCollector.addRefCode(record.getRefCode());
         });
         return idCollector;
@@ -190,25 +197,25 @@ public abstract class BaseTransactionHandler<H extends BaseTransactionDTO> {
             Set<Long> deleteIds
     ) {
         log.info(
-                "---> BaseTransactionHandler.loadReferences() | recordIds(size={}), deleteIds(size={}), itemIds(size={}), warehouseIds(size={})",
+                "-----> BaseTransactionHandler.loadReferences() | recordIds(size={}), deleteIds(size={}), itemCodes(size={}), warehouseCodes(size={})",
                 idCollector.getRecordIds() != null ? idCollector.getRecordIds().size() : 0,
                 deleteIds != null ? deleteIds.size() : 0,
-                idCollector.getItemIds() != null ? idCollector.getItemIds().size() : 0,
-                idCollector.getWarehouseIds() != null ? idCollector.getWarehouseIds().size() : 0
+                idCollector.getItemCodes() != null ? idCollector.getItemCodes().size() : 0,
+                idCollector.getWarehouseCodes() != null ? idCollector.getWarehouseCodes().size() : 0
         );
 
         try {
             // Du lieu Hang hoa
-            Map<Long, ItemDTO> itemMap = itemClient.getMapByIds(context, new HashSet<>(idCollector.getItemIds()));
+            Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, new HashSet<>(idCollector.getItemCodes()));
 
             // Du lieu Kho
-            Map<Long, WarehouseDTO> warehouseMap = warehouseService.getMapDTOByIds(context, idCollector.getWarehouseIds());
+            Map<String, WarehouseDTO> warehouseMap = warehouseClient.getMapByCodes(context, idCollector.getWarehouseCodes());
 
             // Du lieu Giao dich
             Map<Long, InvTransactionDTO> invTransactionMap = invTransactionService.getMapDTOByIds(context, idCollector.getRecordIds(), deleteIds);
 
             // Du lieu Site
-            Map<Long, SiteDTO> siteDTOMap = siteService.getMapByIds(context, idCollector.getSiteIds());
+            Map<String, SiteDTO> siteDTOMap = siteClient.getMapByCodes(context, idCollector.getSiteCodes());
 
             RefTransactionResponse response = new RefTransactionResponse();
             response.setItemDTOMap(itemMap);

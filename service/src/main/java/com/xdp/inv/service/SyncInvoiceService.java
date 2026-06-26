@@ -67,6 +67,10 @@ public class SyncInvoiceService {
     final RedisLockService redisLockService;
 
     final ItemClient itemClient;
+    final ItemService itemService;
+    final SiteService siteService;
+    final WarehouseService warehouseService;
+
 
     @Transactional
     public Object processSync(EventRequest<List<Map<String, Object>>> record, boolean isThrow) {
@@ -109,18 +113,15 @@ public class SyncInvoiceService {
             RequestContext context,
             List<Map<String, Object>> rawHeaders
     ) {
-        // COLLECT IDS
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        // COLLECT CODES & IDS
+        Set<String> itemCodes = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         Map<String, TransCoaDTO> transCoaMap = new HashMap<>();
 
         for (Map<String, Object> mapHeader : rawHeaders) {
             InvHeaderDTO header = JsonObject.mapFrom(mapHeader).mapTo(InvHeaderDTO.class);
-
-            // Transaction -> TransCode mapping
-            // setTransCode(header);
 
             if (ObjectUtils.isNotEmpty(header.getTransCode())) {
                 transCoaMap.computeIfAbsent(
@@ -138,15 +139,31 @@ public class SyncInvoiceService {
             for (Map<String, Object> t : trans) {
                 InvTransactionDTO dto = JsonObject.mapFrom(t).mapTo(InvTransactionDTO.class);
 
-                Optional.ofNullable(dto.getItemId()).ifPresent(itemIds::add);
-                Optional.ofNullable(dto.getSiteId()).ifPresent(siteIds::add);
-                Optional.ofNullable(dto.getWarehouseId()).ifPresent(warehouseIds::add);
+                Optional.ofNullable(dto.getItemCode()).ifPresent(itemCodes::add);
+                Optional.ofNullable(dto.getSiteCode()).ifPresent(siteCodes::add);
+                Optional.ofNullable(dto.getWarehouseCode()).ifPresent(warehouseCodes::add);
                 Optional.ofNullable(dto.getRefId()).ifPresent(refIds::add);
             }
         }
 
         // LOAD DATA
-        Map<Long, ItemDTO> itemMap = itemClient.getMapByID(context, itemIds);
+        List<ItemDTO> itemList = itemService.getByCodes(context, itemCodes);
+        Map<Long, ItemDTO> itemMap = itemList.stream()
+                .collect(Collectors.toMap(ItemDTO::getId, java.util.function.Function.identity(), (e, r) -> e));
+        Map<String, ItemDTO> itemByCodeMap = itemList.stream()
+                .collect(Collectors.toMap(ItemDTO::getCode, java.util.function.Function.identity(), (e, r) -> e));
+
+        List<SiteDTO> siteList = siteService.getByCodes(context, siteCodes);
+        Map<String, SiteDTO> siteByCodeMap = siteList.stream()
+                .collect(Collectors.toMap(SiteDTO::getCode, java.util.function.Function.identity(), (e, r) -> e));
+
+        List<WarehouseDTO> warehouseList = warehouseService.getByCodes(context, warehouseCodes);
+        Map<String, WarehouseDTO> warehouseByCodeMap = warehouseList.stream()
+                .collect(Collectors.toMap(WarehouseDTO::getCode, java.util.function.Function.identity(), (e, r) -> e));
+
+        Set<Long> itemIds = itemMap.keySet();
+        Set<Long> siteIds = siteList.stream().map(SiteDTO::getId).collect(Collectors.toSet());
+        Set<Long> warehouseIds = warehouseList.stream().map(WarehouseDTO::getId).collect(Collectors.toSet());
 
         Map<Long, LotMasterDTO> lotMasterMap =
                 lotService.getLotMasterMapByRefIds(context, refIds);
@@ -162,6 +179,9 @@ public class SyncInvoiceService {
         // INIT REQUEST CONTEXT
         return HeaderRequest.builder()
                 .itemMap(itemMap)
+                .itemByCodeMap(itemByCodeMap)
+                .siteByCodeMap(siteByCodeMap)
+                .warehouseByCodeMap(warehouseByCodeMap)
                 .lotMasterMap(lotMasterMap)
                 .itemWarehouseMap(itemWarehouseMap)
                 .itemSiteMap(itemSiteMap)
@@ -171,6 +191,7 @@ public class SyncInvoiceService {
                 .errors(new HashMap<>())
                 .build();
     }
+
 
     @SuppressWarnings("unchecked")
     private void processHeader(
@@ -215,32 +236,25 @@ public class SyncInvoiceService {
         for (Map<String, Object> mapTran : rawTrans) {
             InvTransactionDTO tran = JsonObject.mapFrom(mapTran).mapTo(InvTransactionDTO.class);
 
-            Long siteId = tran.getSiteId();
-            Long warehouseId = tran.getWarehouseId();
-            Long itemId = tran.getItemId();
+            ItemDTO item = request.getItemByCodeMap().get(tran.getItemCode());
+            SiteDTO site = request.getSiteByCodeMap().get(tran.getSiteCode());
+            WarehouseDTO warehouse = request.getWarehouseByCodeMap().get(tran.getWarehouseCode());
 
-            /*if (seenSiteIds.contains(siteId)) {
-                ValidateUtils.handleErrorByKey(request.getErrors(), header.getCode(),
-                        ApplicationConstants.ValidationCode.transaction_validate_check_duplicate_site_for_header, isThrow);
-                return;
-            }
-            seenSiteIds.add(tran.getSiteId());*/
-
-            /*if (ObjectUtils.isEmpty(header.getSiteId())) {
-                // Gan site
-                header.setSiteId(tran.getSiteId());
-            }*/
+            if (item != null) tran.setItemCode(item.getId());
+            if (site != null) tran.setSiteCode(site.getId());
+            if (warehouse != null) tran.setWarehouseCode(warehouse.getId());
 
             // Khong dieu chinh so luong
             tran.setQuantity(0.0);
 
             String itemSiteKey = RedisLockService.LockKeyBuilder.itemSite(
-                    context.getCompanyId(), itemId, siteId
+                    context.getCompanyId(), tran.getItemCode(), tran.getSiteCode()
             );
 
             String itemWhKey = RedisLockService.LockKeyBuilder.itemWarehouse(
-                    context.getCompanyId(), itemId, siteId, warehouseId
+                    context.getCompanyId(), tran.getItemCode(), tran.getSiteCode(), tran.getWarehouseCode()
             );
+
 
             redisLockService.executeMultiLock(
                     List.of(itemSiteKey, itemWhKey),
@@ -251,7 +265,7 @@ public class SyncInvoiceService {
                                 current.add(Optional.ofNullable(tran.getAdjustInvDiffAmount()).orElse(BigDecimal.ZERO))
                         );
 
-                        ItemDTO itemDTO = request.getItemMap().get(tran.getItemId());
+                        ItemDTO itemDTO = request.getItemMap().get(tran.getItemCode());
                         if (ObjectUtils.isEmpty(itemDTO)) {
                             ValidateUtils.handleErrorByKey(request.getErrors(), header.getCode(),
                                     ApplicationConstants.ValidationCode.item_validate_not_found, isThrow);
@@ -263,7 +277,7 @@ public class SyncInvoiceService {
 
                         if (itemDTO.getUnit() != null && !itemDTO.getUnit().equals(tran.getUnit()) && qty > 0) {
                             qty = itemExchangeService.convertQuantity(
-                                    context, tran.getItemId(), tran.getUnit(), itemDTO.getUnit(), qty
+                                    context, tran.getItemCode(), tran.getUnit(), itemDTO.getUnit(), qty
                             );
                             baseUnit = itemDTO.getUnit();
                         }
@@ -377,7 +391,7 @@ public class SyncInvoiceService {
             // convert ve base unit neu can
             if (!Objects.equals(tran.getUnitBase(), tran.getUnit()) && tran.getUnitBase() != null) {
                 double baseQty = itemExchangeService.convertQuantity(
-                        context, tran.getItemId(), tran.getUnit(), tran.getUnitBase(), tran.getQuantity());
+                        context, tran.getItemCode(), tran.getUnit(), tran.getUnitBase(), tran.getQuantity());
                 tran.setUnit(tran.getUnitBase());
                 tran.setQuantity(baseQty);
             }
@@ -576,7 +590,7 @@ public class SyncInvoiceService {
 
             lotTranMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransaction.setLotId(lotMasterDTO.getId());
+            invTransaction.setLotCode(lotMasterDTO.getId());
 
             if (baseQuantity > currentAvailable) {
                 ValidateUtils.handleErrorByKey(request.getErrors(), invHeader.getCode(),
@@ -764,7 +778,7 @@ public class SyncInvoiceService {
         tran.setId(SnowflakeId.getInstance().nextId());
         tran.setCode(null);
         tran.setInvHeaderId(header.getId());
-        tran.setLocationId(Optional.ofNullable(tran.getLocationId()).orElse(tran.getWarehouseId()));
+        tran.setLocationCode(Optional.ofNullable(tran.getLocationCode()).orElse(tran.getWarehouseCode()));
         tran.setTransDate(header.getTransDate());
         tran.setCreateDate(context.getRequestTime());
         tran.setCreateBy(header.getCreateBy());

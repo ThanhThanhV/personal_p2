@@ -16,10 +16,10 @@ import lombok.NoArgsConstructor;
 public class LotAdjustmentRequest {
     
     /**
-     * ID của lot cần điều chỉnh
+     * Mã của lot cần điều chỉnh
      */
-    @Schema(description = "ID lô hàng")
-    private Long lotId;
+    @Schema(description = "Mã lô hàng")
+    private String lotCode;
     
     /**
      * Số lượng điều chỉnh (dương = tăng, âm = giảm)
@@ -39,4 +39,3 @@ public class LotAdjustmentRequest {
     @Schema(description = "Note")
     private String note;
 }
-

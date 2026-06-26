@@ -11,14 +11,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import java.time.Instant;
-import java.util.*;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 @Repository
 public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     Optional<Warehouse> findByCompanyIdAndCode(Long cid, String code);
+
+    Stream<Warehouse> findByCompanyIdAndCodeIn(Long cid, Set<String> codes);
 
     Optional<Warehouse> findByCompanyIdAndId(Long cid, Long id);
 

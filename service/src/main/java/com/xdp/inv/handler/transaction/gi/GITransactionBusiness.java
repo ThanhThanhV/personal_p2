@@ -35,7 +35,7 @@ public class GITransactionBusiness extends BaseGITransactionBusiness {
             String baseUnit,
             double oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         /*if (ignoreUpdate) {

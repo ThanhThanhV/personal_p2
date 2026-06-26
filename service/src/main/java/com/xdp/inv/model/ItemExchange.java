@@ -2,7 +2,6 @@ package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.inv.dto.request.ItemExchangeRequest;
-import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
 import com.xdp.lib.utils.SnowflakeId;
@@ -35,7 +34,7 @@ public class ItemExchange extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    private Long itemId;
+    private String itemCode;
     private Long companyId;
     private Double rate;
     private String fromUnit;
@@ -47,15 +46,23 @@ public class ItemExchange extends PersistableEntity<Long> {
     }
 
     public static ItemExchange of(RequestContext context, Item item, ItemExchangeRequest request) {
-        return ItemExchange.builder().id(SnowflakeId.getInstance().nextId()).
-                companyId(context.getCompanyId()).createBy(context.getRequester()).updateBy(context.getRequester()).
-                createDate(context.getRequestTime()).modifiedDate(context.getRequestTime()).itemId(item.getId()).
-                rate(request.getRate()).fromUnit(request.getFromUnit()).toUnit(request.getToUnit()).
-                lock(false).build();
+        return ItemExchange.builder()
+                .id(SnowflakeId.getInstance().nextId())
+                .companyId(context.getCompanyId())
+                .createBy(context.getRequester())
+                .updateBy(context.getRequester())
+                .createDate(context.getRequestTime())
+                .modifiedDate(context.getRequestTime())
+                .itemCode(item.getCode())
+                .rate(request.getRate())
+                .fromUnit(request.getFromUnit())
+                .toUnit(request.getToUnit())
+                .lock(false)
+                .build();
     }
 
     public void updateFrom(RequestContext context, ItemExchangeRequest request) {
-        this.setItemId(request.getItemId());
+        this.setItemCode(request.getItemCode());
         this.setFromUnit(request.getFromUnit());
         this.setToUnit(request.getToUnit());
         this.setRate(request.getRate());
@@ -69,10 +76,9 @@ public class ItemExchange extends PersistableEntity<Long> {
         this.setUpdateBy(context.getRequester());
     }
 
-    public ItemExchangeDTO toItemExchangeDto() {
+    public ItemExchangeDTO toItemExchangeDTO() {
         return ItemExchangeDTO.builder()
                 .id(id)
-                .itemId(itemId)
                 .companyId(companyId)
                 .rate(rate)
                 .fromUnit(fromUnit)
@@ -80,4 +86,5 @@ public class ItemExchange extends PersistableEntity<Long> {
                 .lock(lock)
                 .build();
     }
+
 }

@@ -30,6 +30,7 @@ public class InvTransactionResponse {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Deprecated
     @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
@@ -39,15 +40,14 @@ public class InvTransactionResponse {
     @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
 
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    String warehouseCode;
 
-    // ID cua Vi tri trong Kho
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode;
 
     // Duong dan cua Vi tri trong Kho
     @Schema(description = "Đường dẫn vị trí kho")
@@ -113,11 +113,11 @@ public class InvTransactionResponse {
                 .id(invTransaction.getId())
                 .code(invTransaction.getCode())
                 .invHeaderId(invTransaction.getInvHeaderId())
-                .itemId(invTransaction.getItemId())
+                .itemId(null)
                 .itemCode(invTransaction.getItemCode())
-                .siteId(invTransaction.getSiteId())
-                .warehouseId(invTransaction.getWarehouseId())
-                .locationId(invTransaction.getLocationId())
+                .siteCode(invTransaction.getSiteCode())
+                .warehouseCode(invTransaction.getWarehouseCode())
+                .locationCode(invTransaction.getLocationCode())
                 .locationPath(invTransaction.getLocationPath())
                 .locationType(invTransaction.getLocationType())
                 .quantity(invTransaction.getQuantity())

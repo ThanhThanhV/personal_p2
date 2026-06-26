@@ -70,7 +70,7 @@ public class GRPOTransactionHandler extends BaseGRTransactionHandler {
 
                 BaseTransactionDTO baseDT0 = BaseTransactionDTO
                         .builder()
-                        .itemId(dto.getItemId())
+                        .itemCode(dto.getItemCode())
                         .unit(dto.getUnit())
                         .quantity(dto.getQuantity())
                         .refHeaderCode(dto.getHeaderCode())

@@ -115,7 +115,6 @@ public class WarehouseLocationCustomRepo {
         dto.setCompanyId(rs.getLong("company_id"));
         dto.setStatus(rs.getInt("status"));
 
-        dto.setWarehouseId(rs.getLong("warehouse_id"));
         dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setParentId(rs.getLong("parent_id"));
 

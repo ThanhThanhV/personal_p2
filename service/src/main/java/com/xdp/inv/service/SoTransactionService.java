@@ -55,14 +55,14 @@ public class SoTransactionService {
         List<LotTransaction> lotTransactions = new ArrayList<>();
 
         DTOs.forEach(dto -> {
-            if (ObjectUtils.isNotEmpty(dto.getItemId())) {
-                itemIds.add(dto.getItemId());
+            if (ObjectUtils.isNotEmpty(dto.getItemCode())) {
+                itemIds.add(dto.getItemCode());
             }
-            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) {
-                warehouseIds.add(dto.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseCode())) {
+                warehouseIds.add(dto.getWarehouseCode());
             }
-            if (ObjectUtils.isNotEmpty(dto.getSiteId())) {
-                siteIds.add(dto.getSiteId());
+            if (ObjectUtils.isNotEmpty(dto.getSiteCode())) {
+                siteIds.add(dto.getSiteCode());
             }
             refCodes.add(dto.getCode());
         });
@@ -76,7 +76,7 @@ public class SoTransactionService {
         DTOs.forEach(dto -> {
             Long id = dto.getId();
 
-            Item item = itemByByMap.get(dto.getItemId());
+            Item item = itemByByMap.get(dto.getItemCode());
             if (ObjectUtils.isEmpty(item)) {
                 handleInfoMessages(
                         showError, infoMessages, id, "item",
@@ -87,12 +87,12 @@ public class SoTransactionService {
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(item.getUnit(), dto.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemId(), item.getUnit(), dto.getUnit(), dto.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, dto.getItemCode(), item.getUnit(), dto.getUnit(), dto.getQuantity());
                 // dto.setUnitBase(item.getUnit());
                 dto.setQuantity(baseQuantity);
             }
 
-            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId(), dto.getWarehouseId());
+            String key = StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode(), dto.getWarehouseCode());
             ItemWarehouse itemWarehouse = itemWarehouseByMap.get(key);
             if (ObjectUtils.isEmpty(itemWarehouse)) {
                 handleInfoMessages(

@@ -271,7 +271,7 @@ public class InvHeaderService {
         validate(context, dto, entity, true);
 
         // Cap nhap Site
-        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -298,7 +298,7 @@ public class InvHeaderService {
         validateProcessSave(entity);
 
         // Cap nhap Site
-        // updateSite(context, entity, dto.getSiteId(), dto.getToSiteId());
+        // updateSite(context, entity, dto.getSiteCode(), dto.getToSiteId());
 
         entity.update(context, dto);
 
@@ -329,7 +329,7 @@ public class InvHeaderService {
 
         if (!ApplicationConstants.STATUS_NEW.equals(entity.getStatus())) return;
 
-        // if (Objects.equals(entity.getSiteId(), siteId)) return;
+        // if (Objects.equals(entity.getSiteCode(), siteId)) return;
 
         validateNotAllowChangeSite(entity);
 
@@ -416,7 +416,7 @@ public class InvHeaderService {
     }*/
 
     /*private void handleTRN(RequestContext context, InvHeader entity, Long siteId, Long toSiteId) {
-        if (!Objects.equals(entity.getSiteId(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
+        if (!Objects.equals(entity.getSiteCode(), siteId) || !Objects.equals(entity.getToSiteId(), toSiteId)) {
             deleteLotTransactions(context, entity);
         }
     }*/
@@ -842,7 +842,7 @@ public class InvHeaderService {
                 throw new BusinessException(ValidationCode.inv_header_validate_required_transaction);
             }
             invTransactions.forEach(tx -> {
-                if (ObjectUtils.isEmpty(tx.getWarehouseId()) || ObjectUtils.isEmpty(tx.getLocationId())) {
+                if (ObjectUtils.isEmpty(tx.getWarehouseCode()) || ObjectUtils.isEmpty(tx.getLocationCode())) {
                     throw new BusinessException(ValidationCode.inv_header_validate_required_warehouse_id);
                 }
             });

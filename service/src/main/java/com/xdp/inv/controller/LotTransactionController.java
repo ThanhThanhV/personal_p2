@@ -121,18 +121,19 @@ public class LotTransactionController {
         }
     }
 
-    @GetMapping("/trace-lineage/{lotMasterId}")
+    @GetMapping("/trace-lineage/{lotCode}")
     @ActionMapping(action = Permission.VIEW)
     ResponseEntity<?> traceLineage(
             @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
             @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
-            @Parameter(description = "Path Variable LotMasterID") @PathVariable(value = "lotMasterId") Long lotMasterId
+            @Parameter(description = "Path Variable LotCode") @PathVariable(value = "lotCode") String lotCode
     ) {
         try {
-            return ResponseUtils.handlerSuccess(service.getLotLineage(RequestContext.of(cid, uid), lotMasterId));
+            return ResponseUtils.handlerSuccess(service.getLotLineage(RequestContext.of(cid, uid), lotCode));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }
     }
+
 
 }

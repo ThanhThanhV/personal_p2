@@ -49,28 +49,11 @@ public class InvTransaction extends PersistableEntity<Long> {
     @Column(nullable = false)
     Long invHeaderId;
 
-    @Deprecated
-    Long lotId;
-
     String lotCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long toSiteId;
-
-    String toSiteCode;
-
-    @Deprecated
-    Long warehouseId;
 
     String warehouseCode;
 
@@ -85,10 +68,6 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     // So ke toan
     Long sobId;
-
-    // ID Vi tri trong kho
-    @Deprecated
-    Long locationId;
 
     String locationCode;
 
@@ -135,15 +114,10 @@ public class InvTransaction extends PersistableEntity<Long> {
         return InvTransaction.builder()
                 .id(id)
                 .invHeaderId(header.getId())
-                .lotId(lotMaster.getId())
                 .lotCode(lotMaster.getCode())
-                .itemId(lotMaster.getItemId())
                 .itemCode(lotMaster.getItemCode())
-                .siteId(lotMaster.getSiteId())
                 .siteCode(lotMaster.getSiteCode())
-                .warehouseId(lotMaster.getWarehouseId())
                 .warehouseCode(lotMaster.getWarehouseCode())
-                .locationId(lotMaster.getLocationId())
                 .locationCode(lotMaster.getLocationCode())
                 .locationType(lotMaster.getLocationType())
                 .quantity(quantity)
@@ -164,19 +138,14 @@ public class InvTransaction extends PersistableEntity<Long> {
         return InvTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .invHeaderId(cancelHeader.getId())
-                .lotId(transactionDTO.getLotId())
                 .lotCode(transactionDTO.getLotCode())
-                .itemId(transactionDTO.getItemId())
                 .itemCode(transactionDTO.getItemCode())
-                .siteId(transactionDTO.getSiteId())
                 .siteCode(transactionDTO.getSiteCode())
-                .warehouseId(transactionDTO.getWarehouseId())
                 .warehouseCode(transactionDTO.getWarehouseCode())
                 .credit(transactionDTO.getCredit())
                 .debit(transactionDTO.getDebit())
                 .coaId(transactionDTO.getCoaId())
                 .sobId(transactionDTO.getSobId())
-                .locationId(transactionDTO.getLocationId())
                 .locationCode(transactionDTO.getLocationCode())
                 .locationPath(transactionDTO.getLocationPath())
                 .refHeaderCode(oldHeader.getCode())
@@ -200,17 +169,13 @@ public class InvTransaction extends PersistableEntity<Long> {
 
     public void update(RequestContext context, InvTransactionDTO dto) {
         // this.invHeaderId = dto.getInvHeaderId();
-        this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
-        this.siteId = dto.getSiteId();
         this.siteCode = dto.getSiteCode();
-        this.warehouseId = dto.getWarehouseId();
         this.warehouseCode = dto.getWarehouseCode();
         this.credit = dto.getCredit();
         this.debit = dto.getDebit();
         this.coaId = dto.getCoaId();
         this.sobId = dto.getSobId();
-        this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();
@@ -237,13 +202,9 @@ public class InvTransaction extends PersistableEntity<Long> {
             this.quantity = null;
             this.totalAmount = null;
             this.unitCost = null;
-            this.lotId = null;
             this.refHeaderCode = null;
         }
 
-        this.siteId = siteId;
-        this.warehouseId = null;
-        this.locationId = null;
         this.locationPath = null;
         this.locationType = null;
 

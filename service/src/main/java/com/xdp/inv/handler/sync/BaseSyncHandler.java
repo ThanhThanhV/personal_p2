@@ -137,7 +137,7 @@ public abstract class BaseSyncHandler implements SyncHandler {
         transaction.setId(SnowflakeId.getInstance().nextId());
         transaction.setCode(null);
         transaction.setInvHeaderId(header.getId());
-        transaction.setLocationId(Optional.ofNullable(transaction.getLocationId()).orElse(transaction.getWarehouseId()));
+        transaction.setLocationCode(Optional.ofNullable(transaction.getLocationCode()).orElse(transaction.getWarehouseCode()));
         transaction.setTransDate(header.getTransDate());
 
         transaction.setCreateDate(context.getRequestTime());

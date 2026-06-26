@@ -2,7 +2,7 @@ package com.xdp.scm_inv.sdk.dto.response;
 
 public interface RefUsageProjection {
 
-    Long getSourceItemId();
+    Long getSourceItemCode();
 
     String getSourceCode();
 
@@ -16,7 +16,7 @@ public interface RefUsageProjection {
 
     String getTargetType();
 
-    Long getTargetItemId();
+    Long getTargetItemCode();
 
     String getUnit();
 

@@ -74,11 +74,6 @@ public class InvHeader extends PersistableEntity<Long> {
     String period;
 
     // Ngay giao dich
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant transDate;
 
@@ -97,11 +92,6 @@ public class InvHeader extends PersistableEntity<Long> {
     String exchangeType;
 
     // Ngay hieu luc ty gia
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant exchangeEffectDate;
 
@@ -112,11 +102,6 @@ public class InvHeader extends PersistableEntity<Long> {
     String documentNo;
 
     // Ngay chung tu
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(nullable = false, columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant documentDate;
 
@@ -124,11 +109,6 @@ public class InvHeader extends PersistableEntity<Long> {
     Double totalAmount;
 
     // Ngay het han giao dich
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 

@@ -11,12 +11,17 @@ import lombok.NoArgsConstructor;
 public class LocationResolved {
     @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     private Long locationId;
+
     @Schema(description = "Kho")
     private String warehouse;
+
     @Schema(description = "Zone")
     private String zone;
+
     @Schema(description = "Rack")
     private String rack;
+
     @Schema(description = "Cell")
     private String cell;
+
 }

@@ -46,7 +46,7 @@ public class GiImportHandler extends AbstractImportHandler {
         String unit = transaction.getUnit();
         double quantity = Optional.ofNullable(transaction.getQuantity()).orElse(0.0);
         if (!Objects.equals(transaction.getUnit(), transaction.getUnitBase()) && ObjectUtils.isNotEmpty(baseQuantity)) {
-            baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), unit, baseUnit, quantity);
+            baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), unit, baseUnit, quantity);
         }
         transaction.setUnitBase(baseUnit);
 
@@ -81,7 +81,7 @@ public class GiImportHandler extends AbstractImportHandler {
             return;
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemId());
+        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
@@ -100,24 +100,23 @@ public class GiImportHandler extends AbstractImportHandler {
             IdCollector idCollector,
             RefTransactionResponse response
     ) {
-        Set<Long> siteIds = idCollector.getSiteIds();
-        Set<Long> itemIds = idCollector.getItemIds();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<String> siteCodes = idCollector.getSiteCodes();
+        Set<String> itemCodes = idCollector.getItemCodes();
+        Set<String> lotCodes = new HashSet<>();
 
-        Set<Long> locationIds = headers.stream()
+        Set<String> locationCodes = headers.stream()
                 .filter(Objects::nonNull)
                 .map(InvHeaderDTO::getTransactions)
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
-                .map(InvTransactionDTO::getLocationId)
+                .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
+        Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
                 ? warehouseService
-                .findWarehouseByIds(context, locationIds)
-                .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
+                .findWarehouseByCodes(context, locationCodes)
+                .collect(Collectors.toMap(WarehouseResponse::get, Function.identity()))
                 : new HashMap<>();
 
         // Gan du lieu va Validate
@@ -130,12 +129,12 @@ public class GiImportHandler extends AbstractImportHandler {
                             .forEach(lotIds::add);
                 }
 
-                Long locationId = transaction.getLocationId();
+                Long locationId = transaction.getLocationCode();
 
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                     Long warehouseId = warehouseResponse.getId();
-                    transaction.setWarehouseId(warehouseId);
+                    transaction.setWarehouseCode(warehouseId);
                     warehouseIds.add(warehouseId);
                 }
             });

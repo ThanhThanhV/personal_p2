@@ -1,5 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -19,12 +21,10 @@ import java.util.Map;
 // Thong tin giao dich
 public class BaseTransactionDTO extends XDPBaseDTO {
 
+
     Long id;
 
     Long checkId;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
@@ -34,23 +34,11 @@ public class BaseTransactionDTO extends XDPBaseDTO {
 
     String unitBase;
 
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    Long locationId;
 
     String locationCode;
 
-    @Deprecated
-    Long lotId;
-
     String lotCode;
-
-    @Deprecated
-    Long siteId;
 
     String siteCode;
 

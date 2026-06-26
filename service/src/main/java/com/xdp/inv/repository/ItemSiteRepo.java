@@ -50,37 +50,37 @@ public interface ItemSiteRepo extends BaseRepo<ItemSite, Long> {
             SELECT is
             FROM ItemSite is
             WHERE is.companyId = :cid
-              AND (-1 IN :siteIds OR is.siteId IN :siteIds)
-              AND (is.itemId IN :itemIds)
+              AND ('#' IN :siteCodes OR is.siteCode IN :siteCodes)
+              AND (is.itemCode IN :itemCodes)
               AND is.status = 1
             """)
     Stream<ItemSite> getItemSitesBy(
             @Param("cid") Long cid,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("itemIds") Set<Long> itemIds
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("itemCodes") Set<String> itemCodes
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteDTO(
-                    is.id, is.siteId, is.itemId, is.type, is.unit,
+                    is.id, is.siteCode, is.itemCode, is.type, is.unit,
                     is.available, is.lastCost, is.averageCost, is.standardCost, is.unitCost, is.description,
                     is.companyId, is.createDate, is.createBy, is.modifiedDate,
                     is.updateBy, is.version, is.status,
-                    i.name, i.code, i.goodsGroupId, i.goodsTypeId
+                    i.name, i.goodsGroupId, i.goodsTypeId
                 )
             FROM ItemSite is
-            LEFT JOIN Item i ON i.id = is.itemId AND i.companyId = is.companyId
+            LEFT JOIN Item i ON i.code = is.itemCode AND i.companyId = is.companyId
             WHERE is.companyId   = :companyId
-              AND (-1 IN :siteIds       OR is.siteId       IN :siteIds)
-              AND (-1 IN :itemIds       OR is.itemId       IN :itemIds)
-              AND (-1 IN :goodsGroupIds OR i.goodsGroupId  IN :goodsGroupIds)
-              AND (-1 IN :goodsTypeIds  OR i.goodsTypeId   IN :goodsTypeIds)
+              AND ('#' IN :siteCodes       OR is.siteCode       IN :siteCodes)
+              AND ('#' IN :itemCodes       OR is.itemCode       IN :itemCodes)
+              AND (-1L IN :goodsGroupIds OR i.goodsGroupId  IN :goodsGroupIds)
+              AND (-1L IN :goodsTypeIds  OR i.goodsTypeId   IN :goodsTypeIds)
               AND is.status = 1
             """)
     Stream<ItemSiteDTO> getItemSiteDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("goodsGroupIds") Set<Long> goodsGroupIds,
             @Param("goodsTypeIds") Set<Long> goodsTypeIds
     );

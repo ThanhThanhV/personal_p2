@@ -244,21 +244,21 @@ public class PeriodicPricingService {
     }
 
     private void normalizedIds(String level, PeriodicCostTransaction tx, PricingPeriodBalance balance) {
-        balance.setSiteId(null);
-        balance.setWarehouseId(null);
-        balance.setLotId(null);
+        balance.setSiteCode(null);
+        balance.setWarehouseCode(null);
+        balance.setLotCode(null);
 
         switch (level) {
-            case "COMPANY" -> balance.setSiteId(0L);
-            case "SITE" -> balance.setSiteId(tx.getSiteId());
+            case "COMPANY" -> balance.setSiteCode(0L);
+            case "SITE" -> balance.setSiteCode(tx.getSiteCode());
             case "WAREHOUSE" -> {
-                balance.setSiteId(tx.getSiteId());
-                balance.setWarehouseId(tx.getWarehouseId());
+                balance.setSiteCode(tx.getSiteCode());
+                balance.setWarehouseCode(tx.getWarehouseCode());
             }
             case "LOT" -> {
-                balance.setSiteId(tx.getSiteId());
-                balance.setWarehouseId(tx.getWarehouseId());
-                balance.setLotId(tx.getLotId());
+                balance.setSiteCode(tx.getSiteCode());
+                balance.setWarehouseCode(tx.getWarehouseCode());
+                balance.setLotCode(tx.getLotCode());
             }
         }
     }
@@ -304,7 +304,7 @@ public class PeriodicPricingService {
         balance.setPricingMethod(ApplicationConstants.PricingMethod.AVERAGE.name());
         balance.setPeriod(period.toString());
 
-        balance.setItemId(tx.getItemId());
+        balance.setItemCode(tx.getItemCode());
         balance.setUnit(tx.getUnit());
 
         if (previous != null) {
@@ -387,10 +387,10 @@ public class PeriodicPricingService {
         PeriodicCostTransaction pseudoTx = new PeriodicCostTransaction();
 
         pseudoTx.setUnit(b.getUnit());
-        pseudoTx.setItemId(b.getItemId());
-        pseudoTx.setSiteId(b.getSiteId());
-        pseudoTx.setWarehouseId(b.getWarehouseId());
-        pseudoTx.setLotId(b.getLotId());
+        pseudoTx.setItemCode(b.getItemCode());
+        pseudoTx.setSiteCode(b.getSiteCode());
+        pseudoTx.setWarehouseCode(b.getWarehouseCode());
+        pseudoTx.setLotCode(b.getLotCode());
 
         return buildCostingKey(level, pseudoTx);
     }
@@ -489,7 +489,7 @@ public class PeriodicPricingService {
 
         List<String> violations = new ArrayList<>();
 
-        if (tx.getItemId() == null) {
+        if (tx.getItemCode() == null) {
             violations.add("Item không được để trống");
         }
 
@@ -523,15 +523,15 @@ public class PeriodicPricingService {
             violations.add("Loại giao dịch không được để trống");
         }
 
-        if (tx.getSiteId() == null) {
+        if (tx.getSiteCode() == null) {
             violations.add("SiteId không được để trống");
         }
 
-        if (tx.getWarehouseId() == null) {
+        if (tx.getWarehouseCode() == null) {
             violations.add("WarehouseId không được để trống");
         }
 
-        if (tx.getLotId() == null) {
+        if (tx.getLotCode() == null) {
             violations.add("LotId không được để trống");
         }
 
@@ -552,7 +552,7 @@ public class PeriodicPricingService {
                     PricingValidationError.builder()
                             .transactionId(tx.getTransactionId())
                             .description(tx.getDescription())
-                            .itemId(tx.getItemId())
+                            .itemId(tx.getItemCode())
                             .errorMessage(String.join("; ", violations))
                             .build()
             );
@@ -612,7 +612,7 @@ public class PeriodicPricingService {
             PeriodicCostTransaction fromSource = new PeriodicCostTransaction(source);
             PeriodicCostTransaction fromTarget = new PeriodicCostTransaction(target);
 
-            edge.setItemId(source.getItemId());
+            edge.setItemCode(source.getItemCode());
 
             // normalize quantity (KHÔNG đổi class nên xử lý tại đây)
             edge.setQuantity(fromSource.getQuantity().abs());
@@ -640,18 +640,18 @@ public class PeriodicPricingService {
         List<Object> parts = new ArrayList<>();
 
         parts.add(tx.getUnit());
-        parts.add(tx.getItemId());
+        parts.add(tx.getItemCode());
 
         if (isInclude(level, "SITE")) {
-            parts.add(tx.getSiteId());
+            parts.add(tx.getSiteCode());
         }
 
         if (isInclude(level, "WAREHOUSE")) {
-            parts.add(tx.getWarehouseId());
+            parts.add(tx.getWarehouseCode());
         }
 
         if (isInclude(level, "LOT")) {
-            parts.add(tx.getLotId());
+            parts.add(tx.getLotCode());
         }
 
         return StringUtils.buildMultiKey(parts.toArray());
@@ -668,7 +668,7 @@ public class PeriodicPricingService {
         Map<Long, List<String>> keysByItem = balances.entrySet()
                 .stream()
                 .collect(Collectors
-                        .groupingBy(e -> e.getValue().getItemId(),
+                        .groupingBy(e -> e.getValue().getItemCode(),
                                 Collectors.mapping(Map.Entry::getKey, Collectors.toList())));
 
         // key = balanceKey (site/kho/lô)

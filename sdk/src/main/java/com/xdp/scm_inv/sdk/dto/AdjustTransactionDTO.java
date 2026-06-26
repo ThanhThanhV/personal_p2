@@ -16,10 +16,6 @@ import java.math.BigDecimal;
 // Thong tin giao dich
 public class AdjustTransactionDTO {
 
-    @Deprecated
-    @Schema(description = "ID lô hàng")
-    Long lotId;
-
     @Schema(description = "Mã lô hàng")
     String lotCode;
 

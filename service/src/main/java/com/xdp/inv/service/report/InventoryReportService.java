@@ -52,7 +52,7 @@ public class InventoryReportService {
 //        log.info("Loaded {} transactions", allTransactionsT.size());
 //        // (Tuỳ chọn) Lọc theo một item để debug, có thể bỏ comment nếu cần
 //             List<TransactionRequest> allTransactions = allTransactionsT.parallelStream()
-//                     .filter(t -> t.getItemId().equals(614472738736640L))
+//                     .filter(t -> t.getItemCode().equals(614472738736640L))
 //                     .collect(Collectors.toList());
 //        System.out.printf( allTransactions + "");
         if (search.getReportMonth() == null) {
@@ -126,7 +126,7 @@ public class InventoryReportService {
         transferMerge.stream().map(TransactionRequest::convertDTO).forEach(list::add);
         return new ArrayList<>(list.stream()
                 .collect(Collectors.toMap(
-                        t -> Arrays.asList(t.getTransactionCode(), t.getLotId(), t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        t -> Arrays.asList(t.getTransactionCode(), t.getLotCode(), t.getItemCode(), t.getSiteCode(), t.getWarehouseCode()),
                         Function.identity(),
                         (existing, replacement) -> existing
                 ))
@@ -199,7 +199,7 @@ public class InventoryReportService {
     public Map<ItemSiteWarehouseKey, OpeningBalanceRequest> calculateOpeningBalance(List<TransactionRequest> transactions) {
         Map<ItemSiteWarehouseKey, OpeningBalanceRequest> map = new HashMap<>();
         for (TransactionRequest t : transactions) {
-            var key = new ItemSiteWarehouseKey(t.getItemId(), t.getSiteId(), t.getWarehouseId());
+            var key = new ItemSiteWarehouseKey(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode());
             OpeningBalanceRequest ob = map.computeIfAbsent(key,
                     k -> OpeningBalanceRequest.builder()
                             .itemId(k.itemId())
@@ -264,7 +264,7 @@ public class InventoryReportService {
         for (TransactionRequest t : transactions) {
             String month = t.getTransDate().format(monthFormatter);
             // Dùng month làm key thay vì transDateTime
-            var key = new PeriodKey(t.getItemId(), t.getSiteId(), t.getWarehouseId(), month);
+            var key = new PeriodKey(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), month);
             PeriodTransactionRequest pt = map.computeIfAbsent(key,
                     k -> PeriodTransactionRequest.builder()
                             .itemId(k.itemId())
@@ -344,9 +344,9 @@ public class InventoryReportService {
                             .build());
 
             FullDataRequest fd = new FullDataRequest();
-            fd.setItemId(key.itemId());
-            fd.setSiteId(key.siteId());
-            fd.setWarehouseId(key.warehouseId());
+            fd.setItemCode(key.itemId());
+            fd.setSiteCode(key.siteId());
+            fd.setWarehouseCode(key.warehouseId());
             fd.setPeriod(pt.getPeriod());
 
             ItemInfo itemInfo = itemInfoMap.get(key.itemId());

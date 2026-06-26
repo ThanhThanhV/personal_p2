@@ -1,6 +1,5 @@
 package com.xdp.inv.dto.response;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -37,29 +36,14 @@ public class WarehouseTransactionStatsDTO {
     @Schema(description = "Inv đầu phiếu")
     Long invHeader;
 
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
-
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
     @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
+    String siteCode;
 
     @Schema(description = "ID kho hàng")
-    Long warehouseId;
-
-    // Long fromSite;
-
-    // Long fromWarehouse;
-
-    // Long toSite;
-
-    // Long toWarehouse;
-
-    // ID cua Vi tri trong Kho
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
+    String warehouseCode;
 
     // Ma cua Vi tri trong Kho
     @Schema(description = "Location mã")
@@ -97,19 +81,9 @@ public class WarehouseTransactionStatsDTO {
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Schema(description = "Ngày tạo bản ghi")
     Instant createDate;
 

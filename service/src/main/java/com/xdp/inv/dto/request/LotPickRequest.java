@@ -25,12 +25,12 @@ public class LotPickRequest {
     private Long invHeaderId;
     @Schema(description = "ID transaction")
     private Long transactionId;
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
     @Schema(description = "Số lượng giao dịch")
     private Double quantity;
     @Schema(description = "Đơn giá vốn vật tư")
@@ -53,12 +53,12 @@ public class LotPickRequest {
 
     public static LotPickRequest pickGoodsReceiver(InvHeader header, InvTransaction transaction, Item item, List<LotPickItem> pickItems) {
         return LotPickRequest.builder()
-                .itemId(item.getId())
+                .itemCode(item.getCode())
                 .invHeaderId(header.getId())
                 .transactionId(transaction.getId())
                 .pickExpiredDate(header.getExpiredDate())
-                .siteId(transaction.getSiteId())
-                .warehouseId(transaction.getWarehouseId())
+                .siteCode(transaction.getSiteCode())
+                .warehouseCode(transaction.getWarehouseCode())
                 .quantity(transaction.getQuantity())
                 .allocationMethod(item.getPricingMethod())
                 .unit(transaction.getUnit())

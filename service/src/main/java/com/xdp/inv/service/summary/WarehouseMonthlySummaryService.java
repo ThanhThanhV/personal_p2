@@ -300,10 +300,10 @@ public class WarehouseMonthlySummaryService {
             WarehouseMonthlySummaryDTO dto,
             WarehouseSummaryKey key
     ) {
-        dto.setSiteId(key.siteId());
-        dto.setWarehouseId(key.warehouseId());
-        dto.setLocationId(key.locationId());
-        dto.setItemId(key.itemId());
+        dto.setSiteCode(key.siteId());
+        dto.setWarehouseCode(key.warehouseId());
+        dto.setLocationCode(key.locationId());
+        dto.setItemCode(key.itemId());
     }
 
     private WarehouseMonthlySummaryRecord buildBalance(
@@ -473,30 +473,30 @@ public class WarehouseMonthlySummaryService {
         public static WarehouseSummaryKey from(WarehouseMonthlySummary s) {
             return of(
                     s.getCompanyId(),
-                    s.getSiteId(),
-                    s.getWarehouseId(),
-                    s.getLocationId(),
-                    s.getItemId()
+                    s.getSiteCode(),
+                    s.getWarehouseCode(),
+                    s.getLocationCode(),
+                    s.getItemCode()
             );
         }
 
         public static WarehouseSummaryKey from(WarehouseMonthlyQtyProjection p) {
             return of(
                     p.getCompanyId(),
-                    p.getSiteId(),
-                    p.getWarehouseId(),
-                    p.getLocationId(),
-                    p.getItemId()
+                    p.getSiteCode(),
+                    p.getWarehouseCode(),
+                    p.getLocationCode(),
+                    p.getItemCode()
             );
         }
 
         public static WarehouseSummaryKey from(WarehouseMonthlyAmountProjection p) {
             return of(
                     p.getCompanyId(),
-                    p.getSiteId(),
-                    p.getWarehouseId(),
-                    p.getLocationId(),
-                    p.getItemId()
+                    p.getSiteCode(),
+                    p.getWarehouseCode(),
+                    p.getLocationCode(),
+                    p.getItemCode()
             );
         }
     }

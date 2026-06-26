@@ -51,11 +51,11 @@ public class GrSyncHandler extends BaseSyncHandler {
             copyTransaction(context, headerDTO, transaction, refHeaderCode, false);
             invTransactionDTOs.add(transaction);
 
-            if (ObjectUtils.isNotEmpty(transaction.getSiteId())) {
-                siteIds.add(transaction.getSiteId());
+            if (ObjectUtils.isNotEmpty(transaction.getSiteCode())) {
+                siteIds.add(transaction.getSiteCode());
             }
-            if (ObjectUtils.isNotEmpty(transaction.getItemId())) {
-                itemIds.add(transaction.getItemId());
+            if (ObjectUtils.isNotEmpty(transaction.getItemCode())) {
+                itemIds.add(transaction.getItemCode());
             }
         }
 
@@ -75,7 +75,7 @@ public class GrSyncHandler extends BaseSyncHandler {
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());
 
         invTransactionDTOs.forEach(transaction -> {
-            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemId(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOByMap.getOrDefault(transaction.getItemCode(), new ItemDTO());
             transaction.setShelfLife(itemDTO.getShelfLife());
             transaction.setUnitBase(itemDTO.getUnit());
 

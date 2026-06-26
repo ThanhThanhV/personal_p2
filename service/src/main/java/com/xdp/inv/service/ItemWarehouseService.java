@@ -76,32 +76,55 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemWarehouseDTO> findByItemId(RequestContext context, Long itemId, Integer status) {
-        try (Stream<ItemWarehouseDTO> stream = itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemId, status)) {
+    public List<ItemWarehouseDTO> findByItemCode(RequestContext context, String itemCode, Integer status) {
+        try (Stream<ItemWarehouseDTO> stream = itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemCode, status)) {
             return stream.toList();
         }
     }
 
-    public Stream<ItemWarehouse> findBy(RequestContext context, Set<Long> siteIds, Set<Long> warehouseIds, Set<Long> itemIds) {
-        return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds);
+    public Stream<ItemWarehouse> findBy(RequestContext context, Set<String> siteCodes, Set<String> warehouseCodes, Set<String> itemCodes) {
+        return itemWarehouseRepo.getItemWareHouseBy(context.getCompanyId(), siteCodes, warehouseCodes, itemCodes);
     }
 
     public Map<String, ItemWarehouse> getItemWarehouseByMap(
             Long cid,
-            Set<Long> itemIds,
-            Set<Long> warehouseIds,
-            Set<Long> siteIds
+            Set<String> itemCodes,
+            Set<String> warehouseCodes,
+            Set<String> siteCodes
     ) {
         try (Stream<ItemWarehouse> s =
-                     itemWarehouseRepo.findByCompanyIdAndItemIdInAndWarehouseIdInAndSiteIdIn(
-                             cid, itemIds, warehouseIds, siteIds)) {
+                     itemWarehouseRepo.findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
+                             cid, itemCodes, warehouseCodes, siteCodes)) {
 
             return s.collect(Collectors.toMap(
                     w -> buildItemWarehouseKey(
-                            w.getItemId(),
-                            w.getWarehouseId(),
-                            w.getLocationId(),
-                            w.getSiteId()
+                            w.getItemCode(),
+                            w.getWarehouseCode(),
+                            w.getLocationCode(),
+                            w.getSiteCode()
+                    ),
+                    Function.identity(),
+                    (a, b) -> a
+            ));
+        }
+    }
+
+    public Map<String, ItemWarehouse> getItemWarehouseByCodesMap(
+            Long cid,
+            Set<String> itemCodes,
+            Set<String> warehouseCodes,
+            Set<String> siteCodes
+    ) {
+        try (Stream<ItemWarehouse> s =
+                     itemWarehouseRepo.findByCompanyIdAndItemCodeInAndWarehouseCodeInAndSiteCodeIn(
+                             cid, itemCodes, warehouseCodes, siteCodes)) {
+
+            return s.collect(Collectors.toMap(
+                    w -> buildItemWarehouseKey(
+                            w.getItemCode(),
+                            w.getWarehouseCode(),
+                            w.getLocationCode(),
+                            w.getSiteCode()
                     ),
                     Function.identity(),
                     (a, b) -> a
@@ -124,29 +147,29 @@ public class ItemWarehouseService {
     ) {
         if (ObjectUtils.isEmpty(DTOs)) return List.of();
 
-        Set<Long> itemIds = DTOs.stream()
-                .map(InfoExchangeDTO::getItemId)
+        Set<String> itemCodes = DTOs.stream()
+                .map(InfoExchangeDTO::getItemCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         List<ItemWarehouseDTO> itemWarehouseDTOs =
-                itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemIds).toList();
+                itemWarehouseRepo.getItemWareHouseDTOsBy(context.getCompanyId(), itemCodes).toList();
 
         Map<String, InfoExchangeDTO> grouped = new HashMap<>();
 
         DTOs.forEach(dto -> {
-            Long siteId = dto.getSiteId();
-            Long warehouseId = dto.getWarehouseId();
-            Long itemId = dto.getItemId();
+            String siteCode = dto.getSiteCode();
+            String warehouseCode = dto.getWarehouseCode();
+            String itemCode = dto.getItemCode();
 
             Predicate<ItemWarehouseDTO> filter = o -> true;
 
-            if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(warehouseId) && ObjectUtils.isNotEmpty(itemId)) {
-                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getWarehouseId(), warehouseId) && Objects.equals(o.getItemId(), itemId));
-            } else if (ObjectUtils.isNotEmpty(siteId) && ObjectUtils.isNotEmpty(itemId)) {
-                filter = filter.and(o -> Objects.equals(o.getSiteId(), siteId) && Objects.equals(o.getItemId(), itemId));
-            } else if (ObjectUtils.isNotEmpty(itemId)) {
-                filter = filter.and(o -> Objects.equals(o.getItemId(), itemId));
+            if (ObjectUtils.isNotEmpty(siteCode) && ObjectUtils.isNotEmpty(warehouseCode) && ObjectUtils.isNotEmpty(itemCode)) {
+                filter = filter.and(o -> Objects.equals(o.getSiteCode(), siteCode) && Objects.equals(o.getWarehouseCode(), warehouseCode) && Objects.equals(o.getItemCode(), itemCode));
+            } else if (ObjectUtils.isNotEmpty(siteCode) && ObjectUtils.isNotEmpty(itemCode)) {
+                filter = filter.and(o -> Objects.equals(o.getSiteCode(), siteCode) && Objects.equals(o.getItemCode(), itemCode));
+            } else if (ObjectUtils.isNotEmpty(itemCode)) {
+                filter = filter.and(o -> Objects.equals(o.getItemCode(), itemCode));
             }
 
             double available = itemWarehouseDTOs
@@ -156,7 +179,7 @@ public class ItemWarehouseService {
                     .reduce(0.0, Double::sum);
 
             dto.setAvailable(available);
-            grouped.put(StringUtils.buildMultiKey(siteId, warehouseId, itemId), dto);
+            grouped.put(StringUtils.buildMultiKey(siteCode, warehouseCode, itemCode), dto);
         });
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
@@ -166,16 +189,16 @@ public class ItemWarehouseService {
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 
         for (InfoExchangeDTO dto : grouped.values()) {
-            ItemDTO itemDTO = itemDTOByMap.get(dto.getItemId());
+            ItemDTO itemDTO = itemDTOByMap.get(dto.getItemCode());
             if (ObjectUtils.isEmpty(itemDTO)) continue;
 
             List<ItemExchangeDTO> itemExchangeDTOs = itemDTO.getExchanges();
 
             if (ObjectUtils.isEmpty(itemExchangeDTOs)) {
                 InfoExchangeDTO info = new InfoExchangeDTO();
-                info.setItemId(dto.getItemId());
-                info.setWarehouseId(dto.getWarehouseId());
-                info.setSiteId(dto.getSiteId());
+                info.setItemCode(dto.getItemCode());
+                info.setWarehouseCode(dto.getWarehouseCode());
+                info.setSiteCode(dto.getSiteCode());
                 info.setTotalQuantity(dto.getAvailable());
                 info.setAvailable(dto.getAvailable());
                 info.setUnit(itemDTO.getUnit());
@@ -197,9 +220,9 @@ public class ItemWarehouseService {
 
             for (Map.Entry<String, Double> exchange : convertedMap.entrySet()) {
                 InfoExchangeDTO info = new InfoExchangeDTO();
-                info.setItemId(dto.getItemId());
-                info.setWarehouseId(dto.getWarehouseId());
-                info.setSiteId(dto.getSiteId());
+                info.setItemCode(dto.getItemCode());
+                info.setWarehouseCode(dto.getWarehouseCode());
+                info.setSiteCode(dto.getSiteCode());
                 info.setTotalQuantity(dto.getAvailable());
                 info.setUnit(exchange.getKey());
                 info.setAvailable(exchange.getValue());
@@ -233,9 +256,9 @@ public class ItemWarehouseService {
 
                     if (!itemWarehouseDTOByMap.containsKey(itemItemWarehouseKey)) {
                         // Ghi nhận các ID
-                        itemIds.add(item.getItemId());
-                        siteIds.add(item.getSiteId());
-                        warehouseIds.add(item.getWarehouseId());
+                        itemIds.add(item.getItemCode());
+                        siteIds.add(item.getSiteCode());
+                        warehouseIds.add(item.getWarehouseCode());
                     }
                 });
 
@@ -259,14 +282,14 @@ public class ItemWarehouseService {
         Map<String, Double> restoreQuantityByMap = new HashMap<>();
 
         lotTransactions.forEach(tx -> {
-            if (ObjectUtils.isNotEmpty(tx.getSiteId())) {
-                siteIds.add(tx.getSiteId());
+            if (ObjectUtils.isNotEmpty(tx.getSiteCode())) {
+                siteIds.add(tx.getSiteCode());
             }
-            if (ObjectUtils.isNotEmpty(tx.getWarehouseId())) {
-                warehouseIds.add(tx.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(tx.getWarehouseCode())) {
+                warehouseIds.add(tx.getWarehouseCode());
             }
-            if (ObjectUtils.isNotEmpty(tx.getItemId())) {
-                itemIds.add(tx.getItemId());
+            if (ObjectUtils.isNotEmpty(tx.getItemCode())) {
+                itemIds.add(tx.getItemCode());
             }
 
             String itemItemWarehouseKey = buildItemWarehouseKey(tx);
@@ -422,7 +445,7 @@ public class ItemWarehouseService {
     ) {
         try (Stream<ItemWarehouseDTO> stream =
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
-                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+                             context.getCompanyId(), search.getSiteCodes(), search.getWarehouseCodes(), search.getItemCodes())) {
             return stream.toList();
         }
     }
@@ -434,7 +457,7 @@ public class ItemWarehouseService {
     ) {
         try (Stream<ItemWarehouseResponse> stream =
                      itemWarehouseRepo.getItemWarehouseBy(
-                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+                             context.getCompanyId(), search.getSiteCodes(), search.getWarehouseCodes(), search.getItemCodes())) {
             return stream.map(ItemWarehouseDTO::toDTO).toList();
         }
     }
@@ -455,7 +478,7 @@ public class ItemWarehouseService {
     ) {
         try (Stream<ItemWarehouseDTO> stream =
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
-                             context.getCompanyId(), search.getSiteIds(), search.getWarehouseIds(), search.getItemIds())) {
+                             context.getCompanyId(), search.getSiteCodes(), search.getWarehouseCodes(), search.getItemCodes())) {
 
             return stream.collect(Collectors.toMap(
                     this::buildItemWarehouseKey,
@@ -468,19 +491,19 @@ public class ItemWarehouseService {
     @Transactional(readOnly = true)
     public Map<String, ItemWarehouseDTO> getItemWarehouseDTOByMap(
             RequestContext context,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds,
-            Set<Long> itemIds
+            Set<String> siteCodes,
+            Set<String> warehouseCodes,
+            Set<String> itemCodes
     ) {
-        Set<Long> defaultValues = Set.of(-1L);
+        Set<String> defaultValues = Set.of("#");
 
-        siteIds = ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
-        warehouseIds = ObjectUtils.isEmpty(warehouseIds) ? defaultValues : warehouseIds;
-        itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
+        siteCodes = ObjectUtils.isEmpty(siteCodes) ? defaultValues : siteCodes;
+        warehouseCodes = ObjectUtils.isEmpty(warehouseCodes) ? defaultValues : warehouseCodes;
+        itemCodes = ObjectUtils.isEmpty(itemCodes) ? defaultValues : itemCodes;
 
         try (Stream<ItemWarehouseDTO> stream =
                      itemWarehouseRepo.getItemWareHouseDTOsBy(
-                             context.getCompanyId(), siteIds, warehouseIds, itemIds)) {
+                             context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)) {
 
             return stream.collect(Collectors.toMap(
                     this::buildItemWarehouseKey,
@@ -492,27 +515,36 @@ public class ItemWarehouseService {
 
     public Map<String, ItemWarehouse> getItemWarehouseByMap(
             RequestContext context,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds,
-            Set<Long> itemIds
+            Set<String> siteCodes,
+            Set<String> warehouseCodes,
+            Set<String> itemCodes
     ) {
-        Set<Long> defaultValues = Set.of(-1L);
-        if (ObjectUtils.isEmpty(siteIds)) {
-            siteIds = defaultValues;
+        Set<String> defaultValues = Set.of("#");
+        if (ObjectUtils.isEmpty(siteCodes)) {
+            siteCodes = defaultValues;
         }
-        if (ObjectUtils.isEmpty(warehouseIds)) {
-            warehouseIds = defaultValues;
+        if (ObjectUtils.isEmpty(warehouseCodes)) {
+            warehouseCodes = defaultValues;
         }
-        if (ObjectUtils.isEmpty(itemIds)) {
-            itemIds = defaultValues;
+        if (ObjectUtils.isEmpty(itemCodes)) {
+            itemCodes = defaultValues;
         }
         return itemWarehouseRepo
-                .getItemWareHouseBy(context.getCompanyId(), siteIds, warehouseIds, itemIds)
+                .getItemWareHouseBy(context.getCompanyId(), siteCodes, warehouseCodes, itemCodes)
                 .collect(Collectors.toMap(
                         this::buildItemWarehouseKey,
                         Function.identity(),
                         (oldVal, newVal) -> oldVal
                 ));
+    }
+
+    public String buildItemWarehouseKey(
+            String itemCode,
+            String warehouseCode,
+            String locationCode,
+            String siteCode
+    ) {
+        return StringUtils.buildKey(itemCode, warehouseCode, locationCode, siteCode);
     }
 
     public String buildItemWarehouseKey(
@@ -527,50 +559,40 @@ public class ItemWarehouseService {
     public String buildItemWarehouseKey(InvTransactionDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnitBase(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
-
-    /*public String buildItemWarehouseKey(LotTransactionDTO dto) {
-        return StringUtils.buildKey(
-                dto.getUnit(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
-        );
-    }*/
 
     public String buildItemWarehouseKey(LotTransaction entity) {
         return StringUtils.buildKey(
                 entity.getUnit(),
-                entity.getItemId(),
-                entity.getSiteId(),
-                entity.getWarehouseId(),
-                entity.getLocationId()
+                entity.getItemCode(),
+                entity.getSiteCode(),
+                entity.getWarehouseCode(),
+                entity.getLocationCode()
         );
     }
 
     public String buildItemWarehouseKey(ItemWarehouseDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
 
     public String buildItemWarehouseKey(ItemWarehouse entity) {
         return StringUtils.buildKey(
                 entity.getUnit(),
-                entity.getItemId(),
-                entity.getSiteId(),
-                entity.getWarehouseId(),
-                entity.getLocationId()
+                entity.getItemCode(),
+                entity.getSiteCode(),
+                entity.getWarehouseCode(),
+                entity.getLocationCode()
         );
     }
 
@@ -622,16 +644,16 @@ public class ItemWarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemWarehouseDTO> listWarehouseIds(RequestContext context) {
-        return distinctBy(listAll(context), ItemWarehouseDTO::getWarehouseId);
+    public List<ItemWarehouseDTO> listWarehouseCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemWarehouseDTO::getWarehouseCode);
     }
 
     @Transactional(readOnly = true)
-    public List<ItemWarehouseDTO> listItemIds(RequestContext context) {
-        return distinctBy(listAll(context), ItemWarehouseDTO::getItemId);
+    public List<ItemWarehouseDTO> listItemCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemWarehouseDTO::getItemCode);
     }
 
-    private List<ItemWarehouseDTO> distinctBy(List<ItemWarehouseDTO> items, Function<ItemWarehouseDTO, Long> keyFn) {
+    private List<ItemWarehouseDTO> distinctBy(List<ItemWarehouseDTO> items, Function<ItemWarehouseDTO, String> keyFn) {
         return items.stream()
                 .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
                 .values()

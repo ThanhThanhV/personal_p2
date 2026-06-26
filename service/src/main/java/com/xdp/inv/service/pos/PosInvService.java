@@ -272,7 +272,7 @@ public class PosInvService {
         return items.stream()
                 .filter(detail -> !Boolean.TRUE.equals(detail.getGift())) // bỏ quà tặng (không tính kho)
                 .filter(detail -> {
-                    Item item = itemMap.get(detail.getItemId());
+                    Item item = itemMap.get(detail.getItemCode());
                     Long goodsTypeId = item != null ? item.getGoodsTypeId() : null;
                     return goodsTypeId == null || !ignoredGoodsTypeIds.contains(goodsTypeId);
                 })
@@ -281,12 +281,12 @@ public class PosInvService {
                     txDTO.setCompanyId(companyId);
 
                     txDTO.setId(SnowflakeId.getInstance().nextId());
-                    txDTO.setItemId(detail.getItemId());
+                    txDTO.setItemCode(detail.getItemCode());
                     txDTO.setQuantity(detail.getQuantity());
-                    txDTO.setWarehouseId(detail.getInvOrganizationId());
-                    txDTO.setLocationId(detail.getInvOrganizationId());
+                    txDTO.setWarehouseCode(detail.getInvOrganizationId());
+                    txDTO.setLocationCode(detail.getInvOrganizationId());
 
-                    Item item = itemMap.get(detail.getItemId());
+                    Item item = itemMap.get(detail.getItemCode());
                     if (item != null && item.getGoodsGroupId() != null) {
                         Category goodsGroupCategory = goodsGroupCategoryMap.get(item.getGoodsGroupId());
                         if (goodsGroupCategory != null) {
@@ -297,7 +297,7 @@ public class PosInvService {
 
                     txDTO.setUnit(detail.getConvertUnitCode());
                     Warehouse warehouse = warehouseMap.get(detail.getInvOrganizationId());
-                    txDTO.setSiteId(warehouse != null ? warehouse.getSiteId() : null);
+                    txDTO.setSiteCode(warehouse != null ? warehouse.getSiteCode() : null);
                     txDTO.setUnitCost(
                             detail.getUnitPrice() != null ? detail.getUnitPrice().doubleValue() : 0.0
                     );

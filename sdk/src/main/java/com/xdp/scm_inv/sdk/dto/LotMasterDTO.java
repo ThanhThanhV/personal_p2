@@ -52,10 +52,6 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "Index")
     Long index;
 
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
-
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
@@ -65,16 +61,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     @Schema(description = "ID vật tư/hàng hóa tài khoản")
     String itemAccountId;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
 
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
@@ -95,11 +83,6 @@ public class LotMasterDTO extends XDPBaseDTO {
     )*/
     @Schema(description = "Ngày hết hạn giao dịch")
     Instant expiredDate;
-
-    // ID Vi tri trong Kho
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
@@ -154,8 +137,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     }
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long invTransactionRefId, Long index, String itemCode, Long itemId, Long siteId, Long warehouseId,
-                        Instant receiverDate, Instant expiredDate, Long locationId, String locationType, Double quantity,
+                        Long invTransactionRefId, Long index, String itemCode,
+                        Instant receiverDate, Instant expiredDate, String locationType, Double quantity,
                         Double available, String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -168,12 +151,8 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invTransactionRefId = invTransactionRefId;
         this.index = index;
         this.itemCode = itemCode;
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.locationId = locationId;
         this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
@@ -185,8 +164,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     }
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, Long invTransactionId,
-                        Long index, String itemCode, Long itemId, Long siteId, Long warehouseId, Instant receiverDate,
-                        Instant expiredDate, Long locationId, String locationType, Double quantity, Double available,
+                        Long index, String itemCode, Instant receiverDate,
+                        Instant expiredDate, String locationType, Double quantity, Double available,
                         String unit, Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                         String updateBy, Long version, Integer status) {
@@ -198,12 +177,8 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invTransactionId = invTransactionId;
         this.index = index;
         this.itemCode = itemCode;
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.locationId = locationId;
         this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
@@ -215,8 +190,8 @@ public class LotMasterDTO extends XDPBaseDTO {
     }
 
     public LotMasterDTO(Long id, String code, String transCode, String type, Long invHeaderId, String invHeaderCode, Long invTransactionId,
-                        Long index, Long itemId, String itemCode, String itemName, String itemAccountId,
-                        Long siteId, Long warehouseId, Instant receiverDate, Instant expiredDate, Long locationId,
+                        Long index, String itemCode, String itemName, String itemAccountId,
+                        Instant receiverDate, Instant expiredDate,
                         String locationType, Double quantity, Double available, String unit,
                         Double unitCost, BigDecimal totalAmount, String description,
                         Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -229,15 +204,11 @@ public class LotMasterDTO extends XDPBaseDTO {
         this.invHeaderCode = invHeaderCode;
         this.invTransactionId = invTransactionId;
         this.index = index;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.itemName = itemName;
         this.itemAccountId = itemAccountId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
         this.receiverDate = receiverDate;
         this.expiredDate = expiredDate;
-        this.locationId = locationId;
         this.locationType = locationType;
         this.quantity = quantity;
         this.available = available;
@@ -258,12 +229,8 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .invTransactionId(source.getInvTransactionId())
                 .index(source.getIndex())
                 .itemCode(source.getItemCode())
-                .itemId(source.getItemId())
-                .siteId(source.getSiteId())
-                .warehouseId(source.getWarehouseId())
                 .receiverDate(source.getReceiverDate())
                 .expiredDate(source.getExpiredDate())
-                .locationId(source.getLocationId())
                 .locationType(source.getLocationType())
                 .quantity(source.getQuantity())
                 .available(source.getAvailable())
@@ -292,12 +259,8 @@ public class LotMasterDTO extends XDPBaseDTO {
                 .transCode(headerDTO.getTransCode())
                 //.type(dto.getType())
                 .itemCode(transactionDTO.getItemCode())
-                .itemId(transactionDTO.getItemId())
                 .receiverDate(headerDTO.getTransDate())
-                .siteId(transactionDTO.getSiteId())
-                .warehouseId(transactionDTO.getWarehouseId())
                 .expiredDate(expiredDate)
-                .locationId(transactionDTO.getLocationId())
                 .locationType(transactionDTO.getLocationType())
                 .quantity(transactionDTO.getQuantity())
                 .available(transactionDTO.getQuantity()) // Ban dau available = quantity
@@ -313,28 +276,28 @@ public class LotMasterDTO extends XDPBaseDTO {
     public String buildKeyLotMaster(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
 
     public String buildKeyItemWarehouse(LotMasterDTO dto) {
         return StringUtils.buildKey(
                 dto.getUnit(),
-                dto.getItemId(),
-                dto.getSiteId(),
-                dto.getWarehouseId(),
-                dto.getLocationId()
+                dto.getItemCode(),
+                dto.getSiteCode(),
+                dto.getWarehouseCode(),
+                dto.getLocationCode()
         );
     }
 
     public String buildKeyItemSite(boolean isCompany, LotMasterDTO dto) {
-        // Group by unit + itemId + siteId
+        // Group by unit + itemCode + siteCode
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), "0")
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
     }
 
 }

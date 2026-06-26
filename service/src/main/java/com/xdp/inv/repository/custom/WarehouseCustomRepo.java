@@ -92,7 +92,6 @@ public class WarehouseCustomRepo {
         dto.setCode(rs.getString("code"));
         dto.setName(rs.getString("name"));
         dto.setType(rs.getString("type"));
-        dto.setSiteId(rs.getLong("site_id"));
         dto.setSiteCode(rs.getString("site_code"));
         dto.setMaxLocationType(rs.getString("max_location_type"));
         dto.setParentId(rs.getLong("parent_id"));

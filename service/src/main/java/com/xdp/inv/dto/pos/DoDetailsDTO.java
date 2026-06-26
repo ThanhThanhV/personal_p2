@@ -46,6 +46,7 @@ public class DoDetailsDTO extends XDPBaseDTO {
 
     // integration POS
     private String itemCode;
+    private String lotCode;
     private String invOrganizationCode;
     private String convertUnitCode;
     private String taxCode;

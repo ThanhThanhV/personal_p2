@@ -17,8 +17,8 @@ import java.util.Map;
 public class CostItemResponse {
     @Schema(description = "Mã định danh (ID)")
     private Long id;
-    @Schema(description = "ID kho hàng")
-    private Long warehouseId;
+    @Schema(description = "Mã kho hàng")
+    private String warehouseCode;
     @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     private String pricingMethod;
     @Schema(description = "Số lượng tồn kho khả dụng (Available)")
@@ -36,7 +36,7 @@ public class CostItemResponse {
         }
         return exchanges.entrySet().stream().map(e -> CostItemResponse.builder()
                         .id(item.getId())
-                        .warehouseId(item.getWarehouseId())
+                        .warehouseCode(item.getWarehouseCode())
                         .pricingMethod(item.getPricingMethod())
                         .code(item.getCode())
                         .name(item.getName())

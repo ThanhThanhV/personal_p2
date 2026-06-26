@@ -97,13 +97,13 @@ public class InventoryLedgerService {
     private InventoryByAccountResponse mapRow(Object[] r) {
         InventoryByAccountResponse d = new InventoryByAccountResponse();
 
-        d.setItemId(RowMapperUtils.getLong(r, 0));
+        d.setItemCode(RowMapperUtils.getLong(r, 0));
         d.setTransactionCode(RowMapperUtils.getString(r, 1));
         d.setDocumentNumber(RowMapperUtils.getString(r, 2));
         d.setTransDate(RowMapperUtils.getDateTime(r, 3));
-        d.setLotId(RowMapperUtils.getLong(r, 4));
-        d.setSiteId(RowMapperUtils.getLong(r, 5));
-        d.setWarehouseId(RowMapperUtils.getLong(r, 6));
+        d.setLotCode(RowMapperUtils.getLong(r, 4));
+        d.setSiteCode(RowMapperUtils.getLong(r, 5));
+        d.setWarehouseCode(RowMapperUtils.getLong(r, 6));
         d.setQuantity(RowMapperUtils.getBigDecimal(r, 7));
         d.setUnitCost(RowMapperUtils.getBigDecimal(r, 8));
         d.setThanhTien(RowMapperUtils.getBigDecimal(r, 9));
@@ -179,18 +179,18 @@ public class InventoryLedgerService {
                 ));
 
         for (InventoryByAccountResponse r : list) {
-            Item item = itemMap.get(r.getItemId());
+            Item item = itemMap.get(r.getItemCode());
             if (item != null) {
                 r.setItemCode(item.getCode());
                 r.setItemName(item.getName());
                 UnitInfo u = unitMap.get(item.getUnit());
                 if (u != null) r.setUnitName(u.getName());
             }
-            LotMaster lot = lotMap.get(r.getLotId());
+            LotMaster lot = lotMap.get(r.getLotCode());
             if (lot != null) r.setLotCode(lot.getCode());
-            Site s = siteMap.get(r.getSiteId());
+            Site s = siteMap.get(r.getSiteCode());
             if (s != null) r.setSiteName(s.getName());
-            Warehouse w = whMap.get(r.getWarehouseId());
+            Warehouse w = whMap.get(r.getWarehouseCode());
             if (w != null) r.setWarehouseName(w.getName());
 
             // Debit
@@ -222,11 +222,11 @@ public class InventoryLedgerService {
         Map<String, AccountSum> map = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
             if (r.getCredit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getCredit();
+                String key = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode() + "|" + r.getCredit();
                 map.computeIfAbsent(key, k -> new AccountSum()).addCreditAmount(r.getThanhTien()); // creditAmount
             }
             if (r.getDebit() != null) {
-                String key = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId() + "|" + r.getDebit();
+                String key = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode() + "|" + r.getDebit();
                 map.computeIfAbsent(key, k -> new AccountSum()).addDebitAmount(r.getThanhTien()); // debitAmount
             }
         }
@@ -267,7 +267,7 @@ public class InventoryLedgerService {
     /*private Map<String, Set<String>> buildGroupAccounts(List<InventoryByAccountResponse> list) {
         Map<String, Set<String>> groupAccounts = new HashMap<>();
         for (InventoryByAccountResponse r : list) {
-            String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
+            String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
             Set<String> accounts = groupAccounts.computeIfAbsent(groupKey, k -> new HashSet<>());
             if (r.getCredit() != null) accounts.add(r.getCredit());
             if (r.getDebit() != null) accounts.add(r.getDebit());
@@ -305,7 +305,7 @@ public class InventoryLedgerService {
                                                         Map<String, AccountSum> accMap) {
         List<InventoryByAccountResponse> expanded = new ArrayList<>();
         for (InventoryByAccountResponse r : rawList) {
-            String groupKey = r.getItemId() + "|" + r.getTransactionCode() + "|" + r.getLotId();
+            String groupKey = r.getItemCode() + "|" + r.getTransactionCode() + "|" + r.getLotCode();
             Set<String> accounts = groupAccounts.get(groupKey);
             if (accounts != null && !accounts.isEmpty()) {
                 for (String acc : accounts) {
@@ -409,9 +409,9 @@ public class InventoryLedgerService {
     }
 
     private String buildGroupKey(InventoryByAccountResponse r) {
-        return safeKey(r.getItemId())
+        return safeKey(r.getItemCode())
                 + "|" + safeKey(r.getTransactionCode())
-                + "|" + safeKey(r.getLotId());
+                + "|" + safeKey(r.getLotCode());
     }
 
     private String safeKey(Object val) {

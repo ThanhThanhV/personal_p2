@@ -17,29 +17,21 @@ public interface ItemWarehouseResponse {
     String getName();
 
     // Warehouse
-    Long getWarehouseId();
-
     String getWarehouseCode();
 
     String getWarehouseName();
 
     // Location
-    Long getLocationId();
-
     String getLocationCode();
 
     String getLocationName();
 
     // Site
-    Long getSiteId();
-
     String getSiteCode();
 
     String getSiteName();
 
     // Item
-    Long getItemId();
-
     String getItemCode();
 
     String getItemName();

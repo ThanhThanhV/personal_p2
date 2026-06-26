@@ -88,16 +88,15 @@ public class WarehouseLocationService {
         if (StringUtils.isEmpty(dto.getName())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
         }
-        if (ObjectUtils.isEmpty(dto.getWarehouseId())) {
+        if (ObjectUtils.isEmpty(dto.getWarehouseCode())) {
             throw new BusinessException("warehouseId is required");
         }
         if (StringUtils.isEmpty(dto.getType())) {
             throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
         }
 
-        // Fetch Warehouse to map warehouseCode and validate type
-        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
-                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, dto.getWarehouseId()));
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndCode(context.getCompanyId(), dto.getWarehouseCode())
+                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class.getSimpleName(), dto.getWarehouseCode()));
         dto.setWarehouseCode(warehouse.getCode());
 
         validateMaxLocationType(warehouse, dto);
@@ -231,6 +230,16 @@ public class WarehouseLocationService {
                 .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, WarehouseLocationDTO> getByCodes(RequestContext context, Set<String> codes) {
+        if (ObjectUtils.isEmpty(codes)) {
+            return Collections.emptyMap();
+        }
+        try (Stream<WarehouseLocationDTO> stream = repo.getByCodes(context.getCompanyId(), codes)) {
+            return stream.collect(Collectors.toMap(WarehouseLocationDTO::getCode, Function.identity(), (a, b) -> a));
+        }
+    }
+
     public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
         List<WarehouseLocation> all = repo.findByCompanyId(companyId);
         Map<Long, WarehouseLocation> locationMap = all.stream()
@@ -243,7 +252,7 @@ public class WarehouseLocationService {
         for (WarehouseLocation wl : all) {
             LocationResolved resolved = new LocationResolved();
             resolved.setLocationId(wl.getId());
-            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseCode()));
 
             WarehouseLocation current = wl;
             while (current != null) {
@@ -290,6 +299,19 @@ public class WarehouseLocationService {
     }
 
     @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findWarehouseByCodes(RequestContext context, Set<String> findCodes) {
+        if (ObjectUtils.isEmpty(findCodes)) {
+            return Stream.empty();
+        }
+        try (Stream<WarehouseResponse> stream = repo.findWarehouseByCodes(context.getCompanyId(), findCodes)) {
+            return stream;
+        } catch (Exception e) {
+            log.error("---> Error findPathNameByIds, companyId={}, ids={}, error={}", context.getCompanyId(), findCodes, e.getMessage());
+            return Stream.empty();
+        }
+    }
+
+    @Transactional(readOnly = true)
     public List<WarehouseLocationDTO> getChildren(RequestContext context, Long warehouseId, Long parentId) {
         Long companyId = context.getCompanyId();
         List<WarehouseLocation> locations;
@@ -312,7 +334,8 @@ public class WarehouseLocationService {
                         .code(loc.getCode())
                         .name(loc.getName())
                         .type(loc.getType())
-                        .warehouseId(loc.getWarehouseId())
+                        .warehouseId(null)
+                        .warehouseCode(loc.getWarehouseCode())
                         .parentId(loc.getParentId())
                         .parentCode(finalParentCode)
                         .pathCode(loc.getPathCode())

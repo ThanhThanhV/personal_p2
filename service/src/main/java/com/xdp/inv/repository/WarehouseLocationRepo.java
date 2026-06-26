@@ -27,9 +27,15 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     List<WarehouseLocation> findByCompanyId(Long companyId);
 
+    @Deprecated
     List<WarehouseLocation> findByCompanyIdAndWarehouseId(Long cid, Long warehouseId);
 
+    List<WarehouseLocation> findByCompanyIdAndWarehouseCode(Long cid, String warehouseCode);
+
+    @Deprecated
     List<WarehouseLocation> findByCompanyIdAndWarehouseIdIn(Long companyId, Set<Long> warehouseIds);
+
+    List<WarehouseLocation> findByCompanyIdAndWarehouseCodeIn(Long companyId, Set<String> warehouseCodes);
 
     List<WarehouseLocation> findByCompanyIdAndParentId(Long companyId, Long parentId);
 
@@ -64,7 +70,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseId, wl.parentId,
+                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentId,
                     wl.pathCode, wl.pathName, wl.level, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
@@ -81,7 +87,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO(
-                    wl.id, wl.code, wl.name, wl.type, wl.warehouseId, wl.parentId,
+                    wl.id, wl.code, wl.name, wl.type, wl.warehouseCode, wl.parentId,
                     wl.pathCode, wl.pathName, wl.level, wl.description,
                     wl.companyId, wl.createDate, wl.createBy, wl.modifiedDate,
                     wl.updateBy, wl.version, wl.status
@@ -130,6 +136,7 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             """, nativeQuery = true)
     List<PathResponse> findRecursiveByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
+    @Deprecated
     @Query(value = """
             SELECT 
                 w.id AS id,
@@ -166,6 +173,43 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             """, nativeQuery = true)
     Stream<WarehouseResponse> findWarehouseByIds(@Param("cid") Long cid, @Param("ids") Set<Long> ids);
 
+    @Query(value = """
+            SELECT 
+                w.id AS id,
+                w.code AS code,
+                w.name AS name,
+                w.site_id AS site_id,
+                wl.id AS location_id,
+                wl.path_code AS path_code,
+                wl.path_name AS path_name,
+                wl.status AS status
+            FROM {h-schema}warehouse_location wl
+            INNER JOIN {h-schema}warehouse w ON w.id = wl.warehouse_id
+            WHERE wl.company_id = :cid AND wl.code IN (:codes)
+            
+            UNION ALL
+            
+            SELECT 
+                w.id AS id,
+                w.code AS code,
+                w.name AS name,
+                w.site_id AS site_id,
+                w.id AS location_id,
+                NULL AS path_code,
+                NULL AS path_name,
+                w.status AS status
+            FROM {h-schema}warehouse w
+            WHERE w.company_id = :cid 
+              AND w.code IN (:codes)
+              AND NOT EXISTS (
+                  SELECT 1 
+                  FROM {h-schema}warehouse_location wl2 
+                  WHERE wl2.company_id = :cid AND wl2.code = w.code
+              )
+            """, nativeQuery = true)
+    Stream<WarehouseResponse> findWarehouseByCodes(@Param("cid") Long cid, @Param("codes") Set<String> codes);
+
+    @Deprecated
     @Query(
             value = """
                      SELECT
@@ -197,13 +241,44 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             @Param("ids") Set<Long> ids
     );
 
+    @Query(
+            value = """
+                     SELECT
+                         wl.id   AS id,
+                         wl.path_code AS path_code,
+                         wl.path_name AS path_name
+                     FROM {h-schema}warehouse_location wl
+                     WHERE wl.company_id = :cid AND wl.code IN (:codes)
+                    
+                     UNION ALL
+                    
+                     SELECT
+                         w.id   AS id,
+                         w.code AS path_code,
+                         w.name AS path_name
+                     FROM {h-schema}warehouse w
+                     WHERE w.company_id = :cid 
+                       AND w.code IN (:codes)
+                       AND NOT EXISTS (
+                           SELECT 1 
+                           FROM {h-schema}warehouse_location wl2 
+                           WHERE wl2.company_id = :cid AND wl2.code = w.code
+                       )
+                    """,
+            nativeQuery = true
+    )
+    Stream<WarehouseResponse> findPathNameByCodes(
+            @Param("cid") Long cid,
+            @Param("codes") Set<String> codes
+    );
+
     List<WarehouseLocation> findAllByCompanyIdAndIdIn(Long cid, Set<Long> ids);
 
     @Query("""
             SELECT wl
             FROM WarehouseLocation wl
             WHERE wl.companyId = :companyId
-              AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds)
+              AND (:hasWarehouseCodes = false OR wl.warehouseCode IN :warehouseCodes)
               AND wl.status = 1
               AND ('#' = :keyword
                   OR (
@@ -214,8 +289,8 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             """)
     List<WarehouseLocation> findMatchedLocations(
             @Param("companyId") Long companyId,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("hasWarehouseIds") boolean hasWarehouseIds,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("hasWarehouseCodes") boolean hasWarehouseCodes,
             @Param("keyword") String keyword
     );
 

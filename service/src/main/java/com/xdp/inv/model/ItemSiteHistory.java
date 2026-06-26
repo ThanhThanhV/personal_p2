@@ -65,13 +65,7 @@ public class ItemSiteHistory extends PersistableEntity<Long> {
 
     String type; // Type tu lot (available, po, so, etc.)
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 

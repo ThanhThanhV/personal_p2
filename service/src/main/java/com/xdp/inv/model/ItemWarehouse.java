@@ -1,11 +1,7 @@
 package com.xdp.inv.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.xdp.lib.annotation.IdSnowflake;
-import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.models.PersistableEntity;
-import com.xdp.lib.utils.SnowflakeId;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -40,25 +36,13 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
-    @Deprecated
-    Long warehouseId;
-
     String warehouseCode;
-
-    @Deprecated
-    Long locationId;
 
     String locationCode;
 
     String locationType;
 
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long itemId;
 
     String itemCode;
 
@@ -88,22 +72,5 @@ public class ItemWarehouse extends PersistableEntity<Long> {
     // So luong PP con lai
     @Builder.Default
     Double quantityPp = 0D;
-
-    public static ItemWarehouse of(RequestContext context, Long siteId, Long warehouseId, Long itemId, String unit, Double available) {
-        return ItemWarehouse.builder()
-                .id(SnowflakeId.getInstance().nextId())
-                .companyId(context.getCompanyId())
-                .createDate(context.getRequestTime())
-                .modifiedDate(context.getRequestTime())
-                .createBy(context.getRequester())
-                .updateBy(context.getRequester())
-                .status(ApplicationConstants.ENTITY_ACTIVE)
-                .itemId(itemId)
-                .unit(unit)
-                .siteId(siteId)
-                .warehouseId(warehouseId)
-                .available(available)
-                .build();
-    }
 
 }

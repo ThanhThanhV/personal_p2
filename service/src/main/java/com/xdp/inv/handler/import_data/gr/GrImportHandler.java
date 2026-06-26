@@ -39,7 +39,7 @@ public class GrImportHandler extends AbstractImportHandler {
                                               RefTransactionResponse response,
                                               ImportErrors errors
     ) {
-        Long locationId = transaction.getLocationId();
+        Long locationId = transaction.getLocationCode();
         if (ObjectUtils.isNotEmpty(locationId)) {
             WarehouseLocationDTO location = response.getWarehouseLocationDTOMap().get(locationId);
             if (ObjectUtils.isNotEmpty(location)) {
@@ -52,7 +52,7 @@ public class GrImportHandler extends AbstractImportHandler {
             }
         }
 
-        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemId());
+        ItemDTO itemDTO = response.getItemDTOMap().get(transaction.getItemCode());
 
         // Lay du lieu tai khoan
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, header.getTransCode());
@@ -82,12 +82,12 @@ public class GrImportHandler extends AbstractImportHandler {
         // Gan du lieu va Validate
         headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
-                Long locationId = transaction.getLocationId();
+                Long locationId = transaction.getLocationCode();
 
                 WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
                     Long warehouseId = warehouseResponse.getId();
-                    transaction.setWarehouseId(warehouseId);
+                    transaction.setWarehouseCode(warehouseId);
                     warehouseIds.add(warehouseId);
                 }
             });

@@ -58,13 +58,13 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
     ) {
         Long checkId = record.getCheckId();
 
-        if (ObjectUtils.isEmpty(record.getItemId())) {
+        if (ObjectUtils.isEmpty(record.getItemCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_item_id
             );
         }
-        if (ObjectUtils.isEmpty(record.getSiteId())) {
+        if (ObjectUtils.isEmpty(record.getSiteCode())) {
             handleInfoMessages(
                     showError, infoMessages, checkId, "site",
                     ApplicationConstants.ValidationCode.inv_header_validate_required_site_id
@@ -84,15 +84,15 @@ public abstract class AbstractBusinessHandler<H extends BaseTransactionDTO> impl
 
     protected String buildGITransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteId(), dto.getWarehouseId(), dto.getLocationId(),
-                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteCode(), dto.getWarehouseCode(), dto.getLocationCode(),
+                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
         );
     }
 
     protected String buildTransactionKey(InvTransactionDTO dto) {
         return StringUtils.buildMultiKey(
-                dto.getSiteId(), dto.getWarehouseId(),
-                dto.getItemId(), dto.getUnit(), dto.getQuantity()
+                dto.getSiteCode(), dto.getWarehouseCode(),
+                dto.getItemCode(), dto.getUnit(), dto.getQuantity()
         );
     }
 

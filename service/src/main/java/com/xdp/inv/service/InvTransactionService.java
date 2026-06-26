@@ -87,7 +87,7 @@ public class InvTransactionService {
         }
 
         for (InvTransactionDTO transaction : request.getTransactions()){
-            if (transaction.getSiteId() == null) {
+            if (transaction.getSiteCode() == null) {
                 throw new BusinessException("inv transaction validate required site_id");
             }
         }
@@ -115,7 +115,7 @@ public class InvTransactionService {
     private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request){
         for (InvTransactionDTO invTransactionDTO : request.getTransactions()) {
             // n + 1 query -> next TODO
-            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteId());
+            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteCode());
             invTransactionDTO.setConfigWarehouse(configWarehouse);
         }
     }
@@ -138,9 +138,9 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.type_required);
         }
 
-        Long lotId = dto.getLotId();
-        if (ObjectUtils.isNotEmpty(dto.getLotId())) {
-            LotMaster lotMaster = getLotService().getLotById(context, lotId);
+        String lotCode = dto.getLotCode();
+        if (ObjectUtils.isNotEmpty(lotCode)) {
+            LotMaster lotMaster = getLotService().getLotByCode(context, lotCode);
             dto.setLotAvailable(lotMaster.getAvailable());
             dto.setLotUnitCost(BigDecimal.valueOf(lotMaster.getUnitCost()));
         }
@@ -237,8 +237,8 @@ public class InvTransactionService {
             transactions = lotTransactionRepo.findReservedByItemAndWarehouseV2(
                     context.getCompanyId(),
                     invTransaction.getId(),
-                    invTransaction.getItemId(),
-                    invTransaction.getWarehouseId(),
+                    invTransaction.getItemCode(),
+                    invTransaction.getWarehouseCode(),
                     isCompany
             );
         }

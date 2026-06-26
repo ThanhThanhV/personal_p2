@@ -34,8 +34,18 @@ public class HeaderRequest {
     @Builder.Default
     Map<String, ItemSiteDTO> itemSiteMap = new HashMap<>();
 
+    @Builder.Default
+    Map<String, ItemDTO> itemByCodeMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, SiteDTO> siteByCodeMap = new HashMap<>();
+
+    @Builder.Default
+    Map<String, WarehouseDTO> warehouseByCodeMap = new HashMap<>();
+
     @Schema(description = "Is công ty")
     boolean isCompany;
+
 
     // ===== OUTPUT COLLECT =====
     @Schema(description = "Đầu phiếu")

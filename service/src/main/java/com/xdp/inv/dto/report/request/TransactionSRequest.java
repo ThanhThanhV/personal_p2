@@ -43,7 +43,7 @@ public class TransactionSRequest {
     public static TransactionSRequest convertDTO(Object[] row) {
         TransactionSRequest dto = new TransactionSRequest();
         try {
-            dto.setItemId(row[0] != null ? ((Number) row[0]).longValue() : null);
+            dto.setItemCode(row[0] != null ? ((Number) row[0]).longValue() : null);
             dto.setTransactionCode((String) row[1]);
             dto.setDocumentNumber((String) row[2]);
 
@@ -56,10 +56,10 @@ public class TransactionSRequest {
                 dto.setTransDate(null);
             }
 
-            dto.setLotId(row[4] != null ? ((Number) row[4]).longValue() : null);
-            dto.setSiteId(row[5] != null ? ((Number) row[5]).longValue() : null);
-            dto.setWarehouseId(row[6] != null ? ((Number) row[6]).longValue() : null);
-            dto.setLocationId(row[7] != null ? ((Number) row[7]).longValue() : null); // Fix null
+            dto.setLotCode(row[4] != null ? ((Number) row[4]).longValue() : null);
+            dto.setSiteCode(row[5] != null ? ((Number) row[5]).longValue() : null);
+            dto.setWarehouseCode(row[6] != null ? ((Number) row[6]).longValue() : null);
+            dto.setLocationCode(row[7] != null ? ((Number) row[7]).longValue() : null); // Fix null
 
             dto.setQuantity(convertToBigDecimal(row[8]));
             dto.setUnitCost(convertToBigDecimal(row[9]));

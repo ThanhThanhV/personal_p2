@@ -21,10 +21,10 @@ import java.util.*;
 public class BasicInfoResponse {
 
     @Builder.Default
-    Map<Long, ItemDTO> itemMap = new HashMap<>();
+    Map<String, ItemDTO> itemMap = new HashMap<>();
 
     @Builder.Default
-    Map<Long, LotMasterDTO> lotMasterMap = new HashMap<>();
+    Map<String, LotMasterDTO> lotMasterMap = new HashMap<>();
 
     @Builder.Default
     Map<String, ItemWarehouseDTO> itemWarehouseMap = new HashMap<>();
@@ -81,16 +81,16 @@ public class BasicInfoResponse {
     Set<String> refHeaderCodes = new HashSet<>();
 
     @Builder.Default
-    Set<Long> siteIds = new HashSet<>();
+    Set<String> siteCodes = new HashSet<>();
 
     @Builder.Default
-    Set<Long> warehouseIds = new HashSet<>();
+    Set<String> warehouseCodes = new HashSet<>();
 
     @Builder.Default
-    Set<Long> itemIds = new HashSet<>();
+    Set<String> itemCodes = new HashSet<>();
 
     @Builder.Default
-    Set<Long> lotIds = new HashSet<>();
+    Set<String> lotCodes = new HashSet<>();
 
     @Builder.Default
     @Schema(description = "Is công ty")

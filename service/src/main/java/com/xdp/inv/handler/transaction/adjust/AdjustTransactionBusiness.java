@@ -61,10 +61,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         //String configWarehouse = record.getConfigWarehouse();
         Long id = record.getId();
         Long checkId = record.getCheckId();
-        Long itemId = record.getItemId();
-        Long warehouseId = record.getWarehouseId();
+        String itemCode = record.getItemCode();
+        String warehouseCode = record.getWarehouseCode();
 
-        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemId, new ItemDTO());
+        ItemDTO itemDTO = refResponse.getItemDTOMap().getOrDefault(itemCode, new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getId())) {
             handleInfoMessages(showError, infoMessages, checkId, "item",
                     ApplicationConstants.ValidationCode.item_validate_not_found);
@@ -80,8 +80,8 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         boolean ignoreUpdateLot = false;
 
-        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseId, new WarehouseDTO());
-        if (ObjectUtils.isEmpty(warehouseDTO.getId())) {
+        WarehouseDTO warehouseDTO = refResponse.getWarehouseDTOMap().getOrDefault(warehouseCode, new WarehouseDTO());
+        if (ObjectUtils.isEmpty(warehouseDTO.getCode())) {
             handleInfoMessages(showError, infoMessages, checkId, "warehouse",
                     ApplicationConstants.ValidationCode.warehouse_validate_not_found);
         }
@@ -93,7 +93,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         } else {
             String oldKey = buildTransactionKey(transaction);
             String newKey = buildTransactionKey(record);
-            ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotId(), record.getLotId()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
+            ignoreUpdateLot = oldKey.equals(newKey) && Objects.equals(transaction.getLotCode(), record.getLotCode()) && Objects.equals(transaction.getQuantity(), record.getQuantity());
 
             transaction.update(context, header.getTransaction(), record);
         }
@@ -112,7 +112,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         String baseUnit = record.getUnit();
         if (!Objects.equals(record.getUnit(), itemDTO.getUnit()) && ObjectUtils.isNotEmpty(baseQuantity)) {
             baseQuantity = itemExchangeService()
-                    .convertQuantity(context, record.getItemId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
+                    .convertQuantity(context, itemDTO.getId(), record.getUnit(), itemDTO.getUnit(), record.getQuantity());
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
@@ -131,8 +131,11 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         }
 
         if (!ignoreUpdateLot) {
+            LotMasterDTO existingLot = refResponse.getLotMasterDTOMap().get(record.getLotCode());
+            Long lotId = existingLot != null ? existingLot.getId() : null;
             LotMasterDTO lotMasterDTO = LotMasterDTO.builder()
-                    .id(record.getLotId())
+                    .id(lotId)
+                    .code(record.getLotCode())
                     .quantity(baseQuantity)
                     .unitCost(record.getUnitCost())
                     .status(ApplicationConstants.STATUS_ACTIVE)
@@ -147,7 +150,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
         invAccountingService().processInvAccounting(context, header, transaction, refResponse);
 
         // Xu lu so tien
-        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotId());
+        // LotMasterDTO currentLotMasterDTO = refResponse.getLotMasterDTOMap().get(record.getLotCode());
         // calculateAmounts(header, transaction, currentLotMasterDTO, showError, infoMessages);
         // Do khong dung 2 ham ben tren de tinh toan ---> Nen se nhan du lieu FE truyen vao
         transaction.setTotalAmount(record.getTotalAmount());

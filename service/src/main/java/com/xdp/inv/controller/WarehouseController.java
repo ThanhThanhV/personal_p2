@@ -233,7 +233,7 @@ public class WarehouseController {
             @Parameter(description = "Pageable") Pageable pageable
     ) {
         try {
-            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteId(RequestContext.of(cid, uid), search.getSiteId(), search, pageable));
+            return ResponseUtils.handlerSuccess(warehouseService.searchBySiteId(RequestContext.of(cid, uid), search.getSiteCode(), search, pageable));
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);
         }

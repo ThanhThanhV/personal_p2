@@ -106,14 +106,10 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
     private static ItemWarehouseAllocation base(
             RequestContext context,
             Long itemWarehouseId,
-            Long itemId,
             String itemCode,
-            Long warehouseId,
             String warehouseCode,
-            Long locationId,
             String locationCode,
             String locationType,
-            Long siteId,
             String siteCode,
             String type,
             Long headerId,
@@ -125,14 +121,14 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())
                 .itemWarehouseId(itemWarehouseId)
-                .itemId(itemId)
+                .itemId(null)
                 .itemCode(itemCode)
-                .warehouseId(warehouseId)
+                .warehouseId(null)
                 .warehouseCode(warehouseCode)
-                .locationId(locationId)
+                .locationId(null)
                 .locationCode(locationCode)
                 .locationType(locationType)
-                .siteId(siteId)
+                .siteId(null)
                 .siteCode(siteCode)
                 .type(type)
                 .headerId(headerId)
@@ -153,14 +149,10 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
         return base(
                 context,
                 itemWarehouseId,
-                tran.getItemId(),
                 tran.getItemCode(),
-                tran.getWarehouseId(),
                 tran.getWarehouseCode(),
-                tran.getLocationId(),
                 tran.getLocationCode(),
                 tran.getLocationType(),
-                tran.getSiteId(),
                 tran.getSiteCode(),
                 ApplicationConstants.AllocationType.GI.getValue(),
                 tran.getInvHeaderId(),
@@ -172,23 +164,17 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
 
     public static ItemWarehouseAllocation ofSO(
             RequestContext context,
-            Long itemWarehouseId,
+            ItemWarehouse itemWarehouse,
             BaseTransactionDTO dto,
             Double quantity
     ) {
-        Long warehouseId = dto.getWarehouseId();
-        String warehouseCode = dto.getWarehouseCode();
         return base(
                 context,
-                itemWarehouseId,
-                dto.getItemId(),
+                itemWarehouse.getId(),
                 dto.getItemCode(),
-                warehouseId,
-                warehouseCode,
-                warehouseId, // SO khong co location
-                warehouseCode,
+                dto.getWarehouseCode(),
+                dto.getWarehouseCode(), // SO khong co location
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
-                dto.getSiteId(),
                 dto.getSiteCode(),
                 ApplicationConstants.AllocationType.SO.getValue(),
                 dto.getHeaderId(),
@@ -204,20 +190,15 @@ public class ItemWarehouseAllocation extends PersistableEntity<Long> {
             BaseTransactionDTO dto,
             Double quantity
     ) {
-        Long warehouseId = dto.getWarehouseId();
-        String warehouseCode = dto.getWarehouseCode();
+        String warehouseCode = refAllocation.getWarehouseCode();
         ItemWarehouseAllocation r = base(
                 context,
                 refAllocation.getItemWarehouseId(),
-                dto.getItemId(),
                 dto.getItemCode(),
-                warehouseId,
                 warehouseCode,
-                warehouseId,
                 warehouseCode,
                 ApplicationConstants.WarehouseType.WAREHOUSE.getValue(),
-                dto.getSiteId(),
-                dto.getSiteCode(),
+                refAllocation.getSiteCode(),
                 ApplicationConstants.AllocationType.DO.getValue(),
                 dto.getHeaderId(),
                 dto.getId(),

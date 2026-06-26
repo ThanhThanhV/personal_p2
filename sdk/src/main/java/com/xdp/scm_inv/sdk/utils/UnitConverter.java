@@ -20,7 +20,7 @@ public class UnitConverter {
             ItemBaseDTO itemBaseDTO = itemBaseDTOByMap.getOrDefault(refCode, new ItemBaseDTO());
             if (itemBaseDTO == null) return;
 
-            ItemDTO itemDTO = itemDTOByMap.get(itemBaseDTO.getItemId());
+            ItemDTO itemDTO = itemDTOByMap.get(itemBaseDTO.getItemCode());
             if (itemDTO == null) return;
 
             Map<String, Double> itemExchangeByMap = UnitConverter.convertAll(itemDTO, itemBaseDTO.getUnit(), itemBaseDTO.getQuantity());

@@ -91,9 +91,9 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(8, dto.getId());
         preparedStatement.setObject(9, dto.getItemSiteId());
         preparedStatement.setObject(10, dto.getType());
-        preparedStatement.setObject(11, dto.getSiteId());
+        preparedStatement.setObject(11, dto.getSiteCode());
         preparedStatement.setObject(12, dto.getSiteCode());
-        preparedStatement.setObject(13, dto.getItemId());
+        preparedStatement.setObject(13, dto.getItemCode());
         preparedStatement.setObject(14, dto.getItemCode());
         preparedStatement.setObject(15, dto.getInvHeaderId());
         preparedStatement.setObject(16, toJson(dto.getTransactionIds()));
@@ -118,9 +118,9 @@ public class ItemSiteHistoryCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(4, dto.getStatus());
         preparedStatement.setObject(5, dto.getItemSiteId());
         preparedStatement.setObject(6, dto.getType());
-        preparedStatement.setObject(7, dto.getSiteId());
+        preparedStatement.setObject(7, dto.getSiteCode());
         preparedStatement.setObject(8, dto.getSiteCode());
-        preparedStatement.setObject(9, dto.getItemId());
+        preparedStatement.setObject(9, dto.getItemCode());
         preparedStatement.setObject(10, dto.getItemCode());
         preparedStatement.setObject(11, dto.getInvHeaderId());
         preparedStatement.setObject(12, toJson(dto.getTransactionIds()));

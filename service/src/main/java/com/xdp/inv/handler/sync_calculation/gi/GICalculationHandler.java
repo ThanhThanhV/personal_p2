@@ -220,15 +220,15 @@ public class GICalculationHandler
             Map<Long, String> pricingMethodItemByMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
 
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 Double baseQty = itemExchangeService.convertQuantity(
                         context,
-                        tranDTO.getItemId(),
+                        tranDTO.getItemCode(),
                         tranDTO.getUnit(),
                         tranDTO.getUnitBase(),
                         tranDTO.getQuantity()
@@ -251,7 +251,7 @@ public class GICalculationHandler
                     .add(tranDTO);
 
             pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
-            pricingMethodItemByMap.put(tranDTO.getItemId(), tranDTO.getPricingMethod());
+            pricingMethodItemByMap.put(tranDTO.getItemCode(), tranDTO.getPricingMethod());
 
             lastLotTransactionMap.put(itemSiteKey, tranDTO);
         }
@@ -597,7 +597,7 @@ public class GICalculationHandler
                 String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
                 ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
 
-                String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
+                String pricingMethod = pricingMethodItemByMap.get(dto.getItemCode());
 
                 if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)) {
                     double avgCost = Optional.ofNullable(itemSiteDTO.getAverageCost()).orElse(0D);
@@ -745,15 +745,15 @@ public class GICalculationHandler
         Map<Long, String> pricingMethodItemByMap = new HashMap<>();
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
 
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
             }
@@ -775,7 +775,7 @@ public class GICalculationHandler
 
             // Lay pricing method
             pricingMethodByMap.put(itemSiteKey, tranDTO.getPricingMethod());
-            pricingMethodItemByMap.put(tranDTO.getItemId(), tranDTO.getPricingMethod());
+            pricingMethodItemByMap.put(tranDTO.getItemCode(), tranDTO.getPricingMethod());
 
             // Cap nhap transaction cuoi cung theo ngay
             lastLotTransactionDTOByMap.put(itemSiteKey, tranDTO);
@@ -867,7 +867,7 @@ public class GICalculationHandler
                 String itemSiteKey = CalculationBusiness.buildKeyItemSite(isCompany, dto);
                 ItemSiteDTO itemSiteDTO = itemSiteDTOByMap.get(itemSiteKey);
 
-                String pricingMethod = pricingMethodItemByMap.get(dto.getItemId());
+                String pricingMethod = pricingMethodItemByMap.get(dto.getItemCode());
 
                 // AVG Cost
                 if (ApplicationConstants.PricingMethod.AVERAGE.name().equals(pricingMethod)) {
@@ -1110,7 +1110,7 @@ public class GICalculationHandler
                 .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
                 .targetCode(dto.getHeaderCode())
                 .targetTransId(dto.getId())
-                .targetItemId(dto.getItemId())
+                .targetItemId(dto.getItemCode())
                 // Thong tin du lieu Dich
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())

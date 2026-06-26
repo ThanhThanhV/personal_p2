@@ -152,10 +152,10 @@ public class AdjustCalculationHandler
         boolean increase = command.equals(ApplicationConstants.Command.INCREASE.name());
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
-            Optional.ofNullable(tranDTO.getLotId()).ifPresent(lotIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getLotCode()).ifPresent(lotIds::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
 
             // Neu la giam, ma trong he thong la so - thi ghi nhan lai so duong de tinh toan
             if (!increase) {
@@ -165,7 +165,7 @@ public class AdjustCalculationHandler
             // Neu khac don vi co so thi quy doi
             if (!Objects.equals(tranDTO.getUnitBase(), tranDTO.getUnit())) {
                 // Gan cho TransactionDTO
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), tranDTO.getUnitBase(), tranDTO.getQuantity());
                 tranDTO.setUnit(tranDTO.getUnitBase());
                 tranDTO.setQuantity(baseQuantity);
             }

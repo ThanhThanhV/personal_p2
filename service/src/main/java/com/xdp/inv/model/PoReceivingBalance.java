@@ -1,7 +1,5 @@
 package com.xdp.inv.model;
 
-// import com.fasterxml.jackson.annotation.JsonFormat;
-
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.lib.converter.HashMapConverter;
 import com.xdp.lib.dto.RequestContext;
@@ -49,14 +47,14 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
     Long poTransactionId;
 
     // Item warehouse key
-    @Column(nullable = false)
-    Long itemId;
+    @Column
+    String itemCode;
 
-    @Column(nullable = false)
-    Long siteId;
+    @Column
+    String siteCode;
 
-    @Column(nullable = false)
-    Long warehouseId;
+    @Column
+    String warehouseCode;
 
     // Don vi da duoc quy doi: item.unit
     @Column(nullable = false, length = 50)
@@ -111,9 +109,9 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .poHeaderCode(dto.getPoHeaderCode())
                 .poTransactionId(dto.getPoTransactionId())
-                .itemId(dto.getPoItemId())
-                .siteId(dto.getPoSiteId())
-                .warehouseId(dto.getPoWarehouseId())
+                .itemCode(dto.getPoItemId())
+                .siteCode(dto.getPoSiteId())
+                .warehouseCode(dto.getPoWarehouseId())
                 .unit(itemDTO.getUnit())
                 .poQuantity(poQuantity)
                 .grQuantity(grQuantity)
@@ -139,9 +137,9 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             double quantity
     ) {
         this.setPoHeaderCode(dto.getPoHeaderCode());
-        this.setItemId(dto.getPoItemId());
-        this.setSiteId(dto.getPoSiteId());
-        this.setWarehouseId(dto.getPoWarehouseId());
+        this.setItemCode(dto.getPoItemId());
+        this.setSiteCode(dto.getPoSiteId());
+        this.setWarehouseCode(dto.getPoWarehouseId());
         this.setUnit(itemDTO.getUnit());
         this.setPoQuantity(poQuantity);
         this.setGrQuantity(grQuantity);

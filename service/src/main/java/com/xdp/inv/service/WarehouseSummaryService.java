@@ -42,7 +42,7 @@ public class WarehouseSummaryService {
         try (Stream<WarehouseSummaryResponse> stream =
                      repo.getWarehouseSummaryBySiteAndMonth(
                              context.getCompanyId(),
-                             search.getSiteId(),
+                             search.getSiteCode(),
                              search.getFromDate(),
                              search.getToDate()
                      )) {
@@ -89,7 +89,7 @@ public class WarehouseSummaryService {
         List<WarehouseSummary> existing = repo.getByIn(companyId, siteIds, warehouseIds, itemIds, months);
 
         Map<String, WarehouseSummary> summaryIndex = existing.stream().collect(Collectors.toMap(
-                s -> buildKey(s.getSiteId(), s.getWarehouseId(), s.getItemId(), s.getMonth()),
+                s -> buildKey(s.getSiteCode(), s.getWarehouseCode(), s.getItemCode(), s.getMonth()),
                 s -> s));
 
         List<WarehouseSummary> toSave = new ArrayList<>();
@@ -119,7 +119,7 @@ public class WarehouseSummaryService {
                 ItemWarehouseHistory first = historiesOfMonth.getFirst();
 
                 if (summary == null) {
-                    summary = WarehouseSummary.of(companyId, first.getSiteId(), first.getWarehouseId(), first.getItemId(), first.getUnit(), 0D, month);
+                    summary = WarehouseSummary.of(companyId, first.getSiteCode(), first.getWarehouseCode(), first.getItemCode(), first.getUnit(), 0D, month);
                     double opening = prevSummary != null ? prevSummary.getQuantity() : 0D;
                     summary.setInitialQuantity(opening);
                     summary.setQuantity(opening);
@@ -153,7 +153,7 @@ public class WarehouseSummaryService {
 
 
     private WarehouseSummary createFromPrev(Long companyId, WarehouseSummary prev, String month) {
-        WarehouseSummary s = WarehouseSummary.of(companyId, prev.getSiteId(), prev.getWarehouseId(), prev.getItemId(), prev.getUnit(),
+        WarehouseSummary s = WarehouseSummary.of(companyId, prev.getSiteCode(), prev.getWarehouseCode(), prev.getItemCode(), prev.getUnit(),
                 prev.getQuantity(), month);
         s.setInitialQuantity(prev.getQuantity());
         s.setImportQuantity(0D);
@@ -162,7 +162,7 @@ public class WarehouseSummaryService {
     }
 
     private String buildKey(ItemWarehouseHistory h) {
-        return h.getSiteId() + "-" + h.getWarehouseId() + "-" + h.getItemId();
+        return h.getSiteCode() + "-" + h.getWarehouseCode() + "-" + h.getItemCode();
     }
 
     private String buildKey(Long siteId, Long warehouseId, Long itemId, String month) {

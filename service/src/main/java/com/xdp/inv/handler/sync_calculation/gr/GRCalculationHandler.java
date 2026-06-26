@@ -155,15 +155,15 @@ public class GRCalculationHandler
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
-            Optional.ofNullable(tranDTO.getSiteId()).ifPresent(siteIds::add);
-            Optional.ofNullable(tranDTO.getWarehouseId()).ifPresent(warehouseIds::add);
-            Optional.ofNullable(tranDTO.getItemId()).ifPresent(itemIds::add);
+            Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
+            Optional.ofNullable(tranDTO.getWarehouseCode()).ifPresent(warehouseIds::add);
+            Optional.ofNullable(tranDTO.getItemCode()).ifPresent(itemIds::add);
 
             String lotCode = generateCode(context, Map.of(GenCodeType.ITEM.getValue(), tranDTO.getItemCode()));
             LotMasterDTO lotMasterDTO = LotMasterDTO.build(header, tranDTO, lotCode);
 
             // Thong tin hang hoa
-            ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemId(), new ItemDTO());
+            ItemDTO itemDTO = itemDTOMap.getOrDefault(tranDTO.getItemCode(), new ItemDTO());
             String unitBase = itemDTO.getUnit();
             String pricingMethod = itemDTO.getPricingMethod();
 
@@ -177,7 +177,7 @@ public class GRCalculationHandler
             }
 
             if (!Objects.equals(unitBase, tranDTO.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemId(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, tranDTO.getItemCode(), tranDTO.getUnit(), unitBase, tranDTO.getQuantity());
                 lotMasterDTO.setQuantity(baseQuantity);
                 lotMasterDTO.setAvailable(baseQuantity);
                 lotMasterDTO.setUnit(unitBase);
@@ -218,7 +218,7 @@ public class GRCalculationHandler
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
             // Gan LotId cho Transaction
-            tranDTO.setLotId(lotMasterDTO.getId());
+            tranDTO.setLotCode(lotMasterDTO.getId());
 
             // Map ID lot voi Transaction
             lotWithTransactionByMap.put(lotMasterDTO.getId(), tranDTO.getId());
@@ -309,7 +309,7 @@ public class GRCalculationHandler
                 .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
                 .targetCode(dto.getHeaderCode())
                 .targetTransId(dto.getId())
-                .targetItemId(dto.getItemId())
+                .targetItemId(dto.getItemCode())
                 // Thong tin du lieu Dich
                 .quantity(dto.getQuantity())
                 .unit(dto.getUnit())

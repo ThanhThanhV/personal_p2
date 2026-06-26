@@ -13,8 +13,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class ItemExchangeRequest {
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemCode;
     @Schema(description = "From unit")
     private String fromUnit;
     @NotBlank
@@ -24,7 +24,7 @@ public class ItemExchangeRequest {
     private Double rate;
 
     public static ItemExchangeRequest of(ItemExchange item) {
-        return ItemExchangeRequest.builder().fromUnit(item.getFromUnit()).toUnit(item.getToUnit()).rate(item.getRate()).build();
+        return ItemExchangeRequest.builder().itemCode(item.getItemCode()).fromUnit(item.getFromUnit()).toUnit(item.getToUnit()).rate(item.getRate()).build();
     }
 }
 

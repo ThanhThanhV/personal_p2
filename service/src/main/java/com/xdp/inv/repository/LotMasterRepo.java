@@ -28,6 +28,10 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
 
     Stream<LotMaster> findByCompanyIdAndIdInAndStatus(Long cid, Set<Long> ids, Integer status);
 
+    Optional<LotMaster> findByCompanyIdAndCode(Long companyId, String code);
+
+    Stream<LotMaster> findByCompanyIdAndCodeIn(Long companyId, Set<String> codes);
+
     @Modifying
     @Query("delete LotMaster lot where lot.companyId= :companyId and lot.invTransactionId in" +
             " (select tran.id from InvTransaction tran where tran.companyId= :companyId and tran.invHeaderId = :invHeaderId)")
@@ -552,76 +556,76 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT lot
             FROM LotMaster lot
             WHERE lot.companyId = :cid
-                AND (-1 IN (:lotIds) OR lot.id IN :lotIds)
-                AND (lot.itemId IN :itemIds)
-                AND (lot.warehouseId IN :warehouseIds)
-                AND (lot.siteId IN :siteIds)
+                AND ('#' IN (:lotCodes) OR lot.code IN :lotCodes)
+                AND (lot.itemCode IN :itemCodes)
+                AND (lot.warehouseCode IN :warehouseCodes)
+                AND (lot.siteCode IN :siteCodes)
                 AND (lot.status = 1)
                 AND (lot.available > 0)
             ORDER BY lot.createDate ASC
             """)
     Stream<LotMaster> findDataBy(
             @Param("cid") Long cid,
-            @Param("lotIds") Set<Long> lotIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("itemCodes") Set<String> itemCodes,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
                 )
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
-                AND (-1L IN :lotIds OR lot.id IN :lotIds)
-                AND (lot.itemId IN :itemIds)
-                AND (lot.warehouseId IN :warehouseIds)
-                AND (lot.siteId IN :siteIds)
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
+                AND (lot.itemCode IN :itemCodes)
+                AND (lot.warehouseCode IN :warehouseCodes)
+                AND (lot.siteCode IN :siteCodes)
                 AND (lot.status = :status)
                 AND (lot.available > 0)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("lotIds") Set<Long> lotIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("lotCodes") Set<String> lotCodes,
+            @Param("itemCodes") Set<String> itemCodes,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("status") Integer status
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
                 )
             FROM LotMaster lot
             WHERE lot.companyId = :companyId
-                AND (-1L IN :lotIds OR lot.id IN :lotIds)
+                AND ('#' IN :lotCodes OR lot.code IN :lotCodes)
                 AND (-1 = :status OR lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterDTOsBy(
             @Param("companyId") Long companyId,
-            @Param("lotIds") Set<Long> lotIds,
+            @Param("lotCodes") Set<String> lotCodes,
             @Param("status") Integer status
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -641,33 +645,33 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
                 )
             FROM LotMaster lot
             WHERE lot.companyId = :cid
-                AND (lot.itemId IN :itemIds)
-                AND (lot.warehouseId IN :warehouseIds)
-                AND (lot.siteId IN :siteIds)
+                AND (lot.itemCode IN :itemCodes)
+                AND (lot.warehouseCode IN :warehouseCodes)
+                AND (lot.siteCode IN :siteCodes)
                 AND (-1 = :status OR lot.status = :status)
             ORDER BY lot.expiredDate ASC
             """)
     Stream<LotMasterDTO> getLotMasterDTOsBy(
             @Param("cid") Long cid,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("itemCodes") Set<String> itemCodes,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
             @Param("status") Integer status
     );
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -687,8 +691,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, lot.invTransactionId, ivt.refId, lot.index,
-                    lot.itemCode, lot.itemId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -712,8 +716,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
-                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, i.name, i.accountId, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status
@@ -729,8 +733,8 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.LotMasterDTO(
                     lot.id, lot.code, lot.transCode, lot.type, lot.invHeaderId, ivh.code, lot.invTransactionId, lot.index,
-                    lot.itemId, lot.itemCode, i.name, i.accountId, lot.siteId, lot.warehouseId, lot.receiverDate, lot.expiredDate,
-                    lot.locationId, lot.locationType, lot.quantity, lot.available,
+                    lot.itemCode, i.name, i.accountId, lot.receiverDate, lot.expiredDate,
+                    lot.locationType, lot.quantity, lot.available,
                     lot.unit, lot.unitCost, lot.totalAmount, lot.description,
                     lot.companyId, lot.createDate, lot.createBy, lot.modifiedDate,
                     lot.updateBy, lot.version, lot.status

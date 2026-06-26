@@ -22,11 +22,6 @@ public interface ItemTransactionResponse {
 
     String getRefHeaderCode();
 
-    /**
-     * Lấy ID của item
-     */
-    Long getItemId();
-
     Long getInvHeaderId();
 
     /**
@@ -44,9 +39,9 @@ public interface ItemTransactionResponse {
      */
     String getItemPricingMethod();
 
-    Long getSiteId();
+    String getSiteCode();
 
-    Long getWarehouseId();
+    String getWarehouseCode();
 
     /**
      * Lấy ID của site nguồn
@@ -69,11 +64,6 @@ public interface ItemTransactionResponse {
     // Long getToWarehouse();
 
     /**
-     * ID cua Vi tri trong Kho
-     */
-    Long getLocationId();
-
-    /**
      * Ma cua Vi tri trong Kho
      */
     String getLocationCode();
@@ -82,8 +72,6 @@ public interface ItemTransactionResponse {
      * Loai cua Vi tri trong Kho
      */
     String getLocationType();
-
-    String getLotId();
 
     String getLotCode();
 

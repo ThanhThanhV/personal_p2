@@ -23,17 +23,11 @@ import java.util.*;
 // Hang hoa trong kho
 public class ItemWarehouseDTO extends XDPBaseDTO {
 
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
     @Schema(description = "Kho mã")
     String warehouseCode;
     @Schema(description = "Kho tên")
     String warehouseName;
 
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
     @Schema(description = "Location mã")
     String locationCode;
     @Schema(description = "Loại vị trí kho")
@@ -41,17 +35,11 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
     @Schema(description = "Location tên")
     String locationName;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
     @Schema(description = "Nhà máy mã")
     String siteCode;
     @Schema(description = "Nhà máy tên")
     String siteName;
 
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
     @Schema(description = "Tên vật tư / hàng hóa")
@@ -107,14 +95,11 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         List<Map<String, Object>> stockUnits = StringUtils.parseToList(response.getStockUnits());
 
         return ItemWarehouseDTO.builder()
-                .itemId(response.getItemId())
                 .itemCode(response.getItemCode())
                 .itemName(response.getItemName())
                 .unit(response.getUnit())
-                .siteId(response.getSiteId())
                 .siteCode(response.getSiteCode())
                 .siteName(response.getSiteName())
-                .warehouseId(response.getWarehouseId())
                 .warehouseCode(response.getWarehouseCode())
                 .warehouseName(response.getWarehouseName())
                 .available(response.getAvailable())
@@ -128,18 +113,18 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
                 .build();
     }
 
-    public ItemWarehouseDTO(Long id, Long warehouseId, Long locationId, String locationType,
-                            Long siteId, Long itemId, String unit, Double available, Double onHand,
+    public ItemWarehouseDTO(Long id, String warehouseCode, String locationCode, String locationType,
+                            String siteCode, String itemCode, String unit, Double available, Double onHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
                             Double quantityPo, Double quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
-        this.warehouseId = warehouseId;
-        this.locationId = locationId;
+        this.warehouseCode = warehouseCode;
+        this.locationCode = locationCode;
         this.locationType = locationType;
-        this.siteId = siteId;
-        this.itemId = itemId;
+        this.siteCode = siteCode;
+        this.itemCode = itemCode;
         this.unit = unit;
         this.available = available;
         this.onHand = onHand;
@@ -152,27 +137,23 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
     }
 
-    public ItemWarehouseDTO(Long id, Long warehouseId, String warehouseCode, String warehouseName,
-                            Long locationId, String locationCode, String locationType, String locationName,
-                            Long siteId, String siteCode, String siteName,
-                            Long itemId, String itemCode, String itemName,
+    public ItemWarehouseDTO(Long id, String warehouseCode, String warehouseName,
+                            String locationCode, String locationType, String locationName,
+                            String siteCode, String siteName,
+                            String itemCode, String itemName,
                             String unit, Double available, Double onHand, Integer minOnHand, Integer maxOnHand,
                             Double allocated, Double allocatedSo, Double allocatedGi,
                             Double quantityPo, Double quantityPp,
                             Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                             String updateBy, Long version, Integer status) {
         this.id = id;
-        this.warehouseId = warehouseId;
         this.warehouseCode = warehouseCode;
         this.warehouseName = warehouseName;
-        this.locationId = locationId;
         this.locationCode = locationCode;
         this.locationType = locationType;
         this.locationName = locationName;
-        this.siteId = siteId;
         this.siteCode = siteCode;
         this.siteName = siteName;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.itemName = itemName;
         this.unit = unit;
@@ -304,14 +285,14 @@ public class ItemWarehouseDTO extends XDPBaseDTO {
         if (this == o) return true;
         if (!(o instanceof ItemWarehouseDTO that)) return false;
         return Objects.equals(unit, that.unit)
-                && Objects.equals(itemId, that.itemId)
-                && Objects.equals(siteId, that.siteId)
-                && Objects.equals(warehouseId, that.warehouseId);
+                && Objects.equals(itemCode, that.itemCode)
+                && Objects.equals(siteCode, that.siteCode)
+                && Objects.equals(warehouseCode, that.warehouseCode);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(unit, itemId, siteId, warehouseId);
+        return Objects.hash(unit, itemCode, siteCode, warehouseCode);
     }
 
 }

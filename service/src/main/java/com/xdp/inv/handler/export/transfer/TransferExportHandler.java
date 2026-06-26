@@ -94,19 +94,19 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
 
     @Override
     protected void collectAllId(IdCollector idCollector, LotTransactionDTO transaction) {
-        if (ObjectUtils.isNotEmpty(transaction.getLocationId())) {
-            idCollector.addWarehouseId(transaction.getLocationId());
+        if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) {
+            idCollector.addLocationCode(transaction.getLocationCode());
         }
         LotTransactionTransferDTO transferDTO = transaction.getLotTransactionTransferDTO();
         if (ObjectUtils.isNotEmpty(transferDTO)) {
-            if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseId())) {
-                idCollector.addSiteId(transferDTO.getSiteId());
+            if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseCode())) {
+                idCollector.addSiteCode(transferDTO.getSiteCode());
             }
-            if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseId())) {
-                idCollector.addWarehouseId(transferDTO.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(transferDTO.getWarehouseCode())) {
+                idCollector.addWarehouseCode(transferDTO.getWarehouseCode());
             }
-            if (ObjectUtils.isNotEmpty(transferDTO.getLocationId())) {
-                idCollector.addWarehouseId(transferDTO.getLocationId());
+            if (ObjectUtils.isNotEmpty(transferDTO.getLocationCode())) {
+                idCollector.addLocationCode(transferDTO.getLocationCode());
             }
         }
     }
@@ -136,24 +136,24 @@ public class TransferExportHandler extends AbstractExportHandler<InvHeaderDTO, L
     protected void bindInfoBusinessTransaction(RequestContext context, Map<String, Object> data, InvHeaderDTO header, LotTransactionDTO transaction, ExportResponse<InvHeaderDTO> response) {
         LotTransactionTransferDTO transferDTO = transaction.getLotTransactionTransferDTO();
         if (ObjectUtils.isNotEmpty(transferDTO)) {
-            WarehouseDTO toLocationDTO = safeGet(response.getWarehouseDTOMap(), transferDTO.getLocationId(), WarehouseDTO::new);
+            WarehouseDTO toLocationDTO = safeGet(response.getWarehouseDTOMap(), transferDTO.getLocationCode(), WarehouseDTO::new);
             data.put("toLocationCode", toLocationDTO != null ? toLocationDTO.getCode() : null);
             data.put("toLocationName", toLocationDTO != null ? toLocationDTO.getName() : null);
 
-            WarehouseDTO toWarehouseDTO = safeGet(response.getWarehouseDTOMap(), transferDTO.getWarehouseId(), WarehouseDTO::new);
+            WarehouseDTO toWarehouseDTO = safeGet(response.getWarehouseDTOMap(), transferDTO.getWarehouseCode(), WarehouseDTO::new);
             data.put("toWarehouseCode", toWarehouseDTO != null ? toWarehouseDTO.getCode() : null);
             data.put("toWarehouseName", toWarehouseDTO != null ? toWarehouseDTO.getName() : null);
 
             // Lay du lieu Site
-            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transferDTO.getSiteId(), SiteDTO::new);
+            SiteDTO siteDTO = safeGet(response.getSiteDTOMap(), transferDTO.getSiteCode(), SiteDTO::new);
             data.put("toSiteCode", siteDTO != null ? siteDTO.getCode() : null);
             data.put("toSiteName", siteDTO != null ? siteDTO.getName() : null);
             data.put("toSiteAddress", siteDTO != null ? siteDTO.getAddress() : null);
         }
 
         // Lay du lieu Kho
-        if (ObjectUtils.isNotEmpty(transaction.getLocationId())) {
-            WarehouseDTO warehouseDTO = safeGet(response.getWarehouseDTOMap(), transaction.getLocationId(), WarehouseDTO::new);
+        if (ObjectUtils.isNotEmpty(transaction.getLocationCode())) {
+            WarehouseDTO warehouseDTO = safeGet(response.getWarehouseDTOMap(), transaction.getLocationCode(), WarehouseDTO::new);
             data.put("locationCode", warehouseDTO != null ? warehouseDTO.getCode() : null);
             data.put("locationName", warehouseDTO != null ? warehouseDTO.getName() : null);
         }

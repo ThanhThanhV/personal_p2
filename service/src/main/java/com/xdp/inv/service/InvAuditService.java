@@ -82,7 +82,7 @@ public class InvAuditService {
         if (request.isAllWarehouse()) {
             createAuditDetailsFromLotMasters(context, invAudit);
         } else {
-            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseId(), request.getLots());
+            List<LotMaster> lotMasters = lotService.getLotByIds(context, request.getWarehouseCode(), request.getLots());
             // List<LotMaster> lotMasters = invAuditDetailRepo.getLotIdsAudit(context.getCompanyId(), invAudit.getId(), request.getLots());
             createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
         }
@@ -93,12 +93,12 @@ public class InvAuditService {
      */
     private void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit) {
         log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}",
-                invAudit.getSiteId(), invAudit.getWarehouseId());
+                invAudit.getSiteCode(), invAudit.getWarehouseCode());
         // Tìm tất cả LotMaster theo siteId và warehouseId
         List<LotMaster> lotMasters = lotMasterRepo.findLotByAudit(
                 context.getCompanyId(),
-                invAudit.getSiteId(),
-                invAudit.getWarehouseId(), invAudit.getId()
+                invAudit.getSiteCode(),
+                invAudit.getWarehouseCode(), invAudit.getId()
         );
         createAuditDetailsFromLotMasters(context, invAudit, lotMasters);
     }
@@ -107,9 +107,9 @@ public class InvAuditService {
      * Tạo InvAuditDetail từ LotMaster dựa vào siteId và warehouseId
      */
     public void createAuditDetailsFromLotMasters(RequestContext context, InvAudit invAudit, List<LotMaster> lotMasters) {
-        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
+        log.info("Tạo InvAuditDetail từ LotMaster cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
         if (lotMasters.isEmpty()) {
-            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteId(), invAudit.getWarehouseId());
+            log.warn("Không tìm thấy LotMaster nào cho siteId: {} và warehouseId: {}", invAudit.getSiteCode(), invAudit.getWarehouseCode());
             return;
         }
         log.info("Tìm thấy {} LotMaster để tạo InvAuditDetail", lotMasters.size());
@@ -134,7 +134,7 @@ public class InvAuditService {
         }
         // Validate dữ liệu
         validateRequest(request);
-        existing.updateFromRequest(context, request);
+        existing.update(context, request);
         existing = invAuditRepo.save(existing);
         involveService.updateInvolve(context, InvAudit.class.getSimpleName(), existing.getId(), request.getInvolves());
         return existing;
@@ -169,16 +169,16 @@ public class InvAuditService {
         if (search.getStatusWork() == -1) {
             return invAuditRepo.searchAll(
                     context.getCompanyId(), context.getRequester(), search.getCode(),
-                    search.getSiteId(), search.getSiteCode(),
-                    search.getWarehouseId(), search.getWarehouseCode(),
+                    search.getSiteCode(), search.getSiteCode(),
+                    search.getWarehouseCode(), search.getWarehouseCode(),
                     search.getPeriod(), search.getFromDate(), search.getToDate(),
                     search.getCreators(), search.getStatus(), pageable
             );
         }
         return invAuditRepo.searchWithTask(
                 context.getCompanyId(), context.getRequester(), search.getCode(),
-                search.getSiteId(), search.getSiteCode(),
-                search.getWarehouseId(), search.getWarehouseCode(),
+                search.getSiteCode(), search.getSiteCode(),
+                search.getWarehouseCode(), search.getWarehouseCode(),
                 search.getPeriod(), search.getFromDate(), search.getToDate(),
                 search.getCreators(), search.getStatus(), search.getStatusWork(), pageable
         );

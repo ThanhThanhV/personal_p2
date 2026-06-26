@@ -19,16 +19,16 @@ public class PeriodicCostTransaction {
     @Schema(description = "ID vật tư / hàng hóa")
     private Long transactionId;
 
-    private Long warehouseId;
+    private String warehouseCode;
 
-    private Long lotId;
+    private String lotCode;
 
     private String description;
 
-    private Long itemId;
+    private String itemCode;
 
-    @Schema(description = "ID nhà máy / chi nhánh")
-    private Long siteId;
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    private String siteCode;
 
     @Schema(description = "Đơn vị tính giao dịch")
     private String unit;
@@ -47,11 +47,11 @@ public class PeriodicCostTransaction {
 
     public PeriodicCostTransaction(
             Long transactionId,
-            Long warehouseId,
-            Long lotId,
+            String warehouseCode,
+            String lotCode,
             String description,
-            Long itemId,
-            Long siteId,
+            String itemCode,
+            String siteCode,
             String unit,
             Double quantity,
             BigDecimal totalAmount,
@@ -60,10 +60,10 @@ public class PeriodicCostTransaction {
     ) {
         this.transactionId = transactionId;
         this.description = description;
-        this.itemId = itemId;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
-        this.lotId = lotId;
+        this.itemCode = itemCode;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
+        this.lotCode = lotCode;
         this.unit = unit;
         this.quantity = quantity == null ? null : BigDecimal.valueOf(quantity);
         this.amount = totalAmount;
@@ -73,10 +73,10 @@ public class PeriodicCostTransaction {
 
     public PeriodicCostTransaction(LotTransaction tx) {
         this.transactionId = tx.getId();
-        this.warehouseId = tx.getWarehouseId();
-        this.lotId = tx.getLotId();
-        this.itemId = tx.getItemId();
-        this.siteId = tx.getSiteId();
+        this.warehouseCode = tx.getWarehouseCode();
+        this.lotCode = tx.getLotCode();
+        this.itemCode = tx.getItemCode();
+        this.siteCode = tx.getSiteCode();
 
         this.unit = tx.getUnit();
 

@@ -61,7 +61,7 @@ public class InventoryWarehouseTypeReportService {
         List<TransactionSRequest> allTransactions = loadAllTransactions(companyId, veryEarly, endDateTime);
 //        log.info("Tổng số giao dịch load được: {}", allTransactionsT.size());
 //        List<TransactionSRequest> allTransactions = allTransactionsT.parallelStream()
-//                .filter(t -> t.getItemId().equals(614470594959872L))
+//                .filter(t -> t.getItemCode().equals(614470594959872L))
 //                .collect(Collectors.toList());
         // 2. Build location map (cho tất cả warehouse) - giống wh_resolved
         Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
@@ -100,25 +100,25 @@ public class InventoryWarehouseTypeReportService {
             ItemLocationPeriodKey key = entry.getKey();
             PeriodTransactionSRequest pt = entry.getValue();
 
-            ItemLocationKey ilKey = new ItemLocationKey(key.getItemId(), key.getLocationId());
+            ItemLocationKey ilKey = new ItemLocationKey(key.getItemCode(), key.getLocationCode());
             OpeningBalanceSRequest ob = openingMap.getOrDefault(ilKey,
-                    OpeningBalanceSRequest.empty(pt.getItemId(), pt.getSiteId(), pt.getWarehouseId(), pt.getLocationId()));
+                    OpeningBalanceSRequest.empty(pt.getItemCode(), pt.getSiteCode(), pt.getWarehouseCode(), pt.getLocationCode()));
 
-            Item item = itemMap.get(key.getItemId());
+            Item item = itemMap.get(key.getItemCode());
             if (item == null) {
-                log.debug("Bỏ qua do không tìm thấy item: {}", key.getItemId());
+                log.debug("Bỏ qua do không tìm thấy item: {}", key.getItemCode());
                 continue;
             }
 
             // Lấy location resolved - inner join với wh_resolved
-            LocationResolved loc = locationMap.get(key.getLocationId());
+            LocationResolved loc = locationMap.get(key.getLocationCode());
             if (loc == null) {
-                missingLocationIds.add(key.getLocationId());
+                missingLocationIds.add(key.getLocationCode());
                 continue; // bỏ qua, giống inner join của SQL
             }
 
             UnitInfo unit = unitMap.get(item.getUnit());
-            Site site = siteMap.get(pt.getSiteId());
+            Site site = siteMap.get(pt.getSiteCode());
 
             // Tính tồn đầu kỳ (số lượng)
             BigDecimal tonDau = safe.apply(ob.getSlNhapDk())
@@ -203,9 +203,9 @@ public class InventoryWarehouseTypeReportService {
         Map<ItemLocationKey, OpeningBalanceSRequest> map = new HashMap<>();
         for (TransactionSRequest t : all) {
             if (t.getTransDate() == null || !t.getTransDate().isBefore(startDate)) continue;
-            ItemLocationKey key = new ItemLocationKey(t.getItemId(), t.getLocationId());
+            ItemLocationKey key = new ItemLocationKey(t.getItemCode(), t.getLocationCode());
             OpeningBalanceSRequest ob = map.computeIfAbsent(key,
-                    k -> OpeningBalanceSRequest.empty(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId()));
+                    k -> OpeningBalanceSRequest.empty(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode()));
 
             BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
             BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;
@@ -288,9 +288,9 @@ public class InventoryWarehouseTypeReportService {
                     t.getTransDate().isBefore(startDate) ||
                     t.getTransDate().isAfter(endDate)) continue;
             String period = t.getTransDate().format(formatter);
-            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemId(), t.getLocationId(), period);
+            ItemLocationPeriodKey key = new ItemLocationPeriodKey(t.getItemCode(), t.getLocationCode(), period);
             PeriodTransactionSRequest pt = map.computeIfAbsent(key,
-                    k -> new PeriodTransactionSRequest(t.getItemId(), t.getSiteId(), t.getWarehouseId(), t.getLocationId(), period));
+                    k -> new PeriodTransactionSRequest(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode(), t.getLocationCode(), period));
 
             BigDecimal qty = t.getQuantity() != null ? t.getQuantity() : BigDecimal.ZERO;
             BigDecimal amt = t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO;

@@ -117,14 +117,14 @@ public class SlowMovingReportService {
         for (Object[] row : rawList) {
             try {
                 SlowMovingRequest dto = new SlowMovingRequest();
-                dto.setItemId(toLong(row[0]));
+                dto.setItemCode(toLong(row[0]));
                 dto.setTransactionCode(toString(row[1]));
                 dto.setDocumentNumber(toString(row[2]));
                 dto.setTransDate(toLocalDateTime(row[3]));
-                dto.setLotId(toLong(row[4]));
-                dto.setSiteId(toLong(row[5]));
-                dto.setWarehouseId(toLong(row[6]));
-                dto.setLocationId(toLong(row[7]));
+                dto.setLotCode(toLong(row[4]));
+                dto.setSiteCode(toLong(row[5]));
+                dto.setWarehouseCode(toLong(row[6]));
+                dto.setLocationCode(toLong(row[7]));
                 dto.setDescription(toString(row[8]));
                 dto.setCreateBy(toString(row[9]));
                 dto.setQuantity(toBigDecimal(row[10]));
@@ -229,15 +229,15 @@ public class SlowMovingReportService {
                                                 Map<Long, BigDecimal> lotTotalAmountMap,
                                                 Map<String, String> userFullNameMap) {
 
-        String siteName = siteNameMap.get(txn.getSiteId());
+        String siteName = siteNameMap.get(txn.getSiteCode());
         if (siteName == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy site: {}", txn.getSiteCode());
             return null;
         }
 
-        Item itemInfo = itemMap.get(txn.getItemId());
+        Item itemInfo = itemMap.get(txn.getItemCode());
         if (itemInfo == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy item: {}", txn.getItemCode());
             return null;
         }
 
@@ -248,15 +248,15 @@ public class SlowMovingReportService {
             return null;
         }
 
-        String lotCode = lotCodeMap.get(txn.getLotId());
+        String lotCode = lotCodeMap.get(txn.getLotCode());
         if (lotCode == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy lô: {}", txn.getLotId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy lô: {}", txn.getLotCode());
             return null;
         }
 
-        LocationResolved loc = locationMap.get(txn.getLocationId());
+        LocationResolved loc = locationMap.get(txn.getLocationCode());
         if (loc == null) {
-            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationId());
+            log.debug("Bỏ qua giao dịch do không tìm thấy vị trí kho: {}", txn.getLocationCode());
             return null;
         }
 
@@ -287,11 +287,11 @@ public class SlowMovingReportService {
         row.setUnitCost(txn.getUnitCost());
 
         // Lấy số lượng tồn kho hiện tại của lô
-        BigDecimal available = lotAvailableMap.get(txn.getLotId());
+        BigDecimal available = lotAvailableMap.get(txn.getLotCode());
         row.setAvailable(available != null ? available : BigDecimal.ZERO);
 
         // Lấy tổng giá trị tồn kho (total_amount) từ lot_master
-        BigDecimal totalAmount = lotTotalAmountMap.get(txn.getLotId());
+        BigDecimal totalAmount = lotTotalAmountMap.get(txn.getLotCode());
         row.setAmount(totalAmount != null ? totalAmount : BigDecimal.ZERO);
 
         // Tính thời gian tồn kho (ngày)

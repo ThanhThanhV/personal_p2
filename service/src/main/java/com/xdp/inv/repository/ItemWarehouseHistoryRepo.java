@@ -23,8 +23,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
     @Deprecated
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                iwh.id, iwh.itemWarehouseId, iwh.warehouseId, wh.code, wh.name,
-                iwh.locationId, lc.code, lc.type, lc.name, iwh.siteId, iwh.siteCode, iwh.itemId, iwh.itemCode,
+                iwh.id, iwh.itemWarehouseId, wh.code, wh.name,
+                lc.code, lc.type, lc.name, iwh.siteCode, iwh.itemCode,
                 iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.transDate,
                 iwh.quantity, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                 iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,
@@ -51,8 +51,8 @@ public interface ItemWarehouseHistoryRepo extends BaseRepo<ItemWarehouseHistory,
 
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.ItemWarehouseHistoryDTO(
-                iwh.id, iwh.itemWarehouseId, iwh.warehouseId, iwh.warehouseCode, wh.name,
-                iwh.locationId, iwh.locationCode, lc.type, lc.name, iwh.siteId, iwh.siteCode, iwh.itemId, iwh.itemCode,
+                iwh.id, iwh.itemWarehouseId, iwh.warehouseCode, wh.name,
+                iwh.locationCode, lc.type, lc.name, iwh.siteCode, iwh.itemCode,
                 iwh.invHeaderId, iwh.invTransactionId, iwh.lotTransactionId, iwh.unit, iwh.transDate,
                 iwh.quantity, iwh.available, iwh.onHand, iwh.allocated, iwh.allocatedSo, iwh.allocatedGi,
                 iwh.cancelled, iwh.week, iwh.action, iwh.command, iwh.oldData,

@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.model;
 
 
@@ -36,3 +37,4 @@ public class PeriodStats extends PersistableEntity<Long> {
 
 
 }
+*/

@@ -36,30 +36,30 @@ public class ItemSiteService {
     @Transactional(readOnly = true)
     public Map<String, ItemSiteDTO> getItemSiteDTOByMap(
             RequestContext context,
-            Set<Long> siteIds,
-            Set<Long> itemIds
+            Set<String> siteCodes,
+            Set<String> itemCodes
     ) {
-        return getBaseItemSiteDTOByMap(context, siteIds, itemIds);
+        return getBaseItemSiteDTOByMap(context, siteCodes, itemCodes);
     }
 
     private Map<String, ItemSiteDTO> getBaseItemSiteDTOByMap(
             RequestContext context,
-            Set<Long> siteIds,
-            Set<Long> itemIds
+            Set<String> siteCodes,
+            Set<String> itemCodes
     ) {
-        Set<Long> defaultValues = Set.of(-1L);
+        Set<String> defaultValues = Set.of("#");
 
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
 
-        siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? defaultValues : siteIds;
-        itemIds = ObjectUtils.isEmpty(itemIds) ? defaultValues : itemIds;
+        siteCodes = isCompany || ObjectUtils.isEmpty(siteCodes) ? defaultValues : siteCodes;
+        itemCodes = ObjectUtils.isEmpty(itemCodes) ? defaultValues : itemCodes;
 
         // Neu tra ve Stream, phai try-with-resources
         try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(
                 context.getCompanyId(),
-                siteIds,
-                itemIds,
+                siteCodes,
+                itemCodes,
                 Set.of(-1L),
                 Set.of(-1L)
         )) {
@@ -74,25 +74,25 @@ public class ItemSiteService {
                             }
                     ));
         } catch (Exception ex) {
-            log.error("---> Error fetching ItemSiteDTOs for companyId={}, siteIds={}, itemIds={}",
-                    context.getCompanyId(), siteIds, itemIds, ex);
+            log.error("---> Error fetching ItemSiteDTOs for companyId={}, siteCodes={}, itemCodes={}",
+                    context.getCompanyId(), siteCodes, itemCodes, ex);
             return Collections.emptyMap();
         }
     }
 
     public Map<String, ItemSite> loadItemSiteMap(
             Long cid,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
             boolean isCompany
     ) {
-        siteIds = isCompany || ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
+        siteCodes = isCompany || ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes;
 
         try (Stream<ItemSite> s =
-                     itemSiteRepo.getItemSitesBy(cid, siteIds, itemIds)) {
+                     itemSiteRepo.getItemSitesBy(cid, siteCodes, itemCodes)) {
 
             return s.collect(Collectors.toMap(
-                    i -> buildKey(isCompany, i.getItemId(), i.getSiteId()),
+                    i -> buildKey(isCompany, i.getItemCode(), i.getSiteCode()),
                     Function.identity(),
                     (a, b) -> a
             ));
@@ -101,8 +101,14 @@ public class ItemSiteService {
 
     private String buildKey(boolean isCompany, ItemSiteDTO dto) {
         return isCompany
-                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), 0L)
-                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemId(), dto.getSiteId());
+                ? StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), "COMPANY")
+                : StringUtils.buildMultiKey(dto.getUnit(), dto.getItemCode(), dto.getSiteCode());
+    }
+
+    public String buildKey(boolean isCompany, String itemCode, String siteCode) {
+        return isCompany
+                ? StringUtils.buildMultiKey(itemCode, "COMPANY")
+                : StringUtils.buildMultiKey(itemCode, siteCode);
     }
 
     public String buildKey(boolean isCompany, Long itemId, Long siteId) {
@@ -111,67 +117,84 @@ public class ItemSiteService {
                 : StringUtils.buildMultiKey(itemId, siteId);
     }
 
-    /** Cac filter dang list duoc ho tro trong "data" cua context request. */
-    private static final Set<String> SUPPORTED_LIST_FILTERS = Set.of("itemIds", "siteIds", "goodsGroupIds", "goodsTypeIds");
-
     /**
      * Price data source for "nguon du lieu gia": tra ve gia von item_site theo
-     * companyId (tu header) + itemIds (+ siteIds neu config_type = SITE).
+     * companyId (tu header) + itemCodes (+ siteCodes neu config_type = SITE).
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> getItemSiteByContext(RequestContext context, Map<String, Object> data) {
         if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
+            throw new BusinessException("itemCodes must not be null or empty");
         }
 
-        Map<String, Set<Long>> filters = extractListFilters(data);
-
-        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
-        if (itemIds.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
+        Set<String> itemCodes = toStringSet(data.get("itemCodes"));
+        if (itemCodes.isEmpty()) {
+            throw new BusinessException("itemCodes must not be null or empty");
         }
 
-        Set<Long> siteIds      = filters.getOrDefault("siteIds",      Collections.emptySet());
-        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
-        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
+        Set<String> siteCodes = toStringSet(data.get("siteCodes"));
+        Set<Long> goodsGroupIds = toLongSet(data.get("goodsGroupIds"), Set.of(-1L));
+        Set<Long> goodsTypeIds  = toLongSet(data.get("goodsTypeIds"),  Set.of(-1L));
 
         // Cau hinh theo Hang hoa hoac Nha may
         boolean isCompany = configService.isCompany(context);
-        siteIds = isCompany ? Set.of(0L) : (ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds);
+        siteCodes = isCompany ? Set.of("0") : (ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, itemIds, goodsGroupIds, goodsTypeIds)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteCodes, itemCodes, goodsGroupIds, goodsTypeIds)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
 
     /**
-     * Tra ve toan bo item_site cua company (khong filter theo itemId), ap dung
-     * cung logic COMPANY/SITE config nhu getItemSiteByContext.
+     * Tra ve toan bo item_site cua company (khong filter theo itemCode), ap dung
+     * cung logic COMPANY/SITE config như getItemSiteByContext.
      */
     @Transactional(readOnly = true)
     public List<ItemSiteDTO> listAll(RequestContext context) {
         boolean isCompany = configService.isCompany(context);
-        Set<Long> siteIds = isCompany ? Set.of(0L) : Set.of(-1L);
-        Set<Long> wildcard = Set.of(-1L);
+        Set<String> siteCodes = isCompany ? Set.of("0") : Set.of("#");
+        Set<String> wildcard = Set.of("#");
+        Set<Long> wildcardLong = Set.of(-1L);
 
-        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteIds, wildcard, wildcard, wildcard)) {
+        try (Stream<ItemSiteDTO> stream = itemSiteRepo.getItemSiteDTOsBy(context.getCompanyId(), siteCodes, wildcard, wildcardLong, wildcardLong)) {
             return stream.filter(Objects::nonNull).collect(Collectors.toList());
         }
     }
 
-    /** ItemSiteDTO day du, loai trung theo siteId (giu ban ghi dau tien cho moi siteId). */
-    @Transactional(readOnly = true)
-    public List<ItemSiteDTO> listSiteIds(RequestContext context) {
-        return distinctBy(listAll(context), ItemSiteDTO::getSiteId);
+    private Set<String> toStringSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toSet());
     }
 
-    /** ItemSiteDTO day du, loai trung theo itemId (giu ban ghi dau tien cho moi itemId). */
-    @Transactional(readOnly = true)
-    public List<ItemSiteDTO> listItemIds(RequestContext context) {
-        return distinctBy(listAll(context), ItemSiteDTO::getItemId);
+    private Set<Long> toLongSet(Object raw, Set<Long> defaultValues) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return defaultValues;
+        }
+
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
+                .collect(Collectors.toSet());
     }
 
-    private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, Long> keyFn) {
+    /** ItemSiteDTO day du, loai trung theo siteCode (giu ban ghi dau tien cho moi siteCode). */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listSiteCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getSiteCode);
+    }
+
+    /** ItemSiteDTO day du, loai trung theo itemCode (giu ban ghi dau tien cho moi itemCode). */
+    @Transactional(readOnly = true)
+    public List<ItemSiteDTO> listItemCodes(RequestContext context) {
+        return distinctBy(listAll(context), ItemSiteDTO::getItemCode);
+    }
+
+    private List<ItemSiteDTO> distinctBy(List<ItemSiteDTO> items, Function<ItemSiteDTO, String> keyFn) {
         return items.stream()
                 .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
                 .values()

@@ -42,16 +42,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
-    @Deprecated
-    @Schema(description = "ID lô hàng")
-    Long lotId;
-
     @Schema(description = "Mã lô hàng")
     String lotCode;
-
-    @Deprecated
-    @Schema(description = "ID vật tư / hàng hóa")
-    Long itemId;
 
     @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
@@ -82,16 +74,8 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
-    @Deprecated
-    @Schema(description = "ID nhà máy / chi nhánh")
-    Long siteId;
-
     @Schema(description = "Mã nhà máy / chi nhánh")
     String siteCode;
-
-    @Deprecated
-    @Schema(description = "ID kho hàng")
-    Long warehouseId;
 
     @Schema(description = "Mã kho hàng")
     String warehouseCode;
@@ -111,11 +95,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     // So ke toan
     @Schema(description = "ID sổ cái kế toán (SOB)")
     Long sobId;
-
-    // ID Vi tri trong kho
-    @Deprecated
-    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
-    Long locationId;
 
     @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
     String locationCode;
@@ -202,10 +181,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     }
 
     public InvTransactionDTO(Long id, String code, String type, Long refId, String refCode, String refHeaderCode,
-                             Long invHeaderId, Long lotId, Long itemId, String itemCode, String unitBase,
+                             Long invHeaderId, String itemCode, String unitBase,
                              Integer shelfLife, String pricingMethod, String transCode, String transType, String transaction,
-                             Instant transDate, Long siteId, Long warehouseId, String credit, String debit, Long coaId, Long sobId,
-                             Long locationId, String locationPath, String locationType, Double quantity, String unit,
+                             Instant transDate, String siteCode, String warehouseCode, String credit, String debit, Long coaId, Long sobId,
+                             String locationCode, String locationPath, String locationType, Double quantity, String unit,
                              Double standardCost, Double unitCost, BigDecimal totalAmount, String state, String description, Integer headerStatus,
                              Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                              String updateBy, Long version, Integer status) {
@@ -216,8 +195,6 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.refCode = refCode;
         this.refHeaderCode = refHeaderCode;
         this.invHeaderId = invHeaderId;
-        this.lotId = lotId;
-        this.itemId = itemId;
         this.itemCode = itemCode;
         this.unitBase = unitBase;
         this.shelfLife = shelfLife;
@@ -226,13 +203,13 @@ public class InvTransactionDTO extends BaseTransactionDTO {
         this.transType = transType;
         this.transaction = transaction;
         this.transDate = transDate;
-        this.siteId = siteId;
-        this.warehouseId = warehouseId;
+        this.siteCode = siteCode;
+        this.warehouseCode = warehouseCode;
         this.credit = credit;
         this.debit = debit;
         this.coaId = coaId;
         this.sobId = sobId;
-        this.locationId = locationId;
+        this.locationCode = locationCode;
         this.locationPath = locationPath;
         this.locationType = locationType;
         this.quantity = quantity;
@@ -266,19 +243,14 @@ public class InvTransactionDTO extends BaseTransactionDTO {
                 .refId(dto.getRefId())
                 .refCode(dto.getRefCode())
                 .refHeaderCode(dto.getRefHeaderCode())
-                .lotId(dto.getLotId())
                 .lotCode(dto.getLotCode())
-                .itemId(dto.getItemId())
                 .itemCode(dto.getItemCode())
-                .siteId(dto.getSiteId())
                 .siteCode(dto.getSiteCode())
-                .warehouseId(dto.getWarehouseId())
                 .warehouseCode(dto.getWarehouseCode())
                 .credit(dto.getCredit())
                 .debit(dto.getDebit())
                 .coaId(dto.getCoaId())
                 .sobId(dto.getSobId())
-                .locationId(dto.getLocationId())
                 .locationCode(dto.getLocationCode())
                 .locationPath(dto.getLocationPath())
                 .locationType(dto.getLocationType())
@@ -296,15 +268,10 @@ public class InvTransactionDTO extends BaseTransactionDTO {
     public void update(RequestContext context, String transaction, InvTransactionDTO dto) {
         Instant now = context.getRequestTime();
 
-        this.itemId = dto.getItemId();
         this.itemCode = dto.getItemCode();
-        this.siteId = dto.getSiteId();
         this.siteCode = dto.getSiteCode();
-        this.warehouseId = dto.getWarehouseId();
         this.warehouseCode = dto.getWarehouseCode();
-        this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
-        this.lotId = dto.getLotId();
         this.lotCode = dto.getLotCode();
         this.locationPath = dto.getLocationPath();
         this.locationType = dto.getLocationType();

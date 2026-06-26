@@ -73,41 +73,19 @@ public class LotMaster extends PersistableEntity<Long> {
 
     String itemCode;
 
-    @Deprecated
-    Long itemId;
-
-    @Deprecated
-    Long siteId;
-
     String siteCode;
-
-    @Deprecated
-    Long warehouseId;
 
     String warehouseCode;
 
     // Ngày nhập hàng default = ngày giao dịch của inv header
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant receiverDate;
 
     // Ngày hết hạn bằng ngày nhập hàng  + ngày lưu kho của item (shelfLife)
-    /*@JsonFormat(
-            shape = JsonFormat.Shape.STRING,
-            pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
-            timezone = "Asia/Ho_Chi_Minh"
-    )*/
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant expiredDate;
 
     // ID Vi tri trong Kho
-    @Deprecated
-    Long locationId;
-
     String locationCode;
 
     // Loai Vi tri trong Kho
@@ -191,14 +169,10 @@ public class LotMaster extends PersistableEntity<Long> {
                 .type(master.getType())
                 .transCode(master.getTransCode())
                 .itemCode(master.getItemCode())
-                .itemId(master.getItemId())
                 .receiverDate(master.getReceiverDate())
-                .siteId(master.getSiteId())
                 .siteCode(master.getSiteCode())
-                .warehouseId(master.getWarehouseId())
                 .warehouseCode(master.getWarehouseCode())
                 .expiredDate(master.getExpiredDate())
-                .locationId(master.getLocationId())
                 .locationCode(master.getLocationCode())
                 .locationType(master.getLocationType())
                 .quantity(request.getQuantity())
@@ -356,14 +330,10 @@ public class LotMaster extends PersistableEntity<Long> {
                 .invTransactionId(request.getId())
                 .index(index)
                 .itemCode(request.getItemCode())
-                .itemId(request.getItemId())
                 .receiverDate(request.getTransDate())
-                .siteId(request.getSiteId())
                 .siteCode(request.getSiteCode())
-                .warehouseId(request.getWarehouseId())
                 .warehouseCode(request.getWarehouseCode())
                 .expiredDate(expiredDate)
-                .locationId(request.getLocationId())
                 .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
@@ -390,14 +360,10 @@ public class LotMaster extends PersistableEntity<Long> {
                 .invTransactionId(request.getId())
                 .index(index)
                 .itemCode(request.getItemCode())
-                .itemId(request.getItemId())
                 .receiverDate(request.getReceiverDate())
-                .siteId(request.getSiteId())
                 .siteCode(request.getSiteCode())
-                .warehouseId(request.getWarehouseId())
                 .warehouseCode(request.getWarehouseCode())
                 .expiredDate(request.getExpiredDate())
-                .locationId(request.getLocationId())
                 .locationCode(request.getLocationCode())
                 .locationType(request.getLocationType())
                 .quantity(request.getQuantity())
@@ -410,7 +376,6 @@ public class LotMaster extends PersistableEntity<Long> {
     }
 
     public void update(RequestContext context, LotMasterDTO dto) {
-        this.locationId = dto.getLocationId();
         this.locationCode = dto.getLocationCode();
         this.locationType = dto.getLocationType();
 

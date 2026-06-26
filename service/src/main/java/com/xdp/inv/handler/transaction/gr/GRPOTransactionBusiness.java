@@ -41,7 +41,7 @@ public class GRPOTransactionBusiness extends BaseGRTransactionBusiness {
             ItemDTO itemDTO,
             double oldQuantity,
             String oldUnit,
-            Long oldItemId,
+            String oldItemCode,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
         // Logic dac thu cho GR-PO: validate quantity refCode

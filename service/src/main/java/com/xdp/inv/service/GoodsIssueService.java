@@ -52,7 +52,7 @@ public class GoodsIssueService {
     @Transactional
     public void processGoodsIssue(RequestContext context, Item item, InvTransaction invTransaction) {
         log.info("Processing goods issue for InvTransaction: {}, Item: {}, Quantity: {}",
-                invTransaction.getId(), invTransaction.getItemId(), invTransaction.getQuantity());
+                invTransaction.getId(), invTransaction.getItemCode(), invTransaction.getQuantity());
 
         try {
             // 1. Tính toán số lượng theo đơn vị cơ sở
@@ -99,10 +99,10 @@ public class GoodsIssueService {
         if (request == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
-        if (request.getItemId() == null) {
+        if (request.getItemCode() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.item_transaction_item_id_required);
         }
-        if (request.getWarehouseId() == null || request.getSiteId() == null) {
+        if (request.getWarehouseCode() == null || request.getSiteCode() == null) {
             throw new BusinessException(ApplicationConstants.ValidationCode.request_required);
         }
         if (request.getQuantity() == null || request.getQuantity() <= 0) {
@@ -111,7 +111,7 @@ public class GoodsIssueService {
 
         try {
             // 1) Determine base unit and convert requested quantity if needed
-            Optional<ItemDTO> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            Optional<ItemDTO> itemOpt = itemExchangeService.getItemWithExchanges(context, request.getItemCode());
             if (itemOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
@@ -123,7 +123,7 @@ public class GoodsIssueService {
             if (requestUnit != null && baseUnit != null && !Objects.equals(requestUnit, baseUnit)) {
                 requiredQuantity = itemExchangeService.convertQuantity(
                         context,
-                        request.getItemId(),
+                        request.getItemCode(),
                         requestUnit,
                         baseUnit,
                         request.getQuantity()
@@ -137,9 +137,9 @@ public class GoodsIssueService {
             // 2) Validate warehouse availability in base unit
             Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                     context.getCompanyId(),
-                    request.getSiteId(),
-                    request.getWarehouseId(),
-                    request.getItemId(),
+                    request.getSiteCode(),
+                    request.getWarehouseCode(),
+                    request.getItemCode(),
                     baseUnit
             );
             if (itemWarehouseOpt.isEmpty()) {
@@ -162,19 +162,19 @@ public class GoodsIssueService {
             if (ApplicationConstants.PricingMethod.FEFO.name().equals(method)) {
                 availableLots = lotMasterRepo.findAvailableLotsForAllocationFefo(
                         context.getCompanyId(),
-                        request.getItemId(),
+                        request.getItemCode(),
                         baseUnit,
-                        request.getWarehouseId(),
-                        request.getSiteId(),
+                        request.getWarehouseCode(),
+                        request.getSiteCode(),
                         ApplicationConstants.ENTITY_ACTIVE
                 );
             } else {
                 availableLots = lotMasterRepo.findAvailableLotsForAllocation(
                         context.getCompanyId(),
-                        request.getItemId(),
+                        request.getItemCode(),
                         baseUnit,
-                        request.getWarehouseId(),
-                        request.getSiteId(),
+                        request.getWarehouseCode(),
+                        request.getSiteCode(),
                         ApplicationConstants.ENTITY_ACTIVE
                 );
             }
@@ -183,7 +183,7 @@ public class GoodsIssueService {
             }
 
             // 4) Get item price from ItemSite based on pricing method
-            Double itemPrice = getItemPriceFromItemSite(context, request.getItemId(), request.getSiteId(), baseUnit, itemInfo.getPricingMethod());
+            Double itemPrice = getItemPriceFromItemSite(context, request.getItemCode(), request.getSiteCode(), baseUnit, itemInfo.getPricingMethod());
 
             // 5) Calculate pick items with price
             List<LotPickItem> pickItems = new ArrayList<>();
@@ -274,8 +274,8 @@ public class GoodsIssueService {
                 if (!ApplicationConstants.STATUS_NEW.equals(reservation.getStatus())) {
                     continue;
                 }
-                String key = reservation.getItemId() + ":" + reservation.getWarehouseId() + ":" +
-                        reservation.getSiteId() + ":" + reservation.getUnit();
+                String key = reservation.getItemCode() + ":" + reservation.getWarehouseCode() + ":" +
+                        reservation.getSiteCode() + ":" + reservation.getUnit();
                 allocatedReductions.merge(key, reservation.getQuantity(), Double::sum);
             }
 
@@ -394,7 +394,7 @@ public class GoodsIssueService {
             // 2) Gom nhóm để hoàn lại allocated theo item/warehouse/site/unit
             Map<String, Double> allocatedReductions = new HashMap<>();
             for (LotTransaction action : reservedActions) {
-                String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+                String key = action.getItemCode() + ":" + action.getWarehouseCode() + ":" + action.getSiteCode() + ":" + action.getUnit();
                 allocatedReductions.merge(key, action.getQuantity(), Double::sum);
             }
 
@@ -487,10 +487,10 @@ public class GoodsIssueService {
         // Tìm lot khả dụng cho số lượng cần thêm
         List<LotMaster> availableLots = lotMasterRepo.findAvailableLotsForAllocation(
                 context.getCompanyId(),
-                invTransaction.getItemId(),
+                invTransaction.getItemCode(),
                 item.getUnit(),
-                invTransaction.getWarehouseId(),
-                invTransaction.getSiteId(),
+                invTransaction.getWarehouseCode(),
+                invTransaction.getSiteCode(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
@@ -505,7 +505,7 @@ public class GoodsIssueService {
         List<LotTransaction> newLotTransactions = new ArrayList<>();
         for (LotAllocationResult allocation : additionalAllocations) {
             LotTransaction lotTransaction = LotTransaction.createReserve(
-                    context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(),
+                    context, invTransaction, item, allocation.getLotCode(), allocation.getLotCode(),
                     allocation.getAllocateQuantity(), allocation.getUnitCost()
             );
             newLotTransactions.add(lotTransaction);
@@ -568,9 +568,9 @@ public class GoodsIssueService {
     private void updateItemWarehouseDifference(RequestContext context, Item item, InvTransaction invTransaction, Double quantityDifference) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteId(),
-                invTransaction.getWarehouseId(),
-                invTransaction.getItemId(),
+                invTransaction.getSiteCode(),
+                invTransaction.getWarehouseCode(),
+                invTransaction.getItemCode(),
                 item.getUnit()
         );
 
@@ -590,7 +590,7 @@ public class GoodsIssueService {
             itemWarehouseRepo.save(itemWarehouse);
 
             log.debug("Updated ItemWarehouse with difference for item {}: allocated {} -> {}, available {} -> {}",
-                    invTransaction.getItemId(), currentAllocated, newAllocated,
+                    invTransaction.getItemCode(), currentAllocated, newAllocated,
                     itemWarehouse.getAvailable() - quantityDifference, itemWarehouse.getAvailable());
         }
     }
@@ -602,9 +602,9 @@ public class GoodsIssueService {
         // Tìm ItemWarehouse record
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteId(),
-                invTransaction.getWarehouseId(),
-                invTransaction.getItemId(),
+                invTransaction.getSiteCode(),
+                invTransaction.getWarehouseCode(),
+                invTransaction.getItemCode(),
                 item.getUnit()
         );
 
@@ -651,8 +651,8 @@ public class GoodsIssueService {
                     context.getCompanyId(),
                     item.getId(),
                     item.getUnit(),
-                    invTransaction.getWarehouseId(),
-                    invTransaction.getSiteId(),
+                    invTransaction.getWarehouseCode(),
+                    invTransaction.getSiteCode(),
                     ApplicationConstants.ENTITY_ACTIVE
             );
         }
@@ -661,13 +661,13 @@ public class GoodsIssueService {
                 context.getCompanyId(),
                 item.getId(),
                 item.getUnit(),
-                invTransaction.getWarehouseId(),
-                invTransaction.getSiteId(),
+                invTransaction.getWarehouseCode(),
+                invTransaction.getSiteCode(),
                 ApplicationConstants.ENTITY_ACTIVE
         );
 
         if ("AVG".equalsIgnoreCase(method) || "AVERAGE".equalsIgnoreCase(method) || "SC".equalsIgnoreCase(method)) {
-            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getSiteId(), item.getUnit(), method);
+            Double itemPrice = getItemPriceFromItemSite(context, item.getId(), invTransaction.getSiteCode(), item.getUnit(), method);
             results.forEach(lotMaster -> {
                 lotMaster.setUnitCost(itemPrice);
             });
@@ -709,7 +709,7 @@ public class GoodsIssueService {
             Double allocateQuantity = Math.min(remainingQuantity, actualAvailable);
 
             LotAllocationResult allocation = new LotAllocationResult();
-            allocation.setLotId(lot.getId());
+            allocation.setLotCode(lot.getId());
             allocation.setLotCode(lot.getCode());
             allocation.setAvailableQuantity(actualAvailable);
             allocation.setAllocateQuantity(allocateQuantity);
@@ -744,7 +744,7 @@ public class GoodsIssueService {
             );
 
             Optional<LotTransaction> existingTransaction = existingTransactions.stream()
-                    .filter(lt -> Objects.equals(lt.getLotId(), allocation.getLotId()))
+                    .filter(lt -> Objects.equals(lt.getLotCode(), allocation.getLotCode()))
                     .findFirst();
 
             if (existingTransaction.isPresent()) {
@@ -756,7 +756,7 @@ public class GoodsIssueService {
                 lotTransactions.add(lotTransaction);
             } else {
                 // Tạo LotTransaction mới
-                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(), allocation.getAllocateQuantity(), allocation.getUnitCost());
+                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotCode(), allocation.getLotCode(), allocation.getAllocateQuantity(), allocation.getUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }
@@ -772,9 +772,9 @@ public class GoodsIssueService {
     private void updateItemWarehouse(RequestContext context, Item item, InvTransaction invTransaction, Double allocatedQuantity) {
         Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
                 context.getCompanyId(),
-                invTransaction.getSiteId(),
-                invTransaction.getWarehouseId(),
-                invTransaction.getItemId(),
+                invTransaction.getSiteCode(),
+                invTransaction.getWarehouseCode(),
+                invTransaction.getItemCode(),
                 item.getUnit()
         );
 
@@ -795,7 +795,7 @@ public class GoodsIssueService {
             itemWarehouseRepo.save(itemWarehouse);
 
             log.debug("Updated ItemWarehouse for item {}: allocated {} -> {}, available {} -> {}",
-                    invTransaction.getItemId(), currentAllocated, newAllocated,
+                    invTransaction.getItemCode(), currentAllocated, newAllocated,
                     itemWarehouse.getAvailable() + allocatedQuantity, itemWarehouse.getAvailable());
         }
     }

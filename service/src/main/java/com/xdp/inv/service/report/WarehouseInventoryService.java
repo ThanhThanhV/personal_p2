@@ -64,7 +64,7 @@ public class WarehouseInventoryService {
         // 3. Tính tồn đầu kỳ theo (item, site, warehouse)
         Map<Key, TonDau> tonDauMap = before.stream()
                 .collect(Collectors.groupingBy(
-                        t -> new Key(t.getItemId(), t.getSiteId(), t.getWarehouseId()),
+                        t -> new Key(t.getItemCode(), t.getSiteCode(), t.getWarehouseCode()),
                         TonDau.collector()
                 ));
 
@@ -72,9 +72,9 @@ public class WarehouseInventoryService {
         Map<GroupKey, TrongKy> trongKyMap = during.stream()
                 .collect(Collectors.groupingBy(
                         t -> new GroupKey(
-                                t.getItemId(),
-                                t.getSiteId(),
-                                t.getWarehouseId(),
+                                t.getItemCode(),
+                                t.getSiteCode(),
+                                t.getWarehouseCode(),
                                 t.getTransDate() // group theo LocalDateTime (từng giao dịch riêng)
                         ),
                         TrongKy.collector()
@@ -396,7 +396,7 @@ public class WarehouseInventoryService {
         LocalDateTime fromDate = search.getFromDate() != null ? search.getFromDate() : DateUtils.startOfYear(now);
         LocalDateTime toDate = search.getToDate() != null ? search.getToDate() : DateUtils.endOfYear(now);
         List<TransactionRequest> all = loadAll(companyId).stream()
-                .filter(t -> itemIds == null || itemIds.isEmpty() || itemIds.contains(t.getItemId()))
+                .filter(t -> itemIds == null || itemIds.isEmpty() || itemIds.contains(t.getItemCode()))
                 .filter(t -> t.getTransDate() != null && !t.getTransDate().isAfter(toDate))
                 .toList();
 
@@ -452,7 +452,7 @@ public class WarehouseInventoryService {
                     whRes.setWarehouseCode(wh.getCode());
                     whRes.setWarehouseName(wh.getName());
                 }
-                whRes.setWarehouseId(warehouseId);
+                whRes.setWarehouseCode(warehouseId);
                 List<InputItemsResponse> itemResponses = new ArrayList<>();
 
                 for (var itemEntry : itemMap.entrySet()) {
@@ -504,7 +504,7 @@ public class WarehouseInventoryService {
                         itemRes.setItemName(item.getName());
                         itemRes.setUnit(masterData.units().get(item.getUnit()));
                     }
-                    itemRes.setItemId(String.valueOf(itemId));
+                    itemRes.setItemCode(String.valueOf(itemId));
                     itemRes.setSlTonDau(zero(slTonDau));
                     itemRes.setGtTonDau(zero(gtTonDau));
                     itemRes.setSlNhapTk(zero(slNhap));

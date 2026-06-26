@@ -34,7 +34,7 @@ public class ItemExchangeService {
         validateUnique(context, request);
         // Create a temporary Item object for the factory method
         Item tempItem = new Item();
-        tempItem.setId(request.getItemId());
+        tempItem.setId(request.getItemCode());
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
         ItemExchange saved = itemExchangeRepo.save(entity);
 
@@ -45,7 +45,7 @@ public class ItemExchangeService {
     public ItemExchange update(RequestContext context, Long id, ItemExchangeRequest request) {
         ItemExchange existing = findById(context, id);
         // If changing unique tuple, ensure uniqueness
-        if (!existing.getItemId().equals(request.getItemId()) ||
+        if (!existing.getItemCode().equals(request.getItemCode()) ||
                 !existing.getFromUnit().equals(request.getFromUnit()) ||
                 !existing.getToUnit().equals(request.getToUnit())) {
             validateUnique(context, request);
@@ -83,6 +83,12 @@ public class ItemExchangeService {
         return itemClient.getById(context, itemId);
     }
 
+    @Transactional(readOnly = true)
+    public Optional<ItemDTO> getItemWithExchanges(RequestContext context, String itemCode) {
+        List<ItemDTO> list = itemClient.getByCode(context, Set.of(itemCode));
+        return list.isEmpty() ? Optional.empty() : Optional.of(list.getFirst());
+    }
+
 
     /**
      * Tính toán số lượng theo đơn vị cơ sở của item
@@ -91,7 +97,7 @@ public class ItemExchangeService {
     public Double calculateBaseQuantity(RequestContext context, InvTransaction invTransaction) {
         try {
             // Lấy thông tin item để xác định đơn vị cơ sở
-            Optional<ItemDTO> itemResponseOpt = getItemWithExchanges(context, invTransaction.getItemId());
+            Optional<ItemDTO> itemResponseOpt = getItemWithExchanges(context, invTransaction.getItemCode());
             if (itemResponseOpt.isEmpty()) {
                 throw new BusinessException(ApplicationConstants.ValidationCode.item_not_found_or_inactive);
             }
@@ -104,7 +110,7 @@ public class ItemExchangeService {
             if (!Objects.equals(transactionUnit, baseUnit)) {
                 Double convertedQuantity = convertQuantity(
                         context,
-                        invTransaction.getItemId(),
+                        invTransaction.getItemCode(),
                         transactionUnit,
                         baseUnit,
                         invTransaction.getQuantity()
@@ -123,7 +129,7 @@ public class ItemExchangeService {
             return invTransaction.getQuantity();
 
         } catch (Exception e) {
-            log.error("Error calculating base quantity for item {}: {}", invTransaction.getItemId(), e.getMessage(), e);
+            log.error("Error calculating base quantity for item {}: {}", invTransaction.getItemCode(), e.getMessage(), e);
             throw new BusinessException(ApplicationConstants.ValidationCode.request_invalid,
                     "Failed to calculate base quantity: " + e.getMessage());
         }
@@ -154,6 +160,22 @@ public class ItemExchangeService {
 
         ItemDTO itemResponse = itemResponseOpt.get();
         return convertQuantity(context, itemId, fromUnit, quantity, itemResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, String itemCode, String fromUnit, Double quantity) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        Optional<ItemDTO> itemResponseOpt = getItemWithExchanges(context, itemCode);
+        if (itemResponseOpt.isEmpty()) {
+            log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemCode);
+            return quantity;
+        }
+
+        ItemDTO itemResponse = itemResponseOpt.get();
+        return convertQuantity(context, itemCode, fromUnit, quantity, itemResponse);
     }
 
     /**
@@ -193,6 +215,31 @@ public class ItemExchangeService {
         return convertQuantity(context, itemId, fromUnit, baseUnit, quantity, itemResponse);
     }
 
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, String itemCode, String fromUnit, Double quantity, ItemDTO itemResponse) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        if (itemResponse == null) {
+            log.warn("ItemResponse is null for item: {}", itemCode);
+            return quantity;
+        }
+
+        String baseUnit = itemResponse.getUnit();
+
+        if (baseUnit == null || baseUnit.isEmpty()) {
+            log.warn("Base unit not found for item: {}", itemCode);
+            return quantity;
+        }
+
+        if (fromUnit.equals(baseUnit)) {
+            return quantity;
+        }
+
+        return convertQuantity(context, itemCode, fromUnit, baseUnit, quantity, itemResponse);
+    }
+
     /**
      * Convert quantity from one unit to another using exchange rates with cache
      *
@@ -223,6 +270,26 @@ public class ItemExchangeService {
 
         ItemDTO itemResponse = itemResponseOpt.get();
         return convertQuantity(context, itemId, fromUnit, toUnit, quantity, itemResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, String itemCode, String fromUnit, String toUnit, Double quantity) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        if (fromUnit.equals(toUnit)) {
+            return quantity;
+        }
+
+        Optional<ItemDTO> itemResponseOpt = getItemWithExchanges(context, itemCode);
+        if (itemResponseOpt.isEmpty()) {
+            log.warn("Item not found for conversion: {}:{}", context.getCompanyId(), itemCode);
+            return quantity;
+        }
+
+        ItemDTO itemResponse = itemResponseOpt.get();
+        return convertQuantity(context, itemCode, fromUnit, toUnit, quantity, itemResponse);
     }
 
     /**
@@ -325,6 +392,88 @@ public class ItemExchangeService {
         return quantity; // Return original quantity if no conversion found
     }
 
+    @Transactional(readOnly = true)
+    public Double convertQuantity(RequestContext context, String itemCode, String fromUnit, String toUnit, Double quantity, ItemDTO itemResponse) {
+        if (quantity == null || quantity <= 0) {
+            return 0.0;
+        }
+
+        if (fromUnit.equals(toUnit)) {
+            return quantity;
+        }
+
+        if (itemResponse == null) {
+            log.warn("ItemResponse is null for item: {}", itemCode);
+            return quantity;
+        }
+        List<ItemExchange> itemExchanges = itemResponse.getExchanges().stream()
+                .map(req -> {
+                    ItemExchange exchange = new ItemExchange();
+                    exchange.setFromUnit(req.getFromUnit());
+                    exchange.setToUnit(req.getToUnit());
+                    exchange.setRate(req.getRate());
+                    return exchange;
+                })
+                .toList();
+
+        Optional<ItemExchange> directExchange = itemExchanges.stream()
+                .filter(ex -> fromUnit.equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                .findFirst();
+
+        if (directExchange.isPresent()) {
+            Double rate = directExchange.get().getRate();
+            if (rate != null && rate > 0) {
+                return quantity * rate;
+            }
+        }
+
+        Optional<ItemExchange> reverseExchange = itemExchanges.stream()
+                .filter(ex -> toUnit.equals(ex.getFromUnit()) && fromUnit.equals(ex.getToUnit()))
+                .findFirst();
+
+        if (reverseExchange.isPresent()) {
+            Double rate = reverseExchange.get().getRate();
+            if (rate != null && rate > 0) {
+                return quantity / rate;
+            }
+        }
+
+        for (ItemExchange exchange : itemExchanges) {
+            if (fromUnit.equals(exchange.getFromUnit())) {
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> exchange.getToUnit().equals(ex.getFromUnit()) && toUnit.equals(ex.getToUnit()))
+                        .findFirst();
+
+                if (secondExchange.isPresent()) {
+                    Double firstRate = exchange.getRate();
+                    Double secondRate = secondExchange.get().getRate();
+                    if (firstRate != null && firstRate > 0 && secondRate != null && secondRate > 0) {
+                        return quantity * firstRate * secondRate;
+                    }
+                }
+            }
+        }
+
+        for (ItemExchange exchange : itemExchanges) {
+            if (toUnit.equals(exchange.getFromUnit())) {
+                Optional<ItemExchange> secondExchange = itemExchanges.stream()
+                        .filter(ex -> fromUnit.equals(ex.getFromUnit()) && exchange.getToUnit().equals(ex.getToUnit()))
+                        .findFirst();
+
+                if (secondExchange.isPresent()) {
+                    Double firstRate = secondExchange.get().getRate();
+                    Double secondRate = exchange.getRate();
+                    if (firstRate != null && firstRate > 0 && secondRate != null && secondRate > 0) {
+                        return quantity * firstRate / secondRate;
+                    }
+                }
+            }
+        }
+
+        log.warn("No conversion rate found for item {} from {} to {}", itemCode, fromUnit, toUnit);
+        return quantity;
+    }
+
     /**
      * Get all possible units for an item (including base unit and exchange units) using cache
      *
@@ -358,7 +507,7 @@ public class ItemExchangeService {
     }
 
     private void validateUnique(RequestContext context, ItemExchangeRequest request) {
-        itemExchangeRepo.findByUnique(context.getCompanyId(), request.getItemId(),
+        itemExchangeRepo.findByUnique(context.getCompanyId(), request.getItemCode(),
                         request.getFromUnit(), request.getToUnit())
                 .ifPresent(e -> {
                     throw new RuntimeException("Item exchange already exists for item, fromUnit and toUnit");

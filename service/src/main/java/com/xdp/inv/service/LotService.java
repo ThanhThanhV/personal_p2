@@ -92,7 +92,7 @@ public class LotService {
             String lotCode = generateCode(context, transaction);
             LotMaster lotMaster = LotMaster.createLotMaster(context, transaction, lotCode);
             if (!transaction.getBaseUnit().equals(transaction.getUnit())) {
-                Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemId(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
+                Double baseQuantity = itemExchangeService.convertQuantity(context, transaction.getItemCode(), transaction.getUnit(), transaction.getBaseUnit(), transaction.getQuantity());
                 lotMaster.setQuantity(baseQuantity);
                 lotMaster.setUnit(transaction.getBaseUnit());
                 Double amount = transaction.getTotalAmount().longValue() / baseQuantity;
@@ -118,12 +118,12 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
-        if (ObjectUtils.isNotEmpty(search.getSiteId()) && search.getSiteId() != -1L) {
-            search.setSiteIds(Set.of(search.getSiteId()));
+        if (ObjectUtils.isNotEmpty(search.getSiteCode()) && search.getSiteCode() != -1L) {
+            search.setSiteIds(Set.of(search.getSiteCode()));
         }
 
-        if (ObjectUtils.isNotEmpty(search.getWarehouseId()) && search.getWarehouseId() != -1L) {
-            search.setWarehouseIds(Set.of(search.getWarehouseId()));
+        if (ObjectUtils.isNotEmpty(search.getWarehouseCode()) && search.getWarehouseCode() != -1L) {
+            search.setWarehouseIds(Set.of(search.getWarehouseCode()));
         }
 
         return lotMasterRepo.search(
@@ -131,7 +131,7 @@ public class LotService {
                 context.getRequester(),
                 search.getSiteIds(),
                 search.getWarehouseIds(),
-                search.getLocationId(),
+                search.getLocationCode(),
                 search.getLotCode(),
                 search.getItemCode(),
                 search.getItemIds(),
@@ -246,6 +246,17 @@ public class LotService {
     public LotMaster getLotById(RequestContext context, Long id) throws BusinessException {
         return lotMasterRepo.getById(context.getCompanyId(), id).orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
     }
+
+    @Transactional(readOnly = true)
+    public LotMaster getLotByCode(RequestContext context, String code) throws BusinessException {
+        return lotMasterRepo.findByCompanyIdAndCode(context.getCompanyId(), code).orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<LotMaster> findByCodes(RequestContext context, Set<String> codes) throws BusinessException {
+        return lotMasterRepo.findByCompanyIdAndCodeIn(context.getCompanyId(), codes);
+    }
+
 
     @Transactional(readOnly = true)
     public List<LotMaster> getLotByIds(RequestContext context, Long warehouseId, Set<Long> ids) throws BusinessException {
@@ -590,7 +601,7 @@ public class LotService {
         List<LotHistory> lotDetails = new ArrayList<>();
 
         for (LotAdjustmentRequest adjustment : adjustments) {
-            LotMaster lot = getLotById(context, adjustment.getLotId());
+            LotMaster lot = getLotById(context, adjustment.getLotCode());
             // Sử dụng method tự động tạo lịch sử từ LotMaster
             lotDetails.add(lot.adjustQuantity(context, adjustment.getQuantity(), adjustment.getReason()));
 
@@ -617,7 +628,7 @@ public class LotService {
         List<LotMaster> lotsToClose = new ArrayList<>();
 
         for (LotCloseRequest closeRequest : closeRequests) {
-            LotMaster lot = getLotById(context, closeRequest.getLotId());
+            LotMaster lot = getLotById(context, closeRequest.getLotCode());
             // Sử dụng method tự động tạo lịch sử từ LotMaster
             lot.close(context, closeRequest.getReason());
             lotsToClose.add(lot);
@@ -712,7 +723,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemId(), search.getUnit(), search.getWarehouseId(),
+        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemCode(), search.getUnit(), search.getWarehouseCode(),
                 ApplicationConstants.ENTITY_ACTIVE);
     }
 
@@ -724,10 +735,10 @@ public class LotService {
         try (Stream<LotBasicResponse> stream =
                      lotMasterRepo.getLotsByTransaction(
                              context.getCompanyId(),
-                             search.getItemId(),
+                             search.getItemCode(),
                              search.getUnit(),
-                             search.getWarehouseId(),
-                             search.getLocationId(),
+                             search.getWarehouseCode(),
+                             search.getLocationCode(),
                              ApplicationConstants.ENTITY_ACTIVE
                      )) {
             return stream.toList();
@@ -745,9 +756,9 @@ public class LotService {
 
         try {
             // Get item information to determine base unit
-            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemId());
+            Optional<ItemDTO> itemResponseOpt = itemExchangeService.getItemWithExchanges(context, request.getItemCode());
             if (itemResponseOpt.isEmpty()) {
-                log.warn("Item not found for warehouse allocation update: {}", request.getItemId());
+                log.warn("Item not found for warehouse allocation update: {}", request.getItemCode());
                 return;
             }
 
@@ -762,10 +773,10 @@ public class LotService {
             // Convert quantity if needed
             if (!Objects.equals(requestUnit, baseUnit)) {
                 log.debug("Converting quantity {} from {} to base unit {} for item {}",
-                        quantity, requestUnit, baseUnit, request.getItemId());
+                        quantity, requestUnit, baseUnit, request.getItemCode());
 
                 adjustedQuantity = itemExchangeService.convertQuantity(
-                        context, request.getItemId(), requestUnit, baseUnit, quantity);
+                        context, request.getItemCode(), requestUnit, baseUnit, quantity);
 
                 if (adjustedQuantity == null || adjustedQuantity <= 0) {
                     log.warn("Failed to convert quantity for warehouse allocation. Using original quantity.");
@@ -779,8 +790,8 @@ public class LotService {
 
             // Find ItemWarehouse record with the appropriate unit
             Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
-                    context.getCompanyId(), request.getSiteId(), request.getWarehouseId(),
-                    request.getItemId(), warehouseUnit);
+                    context.getCompanyId(), request.getSiteCode(), request.getWarehouseCode(),
+                    request.getItemCode(), warehouseUnit);
 
             if (itemWarehouseOpt.isPresent()) {
                 ItemWarehouse itemWarehouse = itemWarehouseOpt.get();
@@ -801,11 +812,11 @@ public class LotService {
                 itemWarehouseRepo.save(itemWarehouse);
 
                 log.debug("Updated ItemWarehouse allocated for item {} in unit {}: {} {} (was: {}, now: {})",
-                        request.getItemId(), warehouseUnit, isAdd ? "added" : "subtracted",
+                        request.getItemCode(), warehouseUnit, isAdd ? "added" : "subtracted",
                         adjustedQuantity, currentAllocated, newAllocated);
             } else {
                 log.warn("ItemWarehouse not found for allocated update: companyId={}, siteId={}, warehouseId={}, itemId={}, unit={}",
-                        context.getCompanyId(), request.getSiteId(), request.getWarehouseId(), request.getItemId(), warehouseUnit);
+                        context.getCompanyId(), request.getSiteCode(), request.getWarehouseCode(), request.getItemCode(), warehouseUnit);
             }
         } catch (Exception e) {
             log.error("Error updating ItemWarehouse allocated quantity: {}", e.getMessage(), e);
@@ -841,14 +852,14 @@ public class LotService {
             updatedActions.add(action);
 
             // Trừ thực tế số lượng lot
-            LotMaster lot = getLotById(context, action.getLotId());
+            LotMaster lot = getLotById(context, action.getLotCode());
             LotActionInfo lotActionInfo = LotActionInfo.createPick(ApplicationConstants.Command.DECREASE);
 
             LotHistory history = lot.split(context, action.getQuantity(), lotActionInfo, lot);
             lotHistories.add(history);
 
             // Track allocated quantity reduction for ItemWarehouse update
-            String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+            String key = action.getItemCode() + ":" + action.getWarehouseCode() + ":" + action.getSiteCode() + ":" + action.getUnit();
             allocatedReductions.merge(key, action.getQuantity(), Double::sum);
         }
 
@@ -914,7 +925,7 @@ public class LotService {
             action.updateStatus(ApplicationConstants.STATUS_CANCELLED, reason);
 
             // Track allocated quantity reduction for ItemWarehouse update
-            String key = action.getItemId() + ":" + action.getWarehouseId() + ":" + action.getSiteId() + ":" + action.getUnit();
+            String key = action.getItemCode() + ":" + action.getWarehouseCode() + ":" + action.getSiteCode() + ":" + action.getUnit();
             allocatedReductions.merge(key, action.getQuantity(), Double::sum);
         }
 
@@ -1055,7 +1066,7 @@ public class LotService {
         lotTransactionDTO.setTotalAmount(invTransaction.getTotalAmount()); // Mang di dieu chinh
         lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-        invTransaction.setLotId(lotMasterDTO.getId());
+        invTransaction.setLotCode(lotMasterDTO.getCode());
 
         if (remainQuantity > 0) {
             throw new BusinessException(ApplicationConstants.ValidationCode.lot_master_validate_not_enough_quantity);
@@ -1083,9 +1094,9 @@ public class LotService {
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMasterDTO> lotMasterDTOsBy = lotMasterDTOs.stream()
                 .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), invTransaction.getItemId())
-                        && Objects.equals(lot.getSiteId(), invTransaction.getSiteId())
-                        && Objects.equals(lot.getWarehouseId(), invTransaction.getWarehouseId()))
+                        && Objects.equals(lot.getItemCode(), invTransaction.getItemCode())
+                        && Objects.equals(lot.getSiteCode(), invTransaction.getSiteCode())
+                        && Objects.equals(lot.getWarehouseCode(), invTransaction.getWarehouseCode()))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -1127,7 +1138,7 @@ public class LotService {
             lotTransactionDTO.setUnitBase(baseUnit);
             lotTransactionDTOByMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransaction.setLotId(lot.getId());
+            invTransaction.setLotCode(lot.getCode());
 
             totalAmount += lot.getUnitCost() * deduct;
         }
@@ -1188,9 +1199,9 @@ public class LotService {
         // Lay danh sach lot con hang theo thu tu FEFO/FIFO/LIFO
         List<LotMasterDTO> lotMasterDTOsBy = refResponse.getLotMasterDTOs().stream()
                 .filter(lot -> lot.getQuantity() > 0
-                        && Objects.equals(lot.getItemId(), invTransactionDTO.getItemId())
-                        && Objects.equals(lot.getSiteId(), invTransactionDTO.getSiteId())
-                        && Objects.equals(lot.getWarehouseId(), invTransactionDTO.getWarehouseId()))
+                        && Objects.equals(lot.getItemCode(), invTransactionDTO.getItemCode())
+                        && Objects.equals(lot.getSiteCode(), invTransactionDTO.getSiteCode())
+                        && Objects.equals(lot.getWarehouseCode(), invTransactionDTO.getWarehouseCode()))
                 .sorted(getComparatorBy(pricingMethod))
                 .toList();
 
@@ -1234,8 +1245,8 @@ public class LotService {
             );
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransactionDTO.setLotId(lot.getId());
-            invTransactionDTO.setLocationId(lot.getLocationId());
+            invTransactionDTO.setLotCode(lot.getCode());
+            invTransactionDTO.setLocationCode(lot.getLocationCode());
             invTransactionDTO.setLocationType(lot.getLocationType());
 
             totalAmount += lot.getUnitCost() * deduct;
@@ -1324,7 +1335,7 @@ public class LotService {
                 continue;
             }
 
-            double convertQuantity = itemExchangeService.convertQuantity(context, currentDTO.getItemId(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
+            double convertQuantity = itemExchangeService.convertQuantity(context, currentDTO.getItemCode(), currentDTO.getUnit(), baseUnit, lotMasterDTO.getQuantity());
             totalBaseQuantity += convertQuantity;
             if (totalBaseQuantity > baseQuantity) {
                 handleInfoMessages(
@@ -1368,8 +1379,8 @@ public class LotService {
             );
             refResponse.getLotTransactionDTOMap().put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransactionDTO.setLotId(currentDTO.getId());
-            invTransactionDTO.setLocationId(currentDTO.getLocationId());
+            invTransactionDTO.setLotCode(currentDTO.getCode());
+            invTransactionDTO.setLocationCode(currentDTO.getLocationCode());
             invTransactionDTO.setLocationType(currentDTO.getLocationType());
 
             totalAmount += currentDTO.getUnitCost() * convertQuantity;
@@ -1393,8 +1404,8 @@ public class LotService {
             boolean isReturnCase
     ) {
         String itemSiteKey = isCompany
-                ? StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), 0)
-                : StringUtils.buildMultiKey(lot.getUnit(), lot.getItemId(), lot.getSiteId());
+                ? StringUtils.buildMultiKey(lot.getUnit(), lot.getItemCode(), "COMPANY")
+                : StringUtils.buildMultiKey(lot.getUnit(), lot.getItemCode(), lot.getSiteCode());
 
         ItemSiteDTO itemSite = itemSiteDTOByMap.get(itemSiteKey);
         if (ObjectUtils.isEmpty(itemSite) || ObjectUtils.isEmpty(pricingMethod)) return 0D;
@@ -1450,22 +1461,22 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, LotMasterDTO> getLotMasterDTOByMap(
+    public Map<String, LotMasterDTO> getLotMasterDTOByMap(
             RequestContext context,
-            Set<Long> lotIds
+            Set<String> lotCodes
     ) {
-        if (ObjectUtils.isEmpty(lotIds)) {
+        if (ObjectUtils.isEmpty(lotCodes)) {
             return Collections.emptyMap();
         }
         try (Stream<LotMasterDTO> stream =
                      lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
-                             lotIds,
+                             lotCodes,
                              ApplicationConstants.ENTITY_ACTIVE
                      )) {
 
             return stream.collect(Collectors.toMap(
-                    LotMasterDTO::getId,
+                    LotMasterDTO::getCode,
                     Function.identity(),
                     (oldVal, newVal) -> oldVal
             ));
@@ -1475,18 +1486,18 @@ public class LotService {
     @Transactional(readOnly = true)
     public Map<String, LotMasterDTO> getLotMasterDTOByMap(
             RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
+            Set<String> lotCodes,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes
     ) {
         try (Stream<LotMasterDTO> stream =
                      lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
-                             lotIds,
-                             itemIds,
-                             siteIds,
-                             warehouseIds,
+                             lotCodes,
+                             itemCodes,
+                             siteCodes,
+                             warehouseCodes,
                              ApplicationConstants.ENTITY_ACTIVE
                      )) {
 
@@ -1501,18 +1512,18 @@ public class LotService {
     @Transactional(readOnly = true)
     public Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
             RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
+            Set<String> lotCodes,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes
     ) {
         try (Stream<LotMasterDTO> stream =
                      lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
-                             lotIds,
-                             itemIds,
-                             siteIds,
-                             warehouseIds,
+                             lotCodes,
+                             itemCodes,
+                             siteCodes,
+                             warehouseCodes,
                              ApplicationConstants.ENTITY_ACTIVE
                      )) {
 
@@ -1523,12 +1534,12 @@ public class LotService {
     @Transactional(readOnly = true)
     public Map<String, List<LotMasterDTO>> getLotMasterDTOGroupByMap(
             RequestContext context,
-            Set<Long> lotIds
+            Set<String> lotCodes
     ) {
         try (Stream<LotMasterDTO> stream =
                      lotMasterRepo.getLotMasterDTOsBy(
                              context.getCompanyId(),
-                             lotIds,
+                             lotCodes,
                              ApplicationConstants.ENTITY_ACTIVE
                      )) {
 
@@ -1539,18 +1550,18 @@ public class LotService {
     @Transactional(readOnly = true)
     public Map<String, List<LotMaster>> getLotMasterGroupByMap(
             RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
+            Set<String> lotCodes,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes
     ) {
         try (Stream<LotMaster> stream =
                      lotMasterRepo.findDataBy(
                              context.getCompanyId(),
-                             lotIds,
-                             itemIds,
-                             siteIds,
-                             warehouseIds
+                             lotCodes,
+                             itemCodes,
+                             siteCodes,
+                             warehouseCodes
                      )) {
 
             return stream.collect(Collectors.groupingBy(this::buildLotGroupKey));
@@ -1560,17 +1571,17 @@ public class LotService {
     @Transactional(readOnly = true)
     public List<LotMasterDTO> getLotMasterDTOs(
             RequestContext context,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
+            Set<String> lotCodes,
+            Set<String> itemCodes,
+            Set<String> siteCodes,
+            Set<String> warehouseCodes
     ) {
         try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, ApplicationConstants.STATUS_ACTIVE
+                context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, ApplicationConstants.STATUS_ACTIVE
         )) {
             return stream.toList();
         } catch (Exception e) {
-            log.error("---> Error fetching LotMasterDTO list for lotIds={}, itemIds={}, siteIds={}, warehouseIds={}", lotIds, itemIds, siteIds, warehouseIds, e);
+            log.error("---> Error fetching LotMasterDTO list for lotCodes={}, itemCodes={}, siteCodes={}, warehouseCodes={}", lotCodes, itemCodes, siteCodes, warehouseCodes, e);
             return Collections.emptyList();
         }
     }
@@ -1586,30 +1597,30 @@ public class LotService {
     }
 
     @Transactional(readOnly = true)
-    public List<LotMasterDTO> getLotMasterDTOsByIds(RequestContext context, Set<Long> lotIds) {
-        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotIds, -1)) {
+    public List<LotMasterDTO> getLotMasterDTOsByCodes(RequestContext context, Set<String> lotCodes) {
+        try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(context.getCompanyId(), lotCodes, -1)) {
             return stream.toList();
         } catch (Exception e) {
-            log.error("---> Error fetching LotMasterDTO list for lotIds={}", lotIds, e);
+            log.error("---> Error fetching LotMasterDTO list for lotCodes={}", lotCodes, e);
             return Collections.emptyList();
         }
     }
 
     @Transactional(readOnly = true)
-    public Map<Long, LotMasterDTO> getLotMasterDTOsByMap(
+    public Map<String, LotMasterDTO> getLotMasterDTOsByMap(
             RequestContext context,
-            Set<Long> lotIds
+            Set<String> lotCodes
     ) {
         try (Stream<LotMasterDTO> stream = lotMasterRepo.getLotMasterDTOsBy(
-                context.getCompanyId(), lotIds, -1)
+                context.getCompanyId(), lotCodes, -1)
         ) {
             return stream.collect(Collectors.toMap(
-                    LotMasterDTO::getId,
+                    LotMasterDTO::getCode,
                     Function.identity(),
                     (existing, replacement) -> existing
             ));
         } catch (Exception e) {
-            log.error("---> Error fetching LotMasterDTO map for lotIds={}", lotIds, e);
+            log.error("---> Error fetching LotMasterDTO map for lotCodes={}", lotCodes, e);
             return Collections.emptyMap();
         }
     }
@@ -1673,42 +1684,42 @@ public class LotService {
 
     private String buildLotGroupKeyV2(LotMasterDTO lot) {
         return StringUtils.buildKey(
-                lot.getId(),
+                lot.getCode(),
                 lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId(),
-                lot.getLocationId()
+                lot.getItemCode(),
+                lot.getSiteCode(),
+                lot.getWarehouseCode(),
+                lot.getLocationCode()
         );
     }
 
     private String buildLotGroupKey(LotMasterDTO lot) {
         return StringUtils.buildKey(
                 lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId(),
-                lot.getLocationId()
+                lot.getItemCode(),
+                lot.getSiteCode(),
+                lot.getWarehouseCode(),
+                lot.getLocationCode()
         );
     }
 
     private String buildLotGroupKey(LotMaster lot) {
         return StringUtils.buildKey(
                 lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId(),
-                lot.getLocationId()
+                lot.getItemCode(),
+                lot.getSiteCode(),
+                lot.getWarehouseCode(),
+                lot.getLocationCode()
         );
     }
 
     public String buildLotGroupKey(LotTransaction lot) {
         return StringUtils.buildKey(
                 lot.getUnit(),
-                lot.getItemId(),
-                lot.getSiteId(),
-                lot.getWarehouseId(),
-                lot.getLocationId()
+                lot.getItemCode(),
+                lot.getSiteCode(),
+                lot.getWarehouseCode(),
+                lot.getLocationCode()
         );
     }
 

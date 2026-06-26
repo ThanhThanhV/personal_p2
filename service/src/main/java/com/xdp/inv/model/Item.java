@@ -266,7 +266,7 @@ public class Item extends PersistableEntity<Long> implements CouchDbEntity {
     }
 
     public ItemDTO toItemDto(List<ItemExchange> exchanges) {
-        List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDto).toList();
+        List<ItemExchangeDTO> itemExchangeDTOs = exchanges.stream().map(ItemExchange::toItemExchangeDTO).toList();
         return fromExchangeDTO(itemExchangeDTOs);
     }
 

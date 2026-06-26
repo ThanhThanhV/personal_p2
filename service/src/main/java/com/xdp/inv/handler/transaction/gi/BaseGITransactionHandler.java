@@ -8,6 +8,7 @@ import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.dto.*;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.ObjectUtils;
@@ -41,24 +42,23 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
         // Xy ly Other References (GI-SO)
         enrichOtherReferences(context, showError, invHeader, idCollector, refResponse, records, infoMessages);
 
-        Set<Long> siteIds = idCollector.getSiteIds();
-        Set<Long> itemIds = idCollector.getItemIds();
+        Set<String> siteCodes = idCollector.getSiteCodes();
+        Set<String> itemCodes = idCollector.getSiteCodes();
+        Set<String> lotCodes = ConcurrentHashMap.newKeySet();
+        Set<String> warehouseCodes = ConcurrentHashMap.newKeySet();
         Set<Long> invTransactionIds = ConcurrentHashMap.newKeySet();
-        Set<Long> lotIds = ConcurrentHashMap.newKeySet();
 
-        Set<Long> locationIds = records.parallelStream()
+        Set<String> locationCodes = records.parallelStream()
                 .filter(Objects::nonNull)
-                .map(InvTransactionDTO::getLocationId)
+                .map(InvTransactionDTO::getLocationCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Map<Long, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationIds)
-                ? warehouseService
-                .findWarehouseByIds(context, locationIds)
+        Map<Long, WarehouseResponse> warehouseLocationResByMap = ObjectUtils.isNotEmpty(locationCodes)
+                ? warehouseLocationService
+                .findWarehouseByCodes(context, locationCodes)
                 .collect(Collectors.toMap(WarehouseResponse::getLocationId, Function.identity()))
                 : new HashMap<>();
-
-        Set<Long> warehouseIds = ConcurrentHashMap.newKeySet();
 
         // Gan ID, collect lot IDs
         records.forEach(dto -> {
@@ -70,60 +70,50 @@ public abstract class BaseGITransactionHandler extends BaseTransactionHandler<In
 
             if (ObjectUtils.isNotEmpty(dto.getLotMasterDTOs())) {
                 dto.getLotMasterDTOs().stream()
-                        .map(LotMasterDTO::getId)
+                        .map(LotMasterDTO::getCode)
                         .filter(ObjectUtils::isNotEmpty)
-                        .forEach(lotIds::add);
+                        .forEach(lotCodes::add);
             }
 
-            if (ObjectUtils.isNotEmpty(dto.getWarehouseId())) {
-                warehouseIds.add(dto.getWarehouseId());
+            if (ObjectUtils.isNotEmpty(dto.getWarehouseCode())) {
+                warehouseCodes.add(dto.getWarehouseCode());
             }
 
-            Long locationId = dto.getLocationId();
+            String locationCode = dto.getLocationCode();
 
-            WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+            WarehouseResponse warehouseResponse = warehouseLocationResByMap.get(locationCode);
             if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                Long warehouseId = warehouseResponse.getId();
-                dto.setWarehouseId(warehouseId);
-                warehouseIds.add(warehouseId);
+                String warehouseCode = warehouseResponse.getCode();
+                dto.setWarehouseCode(warehouseCode);
+                warehouseCodes.add(warehouseCode);
             }
         });
 
-        if (lotIds.isEmpty()) lotIds.add(-1L);
+        if (ObjectUtils.isEmpty(lotCodes)) lotCodes.add("#");
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new CopyOnWriteArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
-                        context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
+        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo.getLotMasterDTOsBy(
+                        context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, ApplicationConstants.STATUS_ACTIVE)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getId,
+                        LotMasterDTO::getCode,
                         Function.identity(),
                         (a, b) -> a
                 ));
         refResponse.setLotMasterDTOs(lotMasterDTOs);
         refResponse.setLotMasterDTOMap(lotMasterMap);
 
-        // Load ItemWarehouse
-        /*Map<String, ItemWarehouseDTO> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
-        refResponse.setItemWarehouseDTOMap(new ConcurrentHashMap<>(itemWarehouseMap));*/
-
         // Load ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         refResponse.setItemSiteDTOMap(new ConcurrentHashMap<>(itemSiteByMap));
 
-        // Load Lot Available
-        // LotAvailableResponse lotAvailableResponse = lotTransactionService.getAvailableByMap(context, invTransactionIds);
-        // refResponse.setLotAvailableByMap(lotAvailableResponse.getLotAvailableByMap());
-        // refResponse.setLotAvailableKeyByMap(lotAvailableResponse.getLotAvailableKeyByMap());
-
         // Load Warehouse
-        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
+        Map<String, WarehouseDTO> warehouseDTOMap = warehouseClient.getMapByCodes(context, warehouseCodes);
         refResponse.setWarehouseDTOMap(warehouseDTOMap);
 
         // Load WarehouseLocation
-        Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
+        Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
         refResponse.setWarehouseLocationDTOMap(warehouseLocationDTOMap);
     }
 

@@ -72,7 +72,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                                        InvTransactionDTO invTransactionDTO,
                                        BasicInfoResponse resp
     ) {
-        LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(invTransactionDTO.getLotId()))
+        LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(invTransactionDTO.getLotCode()))
                 .orElseThrow(() -> new BusinessException(
                         ValidationCode.inv_transaction_validate_not_found_check_row_lot
                 ));
@@ -82,7 +82,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             throw new BusinessException(ValidationCode.inv_transaction_validate_not_found_check_row_lot_status, lot.getCode());
         }
 
-        ItemDTO itemDTO = resp.getItemMap().getOrDefault(invTransactionDTO.getItemId(), new ItemDTO());
+        ItemDTO itemDTO = resp.getItemMap().getOrDefault(invTransactionDTO.getItemCode(), new ItemDTO());
         if (ObjectUtils.isEmpty(itemDTO.getUnit())) {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_item_unit_base,
@@ -94,7 +94,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 ? invTransactionDTO.getQuantity()
                 : getItemExchangeService()
                 .convertQuantity(
-                        context, invTransactionDTO.getItemId(), invTransactionDTO.getUnit(),
+                        context, invTransactionDTO.getItemCode(), invTransactionDTO.getUnit(),
                         itemDTO.getUnit(), invTransactionDTO.getQuantity()
                 );
 
@@ -121,14 +121,14 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
         if (ObjectUtils.isEmpty(itemWarehouseDTO)) {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse,
-                    itemWarehouseDTO.getWarehouseId()
+                    itemWarehouseDTO.getWarehouseCode()
             );
         }
 
         if (itemWarehouseDTO.getAvailable() < restoreQty) {
             throw new BusinessException(
                     ValidationCode.inv_transaction_validate_not_found_check_row_warehouse_enough_available,
-                    itemWarehouseDTO.getWarehouseId()
+                    itemWarehouseDTO.getWarehouseCode()
             );
         }
     }
@@ -177,7 +177,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             BasicInfoResponse resp
     ) {
         boolean isCompany = resp.isCompany();
-        Set<Long> siteIds = isCompany ? Set.of(-1L) : resp.getSiteIds();
+        Set<String> siteCodes = isCompany ? Set.of("#") : resp.getSiteCodes();
 
         // Phieu tham chieu Ref
         Map<Long, InvHeaderDTO> headerRefMap = invHeaderRepo
@@ -193,8 +193,8 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
                 itemSiteHistoryRepo
                         .getItemSiteHistoryDTOsBy(
                                 context.getCompanyId(),
-                                siteIds,
-                                resp.getItemIds()
+                                siteCodes,
+                                resp.getItemCodes()
                         )
                         .collect(Collectors.groupingBy(
                                 h -> buildKeyItemSite(isCompany, h)
@@ -280,7 +280,7 @@ public class GRDocumentHandler extends AbstractDocumentHandler {
             BasicInfoResponse resp,
             DocumentResult result
     ) {
-        ItemDTO itemDTO = resp.getItemMap().get(transaction.getItemId());
+        ItemDTO itemDTO = resp.getItemMap().get(transaction.getItemCode());
 
         double restoreQty = convertToBase(context, transaction, itemDTO);
         transaction.setBaseQuantity(restoreQty);

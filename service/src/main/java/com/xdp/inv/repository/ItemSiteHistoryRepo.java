@@ -15,30 +15,8 @@ import java.util.stream.Stream;
 public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
 
     @Query("""
-            SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
-                    ish.id, ish.itemSiteId, ish.siteId, ish.siteCode, ish.itemId, ish.itemCode, ish.invHeaderId,
-                    ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
-                    ish.averageCost, ish.standardCost, ish.week, ish.action, ish.command, ish.transactionIds, ish.oldData,
-                    ish.companyId, ish.createDate, ish.createBy, ish.modifiedDate,
-                    ish.updateBy, ish.version, ish.status
-            )
-            FROM ItemSiteHistory ish
-            WHERE ish.companyId = :cid
-              AND (ish.siteId IN :siteIds)
-              AND (ish.itemId IN :itemIds)
-              AND (ish.unit IN :units)
-              AND ish.status = 1
-            """)
-    Stream<ItemSiteHistoryDTO> getItemSiteHistoryDTOsBy(
-            @Param("cid") Long cid,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("itemIds") Set<Long> itemIds,
-            @Param("units") Set<String> units
-    );
-
-    @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
-                    ish.id, ish.itemSiteId, ish.siteId, ish.siteCode, ish.itemId, ish.itemCode, ish.invHeaderId,
+                    ish.id, ish.itemSiteId, ish.siteCode, ish.itemCode, ish.invHeaderId,
                     ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
                     ish.averageCost, ish.standardCost, ish.week, ish.action, ish.command,
                     ish.transactionIds, ish.oldData,
@@ -48,18 +26,18 @@ public interface ItemSiteHistoryRepo extends BaseRepo<ItemSiteHistory, Long> {
                 FROM ItemSiteHistory ish
                 WHERE ish.companyId = :cid
                   AND ish.status = 1
-                  AND (-1 IN :siteIds OR ish.siteId IN :siteIds)
-                  AND ish.itemId IN :itemIds
+                  AND (-1 IN :siteCodes OR ish.siteCode IN :siteCodes)
+                  AND ish.itemCode IN :itemCodes
             """)
     Stream<ItemSiteHistoryDTO> getItemSiteHistoryDTOsBy(
             Long cid,
-            Set<Long> siteIds,
-            Set<Long> itemIds
+            Set<String> siteCodes,
+            Set<String> itemCodes
     );
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.ItemSiteHistoryDTO(
-                        ish.id, ish.itemSiteId, ish.siteId, ish.siteCode, ish.itemId, ish.itemCode, ish.invHeaderId,
+                        ish.id, ish.itemSiteId, ish.siteCode, ish.itemCode, ish.invHeaderId,
                         ish.type, ish.unit, ish.quantity, ish.available, ish.lastCost,
                         ish.averageCost, ish.standardCost, ish.week, ish.action, ish.command,
                         ish.transactionIds, ish.oldData,

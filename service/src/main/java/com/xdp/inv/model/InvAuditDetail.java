@@ -38,12 +38,6 @@ public class InvAuditDetail extends PersistableEntity<Long> {
 
     Long auditId;
 
-    @Deprecated
-    Long itemId;
-
-    @Deprecated
-    Long lotId;
-
     String itemCode;
 
     String lotCode;
@@ -72,8 +66,6 @@ public class InvAuditDetail extends PersistableEntity<Long> {
         return InvAuditDetail.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .auditId(auditId)
-                .itemId(lotMaster.getItemId())
-                .lotId(lotMaster.getId())
                 .itemCode(lotMaster.getItemCode())
                 .lotCode(lotMaster.getCode())
                 .auditQuantity(0.0) // Số lượng kiểm kê ban đầu = 0
@@ -108,4 +100,5 @@ public class InvAuditDetail extends PersistableEntity<Long> {
         this.setModifiedDate(context.getRequestTime());
         this.setUpdateBy(context.getRequester());
     }
+
 }

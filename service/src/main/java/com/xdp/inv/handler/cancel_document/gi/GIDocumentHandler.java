@@ -67,7 +67,7 @@ public class GIDocumentHandler extends AbstractDocumentHandler {
         }
 
         for (LotTransactionDTO lotTransactionDTO : lots) {
-            LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(lotTransactionDTO.getLotId()))
+            LotMasterDTO lot = Optional.ofNullable(resp.getLotMasterMap().get(lotTransactionDTO.getLotCode()))
                     .orElseThrow(() -> new BusinessException(ValidationCode.lot_not_found));
 
             if (lot.getQuantity() < lotTransactionDTO.getQuantity()) {
