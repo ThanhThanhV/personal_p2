@@ -23,13 +23,6 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
 
-    @Schema(description = "Mã định danh (ID)")
-    Long id;
-
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
-
     @Schema(description = "Tên đối tượng")
     String name;
 
@@ -48,9 +41,24 @@ public class SiteDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "Permission")
     private String permission;
 
-    @Builder.Default
+    @Override
+    @Schema(description = "Mã định danh (ID)")
+    public Long getId() {
+        return super.getId();
+    }
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
+
+    @Override
     @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
-    Integer status = ApplicationConstants.ENTITY_ACTIVE;
+    public Integer getStatus() {
+        return super.getStatus();
+    }
 
     public SiteDTO(Long id, String code, String name, String address,
                    Map<String, Object> config, String description, String permission,

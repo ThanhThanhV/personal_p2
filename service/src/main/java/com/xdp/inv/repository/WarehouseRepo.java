@@ -236,6 +236,8 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
 
     List<Warehouse> findByCompanyId(Long companyId);
 
+    List<Warehouse> findByCompanyIdAndStatus(Long companyId, Integer status);
+
     @Query("""
             SELECT w
             FROM Warehouse w

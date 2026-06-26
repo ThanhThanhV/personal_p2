@@ -205,9 +205,11 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             WHERE wl.companyId = :companyId
               AND (:hasWarehouseIds = false OR wl.warehouseId IN :warehouseIds)
               AND wl.status = 1
-              AND (
-                    LOWER(wl.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                    OR LOWER(wl.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+              AND ('#' = :keyword
+                  OR (
+                        LOWER(wl.code) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                        OR LOWER(wl.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                  )
               )
             """)
     List<WarehouseLocation> findMatchedLocations(

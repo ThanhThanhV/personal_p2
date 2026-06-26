@@ -365,11 +365,18 @@ public class WarehouseService {
         }
 
         // 2. Fetch active Warehouses for the resolved sites
-        final Set<Long> finalAllowedSiteIds = allowedSiteIds;
-        List<Warehouse> warehousesEntity = repo.findByCompanyId(companyId).stream()
-                .filter(w -> w.getStatus() != null && w.getStatus() == 1)
-                .filter(w -> finalAllowedSiteIds == null || finalAllowedSiteIds.contains(w.getSiteId()))
-                .toList();
+        List<Warehouse> warehousesEntity;
+        if (allowedSiteIds != null) {
+            if (allowedSiteIds.isEmpty()) {
+                warehousesEntity = Collections.emptyList();
+            } else {
+                try (Stream<Warehouse> stream = repo.findByCompanyIdAndSiteIdInAndStatus(companyId, new ArrayList<>(allowedSiteIds), 1)) {
+                    warehousesEntity = stream.toList();
+                }
+            }
+        } else {
+            warehousesEntity = repo.findByCompanyIdAndStatus(companyId, 1);
+        }
 
         Set<Long> warehouseIds = warehousesEntity.stream().map(Warehouse::getId).collect(Collectors.toSet());
         Map<Long, WarehouseDTO> warehousesMap = getMapByIds(context, warehouseIds);

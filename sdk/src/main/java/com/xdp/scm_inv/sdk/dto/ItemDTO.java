@@ -28,12 +28,15 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
-
     @Schema(description = "Sku")
     String sku;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
 
     @Schema(description = "Tên đối tượng")
     String name;
