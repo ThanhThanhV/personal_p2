@@ -294,14 +294,18 @@ public class WarehouseLocationService {
         Long companyId = context.getCompanyId();
         List<WarehouseLocation> locations;
 
+        String parentCode = null;
         if (parentId != null) {
             locations = repo.findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(companyId, parentId, 1);
+            parentCode = repo.findByCompanyIdAndId(companyId, parentId).map(WarehouseLocation::getCode).orElse(null);
         } else if (warehouseId != null) {
             locations = repo.findRootLocationsByWarehouse(companyId, warehouseId, 1);
+            parentCode = warehouseRepo.findByCompanyIdAndId(companyId, warehouseId).map(Warehouse::getCode).orElse(null);
         } else {
             return Collections.emptyList();
         }
 
+        final String finalParentCode = parentCode;
         return locations.stream()
                 .map(loc -> WarehouseLocationDTO.builder()
                         .id(loc.getId())
@@ -310,6 +314,7 @@ public class WarehouseLocationService {
                         .type(loc.getType())
                         .warehouseId(loc.getWarehouseId())
                         .parentId(loc.getParentId())
+                        .parentCode(finalParentCode)
                         .pathCode(loc.getPathCode())
                         .pathName(loc.getPathName())
                         .level(loc.getLevel())
