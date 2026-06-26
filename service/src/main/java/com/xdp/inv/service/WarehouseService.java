@@ -409,11 +409,17 @@ public class WarehouseService {
                 }
             }
         } else {
-            locationsMap = warehouseLocationRepo
-                    .findByCompanyIdAndWarehouseIdIn(companyId, warehouseIds)
-                    .stream()
-                    .filter(loc -> Objects.equals(loc.getStatus(), 1))
-                    .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+            if (search.isLazy()) {
+                // Lazy Loading mode: Do not load any locations initially, only return root warehouses
+                locationsMap = new HashMap<>();
+            } else {
+                // Full Load mode: Load all active locations under these warehouses
+                locationsMap = warehouseLocationRepo
+                        .findByCompanyIdAndWarehouseIdIn(companyId, warehouseIds)
+                        .stream()
+                        .filter(loc -> Objects.equals(loc.getStatus(), 1))
+                        .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+            }
         }
 
         List<WarehouseFlatNode> result = new ArrayList<>();

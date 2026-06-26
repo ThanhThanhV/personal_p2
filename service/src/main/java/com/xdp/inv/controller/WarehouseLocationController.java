@@ -161,4 +161,20 @@ public class WarehouseLocationController {
             return ResponseUtils.handlerException(e);
         }
     }
+
+    @GetMapping("/children")
+    @Operation(summary = "Get child locations for lazy loading")
+    @ActionMapping(action = ApplicationPermission.VIEW)
+    public ResponseEntity<?> getChildren(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @Parameter(description = "Warehouse ID (for root-level locations)") @RequestParam(name = "warehouseId", required = false) Long warehouseId,
+            @Parameter(description = "Parent location ID") @RequestParam(name = "parentId", required = false) Long parentId
+    ) {
+        try {
+            return ResponseUtils.handlerSuccess(service.getChildren(RequestContext.of(cid, uid), warehouseId, parentId));
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
 }
