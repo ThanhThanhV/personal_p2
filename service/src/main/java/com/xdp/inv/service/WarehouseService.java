@@ -340,7 +340,7 @@ public class WarehouseService {
         Long companyId = context.getCompanyId();
 
         String keyword = StringUtils.trimToNull(search.getKeyword());
-        boolean hasSearch = keyword != null;
+        boolean hasSearch = !keyword.contains("#");
 
         boolean hasSiteIds = search.getSiteIds() != null && !search.getSiteIds().isEmpty();
         boolean hasSiteCodes = search.getSiteCodes() != null && !search.getSiteCodes().isEmpty();
@@ -409,7 +409,7 @@ public class WarehouseService {
                 }
             }
         } else {
-            if (search.isLazy()) {
+            if (search.getLazy()) {
                 // Lazy Loading mode: Do not load any locations initially, only return root warehouses
                 locationsMap = new HashMap<>();
             } else {
