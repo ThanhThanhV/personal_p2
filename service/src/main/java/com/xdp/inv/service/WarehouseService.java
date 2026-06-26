@@ -342,14 +342,21 @@ public class WarehouseService {
         String keyword = StringUtils.trimToNull(search.getKeyword());
         boolean hasSearch = keyword != null;
 
-        Set<Long> allowedSiteIds = resolveAllowedActiveSiteIds(context, search);
-        if (allowedSiteIds != null && allowedSiteIds.isEmpty()) {
-            return Collections.emptyList();
-        }
+        boolean hasSiteIds = search.getSiteIds() != null && !search.getSiteIds().isEmpty();
+        boolean hasSiteCodes = search.getSiteCodes() != null && !search.getSiteCodes().isEmpty();
 
-        List<Warehouse> warehouses = allowedSiteIds == null
-                ? repo.findByCompanyIdAndStatus(companyId, 1)
-                : repo.findByCompanyIdAndSiteIdInAndStatus(companyId, new ArrayList<>(allowedSiteIds), 1).toList();
+        List<Warehouse> warehouses;
+        if (hasSiteIds) {
+            try (Stream<Warehouse> stream = repo.findByCompanyIdAndSiteIdInAndStatus(companyId, new ArrayList<>(search.resolveSiteIds()), 1)) {
+                warehouses = stream.toList();
+            }
+        } else if (hasSiteCodes) {
+            try (Stream<Warehouse> stream = repo.findByCompanyIdAndSiteCodeInAndStatus(companyId, new ArrayList<>(search.getSiteCodes()), 1)) {
+                warehouses = stream.toList();
+            }
+        } else {
+            warehouses = repo.findByCompanyIdAndStatus(companyId, 1);
+        }
 
         if (warehouses.isEmpty()) {
             return Collections.emptyList();
@@ -362,15 +369,13 @@ public class WarehouseService {
 
         Map<Long, SiteDTO> sitesMap = siteService.getMapByIds(context, siteIds);
 
-        // Nếu không filter site cụ thể thì vẫn loại warehouse thuộc site inactive
-        if (allowedSiteIds == null) {
-            warehouses = warehouses.stream()
-                    .filter(w -> {
-                        SiteDTO site = sitesMap.get(w.getSiteId());
-                        return site != null && Objects.equals(site.getStatus(), 1);
-                    })
-                    .toList();
-        }
+        // Luôn loại bỏ warehouse thuộc site inactive
+        warehouses = warehouses.stream()
+                .filter(w -> {
+                    SiteDTO site = sitesMap.get(w.getSiteId());
+                    return site != null && Objects.equals(site.getStatus(), 1);
+                })
+                .toList();
 
         if (warehouses.isEmpty()) {
             return Collections.emptyList();
@@ -458,36 +463,6 @@ public class WarehouseService {
                     .siteName(site != null ? site.getName() : "")
                     .status(wl.getStatus())
                     .build());
-        }
-
-        return result;
-    }
-
-    private Set<Long> resolveAllowedActiveSiteIds(RequestContext context, WarehouseSearch search) {
-        boolean hasSiteIds = search.getSiteIds() != null && !search.getSiteIds().isEmpty();
-        boolean hasSiteCodes = search.getSiteCodes() != null && !search.getSiteCodes().isEmpty();
-
-        if (!hasSiteIds && !hasSiteCodes) {
-            return null;
-        }
-
-        Set<Long> result = new HashSet<>();
-
-        if (hasSiteIds) {
-            siteService.getMapByIds(context, search.resolveSiteIds())
-                    .values()
-                    .stream()
-                    .filter(s -> Objects.equals(s.getStatus(), 1))
-                    .map(SiteDTO::getId)
-                    .forEach(result::add);
-        }
-
-        if (hasSiteCodes) {
-            siteService.getByCodes(context, search.getSiteCodes())
-                    .stream()
-                    .filter(s -> Objects.equals(s.getStatus(), 1))
-                    .map(SiteDTO::getId)
-                    .forEach(result::add);
         }
 
         return result;
