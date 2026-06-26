@@ -1,0 +1,1912 @@
+{
+    "models": {
+        "service/src/main/java/com/xdp/inv/model/InvAudit.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/InvAuditDetail.java": {
+            "matched_fields": [
+                "itemId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/InvTransaction.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemAttribute.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemExchange.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemSite.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemSiteHistory.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemWarehouse.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemWarehouseAllocation.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/ItemWarehouseHistory.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/LotHistory.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/LotMaster.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/LotTransaction.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/PeriodStats.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/PoReceivingBalance.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/PricingPeriodBalance.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/PricingRunError.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/Warehouse.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/WarehouseLocation.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/WarehouseMetrics.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/WarehouseMonthlySummary.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/WarehouseStats.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/model/WarehouseSummary.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        }
+    },
+    "dtos": {
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/AdjustTransactionDTO.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/BaseTransactionDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/InfoExchangeDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/InvAccountDTO.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/InvAccountingDTO.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/InvTransactionDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemBaseDTO.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemExchangeDTO.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemSiteDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemSiteHistoryDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemWarehouseAllocationDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemWarehouseDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/ItemWarehouseHistoryDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/LotHistoryDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/LotInventoryDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/LotMasterDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/LotTransactionDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/LotTransactionTransferDTO.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/WarehouseDTO.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/WarehouseLocationDTO.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/WarehouseMonthlySummaryDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/request/SiteRequest.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/search/BasicSearch.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/dto/search/LotSearch.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/PeriodicCostTransaction.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/config/BalanceKey.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/config/PricingValidationError.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/config/TransferEdge.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/config/TransferNode.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/record/WarehouseMonthlySummaryRecord.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/filter/InventoryReportFilter.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/InventoryInboundOutboundRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/OpeningBalanceRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/OpeningBalanceSRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/PeriodTransactionRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/PeriodTransactionSRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/ShiftHandoverReportRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/SlowMovingRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/TransactionRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/request/TransactionSRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/response/InventoryByAccountResponse.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/report/response/TransactionResponse.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/AuditDetailRequest.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/FullDataDetailRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/FullDataRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/InvAuditRequest.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/InvHeaderBatch.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/ItemCostRequest.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/ItemExchangeRequest.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotAdjustmentRequest.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotAdjustRequest.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotAllocationItem.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotAllocationRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotCloseRequest.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotPickItem.java": {
+            "matched_fields": [
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotPickRequest.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/LotTransactionTransferRequest.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/request/WarehouseRequest.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/CostItemResponse.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/InputItemsResponse.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/InputWarehouseResponse.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/InvAuditDetailResponse.java": {
+            "matched_fields": [
+                "itemId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/InvAuditInvolveResponse.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/InvTransactionResponse.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/LocationResolved.java": {
+            "matched_fields": [
+                "locationId"
+            ],
+            "declarations": [
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/WarehouseFlatNode.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/WarehouseMetricsResponse.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/WarehouseStatsResponse.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/WarehouseTransactionStatsDTO.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/response/WarehouseTransactionStatsResponse.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/search/CostItemSearch.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/search/InvAuditSearch.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/search/LotItemSearch.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/search/LotTransactionSearch.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/dto/search/WarehouseSearch.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/integration/dto/GlTransDetailsDTO.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        }
+    },
+    "repositories": {
+        "service/src/main/java/com/xdp/inv/repository/InvAccountingRepo.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/InvAuditDetailRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "lotId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/InvAuditRepo.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/InvHeaderRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/InvTransactionRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemAttributeRepo.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemExchangeRepo.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemSiteHistoryRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemSiteRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemWarehouseAllocationRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemWarehouseHistoryRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/ItemWarehouseRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/LotMasterRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/LotTransactionRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseLocationRepo.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseMetricsRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseMonthlySummaryRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseRepo.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseStatsRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/WarehouseSummaryRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/repository/custom/LotTransactionCustomRepo.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/repository/custom/WarehouseLocationCustomRepo.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        }
+    },
+    "services": {
+        "service/src/main/java/com/xdp/inv/job/service/business/PeriodicPricingService.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/service/GoodsIssueService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/InvAuditService.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/service/InvHeaderService.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/InvTransactionService.java": {
+            "matched_fields": [
+                "itemId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemAttributeService.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemExchangeService.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemSiteService.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemWarehouseAllocationService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/ItemWarehouseService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/LotService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId",
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/LotTransactionService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/RedisLockService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/SiteService.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/StatisticService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/SyncInvoiceService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/WarehouseLocationService.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/WarehouseService.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/WarehouseStatsService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/WarehouseSummaryService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/report/InventoryAgeReportService.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/service/report/InventoryReportDetailService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/report/InventoryReportService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/report/InventoryWarehouseTypeReportService.java": {
+            "matched_fields": [
+                "itemId",
+                "locationId"
+            ],
+            "declarations": [
+                "itemId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/report/WarehouseInventoryService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/service/summary/WarehouseMonthlySummaryService.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        }
+    },
+    "controllers": {
+        "service/src/main/java/com/xdp/inv/controller/InvTransactionController.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/ItemAttributeController.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/ItemController.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/ItemExchangeController.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/ItemSiteController.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/controller/ItemWarehouseController.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/LotController.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "lotId"
+            ],
+            "declarations": [
+                "lotId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/StatisticController.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/WarehouseController.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/WarehouseLocationController.java": {
+            "matched_fields": [
+                "warehouseId"
+            ],
+            "declarations": [
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/controller/WarehouseStatsController.java": {
+            "matched_fields": [
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "siteId"
+            ]
+        }
+    },
+    "others": {
+        "sdk/src/main/java/com/xdp/scm_inv/sdk/utils/StringUtils.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/cancel_document/AbstractDocumentHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/export/AbstractExportHandler.java": {
+            "matched_fields": [
+                "siteId"
+            ],
+            "declarations": [
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/export/gr/GrExportHandler.java": {
+            "matched_fields": [
+                "locationId"
+            ],
+            "declarations": [
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/import_data/AbstractImportHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/import_data/gi/GiImportHandler.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/import_data/gr/GrImportHandler.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/sync_calculation/adjust/AdjustCalculationHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId",
+                "siteId",
+                "lotId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/sync_calculation/common/CalculationBusiness.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": [
+                "itemId",
+                "siteId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/sync_calculation/gi/GICalculationHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/sync_calculation/gr/GRCalculationHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/BaseTransactionHandler.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "siteId"
+            ],
+            "declarations": []
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/adjust/AdjustTransactionBusiness.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gi/BaseGITransactionBusiness.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gi/BaseGITransactionHandler.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gi/GISOTransactionHandler.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": [
+                "itemId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gr/BaseGRTransactionBusiness.java": {
+            "matched_fields": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "itemId",
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gr/BaseGRTransactionHandler.java": {
+            "matched_fields": [
+                "warehouseId",
+                "locationId"
+            ],
+            "declarations": [
+                "warehouseId",
+                "locationId"
+            ]
+        },
+        "service/src/main/java/com/xdp/inv/handler/transaction/gr/GRPOTransactionHandler.java": {
+            "matched_fields": [
+                "itemId"
+            ],
+            "declarations": []
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package com.xdp.inv.controller;
 
+import com.xdp.inv.job.service.business.PeriodicPricingService;
 import com.xdp.inv.service.PoReceivingBalanceService;
 import com.xdp.inv.service.SyncInvoiceService;
 import com.xdp.inv.service.SyncTransactionService;
@@ -8,6 +9,7 @@ import com.xdp.kafka.dto.EventRequest;
 import com.xdp.lib.annotation.ActionMapping;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.ResponseUtils;
+import com.xdp.policy.utils.Permission;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AccessLevel;
@@ -17,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +35,7 @@ public class SyncDataController {
     final SyncInvoiceService syncInvoiceService;
     final SyncTransactionService syncTransactionService;
     final PoReceivingBalanceService poReceivingBalanceService;
+    final PeriodicPricingService periodicPricingService;
 
     @PostMapping("/invoice/allocation")
     @ActionMapping(action = ApplicationPermission.CREATE)
@@ -76,6 +80,24 @@ public class SyncDataController {
     ) {
         try {
             poReceivingBalanceService.syncFromGrHeaderCodes(RequestContext.of(cid, uid), grHeaderCodes);
+            return ResponseUtils.handlerSuccess();
+        } catch (Exception e) {
+            return ResponseUtils.handlerException(e);
+        }
+    }
+
+    @PostMapping("test-periodic-pricing")
+    @ActionMapping(action = Permission.CREATE)
+    public ResponseEntity<?> calculatePeriodicPricing(
+            @Parameter(description = "Id of Company") @RequestHeader(name = "cid", defaultValue = "0") Long cid,
+            @Parameter(description = "Id of User") @RequestHeader(name = "uid", defaultValue = "system") String uid,
+            @RequestParam int year,
+            @RequestParam int month
+    ) {
+        try {
+            YearMonth period = YearMonth.of(year, month);
+            RequestContext context = RequestContext.of(cid, uid);
+            periodicPricingService.calculate(context, period, "manual");
             return ResponseUtils.handlerSuccess();
         } catch (Exception e) {
             return ResponseUtils.handlerException(e);

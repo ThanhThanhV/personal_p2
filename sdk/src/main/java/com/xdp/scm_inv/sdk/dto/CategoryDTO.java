@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.xdp.scm_inv.sdk.cache.CacheId;
 import com.xdp.scm_inv.sdk.cache.CacheIndex;
@@ -21,29 +22,40 @@ import java.util.Map;
 public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
 
     @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
+    @Schema(description = "Tên đối tượng")
     String name;
 
+    @Schema(description = "ID cấp cha")
     Long parentId;
 
+    @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;
 
     // Tai khoan ke toan
+    @Schema(description = "ID tài khoản")
     String accountId;
 
     // Tai khoan doanh thu
+    @Schema(description = "Revenue tài khoản")
     String revenueAccount;
 
     // Tai khoan gia von
+    @Schema(description = "Cogs tài khoản")
     String cogsAccount;
 
+    @Schema(description = "Locale")
     Map<String, Object> locale;
 
+    @Schema(description = "Props")
     Map<String, Object> props;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     public CategoryDTO(Long id, String code, String type, String name, Long parentId, String itemType, String accountId,

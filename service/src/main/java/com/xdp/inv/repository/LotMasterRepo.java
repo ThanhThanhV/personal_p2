@@ -36,6 +36,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id in :ids")
     Stream<LotMaster> getAllLotBy(@Param("companyId") Long companyId, @Param("ids") Set<Long> ids);
 
+    @Deprecated
     @Query("""
             SELECT
                 lot.itemId AS itemId,
@@ -62,6 +63,34 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("companyId") Long companyId,
             @Param("siteId") Long siteId,
             @Param("warehouseId") Long warehouseId
+    );
+
+    @Query("""
+            SELECT
+                lot.itemId AS itemId,
+                item.pricingMethod AS pricingMethod,
+                lot.itemCode AS itemCode,
+                lot.available AS available,
+                lot.warehouseId AS warehouseId,
+                lot.unit AS unit,
+                lot.siteId AS siteId,
+                lot.transCode AS transCode,
+                lot.locationId AS locationId,
+                lot.locationType AS locationType,
+                lot.type AS type,
+                lot.unitCost AS unitCost
+            FROM LotMaster lot
+                INNER JOIN Item item ON lot.itemId = item.id
+            WHERE lot.companyId = :companyId
+              AND lot.siteCode = :siteCode
+              AND lot.warehouseCode = :warehouseCode
+              AND lot.status = 1
+            ORDER BY lot.receiverDate DESC
+            """)
+    Stream<LotWarehouseStatistic> getAllLotActiveByCode(
+            @Param("companyId") Long companyId,
+            @Param("siteCode") String siteCode,
+            @Param("warehouseCode") String warehouseCode
     );
 
     @Query("select lot from LotMaster lot where lot.companyId = :companyId and lot.id = :id")
@@ -314,8 +343,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     trans.itemId AS itemId,
                     item.code AS itemCode,
                     trans.siteId AS siteId,
+                    trans.siteCode AS siteCode,
                     trans.warehouseId AS warehouseId,
+                    trans.warehouseCode AS warehouseCode,
                     trans.locationId AS locationId,
+                    trans.locationCode AS locationCode,
                     trans.locationPath AS locationPath,
                     trans.locationType AS locationType,
                     trans.quantity AS quantity,
@@ -348,6 +380,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot theo siteId và warehouseId
      */
+    @Deprecated
     @Query("SELECT lot FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
             " AND lot.siteId = :siteId " +
@@ -362,18 +395,36 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             @Param("auditId") Long auditId,
             @Param("status") Integer status);
 
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.siteCode = :siteCode " +
+            " AND lot.warehouseCode = :warehouseCode " +
+            " AND lot.status = :status " +
+            " AND lot.code not in (select audit.lotCode from InvAuditDetail audit where audit.auditId = :auditId) " +
+            " ORDER BY lot.createDate DESC")
+    List<LotMaster> findByCompanyIdAndSiteCodeAndWarehouseCode(
+            @Param("companyId") Long companyId,
+            @Param("siteCode") String siteCode,
+            @Param("warehouseCode") String warehouseCode,
+            @Param("auditId") Long auditId,
+            @Param("status") Integer status);
 
     /**
      * Tìm tất cả lot audit
      */
-
+    @Deprecated
     default List<LotMaster> findLotByAudit(Long companyId, Long siteId, Long warehouseId, Long auditId) {
         return findByCompanyIdAndSiteIdAndWarehouseId(companyId, siteId, warehouseId, auditId, ApplicationConstants.ENTITY_ACTIVE);
+    }
+
+    default List<LotMaster> findLotByAuditByCode(Long companyId, String siteCode, String warehouseCode, Long auditId) {
+        return findByCompanyIdAndSiteCodeAndWarehouseCode(companyId, siteCode, warehouseCode, auditId, ApplicationConstants.ENTITY_ACTIVE);
     }
 
     /**
      * Tìm tất cả lot theo itemId và warehouseId
      */
+    @Deprecated
     @Query("SELECT lot.id AS id,lot.unit AS unit, lot.unitCost AS unitCost, lot.code AS code, lot.available AS available " +
             " FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
@@ -386,6 +437,20 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                                   @Param("itemId") Long itemId,
                                                                   @Param("unit") String unit,
                                                                   @Param("warehouseId") Long warehouseId,
+                                                                  @Param("status") Integer status);
+
+    @Query("SELECT lot.id AS id,lot.unit AS unit, lot.unitCost AS unitCost, lot.code AS code, lot.available AS available " +
+            " FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemCode = :itemCode " +
+            " AND lot.warehouseCode = :warehouseCode " +
+            " AND (:unit = '#' or lot.unit = :unit) " +
+            " AND lot.status = :status " +
+            " ORDER BY lot.createDate DESC")
+    List<LotBasicResponse> findByCompanyIdAndItemCodeAndWarehouseCode(@Param("companyId") Long companyId,
+                                                                  @Param("itemCode") String itemCode,
+                                                                  @Param("unit") String unit,
+                                                                  @Param("warehouseCode") String warehouseCode,
                                                                   @Param("status") Integer status);
 
     @Query("""
@@ -416,6 +481,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     /**
      * Tìm tất cả lot khả dụng cho phân bổ
      */
+    @Deprecated
     @Query("SELECT lot FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
@@ -432,9 +498,26 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                    @Param("siteId") Long siteId,
                                                    @Param("status") Integer status);
 
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemCode = :itemCode " +
+            " AND lot.warehouseCode = :warehouseCode " +
+            " AND ('#' = :siteCode OR lot.siteCode = :siteCode) " +
+            " AND lot.unit = :unit " +
+            " AND lot.status = :status " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.receiverDate ASC")
+    List<LotMaster> findAvailableLotsForAllocationByCode(@Param("companyId") Long companyId,
+                                                   @Param("itemCode") String itemCode,
+                                                   @Param("unit") String unit,
+                                                   @Param("warehouseCode") String warehouseCode,
+                                                   @Param("siteCode") String siteCode,
+                                                   @Param("status") Integer status);
+
     /**
      * Tìm tất cả lot khả dụng cho phân bổ theo FEFO (expiredDate ASC)
      */
+    @Deprecated
     @Query("SELECT lot FROM LotMaster lot " +
             " WHERE lot.companyId = :companyId " +
             " AND lot.itemId = :itemId " +
@@ -448,6 +531,21 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                                        @Param("unit") String unit,
                                                        @Param("warehouseId") Long warehouseId,
                                                        @Param("siteId") Long siteId,
+                                                       @Param("status") Integer status);
+
+    @Query("SELECT lot FROM LotMaster lot " +
+            " WHERE lot.companyId = :companyId " +
+            " AND lot.itemCode = :itemCode " +
+            " AND lot.warehouseCode = :warehouseCode " +
+            " AND ('#' = :siteCode OR lot.siteCode = :siteCode) " +
+            " AND lot.status = :status and lot.unit = :unit " +
+            " AND lot.available > 0 " +
+            " ORDER BY lot.expiredDate ASC")
+    List<LotMaster> findAvailableLotsForAllocationFefoByCode(@Param("companyId") Long companyId,
+                                                       @Param("itemCode") String itemCode,
+                                                       @Param("unit") String unit,
+                                                       @Param("warehouseCode") String warehouseCode,
+                                                       @Param("siteCode") String siteCode,
                                                        @Param("status") Integer status);
 
     @Query("""
@@ -679,10 +777,14 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     ref_id,
                     inv_header_id,
                     site_id,
+                    site_code,
                     warehouse_id,
+                    warehouse_code,
                     item_id,
+                    item_code,
                     ref_header_code,
-                    lot_id
+                    lot_id,
+                    lot_code
                 FROM scm_inv_service.inv_transaction
                 WHERE company_id = :cid
                   AND ref_header_code IN (:refHeaderCodes)
@@ -731,14 +833,18 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             SELECT
                 it.ref_id           AS transactionId,
                 it.site_id          AS siteId,
+                it.site_code        AS siteCode,
                 it.warehouse_id     AS warehouseId,
+                it.warehouse_code   AS warehouseCode,
                 it.item_id          AS itemId,
+                it.item_code        AS itemCode,
                         
                 gh.id               AS headerId,
                 gh.code             AS headerCode,
                 gh.company_id       AS companyId,
                         
                 it.lot_id           AS lotId,
+                it.lot_code         AS lotCode,
                 lm.unit             AS unit,
                 lm.quantity         AS initQuantity,
                 lm.available        AS availableQuantity,

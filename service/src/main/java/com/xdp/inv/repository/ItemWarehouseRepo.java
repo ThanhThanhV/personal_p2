@@ -332,6 +332,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             @Param("ids") Set<Long> ids
     );
 
+    @Deprecated
     @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteId = :siteId AND " +
             "iw.warehouseId = :warehouseId AND iw.itemId = :itemId AND iw.unit = :unit")
     Optional<ItemWarehouse> findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(@Param("companyId") Long companyId,
@@ -339,6 +340,14 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
                                                                                    @Param("warehouseId") Long warehouseId,
                                                                                    @Param("itemId") Long itemId,
                                                                                    @Param("unit") String unit);
+
+    @Query("SELECT iw FROM ItemWarehouse iw WHERE iw.companyId = :companyId AND iw.siteCode = :siteCode AND " +
+            "iw.warehouseCode = :warehouseCode AND iw.itemCode = :itemCode AND iw.unit = :unit")
+    Optional<ItemWarehouse> findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(@Param("companyId") Long companyId,
+                                                                                         @Param("siteCode") String siteCode,
+                                                                                         @Param("warehouseCode") String warehouseCode,
+                                                                                         @Param("itemCode") String itemCode,
+                                                                                         @Param("unit") String unit);
 
     /*@Query("SELECT i.id as id, iw.available as available,i.unit as unit,i.code as code,i.name as name, i.pricingMethod as pricingMethod " +
             " FROM ItemWarehouse iw inner join Item i on i.id = iw.itemId " +
@@ -629,5 +638,70 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     List<ItemWarehouse> getItemWareHouse(
             @Param("companyId") Long companyId,
             @Param("warehouseIds") Set<Long> warehouseIds
+    );
+
+    @Query(value = """
+            SELECT
+                iw.id               AS id,
+                iw.warehouse_id     AS warehouseId,
+                NULL                AS warehouseCode,
+                NULL                AS warehouseName,
+                iw.location_id      AS locationId,
+                NULL                AS locationCode,
+                NULL                AS locationName,
+                iw.site_id          AS siteId,
+                NULL                AS siteCode,
+                NULL                AS siteName,
+                iw.item_id          AS itemId,
+                i.code              AS itemCode,
+                i.name              AS itemName,
+                i.pricing_method    AS pricingMethod,
+                iw.unit             AS unit,
+                iw.available        AS available,
+                iw.on_hand          AS onHand,
+                iw.allocated        AS allocated,
+                iw.allocated_so     AS allocatedSo,
+                iw.allocated_gi     AS allocatedGi,
+                iw.quantity_po      AS quantityPo,
+                iw.quantity_pp      AS quantityPp,
+                NULL                AS lastCost,
+                NULL                AS unitCost,
+                NULL                AS averageCost,
+                NULL                AS totalAmount,
+                NULL                AS stockUnits,
+                i.code              AS code,
+                i.name              AS name
+            FROM {h-schema}item_warehouse iw
+            LEFT JOIN {h-schema}item i ON i.id = iw.item_id AND i.company_id = iw.company_id
+            WHERE iw.company_id = :cid
+              AND iw.status = 1
+              AND (-1 IN (:itemIds)       OR iw.item_id      IN (:itemIds))
+              AND (-1 IN (:warehouseIds)  OR iw.warehouse_id IN (:warehouseIds))
+              AND (-1 IN (:siteIds)       OR iw.site_id      IN (:siteIds))
+              AND (-1 IN (:locationIds)   OR iw.location_id  IN (:locationIds))
+              AND (-1 IN (:goodsGroupIds) OR i.goods_group_id IN (:goodsGroupIds))
+              AND (-1 IN (:goodsTypeIds)  OR i.goods_type_id  IN (:goodsTypeIds))
+            """, nativeQuery = true)
+    Stream<ItemWarehouseResponse> findByContext(
+            @Param("cid") Long cid,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("warehouseIds") Set<Long> warehouseIds,
+            @Param("siteIds") Set<Long> siteIds,
+            @Param("locationIds") Set<Long> locationIds,
+            @Param("goodsGroupIds") Set<Long> goodsGroupIds,
+            @Param("goodsTypeIds") Set<Long> goodsTypeIds
+    );
+
+    @Query("""
+            SELECT COUNT(iw) > 0
+            FROM ItemWarehouse iw
+            WHERE iw.companyId = :companyId
+              AND iw.locationId = :locationId
+              AND (iw.onHand > 0 OR iw.allocated > 0)
+              AND iw.status = 1
+            """)
+    boolean existsActiveInventoryByLocation(
+            @Param("companyId") Long companyId,
+            @Param("locationId") Long locationId
     );
 }

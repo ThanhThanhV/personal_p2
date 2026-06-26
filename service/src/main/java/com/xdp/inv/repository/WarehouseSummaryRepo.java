@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.repository;
 
 import com.xdp.inv.model.WarehouseSummary;
@@ -83,3 +84,4 @@ public interface WarehouseSummaryRepo extends JpaRepository<WarehouseSummary, Lo
     );
 
 }
+*/

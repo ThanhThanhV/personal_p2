@@ -574,4 +574,89 @@ public class ItemWarehouseService {
         );
     }
 
+    // -------------------------------------------------------------------------
+    // Price data source — context APIs
+    // -------------------------------------------------------------------------
+
+    private static final Set<String> SUPPORTED_LIST_FILTERS =
+            Set.of("itemIds", "warehouseIds", "siteIds", "locationIds", "goodsGroupIds", "goodsTypeIds");
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
+        if (data == null || data.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Map<String, Set<Long>> filters = extractListFilters(data);
+
+        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
+        if (itemIds.isEmpty()) {
+            throw new BusinessException("itemIds must not be null or empty");
+        }
+
+        Set<Long> warehouseIds  = filters.getOrDefault("warehouseIds",  Set.of(-1L));
+        Set<Long> siteIds       = filters.getOrDefault("siteIds",       Set.of(-1L));
+        Set<Long> locationIds   = filters.getOrDefault("locationIds",   Set.of(-1L));
+        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
+        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
+
+        try (Stream<ItemWarehouseResponse> stream =
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemIds, warehouseIds, siteIds, locationIds, goodsGroupIds, goodsTypeIds)) {
+            return stream
+                    .filter(Objects::nonNull)
+                    .map(ItemWarehouseDTO::toDTO)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> listAll(RequestContext context) {
+        Set<Long> wildcard = Set.of(-1L);
+        try (Stream<ItemWarehouseResponse> stream =
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), wildcard, wildcard, wildcard, wildcard, wildcard, wildcard)) {
+            return stream
+                    .filter(Objects::nonNull)
+                    .map(ItemWarehouseDTO::toDTO)
+                    .collect(Collectors.toList());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> listWarehouseIds(RequestContext context) {
+        return distinctBy(listAll(context), ItemWarehouseDTO::getWarehouseId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ItemWarehouseDTO> listItemIds(RequestContext context) {
+        return distinctBy(listAll(context), ItemWarehouseDTO::getItemId);
+    }
+
+    private List<ItemWarehouseDTO> distinctBy(List<ItemWarehouseDTO> items, Function<ItemWarehouseDTO, Long> keyFn) {
+        return items.stream()
+                .collect(Collectors.toMap(keyFn, Function.identity(), (existing, replacement) -> existing, LinkedHashMap::new))
+                .values()
+                .stream()
+                .collect(Collectors.toList());
+    }
+
+    private Map<String, Set<Long>> extractListFilters(Map<String, Object> data) {
+        Map<String, Set<Long>> filters = new HashMap<>();
+        for (String key : SUPPORTED_LIST_FILTERS) {
+            if (data.containsKey(key)) {
+                filters.put(key, toLongSet(data.get(key)));
+            }
+        }
+        return filters;
+    }
+
+    private Set<Long> toLongSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
+                .collect(Collectors.toSet());
+    }
+
 }

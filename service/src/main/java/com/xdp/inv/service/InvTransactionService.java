@@ -86,14 +86,16 @@ public class InvTransactionService {
             throw new BusinessException(ValidationCode.inv_header_validate_not_action_transaction_cancel_document);
         }
 
-        Long invHeaderSiteId = invHeader.getSiteId();
-        if (ObjectUtils.isEmpty(invHeaderSiteId)) {
-            throw new BusinessException(ApplicationConstants.ValidationCode.inv_header_validate_required_site_id);
+        for (InvTransactionDTO transaction : request.getTransactions()){
+            if (transaction.getSiteId() == null) {
+                throw new BusinessException("inv transaction validate required site_id");
+            }
         }
 
         // Kiem tra ton tai SiteId va Cau hinh kho
-        String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
-        request.setConfigWarehouse(configWarehouse);
+        //String configWarehouse = siteService.getConfigWarehouse(context, invHeaderSiteId);
+        //request.setConfigWarehouse(configWarehouse);
+        //configWarehouseForTransaction(context, request);
 
         String transType = invHeader.getTransType().toUpperCase(Locale.ROOT);
 
@@ -107,6 +109,15 @@ public class InvTransactionService {
         }
 
         return response;
+    }
+
+    @Deprecated
+    private void configWarehouseForTransaction(RequestContext context, TransactionRequest<InvTransactionDTO> request){
+        for (InvTransactionDTO invTransactionDTO : request.getTransactions()) {
+            // n + 1 query -> next TODO
+            String configWarehouse = siteService.getConfigWarehouse(context, invTransactionDTO.getSiteId());
+            invTransactionDTO.setConfigWarehouse(configWarehouse);
+        }
     }
 
     @Transactional

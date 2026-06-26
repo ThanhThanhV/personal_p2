@@ -18,75 +18,119 @@ import java.util.Set;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class ItemRequest implements Serializable {
 
+    @Schema(description = "Ids")
     Set<Long> ids;
 
+    @Schema(description = "Codes")
     Set<String> codes;
 
+    @Schema(description = "ID đầu phiếu")
     Long headerId;
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
+
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
+
+    @Schema(description = "Tên đối tượng")
     String name;
+
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "ID goods loại")
     Long goodsTypeId;
+
+    @Schema(description = "ID goods origin")
     Long goodsOriginId;
+
+    @Schema(description = "ID goods nhóm")
     Long goodsGroupId;
+
+    @Schema(description = "Goods nhóm mã")
     String goodsGroupCode;
+
+    @Schema(description = "ID goods property")
     Long goodsPropertyId;
+
+    @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
+    @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;
 
     // Hang hoa luu kho (Mac dinh la False)
     @Builder.Default
+    @Schema(description = "Stock")
     Boolean stock = false;
 
     // So ngay mua toi thieu cua Hang hoa
+    @Schema(description = "Lead time")
     Integer leadTime;
 
     // Ton kho an toan
+    @Schema(description = "Safety stock")
     Long safetyStock;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
+    @Schema(description = "Sku")
     String sku;
 
+    @Schema(description = "Hạn sử dụng (số ngày)")
     Integer shelfLife;
+
+    @Schema(description = "Min on hand")
     Integer minOnHand;
+
+    @Schema(description = "Max on hand")
     Integer maxOnHand;
 
     // Tai khoan ke toan
+    @Schema(description = "ID tài khoản")
     String accountId;
 
     // Tai khoan doanh thu
+    @Schema(description = "Revenue tài khoản")
     String revenueAccount;
 
     // Tai khoan ke toan
+    @Schema(description = "Cogs tài khoản")
     String cogsAccount;
 
+    @Schema(description = "Giá tiêu chuẩn")
     Double standardCost;
 
     // Trong luong vat tu
-    @Schema(name = "grossWeight", description = "Trong luong vat tu")
+    @Schema(description = "Gross weight")
     Double grossWeight;
 
     // Don vi tinh cua trong luong
-    @Schema(name = "weightUnit", description = "Don vi tinh cua trong luong")
+    @Schema(description = "Weight unit")
     String weightUnit;
 
     // Quy cach dong kien
-    @Schema(name = "size", description = "Quy cach dong kien")
+    @Schema(description = "Size")
     String size;
 
     // Ma vat tu thay the
-    @Schema(name = "oldMaterialNumber", description = "Ma vat tu thay the (Lay tu Danh muc Vat tu)")
+    @Schema(description = "Old material number")
     String oldMaterialNumber;
+
+    @Schema(name = "vendorId", description = "ID nha cung cap")
+    Long vendorId;
+
+    @Schema(name = "orgId", description = "ID to chuc")
+    Long orgId;
 
     List<ItemAttributeRequest> attributes;
 
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = ApplicationConstants.ENTITY_ACTIVE;
 
+    @Schema(description = "Exchanges")
     List<ItemExchangeRequest> exchanges;
 
     public String getCode() {

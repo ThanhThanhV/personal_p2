@@ -7,10 +7,12 @@ import com.xdp.inv.dto.search.LotTransactionSearch;
 import com.xdp.inv.handler.sync_calculation.CalculationHandlerFactory;
 import com.xdp.inv.model.*;
 import com.xdp.inv.repository.InvHeaderRepo;
+import com.xdp.inv.repository.LotHistoryRepo;
 import com.xdp.inv.repository.LotTransactionRepo;
 import com.xdp.inv.repository.custom.LotTransactionCustomRepo;
 import com.xdp.inv.utils.ValidateUtils;
 import com.xdp.lib.dto.RequestContext;
+import com.xdp.scm_inv.sdk.dto.LotHistoryDTO;
 import com.xdp.lib.exceptions.BusinessException;
 import com.xdp.lib.tenant.TenantManager;
 import com.xdp.lib.utils.MapperUtils;
@@ -66,6 +68,7 @@ public class LotTransactionService {
     final WarehouseService warehouseService;
     final CalculationHandlerFactory calculationHandlerFactory;
     final TenantManager tenantManager;
+    final LotHistoryRepo lotHistoryRepo;
 
     @Autowired
     public LotTransactionService(InvHeaderRepo invHeaderRepo,
@@ -78,7 +81,8 @@ public class LotTransactionService {
                                  SiteService siteService,
                                  WarehouseService warehouseService,
                                  CalculationHandlerFactory calculationHandlerFactory,
-                                 TenantManager tenantManager
+                                 TenantManager tenantManager,
+                                 LotHistoryRepo lotHistoryRepo
     ) {
         this.invHeaderRepo = invHeaderRepo;
         this.lotTransactionRepo = lotTransactionRepo;
@@ -91,6 +95,18 @@ public class LotTransactionService {
         this.warehouseService = warehouseService;
         this.calculationHandlerFactory = calculationHandlerFactory;
         this.tenantManager = tenantManager;
+        this.lotHistoryRepo = lotHistoryRepo;
+    }
+
+    @Transactional(readOnly = true)
+    public List<LotHistoryDTO> getLotLineage(RequestContext context, Long lotMasterId) {
+        List<LotHistory> lineageList = lotHistoryRepo.findLotLineage(context.getCompanyId(), lotMasterId);
+        if (ObjectUtils.isEmpty(lineageList)) {
+            return Collections.emptyList();
+        }
+        return lineageList.stream()
+                .map(entity -> MapperUtils.copy(entity, new LotHistoryDTO()))
+                .collect(Collectors.toList());
     }
 
     @Transactional
@@ -271,6 +287,7 @@ public class LotTransactionService {
         return DTOs;
     }
 
+    @Deprecated
     @Transactional
     public List<LotTransactionDTO> processSaveByTransfer(RequestContext context, Long invHeaderId, LotTransactionTransferRequest transferRequest) {
         InvHeader invHeader = invHeaderService.findById(context, invHeaderId);

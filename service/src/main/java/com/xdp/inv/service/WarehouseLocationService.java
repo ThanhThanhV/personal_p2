@@ -1,0 +1,292 @@
+package com.xdp.inv.service;
+
+import com.xdp.inv.dto.response.LocationResolved;
+import com.xdp.inv.dto.response.PathResponse;
+import com.xdp.inv.dto.response.WarehouseResponse;
+import com.xdp.inv.model.Warehouse;
+import com.xdp.inv.model.WarehouseLocation;
+import com.xdp.inv.repository.WarehouseRepo;
+import com.xdp.inv.repository.WarehouseLocationRepo;
+import com.xdp.inv.repository.ItemWarehouseRepo;
+import com.xdp.inv.repository.custom.WarehouseLocationCustomRepo;
+import com.xdp.lib.dto.RequestContext;
+import com.xdp.lib.exceptions.BusinessException;
+import com.xdp.lib.exceptions.EntityNotFoundException;
+import com.xdp.scm_inv.sdk.dto.WarehouseLocationDTO;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants.WarehouseType;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.ObjectUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class WarehouseLocationService {
+
+    final WarehouseLocationRepo repo;
+
+    final WarehouseLocationCustomRepo customRepo;
+
+    final WarehouseRepo warehouseRepo;
+
+    final ItemWarehouseRepo itemWarehouseRepo;
+
+    @Transactional(readOnly = true)
+    public void checkExists(RequestContext context, WarehouseLocationDTO dto) {
+        repo.findByCompanyIdAndCode(context.getCompanyId(), dto.getCode()).ifPresent(location -> {
+            throw new BusinessException(ApplicationConstants.ValidationCode.code_exists);
+        });
+    }
+
+    private void validateMaxLocationType(Warehouse warehouse, WarehouseLocationDTO dto) {
+        String maxLocType = warehouse.getMaxLocationType();
+        if (StringUtils.isNotEmpty(maxLocType)) {
+            WarehouseType maxTypeEnum = WarehouseType.fromValue(maxLocType);
+            WarehouseType currentTypeEnum = WarehouseType.fromValue(dto.getType());
+            if (!maxTypeEnum.allowType(currentTypeEnum)) {
+                throw new BusinessException(
+                        ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_exceeding_level
+                );
+            }
+        }
+    }
+
+    private void validateParentLocationStock(RequestContext context, WarehouseLocationDTO dto) {
+        Long parentId = dto.getParentId();
+        if (parentId != null && !parentId.equals(0L)) {
+            WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), parentId).orElse(null);
+            if (parent != null && Boolean.TRUE.equals(parent.getIsLeaf())) {
+                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parentId);
+                if (hasStock) {
+                    throw new BusinessException(
+                            ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_parent_has_stock
+                    );
+                }
+            }
+        }
+    }
+
+    private void valid(RequestContext context, WarehouseLocationDTO dto) {
+        if (StringUtils.isEmpty(dto.getCode())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_code_required);
+        }
+        if (StringUtils.isEmpty(dto.getName())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_name_required);
+        }
+        if (ObjectUtils.isEmpty(dto.getWarehouseId())) {
+            throw new BusinessException("warehouseId is required");
+        }
+        if (StringUtils.isEmpty(dto.getType())) {
+            throw new BusinessException(ApplicationConstants.ValidationCode.warehouse_type_required);
+        }
+
+        // Fetch Warehouse to map warehouseCode and validate type
+        Warehouse warehouse = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), dto.getWarehouseId())
+                .orElseThrow(() -> new EntityNotFoundException(Warehouse.class, dto.getWarehouseId()));
+        dto.setWarehouseCode(warehouse.getCode());
+
+        validateMaxLocationType(warehouse, dto);
+        validateParentLocationStock(context, dto);
+    }
+
+    private void validateParentChild(WarehouseLocation parent, WarehouseLocationDTO child) {
+        WarehouseType parentType = WarehouseType.fromValue(parent.getType());
+        WarehouseType childType = WarehouseType.fromValue(child.getType());
+
+        if (!parentType.canHaveChild()) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_validate_invalid_type_no_children,
+                    parentType.getValue()
+            );
+        }
+
+        if (!parentType.isValidChild(childType.getValue())) {
+            throw new BusinessException(
+                    ApplicationConstants.ValidationCode.warehouse_invalid_child_type,
+                    parentType.getValue(),
+                    parentType.getChildValue()
+            );
+        }
+    }
+
+    @Transactional
+    protected void updateHierarchyFields(RequestContext context, WarehouseLocation location) {
+        if (location.getParentId() == null || location.getParentId().equals(0L)) {
+            location.setLevel(1);
+            location.setIsLeaf(true);
+        } else {
+            WarehouseLocation parent = findById(context, location.getParentId());
+            location.setLevel(parent.getLevel() + 1);
+            location.setIsLeaf(true);
+            parent.setIsLeaf(false);
+            repo.save(parent);
+        }
+    }
+
+    @Transactional
+    public WarehouseLocation create(RequestContext context, WarehouseLocationDTO dto) {
+        valid(context, dto);
+        if (dto.getParentId() != null && !dto.getParentId().equals(0L)) {
+            WarehouseLocation parent = findById(context, dto.getParentId());
+            validateParentChild(parent, dto);
+        }
+        checkExists(context, dto);
+        processPath(context, dto);
+        WarehouseLocation location = repo.save(WarehouseLocation.of(context, dto));
+        updateHierarchyFields(context, location);
+        return repo.save(location);
+    }
+
+    @Transactional
+    public WarehouseLocation update(RequestContext context, Long id, WarehouseLocationDTO dto) {
+        WarehouseLocation location = findById(context, id);
+        Long oldParentId = location.getParentId();
+        valid(context, dto);
+        if (ObjectUtils.isEmpty(dto.getPathCode())) {
+            processPath(context, dto);
+        }
+        location.update(context, dto);
+        if (!Objects.equals(oldParentId, location.getParentId())) {
+            updateHierarchyFields(context, location);
+        }
+        return repo.save(location);
+    }
+
+    @Transactional
+    public WarehouseLocation disable(RequestContext context, Long id) {
+        return changeStatus(context, id, ApplicationConstants.ENTITY_INACTIVE);
+    }
+
+    @Transactional
+    public WarehouseLocation changeStatus(RequestContext context, Long id, Integer status) {
+        WarehouseLocation location = findById(context, id);
+        location.changeStatus(context, status);
+        return repo.save(location);
+    }
+
+    @Transactional
+    public WarehouseLocation enable(RequestContext context, Long id) {
+        return changeStatus(context, id, ApplicationConstants.ENTITY_ACTIVE);
+    }
+
+    @Transactional(readOnly = true)
+    public WarehouseLocation findById(RequestContext context, Long id) {
+        return repo.findByCompanyIdAndId(context.getCompanyId(), id)
+                .orElseThrow(() -> new EntityNotFoundException(WarehouseLocation.class, id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<WarehouseLocationDTO> getListBy(RequestContext context, Long warehouseId, String keyword, Set<String> types, Integer status) {
+        return customRepo.getListBy(context, warehouseId, keyword, types, status);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<WarehouseLocation> getPageByWarehouse(RequestContext context, Long warehouseId, String keyword, Integer status, Pageable pageable) {
+        return repo.findByCompanyIdAndWarehouseId(context.getCompanyId(), warehouseId, keyword, status, pageable);
+    }
+
+    private void processPath(RequestContext context, WarehouseLocationDTO dto) {
+        Long parentId = dto.getParentId();
+        if (ObjectUtils.isEmpty(parentId) || parentId == 0L) {
+            dto.setPathCode(dto.getCode());
+            dto.setPathName(dto.getName());
+            return;
+        }
+
+        Map<Long, PathResponse> dataByMap = repo.findRecursiveByIds(context.getCompanyId(), Set.of(parentId))
+                .stream()
+                .collect(Collectors.toMap(PathResponse::getId, Function.identity()));
+
+        PathResponse data = dataByMap.get(parentId);
+        if (ObjectUtils.isNotEmpty(data)) {
+            dto.setPathCode(data.getPathCode() + "||" + dto.getCode());
+            dto.setPathName(data.getPathName() + "||" + dto.getName());
+        } else {
+            dto.setPathCode(dto.getCode());
+            dto.setPathName(dto.getName());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, WarehouseLocationDTO> getMapByIds(RequestContext context, Set<Long> ids) {
+        if (ObjectUtils.isEmpty(ids)) {
+            return Collections.emptyMap();
+        }
+        return repo.getByIds(context.getCompanyId(), ids)
+                .collect(Collectors.toMap(WarehouseLocationDTO::getId, Function.identity(), (a, b) -> a));
+    }
+
+    public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
+        List<WarehouseLocation> all = repo.findByCompanyId(companyId);
+        Map<Long, WarehouseLocation> locationMap = all.stream()
+                .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
+
+        Map<Long, String> warehouseNameMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+
+        Map<Long, LocationResolved> result = new HashMap<>();
+        for (WarehouseLocation wl : all) {
+            LocationResolved resolved = new LocationResolved();
+            resolved.setLocationId(wl.getId());
+            resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseId()));
+
+            WarehouseLocation current = wl;
+            while (current != null) {
+                if (current.getType() != null) {
+                    switch (current.getType().toLowerCase()) {
+                        case "zone":
+                            resolved.setZone(current.getName());
+                            break;
+                        case "rack":
+                            resolved.setRack(current.getName());
+                            break;
+                        case "cell":
+                        case "bin":
+                            resolved.setCell(current.getName());
+                            break;
+                    }
+                }
+                current = locationMap.get(current.getParentId());
+            }
+            result.put(wl.getId(), resolved);
+        }
+        return result;
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findWarehouseByIds(RequestContext context, Set<Long> findIds) {
+        if (ObjectUtils.isEmpty(findIds)) {
+            return Stream.empty();
+        }
+        return repo.findWarehouseByIds(context.getCompanyId(), findIds);
+    }
+
+    @Transactional(readOnly = true)
+    public Stream<WarehouseResponse> findPathNameByIds(RequestContext context, Set<Long> findIds) {
+        if (ObjectUtils.isEmpty(findIds)) {
+            return Stream.empty();
+        }
+        try (Stream<WarehouseResponse> stream = repo.findPathNameByIds(context.getCompanyId(), findIds)) {
+            return stream.toList().stream();
+        } catch (Exception e) {
+            log.error("---> Error findPathNameByIds, companyId={}, ids={}, error={}", context.getCompanyId(), findIds, e.getMessage());
+            return Stream.empty();
+        }
+    }
+
+}

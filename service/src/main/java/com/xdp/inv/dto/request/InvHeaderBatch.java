@@ -1,21 +1,18 @@
 package com.xdp.inv.dto.request;
 
-
-// import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.dto.response.ItemTransactionResponse;
 import com.xdp.inv.model.InvHeader;
-import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
-import jakarta.persistence.Temporal;
-import jakarta.persistence.TemporalType;
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import org.apache.commons.lang3.ObjectUtils;
 
 import java.io.Serializable;
-import java.util.ArrayList;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -27,19 +24,25 @@ import java.util.Map;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class InvHeaderBatch implements Serializable {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
 
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
+    @Schema(description = "Mã loại giao dịch")
     String transCode;
 
     // Loai: IN/OUT/TRANSFER
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
     // Ky hach toan
+    @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     String period;
 
     // Nha may
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
     // Ngay giao dich
@@ -48,12 +51,15 @@ public class InvHeaderBatch implements Serializable {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
     // Loai tien te
+    @Schema(description = "Loại tiền tệ (VND, USD...)")
     String currency;
 
     // Ty gia
+    @Schema(description = "Tỷ giá hối đoái")
     Double exchangeRate;
 
     // Ngay hieu luc ty gia
@@ -62,12 +68,15 @@ public class InvHeaderBatch implements Serializable {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày hiệu lực tỷ giá")
     Instant exchangeEffectDate;
 
     // So hoa don
+    @Schema(description = "Số hóa đơn")
     String invoiceNo;
 
     // So chung tu
+    @Schema(description = "Số chứng từ")
     String documentNo;
 
     // Ngay chung tu
@@ -76,12 +85,16 @@ public class InvHeaderBatch implements Serializable {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày chứng từ")
     Instant documentDate;
 
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     Double totalAmount;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "Goods")
     List<InvTransactionDTO> goods;
 
     public InvHeaderDTO toDTO() {
@@ -91,7 +104,6 @@ public class InvHeaderBatch implements Serializable {
                 .transCode(transCode)
                 .type(type)
                 .period(period)
-                .siteId(siteId)
                 .transDate(transDate)
                 .currency(currency)
                 .exchangeRate(exchangeRate)
@@ -157,7 +169,6 @@ public class InvHeaderBatch implements Serializable {
                 .code(invHeader.getCode())
                 .transCode(invHeader.getTransCode())
                 .type(invHeader.getType())
-                .siteId(invHeader.getSiteId())
                 .period(invHeader.getPeriod())
                 .transDate(invHeader.getTransDate())
                 .currency(invHeader.getCurrency())
@@ -177,7 +188,6 @@ public class InvHeaderBatch implements Serializable {
                 .code(dto.getCode())
                 .transCode(dto.getTransCode())
                 .type(dto.getType())
-                .siteId(dto.getSiteId())
                 .period(dto.getPeriod())
                 .transDate(dto.getTransDate())
                 .currency(dto.getCurrency())

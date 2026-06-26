@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.model;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
@@ -21,11 +22,11 @@ import java.time.Instant;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "warehouse_summary_site_idx", columnList = "companyId, siteId"),
-        @Index(name = "warehouse_summary_warehouse_idx", columnList = "companyId, warehouseId"),
-        @Index(name = "warehouse_summary_item_idx", columnList = "companyId, itemId"),
+        @Index(name = "warehouse_summary_site_code_idx", columnList = "companyId, siteCode"),
+        @Index(name = "warehouse_summary_warehouse_code_idx", columnList = "companyId, warehouseCode"),
+        @Index(name = "warehouse_summary_item_code_idx", columnList = "companyId, itemCode"),
         // @Index(name = "warehouse_summary_period_idx", columnList = "companyId, period"),
-        @Index(name = "warehouse_summary_unq", columnList = "companyId, siteId, warehouseId, itemId, month", unique = true),
+        @Index(name = "warehouse_summary_unq", columnList = "companyId, siteCode, warehouseCode, itemCode, month", unique = true),
 })
 @JsonIgnoreProperties(ignoreUnknown = true)
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
@@ -37,17 +38,27 @@ public class WarehouseSummary extends BaseEntity<Long> {
 
     private Long companyId;
 
-    /*@JsonFormat(
+    */
+/*@JsonFormat(
             shape = JsonFormat.Shape.STRING,
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
-    )*/
+    )*//*
+
     @Column(columnDefinition = "TIMESTAMP WITH TIME ZONE")
     Instant createDate;
 
+    @Deprecated
     private Long siteId; // nha may
+    private String siteCode;
+
+    @Deprecated
     private Long warehouseId; // kho
+    private String warehouseCode;
+
+    @Deprecated
     private Long itemId; // hang hoa
+    private String itemCode;
     private String unit;
     private Double quantity;
 
@@ -74,3 +85,4 @@ public class WarehouseSummary extends BaseEntity<Long> {
 
 
 }
+*/

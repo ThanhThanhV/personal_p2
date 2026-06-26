@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.dto.response.WarehouseStatsResponse;
@@ -17,9 +18,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+*/
 /**
  * Controller for warehouse statistics based on InvHeader and InvTransaction
- */
+ *//*
+
 @RestController
 @RequestMapping("/stats")
 @RequiredArgsConstructor
@@ -28,9 +31,11 @@ public class WarehouseStatsController {
 
     private final WarehouseStatsService warehouseStatsService;
 
-    /**
+    */
+/**
      * Get warehouse statistics for a specific warehouse
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}")
     public ResponseEntity<?> getWarehouseStatistics(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -54,9 +59,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get warehouse statistics for all warehouses in a site
-     */
+     *//*
+
     @GetMapping("/site/{siteId}")
     public ResponseEntity<?> getSiteWarehouseStatistics(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -79,9 +86,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get paginated warehouse statistics
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/page")
     public ResponseEntity<?> getWarehouseStatisticsPage(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -106,9 +115,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get transaction statistics for a specific warehouse
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/transactions")
     public ResponseEntity<?> getTransactionStatistics(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -133,9 +144,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Generate period-based warehouse metrics
-     */
+     *//*
+
     @PostMapping("/warehouse/{siteId}/{warehouseId}/generate-metrics")
     public ResponseEntity<?> generatePeriodMetrics(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -157,9 +170,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get aggregated warehouse statistics by period
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/aggregated")
     public ResponseEntity<?> getAggregatedWarehouseStats(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -182,9 +197,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Generate cumulative warehouse statistics for a period
-     */
+     *//*
+
     @PostMapping("/warehouse/{siteId}/{warehouseId}/generate-cumulative")
     public ResponseEntity<?> generateCumulativeWarehouseStats(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -206,9 +223,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get warehouse statistics with cumulative data
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/cumulative")
     public ResponseEntity<?> getWarehouseStatisticsWithCumulative(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -233,9 +252,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Generate comprehensive warehouse statistics and save to WarehouseStats
-     */
+     *//*
+
     @PostMapping("/warehouse/{siteId}/{warehouseId}/generate-comprehensive")
     public ResponseEntity<?> generateComprehensiveWarehouseStats(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -257,9 +278,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get comprehensive warehouse statistics from WarehouseStats
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/comprehensive")
     public ResponseEntity<?> getComprehensiveWarehouseStats(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -282,9 +305,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get aggregated warehouse statistics from WarehouseStats
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/comprehensive-aggregated")
     public ResponseEntity<?> getComprehensiveAggregatedWarehouseStats(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -307,9 +332,11 @@ public class WarehouseStatsController {
         }
     }
 
-    /**
+    */
+/**
      * Get comprehensive statistics with cumulative data from WarehouseStats
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}/comprehensive-cumulative")
     public ResponseEntity<?> getComprehensiveStatsWithCumulative(
             @RequestHeader(value = "cid", defaultValue = "0") Long companyId,
@@ -332,3 +359,4 @@ public class WarehouseStatsController {
         }
     }
 }
+*/

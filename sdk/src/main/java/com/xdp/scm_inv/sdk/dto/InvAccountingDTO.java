@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.lib.utils.Constants;
@@ -24,43 +25,60 @@ import java.util.function.Function;
 // Tai khoan hach toan cho giao dich kho
 public class InvAccountingDTO extends XDPBaseDTO {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
 
+    @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "Accounting")
     String accounting;
 
+    @Schema(description = "ID segment")
     String segmentId;
 
     // Debit, Credit
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
     // Loai: Gia von...
+    @Schema(description = "Loại tham chiếu")
     String refType;
 
     // Ban te
+    @Schema(description = "Số tiền/giá trị")
     BigDecimal amount;
 
     // He thong tai khoan
+    @Schema(description = "ID hệ thống tài khoản (COA)")
     Long coaId;
 
     // So ke toan
+    @Schema(description = "ID sổ cái kế toán (SOB)")
     Long sobId;
 
+    @Schema(description = "Kỳ kế toán / Kỳ hạch toán (yyyyMM)")
     String period;
 
+    @Schema(description = "Hash")
     String hash;
 
     // Thong tin hang hoa
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
     @Builder.Default
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Integer status = 1;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
+    @Schema(description = "ID secondary giá vốn element")
     Long secondaryCostElementId;
 
     @JsonIgnore

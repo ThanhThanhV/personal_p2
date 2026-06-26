@@ -209,7 +209,7 @@ public class SyncInvoiceService {
         List<InvTransactionDTO> invTransactions = new ArrayList<>();
         List<InvAccountingDTO> invAccountings = new ArrayList<>();
 
-        Set<Long> seenSiteIds = new HashSet<>();
+        // Set<Long> seenSiteIds = new HashSet<>();
 
         // PROCESS TRANSACTION
         for (Map<String, Object> mapTran : rawTrans) {
@@ -219,17 +219,17 @@ public class SyncInvoiceService {
             Long warehouseId = tran.getWarehouseId();
             Long itemId = tran.getItemId();
 
-            if (seenSiteIds.contains(siteId)) {
+            /*if (seenSiteIds.contains(siteId)) {
                 ValidateUtils.handleErrorByKey(request.getErrors(), header.getCode(),
                         ApplicationConstants.ValidationCode.transaction_validate_check_duplicate_site_for_header, isThrow);
                 return;
             }
-            seenSiteIds.add(tran.getSiteId());
+            seenSiteIds.add(tran.getSiteId());*/
 
-            if (ObjectUtils.isEmpty(header.getSiteId())) {
+            /*if (ObjectUtils.isEmpty(header.getSiteId())) {
                 // Gan site
                 header.setSiteId(tran.getSiteId());
-            }
+            }*/
 
             // Khong dieu chinh so luong
             tran.setQuantity(0.0);
@@ -258,7 +258,7 @@ public class SyncInvoiceService {
                             return null;
                         }
 
-                        double qty = ObjectUtils.defaultIfNull(tran.getQuantity(), 0D);
+                        double qty = ObjectUtils.getIfNull(tran.getQuantity(), 0D);
                         String baseUnit = tran.getUnit();
 
                         if (itemDTO.getUnit() != null && !itemDTO.getUnit().equals(tran.getUnit()) && qty > 0) {
@@ -400,8 +400,8 @@ public class SyncInvoiceService {
             LotMasterDTO old = LotMasterDTO.copy(lot);
             LotMasterDTO updated = LotMasterDTO.copy(lot);
 
-            double adjustQty = ObjectUtils.defaultIfNull(tran.getQuantity(), 0D);
-            double adjustCost = ObjectUtils.defaultIfNull(tran.getUnitCost(), 0D);
+            double adjustQty = ObjectUtils.getIfNull(tran.getQuantity(), 0D);
+            double adjustCost = ObjectUtils.getIfNull(tran.getUnitCost(), 0D);
 
             if (adjustCost > 0) {
                 updated.setUnitCost(adjustCost);
@@ -607,8 +607,8 @@ public class SyncInvoiceService {
         double totalAdjustQty = 0D;
 
         for (LotTransactionDTO r : transactions) {
-            double qty = ObjectUtils.defaultIfNull(r.getQuantity(), 0D);
-            double cost = ObjectUtils.defaultIfNull(r.getUnitCost(), 0D);
+            double qty = ObjectUtils.getIfNull(r.getQuantity(), 0D);
+            double cost = ObjectUtils.getIfNull(r.getUnitCost(), 0D);
 
             if (Set.of(ApplicationConstants.AdjustType.IN.getValue(),
                             ApplicationConstants.AdjustType.AUDIT.getValue())
@@ -641,8 +641,8 @@ public class SyncInvoiceService {
         }
 
         // CALC COST
-        double oldAvailable = ObjectUtils.defaultIfNull(itemSiteDTO.getAvailable(), 0D);
-        double oldAvgCost = ObjectUtils.defaultIfNull(itemSiteDTO.getAverageCost(), 0D);
+        double oldAvailable = ObjectUtils.getIfNull(itemSiteDTO.getAvailable(), 0D);
+        double oldAvgCost = ObjectUtils.getIfNull(itemSiteDTO.getAverageCost(), 0D);
 
         double oldAmount = oldAvailable * oldAvgCost;
 

@@ -1,5 +1,6 @@
 package com.xdp.inv.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -12,10 +13,15 @@ import lombok.NoArgsConstructor;
 @Builder
 public class LotActionInfo {
 
+    @Schema(description = "ID entity")
     private Long entityId;
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     private String type;
+    @Schema(description = "Action")
     private String action;
+    @Schema(description = "Command")
     private String command;
+    @Schema(description = "Entity")
     private String entity;
 
     public static LotActionInfo of(ApplicationConstants.TransactionType type, ApplicationConstants.LotAction action, ApplicationConstants.Command command) {

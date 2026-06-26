@@ -26,7 +26,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode, lt.locationId, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -75,13 +75,15 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
             @Param("ignoreIds") Set<Long> ignoreIds
     );
 
+    // Do su dung COALESCE trong SELECT NEW nen no bao loi do, mac dun van chay duoc -> Ke no thoi
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                      lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                      lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                     lt.siteId, lt.warehouseId,
-                     COALESCE(lt.locationId, lm.locationId) AS locationId,
-                     COALESCE(lt.locationType, lm.locationType) AS locationType,
+                     lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode,
+                     COALESCE(lt.locationId, lm.locationId),
+                     COALESCE(lt.locationCode, lm.locationCode),
+                     COALESCE(lt.locationType, lm.locationType),
                      lt.refCode, lt.refType, lt.unit,
                      lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime,
                      lt.transCode, lt.expiredDate, lt.reason, lt.action,
@@ -106,7 +108,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode, lt.locationId, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -126,7 +128,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.lotId, lt.unit, lt.itemId, lt.siteId, lt.warehouseId, lt.quantity
+                    lt.lotId, lt.lotCode, lt.unit, lt.itemId, lt.itemCode, lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode, lt.quantity
                 )
                 FROM LotTransaction lt
                 WHERE lt.companyId = :cid
@@ -140,7 +142,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     @Query("""
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
-                    lt.lotId, lt.invTransactionId, lt.unit, lt.itemId, lt.siteId, lt.warehouseId, lt.quantity
+                    lt.lotId, lt.lotCode, lt.invTransactionId, lt.unit, lt.itemId, lt.itemCode, lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode, lt.quantity
                 )
                 FROM LotTransaction lt
                 JOIN InvTransaction t
@@ -160,7 +162,7 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
                 SELECT NEW com.xdp.scm_inv.sdk.dto.LotTransactionDTO(
                     lt.id, lt.invHeaderId, lt.invTransactionId, lt.lotId, lm.code,
                     lt.itemId, it.code, it.name, it.pricingMethod, it.unit,
-                    lt.siteId, lt.warehouseId, lt.locationId, lt.locationType, lt.refCode, lt.refType, lt.unit,
+                    lt.siteId, lt.siteCode, lt.warehouseId, lt.warehouseCode, lt.locationId, lt.locationCode, lt.locationType, lt.refCode, lt.refType, lt.unit,
                     lt.quantity, it.standardCost, lt.unitCost, lt.unitCostAtTime, lt.transCode,
                     lt.expiredDate, lt.reason, lt.action,
                     lt.companyId, lt.createDate, lt.createBy, lt.modifiedDate,
@@ -297,4 +299,16 @@ public interface LotTransactionRepo extends BaseRepo<LotTransaction, Long> {
 
     void deleteByCompanyIdAndRefCodeIn(Long cid, Set<String> refCodes);
 
+    List<LotTransaction> findAllByRefCodeIn(Set<String> refCodes);
+
+    @Query("""
+                SELECT lt
+                FROM LotTransaction lt
+                JOIN InvHeader h ON h.id = lt.invHeaderId
+                WHERE h.status = 1
+                  AND h.transDate BETWEEN :fromDate AND :toDate
+                  AND h.companyId = :cid
+            """)    List<LotTransaction> findAllByPeriod(@Param("cid") Long cid,
+                                                        @Param("fromDate") Instant fromDate,
+                                                        @Param("toDate") Instant toDate);
 }

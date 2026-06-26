@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
 import java.time.Instant;
 
@@ -23,7 +24,9 @@ public interface LotMasterRequest {
     // Long getFromWarehouseId();
 
     Long getSiteId();
+    String getSiteCode();
     Long getWarehouseId();
+    String getWarehouseCode();
 
     Long getLocationId();
     String getLocationCode();

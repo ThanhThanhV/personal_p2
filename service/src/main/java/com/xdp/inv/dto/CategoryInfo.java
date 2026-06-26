@@ -1,5 +1,6 @@
 package com.xdp.inv.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Builder;
 import lombok.Data;
 
@@ -14,23 +15,35 @@ import java.util.Map;
 public class CategoryInfo {
 
     // Category codes (used for dynamic key generation)
+    @Schema(description = "Loại mã")
     private String typeCode;
+    @Schema(description = "Nhóm mã")
     private String groupCode;
+    @Schema(description = "Origin mã")
     private String originCode;
 
 
     // Category IDs (for reference)
+    @Schema(description = "ID loại")
     private Long typeId;
+    @Schema(description = "ID nhóm")
     private Long groupId;
+    @Schema(description = "ID origin")
     private Long originId;
 
     // Validation flags
+    @Schema(description = "Has valid loại")
     private boolean hasValidType;
+    @Schema(description = "Has valid nhóm")
     private boolean hasValidGroup;
+    @Schema(description = "Has valid origin")
     private boolean hasValidOrigin;
 
+    @Schema(description = "Mã")
     private static final String DEFAULT_TYPE_CODE = "ITEM";
+    @Schema(description = "Mã")
     private static final String DEFAULT_GROUP_CODE = "GEN";
+    @Schema(description = "Mã")
     private static final String DEFAULT_ORIGIN_CODE = "STD";
 
     /**

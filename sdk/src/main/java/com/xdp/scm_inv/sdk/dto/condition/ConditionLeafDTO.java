@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto.condition;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -15,8 +16,10 @@ import java.util.List;
 @FieldDefaults(level = AccessLevel.PROTECTED)
 public class ConditionLeafDTO {
 
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
+    @Schema(description = "Operator")
     String operator;
 
     String logic; // AND | OR

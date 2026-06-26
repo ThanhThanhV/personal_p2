@@ -15,6 +15,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +25,9 @@ import java.util.stream.Stream;
 
 @Repository
 public interface ItemRepo extends BaseRepo<Item, Long> {
+
+    String TRANSLATE_I = "(LOWER(TRANSLATE(CONCAT(COALESCE(i.code, ''), ' ', COALESCE(i.name, '')), '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')) LIKE CONCAT('%', LOWER(TRANSLATE(:keyword, '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')), '%') OR :keyword = '#')";
+    String TRANSLATE_IT = "(LOWER(TRANSLATE(CONCAT(COALESCE(it.code, ''), ' ', COALESCE(it.name, '')), '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')) LIKE CONCAT('%', LOWER(TRANSLATE(:keyword, '" + ApplicationConstants.VIET_DIACRITICS + "', '" + ApplicationConstants.VIET_ALPHABETS + "')), '%') OR :keyword = '#')";
 
     Optional<Item> findByCompanyIdAndCode(Long cid, String code);
 
@@ -79,7 +84,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
             WHERE i.companyId = :companyId and i.status =1 and i.id= :itemId AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, wh.unit, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -99,12 +104,12 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 c.accountId as accountId,
                 c.revenueAccount as revenueAccount,
                 c.cogsAccount as cogsAccount
-                        
+            
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId 
                 inner join Category  c on c.id=i.goodsGroupId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -122,7 +127,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             FROM Item i
                 INNER JOIN ItemWarehouse wh ON i.id = wh.itemId
             WHERE i.companyId = :companyId and i.status =1 AND (-1 = :warehouseId OR wh.warehouseId = :warehouseId)
-              AND (LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%') OR :keyword = '#')
+              AND """ + TRANSLATE_I + """
             GROUP BY i.id, i.code, i.name, i.pricingMethod,i.companyId,wh.warehouseId
             ORDER BY i.name DESC
             """)
@@ -138,6 +143,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     it.pricingMethod, it.standardCost,
                     it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                     gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                    it.vendorId, it.orgId,
                     it.companyId, it.createDate, it.createBy, it.modifiedDate,
                     it.updateBy, it.version, it.status
                 )
@@ -145,13 +151,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 INNER JOIN Category gg ON gg.id = it.goodsGroupId
                 INNER JOIN Category gt ON gt.id = it.goodsTypeId
                 WHERE it.companyId = :companyId
-                  AND (
-                        LOWER(CONCAT(
-                            COALESCE(it.code, ''),
-                            COALESCE(it.name, '')
-                        )) LIKE CONCAT('%', LOWER(:keyword), '%')
-                        OR :keyword = '#'
-                      )
+                  AND """ + TRANSLATE_IT + """
                   AND (-1 IN :goodsTypeIds OR it.goodsTypeId IN :goodsTypeIds)
                   AND (-1 IN :goodsGroupIds OR it.goodsGroupId IN :goodsGroupIds)
                   AND (-1 IN :goodsOriginIds OR it.goodsOriginId IN :goodsOriginIds)
@@ -183,6 +183,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.pricingMethod, it.standardCost, it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand,
                 it.maxOnHand, gg.accountId, gg.revenueAccount, gg.cogsAccount,
                 it.grossWeight, it.weightUnit, it.size, it.oldMaterialNumber,
+                it.vendorId, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
@@ -206,6 +207,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 it.pricingMethod, it.standardCost,
                 it.leadTime, it.safetyStock, it.stock, it.shelfLife, it.minOnHand, it.maxOnHand,
                 gg.accountId, gg.revenueAccount, gg.cogsAccount,
+                it.vendorId, it.orgId,
                 it.companyId, it.createDate, it.createBy, it.modifiedDate,
                 it.updateBy, it.version, it.status
             )
@@ -228,7 +230,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                 i.code      AS code,
                 i.name      AS name,
                 i.unit      AS unit,
-
+            
                 jsonb_agg(
                     jsonb_build_object(
                         'unit', u.unit_key,
@@ -236,11 +238,11 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     )
                     ORDER BY u.priority
                 )::text AS stockUnits
-
+            
             FROM {h-schema}item i
-
+            
             LEFT JOIN LATERAL (
-
+            
                 SELECT DISTINCT ON (unit_key)
                     unit_key,
                     rate,
@@ -250,7 +252,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         i.unit AS unit_key,
                         1      AS rate,
                         1      AS priority
-
+            
                     UNION ALL
                     SELECT
                         e.from_unit AS unit_key,
@@ -260,22 +262,22 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     WHERE
                         e.item_id = i.id
                         AND e.company_id = i.company_id
-
+            
                 ) x
                 ORDER BY unit_key, priority
-
+            
             ) u ON TRUE
-
+            
             WHERE
                 i.company_id = :cid
                 AND i.status = 1
                 AND (-1 IN (:itemIds) OR i.id IN (:itemIds))
-
+            
             GROUP BY
                 i.id, i.code, i.name, i.unit
-
+            
             ORDER BY i.code DESC;
-                    """,
+            """,
             nativeQuery = true)
     Stream<ItemSuggestResponse> getItemWithInfoExchanges(
             @Param("cid") Long cid,
@@ -308,11 +310,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
             WHERE i.company_id = :companyId
-              AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                        LIKE CONCAT('%', LOWER(:keyword), '%')
-                    OR :keyword = '#'
-                  )
+              AND """ + TRANSLATE_I + """
               AND i.status = 1
               AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
               AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
@@ -325,11 +323,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                     INNER JOIN {h-schema}category c ON c.id = i.goods_group_id
                     INNER JOIN {h-schema}category ct ON ct.id = i.goods_type_id
                     WHERE i.company_id = :companyId
-                        AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, '')))
-                                LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#'
-                        )
+                        AND """ + TRANSLATE_I + """
                         AND i.status = 1
                         AND (ct.item_type IN :itemTypes OR '#' IN :itemTypes)
                         AND (ct.item_type NOT IN :ignoreItemTypes OR '#' IN :ignoreItemTypes)
@@ -399,7 +393,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             WHERE wh.company_id = :cid
                 AND i.status = 1
                 AND site_id= :siteId
-                AND (:keyword = '#' OR LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%'))
+                AND """ + TRANSLATE_I + """
                 AND (-1 IN :itemIds OR i.id IN :itemIds)
             GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
                         c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
@@ -414,13 +408,100 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
                         AND i.status = 1
                         AND wh.available > 0
                         AND wh.site_id = :siteId 
-                        AND (
-                            LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) LIKE CONCAT('%', LOWER(:keyword), '%')
-                            OR :keyword = '#' 
-                        )
+                        AND """ + TRANSLATE_I + """
                         AND (-1 IN :itemIds OR i.id IN :itemIds)
                     """, nativeQuery = true)
     Page<ItemWarehouseSuggestResponse> getItemSiteSuggest(
+            @Param("cid") Long cid,
+            @Param("siteId") Long siteId,
+            @Param("itemIds") Set<Long> itemIds,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    @Query(value = """
+            SELECT i.id AS id,
+               i.pricing_method                                        AS pricingMethod,
+               c.account_id                                            AS accountId,
+               c.revenue_account                                       AS revenueAccount,
+               c.cogs_account                                          AS cogsAccount,
+               i.code                                                  AS code,
+               i.name                                                  AS name,
+               i.unit                                                  AS unit,
+               ct.item_type                                            AS itemType,
+               i.max_on_hand                                           AS maxOnHand,
+               i.min_on_hand                                           AS minOnHand,
+               ARRAY(SELECT DISTINCT u FROM unnest(COALESCE(ARRAY_AGG(e.from_unit) FILTER (WHERE e.from_unit IS NOT NULL),ARRAY []::varchar[])|| ARRAY [i.unit]) AS t(u)) AS exchanges,
+               warehouse.site as site, 
+               COALESCE(warehouse.warehouse_availability, '{}'::jsonb) AS warehouses,
+               COALESCE(location.location_availability, '{}'::jsonb) AS locations
+            FROM {h-schema}item_warehouse wh
+                INNER JOIN {h-schema}item  i ON wh.company_id = i.company_id 
+                    AND wh.item_id = i.id
+                    AND i.status = 1
+                    AND wh.available > 0
+                LEFT JOIN {h-schema}category c ON c.id = i.goods_group_id
+                LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.location_id, t.available) AS location_availability
+                    FROM (
+                        SELECT
+                            wl.id AS location_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse_location wl ON wl.company_id = iw.company_id 
+                            AND wl.code = iw.location_code
+                            AND wl.warehouse_code = iw.warehouse_code
+                            AND wl.status = 1
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                          AND iw.location_code IS NOT NULL
+                        GROUP BY wl.id
+                    ) t
+                ) AS location ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT
+                        SUM(t.available) AS site,
+                        jsonb_object_agg(t.warehouse_id, t.available) AS warehouse_availability
+                    FROM (
+                        SELECT
+                            w.id AS warehouse_id,
+                            SUM(iw.available) AS available
+                        FROM {h-schema}item_warehouse iw
+                        INNER JOIN {h-schema}warehouse w ON w.company_id = iw.company_id 
+                            AND w.code = iw.warehouse_code
+                            AND w.status = 1
+                        WHERE iw.item_id = i.id
+                          AND iw.available > 0
+                          AND iw.warehouse_code IS NOT NULL
+                        GROUP BY w.id
+                    ) t
+                ) AS warehouse ON TRUE
+                LEFT JOIN {h-schema}item_exchange e ON e.company_id = i.company_id AND e.item_id = i.id
+            WHERE wh.company_id = :cid
+                AND i.status = 1
+                AND site_id= :siteId
+                AND """ + TRANSLATE_I + """
+                AND (-1 IN :itemIds OR i.id IN :itemIds)
+            GROUP BY    i.id, i.max_on_hand, i.min_on_hand, i.pricing_method, c.account_id, 
+                        c.revenue_account, c.cogs_account, i.code, i.name, i.unit, ct.item_type, 
+                        warehouse.site, warehouse.warehouse_availability, location.location_availability
+            ORDER BY i.code DESC
+            """,
+            countQuery = """
+                    SELECT COUNT(*)
+                    FROM {h-schema}item_warehouse wh 
+                        INNER JOIN {h-schema}item i ON wh.company_id = i.company_id AND wh.item_id = i.id AND i.status = 1
+                    WHERE wh.company_id = :cid 
+                        AND i.status = 1
+                        AND wh.available > 0
+                        AND wh.site_id = :siteId 
+                        AND """ + TRANSLATE_I + """
+                        AND (-1 IN :itemIds OR i.id IN :itemIds)
+                    """, nativeQuery = true)
+    Page<ItemWarehouseSuggestResponse> getByWarehouseSuggest(
             @Param("cid") Long cid,
             @Param("siteId") Long siteId,
             @Param("itemIds") Set<Long> itemIds,
@@ -456,11 +537,7 @@ public interface ItemRepo extends BaseRepo<Item, Long> {
             LEFT JOIN {h-schema}category c on c.id = i.goods_group_id
             LEFT JOIN {h-schema}category ct ON ct.id = i.goods_type_id
             WHERE i.company_id = :companyId
-              AND (
-                    LOWER(CONCAT(COALESCE(i.code, ''), COALESCE(i.name, ''))) 
-                        LIKE CONCAT('%', LOWER(:keyword), '%')
-                    OR :keyword = '#'
-                  )
+              AND """ + TRANSLATE_I + """
               AND i.status = 1
             GROUP BY i.id, i.pricing_method, c.account_id, c.cogs_account, c.revenue_account, i.code, i.name, i.unit, ct.item_type, c.code
             ORDER BY i.code DESC

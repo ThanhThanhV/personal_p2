@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto.response;
 
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import org.springframework.beans.factory.annotation.Value;
 
 import java.math.BigDecimal;

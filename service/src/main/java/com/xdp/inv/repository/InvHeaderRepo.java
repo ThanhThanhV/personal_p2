@@ -47,7 +47,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -124,7 +124,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate,  ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -170,7 +170,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -215,7 +237,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -291,7 +313,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -337,7 +359,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -360,7 +404,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                 AND wi.role = 'responsible'
                                 AND wi.involveId = :uid)
                        )
-                        
                 )
             ORDER BY ih.documentDate DESC
             """)
@@ -419,7 +462,29 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                             WHERE i.companyId = :cid
                             	AND i.entity = 'Site'
                             	AND i.involveId = :uid
-                            	AND (i.entityId = ih.siteId OR i.entityId = ih.toSiteId)
+                                AND s.companyId = :cid
+                            	AND (
+                                    (
+                                        ih.transaction = 'GR'
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM InvTransaction it
+                                            WHERE it.companyId = :cid
+                                                AND it.invHeaderId = ih.id
+                                                AND it.siteId = i.entityId
+                                        )
+                                    )
+                                    OR (
+                                        ih.transaction IN ('GI', 'ADJ-IN', 'ADJ-OUT', 'TRN')
+                                        AND EXISTS (
+                                            SELECT 1
+                                            FROM LotTransaction lt
+                                            WHERE lt.companyId = :cid
+                                                AND lt.invHeaderId = ih.id
+                                                AND lt.siteId = i.entityId
+                                        )
+                                    )
+                                )
                             	AND (
                             		i.role = 'admin'
                             		OR (
@@ -442,7 +507,6 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
                                 AND wi.role = 'responsible'
                                 AND wi.involveId = :uid)
                        )
-                        
                 )
                 AND ih.transaction IN (:transactions)
             """)
@@ -455,7 +519,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -486,7 +550,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,
@@ -517,7 +581,7 @@ public interface InvHeaderRepo extends BaseRepo<InvHeader, Long> {
     @Query("""
             SELECT NEW com.xdp.scm_inv.sdk.dto.InvHeaderDTO(
                 ih.id, ih.code, ih.type, ih.refCode, ih.refType, ih.application,
-                ih.siteId, ih.toSiteId, ih.transCode, ih.transType, ih.transDate,
+                ih.transCode, ih.transType, ih.transDate,
                 ih.transaction, ih.period, ih.currency, ih.exchangeRate, ih.exchangeType, ih.exchangeEffectDate,
                 ih.invoiceNo, ih.documentNo, ih.documentDate, ih.totalAmount, ih.expiredDate, ih.description,
                 ih.data,

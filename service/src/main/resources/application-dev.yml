@@ -82,10 +82,17 @@ spring:
       max-request-size: 510MB
   kafka:
     bootstrap-servers: ${KAFKA_URL}
-    group: ${APP_NAME}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+    consumer:
+      group-id: ${APP_NAME}
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      properties:
+        max.poll.interval.ms: 180000
+        session.timeout.ms: 60000
+        heartbeat.interval.ms: 15000
 
 eventuatelocal:
   zookeeper:
@@ -185,6 +192,8 @@ nspace:
         gl: 'scm-inv-service-sync-gl-test'
         invoice: 'scm-inv-service-sync-invoice-test'
         invoice-allocation: 'scm-inv-service-sync-invoice-allocation-test'
+      pos:
+        do: 'erp.pos.do.event'   # Topic nhận POS events (CREATE/CANCEL)
   error:
     prefix: SCM-INV
   zip-expiry:

@@ -1,6 +1,7 @@
 package com.xdp.inv.dto.search;
 
 import com.xdp.scm_inv.sdk.dto.search.BasicSearch;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 import lombok.experimental.SuperBuilder;
@@ -19,9 +20,24 @@ import java.util.stream.Collectors;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class WarehouseSearch extends BasicSearch {
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
-    Set<Long> siteIds;
+    @Schema(description = "Nhà máy ids")
+    @Builder.Default
+    Set<Long> siteIds = Set.of(-1L);
+
+    @Schema(description = "Nhà máy codes")
+    @Builder.Default
+    Set<String> siteCodes = Set.of("#");
+
+    public void setSiteIds(Set<Long> siteIds) {
+        this.siteIds = ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
+    }
+
+    public void setSiteCodes(Set<String> siteCodes) {
+        this.siteCodes = ObjectUtils.isEmpty(siteCodes) ? Set.of("#") : siteCodes;
+    }
 
     public Set<Long> resolveSiteIds() {
         Set<Long> result = new HashSet<>();

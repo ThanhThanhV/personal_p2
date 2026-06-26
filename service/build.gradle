@@ -20,6 +20,7 @@ dependencies {
     implementation "com.xdp:scm-po-sdk"
     implementation "com.xdp:scm-so-sdk"
     implementation "com.xdp:scm-invoice-sdk"
+    implementation "com.xdp.erp:accounting-share-v2"
     //
     implementation project(":sdk")
 

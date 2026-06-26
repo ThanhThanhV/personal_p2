@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 /**
@@ -16,9 +17,15 @@ public interface InvAuditResponse {
     //kỳ kiểm kê
     String getPeriod();
 
+    @Deprecated
     Long getWarehouseId();
 
+    String getWarehouseCode();
+
+    @Deprecated
     Long getSiteId();
+
+    String getSiteCode();
 
     String getPurpose();
 

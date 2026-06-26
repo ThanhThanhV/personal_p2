@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.md;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
@@ -21,11 +22,17 @@ import java.util.Map;
 @FieldDefaults(level = lombok.AccessLevel.PRIVATE)
 public class TransactionTypeDetailDTO {
 
+    @Schema(description = "Mã định danh (ID)")
     Long id;
+    @Schema(description = "ID hệ thống tài khoản (COA)")
     Long coaId;
+    @Schema(description = "ID set of books")
     Long setOfBooksId;
+    @Schema(description = "ID transaction loại")
     Long transactionTypeId;
+    @Schema(description = "Trạng thái hoạt động (1: Hoạt động, 0: Ngừng hoạt động)")
     Long status;
+    @Schema(description = "Items")
     List<AccountDTO> items;
 
     public static List<TransactionTypeDetailDTO> of(List<Map<String, Object>> raws) {

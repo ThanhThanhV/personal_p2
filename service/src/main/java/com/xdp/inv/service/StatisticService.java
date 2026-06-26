@@ -1,11 +1,9 @@
+/*
 package com.xdp.inv.service;
 
 import com.xdp.inv.dto.response.LotWarehouseStatistic;
-import com.xdp.inv.model.ItemSite;
-import com.xdp.inv.model.ItemWarehouse;
-import com.xdp.inv.repository.ItemSiteRepo;
-import com.xdp.inv.repository.ItemWarehouseRepo;
-import com.xdp.inv.repository.LotMasterRepo;
+import com.xdp.inv.model.*;
+import com.xdp.inv.repository.*;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.lib.dto.RequestContext;
 import lombok.extern.slf4j.Slf4j;
@@ -30,11 +28,23 @@ public class StatisticService {
     private ItemWarehouseRepo itemWarehouseRepo;
     @Autowired
     private ItemSiteRepo itemSiteRepo;
+    @Autowired
+    private SiteRepo siteRepo;
+    @Autowired
+    private WarehouseRepo warehouseRepo;
+    @Autowired
+    private ItemRepo itemRepo;
 
 
     @Transactional
     public void createStatisticWarehouse(RequestContext context, Long siteId, Long warehouseId) {
         log.info("Starting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
+        
+        String siteCode = siteRepo.findByCompanyIdAndId(context.getCompanyId(), siteId)
+                .map(Site::getCode).orElse(null);
+        String warehouseCode = warehouseRepo.findByCompanyIdAndId(context.getCompanyId(), warehouseId)
+                .map(Warehouse::getCode).orElse(null);
+
         // Lấy tất cả lot active và group theo itemId và unit
         Map<String, List<LotWarehouseStatistic>> lotGroupedByItemAndUnit = lotMasterRepo
                 .getAllLotActive(context.getCompanyId(), siteId, warehouseId)
@@ -49,12 +59,15 @@ public class StatisticService {
                 Long itemId = lots.get(0).getItemId();
                 String unit = lots.get(0).getUnit();
 
+                String itemCode = itemRepo.findByCompanyIdAndId(context.getCompanyId(), itemId)
+                        .map(Item::getCode).orElse(null);
+
                 log.debug("Processing item-unit combination: {} ({} lots)", itemUnitKey, lots.size());
 
                 // Tạo ItemWarehouse tổng hợp cho item-unit (group theo type)
-                createAggregatedItemWareHouse(context, siteId, warehouseId, itemId, unit, lots, itemWarehouses);
+                createAggregatedItemWareHouse(context, siteId, siteCode, warehouseId, warehouseCode, itemId, itemCode, unit, lots, itemWarehouses);
                 // Tính toán và tạo/cập nhật ItemSite cho từng unit
-                ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, itemId, unit, lots);
+                ItemSite itemSite = calculateAndUpdateItemSite(context, siteId, siteCode, itemId, itemCode, unit, lots);
                 if (itemSite != null) {
                     itemSites.add(itemSite);
                 }
@@ -91,9 +104,11 @@ public class StatisticService {
         log.info("Completed warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
     }
 
-    /**
+    */
+/**
      * Tạo thống kê kho lưu trữ cho tất cả warehouse trong site
-     */
+     *//*
+
     @Transactional
     public void createStatisticWarehouseForSite(RequestContext context, Long siteId) {
         log.info("Starting warehouse statistics for entire site: {}", siteId);
@@ -105,9 +120,11 @@ public class StatisticService {
         log.info("Completed warehouse statistics for site: {}", siteId);
     }
 
-    /**
+    */
+/**
      * Tạo thống kê kho lưu trữ cho toàn bộ hệ thống
-     */
+     *//*
+
     @Transactional
     public void createStatisticWarehouseForAll(RequestContext context) {
         log.info("Starting warehouse statistics for entire system");
@@ -119,9 +136,11 @@ public class StatisticService {
         log.info("Completed warehouse statistics for entire system");
     }
 
-    /**
+    */
+/**
      * Lấy thông tin thống kê kho lưu trữ cho site và warehouse cụ thể
-     */
+     *//*
+
     public Map<String, Object> getWarehouseStatistic(RequestContext context, Long siteId, Long warehouseId) {
         log.info("Getting warehouse statistics for siteId: {}, warehouseId: {}", siteId, warehouseId);
 
@@ -136,9 +155,11 @@ public class StatisticService {
         );
     }
 
-    /**
+    */
+/**
      * Lấy thông tin thống kê kho lưu trữ cho toàn bộ site
-     */
+     *//*
+
     public Map<String, Object> getWarehouseStatisticForSite(RequestContext context, Long siteId) {
         log.info("Getting warehouse statistics for site: {}", siteId);
 
@@ -152,16 +173,21 @@ public class StatisticService {
         );
     }
 
-    /**
+    */
+/**
      * Tính toán và cập nhật ItemSite dựa trên các lot của item-unit
-     */
-    private ItemSite calculateAndUpdateItemSite(RequestContext context, Long siteId, Long itemId, String unit, List<LotWarehouseStatistic> lots) {
+     *//*
+
+    private ItemSite calculateAndUpdateItemSite(RequestContext context, Long siteId, String siteCode, Long itemId, String itemCode, String unit, List<LotWarehouseStatistic> lots) {
         if (lots.isEmpty()) {
             return null;
         }
         // Lấy ItemSite hiện tại hoặc tạo mới cho item-unit combination
         ItemSite itemSite = itemSiteRepo.findByCompanyIdAndSiteIdAndItemIdAndUnit(context.getCompanyId(), siteId, itemId, unit)
                 .orElse(ItemSite.of(context, siteId, itemId, unit));
+
+        itemSite.setSiteCode(siteCode);
+        itemSite.setItemCode(itemCode);
 
         // Tính toán số lượng tổng hợp
         calculateQuantities(itemSite, lots);
@@ -180,9 +206,11 @@ public class StatisticService {
         return itemSite;
     }
 
-    /**
+    */
+/**
      * Tính toán số lượng tổng hợp cho ItemSite dựa trên type của lot
-     */
+     *//*
+
     private void calculateQuantities(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Log để debug dữ liệu đầu vào
         log.debug("Calculating quantities for ItemSite item {} unit {}: {} lots",
@@ -240,9 +268,11 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính toán các loại giá cho ItemSite dựa trên pricing method
-     */
+     *//*
+
     private void calculateCosts(ItemSite itemSite, List<LotWarehouseStatistic> lots, ApplicationConstants.PricingMethod pricingMethod) {
         switch (pricingMethod) {
             case ApplicationConstants.PricingMethod.AVERAGE:
@@ -267,9 +297,11 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính giá trung bình (AVERAGE)
-     */
+     *//*
+
     private void calculateAverageCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Lọc các lot có available > 0
         List<LotWarehouseStatistic> availableLots = lots.stream().filter(lot -> lot.getAvailable() > 0).toList();
@@ -295,9 +327,11 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính giá FIFO (First In, First Out)
-     */
+     *//*
+
     private void calculateFIFOCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Lọc các lot có available > 0 và sắp xếp theo thứ tự (đã được sắp xếp trong query)
         List<LotWarehouseStatistic> availableLots = lots.stream()
@@ -311,9 +345,11 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính giá LIFO (Last In, First Out)
-     */
+     *//*
+
     private void calculateLIFOCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Lọc các lot có available > 0 (đã được sắp xếp theo createDate asc trong query)
         List<LotWarehouseStatistic> availableLots = lots.stream().filter(lot -> lot.getAvailable() > 0).toList();
@@ -324,35 +360,45 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính giá theo ngày (DATE)
-     */
+     *//*
+
     private void calculateDateCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Tương tự FIFO nhưng sắp xếp theo ngày
         calculateFIFOCost(itemSite, lots);
     }
 
-    /**
+    */
+/**
      * Tính giá theo lot (LOT)
-     */
+     *//*
+
     private void calculateLotCost(ItemSite itemSite, List<LotWarehouseStatistic> lots) {
         // Sử dụng giá trung bình của tất cả lot
         calculateAverageCost(itemSite, lots);
     }
 
-    /**
+    */
+/**
      * Lấy unit cost từ lot
-     */
+     *//*
+
     private double getUnitCostFromLot(LotWarehouseStatistic lot) {
         return lot.getUnitCost() != null ? lot.getUnitCost() : 0.0;
     }
 
-    /**
+    */
+/**
      * Tạo ItemWarehouse tổng hợp theo loại từ type của lot
      * Mỗi item-unit sẽ có 1 record ItemWarehouse cho mỗi type, tổng hợp số lượng từ tất cả lot cùng type và unit
-     */
-    private void createAggregatedItemWareHouse(RequestContext context, Long siteId, Long warehouseId,
-                                               Long itemId, String unit, List<LotWarehouseStatistic> lots,
+     *//*
+
+    private void createAggregatedItemWareHouse(RequestContext context, Long siteId, String siteCode,
+                                               Long warehouseId, String warehouseCode,
+                                               Long itemId, String itemCode,
+                                               String unit, List<LotWarehouseStatistic> lots,
                                                List<ItemWarehouse> itemWarehouses) {
         // Log để debug dữ liệu đầu vào
         log.debug("Processing lots for item {} unit {}: {} lots", itemId, unit, lots.size());
@@ -390,6 +436,9 @@ public class StatisticService {
                 ItemWarehouse created = ItemWarehouse.of(context, siteId, warehouseId, itemId, unit, availableNet);
                 created.setOnHand(totalOnHand);
                 created.setAllocated(totalAllocated);
+                created.setSiteCode(siteCode);
+                created.setWarehouseCode(warehouseCode);
+                created.setItemCode(itemCode);
                 itemWarehouses.add(created);
                 log.debug("Created ItemWarehouse for item {} unit {} with onHand: {}, allocated: {}, available: {}",
                         itemId, unit, totalOnHand, totalAllocated, availableNet);
@@ -398,6 +447,9 @@ public class StatisticService {
                 primary.setOnHand(totalOnHand);
                 primary.setAllocated(totalAllocated);
                 primary.setAvailable(availableNet);
+                primary.setSiteCode(siteCode);
+                primary.setWarehouseCode(warehouseCode);
+                primary.setItemCode(itemCode);
                 primary.setUpdateBy(context.getRequester());
                 primary.setModifiedDate(context.getRequestTime());
                 itemWarehouses.add(primary);
@@ -410,9 +462,11 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Tính standard cost cho ItemSite
-     */
+     *//*
+
     private void calculateStandardCost(ItemSite itemSite, List<LotWarehouseStatistic> lots, String pricingMethodStr) {
         // Standard cost thường là giá trung bình hoặc giá cuối cùng tùy theo policy
         // Ở đây sử dụng giá trung bình làm standard cost
@@ -439,12 +493,15 @@ public class StatisticService {
         }
     }
 
-    /**
+    */
+/**
      * Làm tròn số đến 2 chữ số thập phân
-     */
+     *//*
+
     private double roundTo2Decimals(double value) {
         return BigDecimal.valueOf(value)
                 .setScale(2, RoundingMode.HALF_UP)
                 .doubleValue();
     }
 }
+*/

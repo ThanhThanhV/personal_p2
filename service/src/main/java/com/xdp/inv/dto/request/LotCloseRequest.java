@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,21 +18,25 @@ public class LotCloseRequest {
     /**
      * ID của lot cần đóng
      */
+    @Schema(description = "ID lô hàng")
     private Long lotId;
     
     /**
      * Lý do đóng lot
      */
+    @Schema(description = "Reason")
     private String reason;
     
     /**
      * Ghi chú bổ sung
      */
+    @Schema(description = "Note")
     private String note;
     
     /**
      * Ngày đóng lot (nếu không có thì lấy ngày hiện tại)
      */
+    @Schema(description = "Close ngày")
     private String closeDate;
 }
 

@@ -21,9 +21,9 @@ import lombok.experimental.SuperBuilder;
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = false)
 @Table(indexes = {
-        @Index(name = "item_site_idx_item_id", columnList = "companyId, itemId"),
-        @Index(name = "item_site_idx_site_id", columnList = "companyId, siteId"),
-        @Index(name = "item_site_idx_item_site_id", columnList = "companyId, itemId, siteId"),
+        @Index(name = "item_site_idx_item_code", columnList = "companyId, itemCode"),
+        @Index(name = "item_site_idx_site_code", columnList = "companyId, siteCode"),
+        @Index(name = "item_site_idx_item_site_code", columnList = "companyId, itemCode, siteCode"),
         @Index(name = "item_site_idx_type", columnList = "companyId, type"),
         @Index(name = "item_site_idx_status", columnList = "companyId, status"),
 })
@@ -35,9 +35,15 @@ public class ItemSite extends PersistableEntity<Long> {
     // @IdSnowflake
     Long id;
 
+    @Deprecated
     Long siteId;
 
+    String siteCode;
+
+    @Deprecated
     Long itemId;
+
+    String itemCode;
 
     Double unitCost;
 

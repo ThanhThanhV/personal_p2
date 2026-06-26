@@ -1,5 +1,6 @@
 package com.xdp.scm_inv.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
@@ -23,39 +24,62 @@ import java.util.Objects;
 // Lich su Hang hoa tai Nha may
 public class ItemSiteHistoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID vật tư/hàng hóa nhà máy")
     Long itemSiteId;
 
     String type; // Type tu LOT (available, po, so, etc.)
 
+    @Deprecated
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
+    @Schema(description = "Số lượng giao dịch")
     Double quantity;
 
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available;
 
+    @Schema(description = "Last giá vốn")
     Double lastCost;
 
+    @Schema(description = "Average giá vốn")
     Double averageCost;
 
+    @Schema(description = "Giá tiêu chuẩn")
     Double standardCost;
 
+    @Schema(description = "Week")
     String week;
 
+    @Schema(description = "Action")
     String action;
 
+    @Schema(description = "Command")
     String command;
 
+    @Schema(description = "Transaction ids")
     List<Long> transactionIds;
 
+    @Schema(description = "Old data")
     Map<String, Object> oldData;
 
-    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, Long itemId, Long invHeaderId,
+    public ItemSiteHistoryDTO(Long id, Long itemSiteId, Long siteId, String siteCode, Long itemId, String itemCode, Long invHeaderId,
                               String type, String unit, Double quantity, Double available, Double lastCost, Double averageCost,
                               Double standardCost, String week, String action, String command, List<Long> transactionIds, Map<String, Object> oldData,
                               Long companyId, Instant createDate, String createBy, Instant modifiedDate,
@@ -63,7 +87,9 @@ public class ItemSiteHistoryDTO extends XDPBaseDTO {
         this.id = id;
         this.itemSiteId = itemSiteId;
         this.siteId = siteId;
+        this.siteCode = siteCode;
         this.itemId = itemId;
+        this.itemCode = itemCode;
         this.invHeaderId = invHeaderId;
         this.type = type;
         this.unit = unit;

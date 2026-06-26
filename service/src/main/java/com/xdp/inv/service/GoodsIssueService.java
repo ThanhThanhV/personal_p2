@@ -1,6 +1,7 @@
 package com.xdp.inv.service;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.xdp.inv.dto.request.LotPickItem;
 import com.xdp.inv.dto.request.LotPickRequest;
 import com.xdp.inv.model.*;
@@ -504,7 +505,7 @@ public class GoodsIssueService {
         List<LotTransaction> newLotTransactions = new ArrayList<>();
         for (LotAllocationResult allocation : additionalAllocations) {
             LotTransaction lotTransaction = LotTransaction.createReserve(
-                    context, invTransaction, item, allocation.getLotId(),
+                    context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(),
                     allocation.getAllocateQuantity(), allocation.getUnitCost()
             );
             newLotTransactions.add(lotTransaction);
@@ -755,7 +756,7 @@ public class GoodsIssueService {
                 lotTransactions.add(lotTransaction);
             } else {
                 // Tạo LotTransaction mới
-                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getAllocateQuantity(), allocation.getUnitCost());
+                LotTransaction lotTransaction = LotTransaction.createReserve(context, invTransaction, item, allocation.getLotId(), allocation.getLotCode(), allocation.getAllocateQuantity(), allocation.getUnitCost());
                 lotTransactions.add(lotTransaction);
             }
         }

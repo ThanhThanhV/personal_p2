@@ -50,7 +50,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_id, main.warehouse_id, main.location_id, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
+                            main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
                             main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -68,14 +68,17 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_id, main.warehouse_id, main.location_id, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
+                                main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
                                 main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 target.site_id              AS to_site_id,
+                                target.site_code            AS to_site_code,
                                 target.warehouse_id         AS to_warehouse_id,
+                                target.warehouse_code       AS to_warehouse_code,
                                 target.location_id          AS to_location_id,
+                                target.location_code        AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -136,7 +139,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                             main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                             lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                             it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                            main.site_id, main.warehouse_id, main.location_id, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
+                            main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
                             main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                             main.company_id, main.create_date, main.create_by, main.modified_date,
                             main.update_by, main.version, main.status
@@ -167,14 +170,17 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 main.id, main.inv_header_id, main.inv_transaction_id, main.lot_id,
                                 lm.code AS lot_code, main.item_id, it.code AS item_code, it.name AS item_name,
                                 it.pricing_method, it.unit AS unit_base, it.standard_cost,
-                                main.site_id, main.warehouse_id, main.location_id, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
+                                main.site_id, main.site_code, main.warehouse_id, main.warehouse_code, main.location_id, main.location_code, main.location_type, main.ref_code, main.ref_type, main.unit, main.quantity,
                                 main.unit_cost, main.unit_cost_at_time, main.trans_code, main.expired_date, main.reason, main.action,
                                 target.id                   AS to_id,
                                 target.ref_code             AS to_ref_code,
                                 target.ref_type             AS to_ref_type,
                                 target.site_id              AS to_site_id,
+                                target.site_code            AS to_site_code,
                                 target.warehouse_id         AS to_warehouse_id,
+                                target.warehouse_code       AS to_warehouse_code,
                                 target.location_id          AS to_location_id,
+                                target.location_code        AS to_location_code,
                                 target.location_type        AS to_location_type,
                                 target.unit                 AS to_unit,
                                 main.company_id, main.create_date, main.create_by, main.modified_date,
@@ -315,10 +321,10 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
     @Override
     public StringBuilder getInsertSql() {
         StringBuilder sql = new StringBuilder();
-        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(26, "?") + ")";
+        String textSymbol = "(" + StringUtils.generateSymbolByQuantity(31, "?") + ")";
         sql.append("INSERT INTO {db_schema}.lot_transaction( \n");
         sql.append("company_id, create_by, create_date, modified_date, status, update_by, version, \n");
-        sql.append("id, inv_header_id, inv_transaction_id, lot_id, item_id, site_id, warehouse_id, location_id, location_type, \n");
+        sql.append("id, inv_header_id, inv_transaction_id, lot_id, lot_code, item_id, item_code, site_id, site_code, warehouse_id, warehouse_code, location_id, location_code, location_type, \n");
         sql.append("ref_code, ref_type, unit, quantity, unit_cost, unit_cost_at_time, \n");
         sql.append("trans_code, expired_date, reason, action) \n");
         sql.append("VALUES ").append(textSymbol).append(" \n");
@@ -331,7 +337,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         String sql = """
                 UPDATE {db_schema}.lot_transaction SET \s
                 update_by = ?, modified_date = ?, version = ?, status = ?, inv_header_id = ?, inv_transaction_id = ?, \s
-                lot_id = ?, item_id = ?, site_id = ?, warehouse_id = ?, location_id = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
+                lot_id = ?, lot_code = ?, item_id = ?, item_code = ?, site_id = ?, site_code = ?, warehouse_id = ?, warehouse_code = ?, location_id = ?, location_code = ?, location_type = ?, ref_code = ?, ref_type = ?, unit = ?, \s
                 quantity = ?, unit_cost = ?, unit_cost_at_time = ?, trans_code = ?, expired_date = ?, reason = ?, action = ? \s
                 WHERE company_id = ? AND id = ? \s
                 """;
@@ -386,7 +392,7 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                 psDelete.addBatch();
                 count++;
 
-                if (count % batchSize == 0) {
+                 if (count % batchSize == 0) {
                     psDelete.executeBatch();
                 }
             }
@@ -417,21 +423,26 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(9, dto.getInvHeaderId());
         preparedStatement.setObject(10, dto.getInvTransactionId());
         preparedStatement.setObject(11, dto.getLotId());
-        preparedStatement.setObject(12, dto.getItemId());
-        preparedStatement.setObject(13, dto.getSiteId());
-        preparedStatement.setObject(14, dto.getWarehouseId());
-        preparedStatement.setObject(15, dto.getLocationId());
-        preparedStatement.setObject(16, dto.getLocationType());
-        preparedStatement.setObject(17, dto.getRefCode());
-        preparedStatement.setObject(18, dto.getRefType());
-        preparedStatement.setObject(19, dto.getUnit());
-        preparedStatement.setObject(20, dto.getQuantity());
-        preparedStatement.setObject(21, dto.getUnitCost());
-        preparedStatement.setObject(22, dto.getUnitCostAtTime());
-        preparedStatement.setObject(23, dto.getTransCode());
-        preparedStatement.setObject(24, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(25, dto.getReason());
-        preparedStatement.setObject(26, dto.getAction());
+        preparedStatement.setObject(12, dto.getLotCode());
+        preparedStatement.setObject(13, dto.getItemId());
+        preparedStatement.setObject(14, dto.getItemCode());
+        preparedStatement.setObject(15, dto.getSiteId());
+        preparedStatement.setObject(16, dto.getSiteCode());
+        preparedStatement.setObject(17, dto.getWarehouseId());
+        preparedStatement.setObject(18, dto.getWarehouseCode());
+        preparedStatement.setObject(19, dto.getLocationId());
+        preparedStatement.setObject(20, dto.getLocationCode());
+        preparedStatement.setObject(21, dto.getLocationType());
+        preparedStatement.setObject(22, dto.getRefCode());
+        preparedStatement.setObject(23, dto.getRefType());
+        preparedStatement.setObject(24, dto.getUnit());
+        preparedStatement.setObject(25, dto.getQuantity());
+        preparedStatement.setObject(26, dto.getUnitCost());
+        preparedStatement.setObject(27, dto.getUnitCostAtTime());
+        preparedStatement.setObject(28, dto.getTransCode());
+        preparedStatement.setObject(29, DateUtils.toTimestamp(dto.getExpiredDate()));
+        preparedStatement.setObject(30, dto.getReason());
+        preparedStatement.setObject(31, dto.getAction());
     }
 
     private void updatePrePared(PreparedStatement preparedStatement, RequestContext context, LotTransactionDTO dto) throws SQLException {
@@ -444,23 +455,28 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         preparedStatement.setObject(5, dto.getInvHeaderId());
         preparedStatement.setObject(6, dto.getInvTransactionId());
         preparedStatement.setObject(7, dto.getLotId());
-        preparedStatement.setObject(8, dto.getItemId());
-        preparedStatement.setObject(9, dto.getSiteId());
-        preparedStatement.setObject(10, dto.getWarehouseId());
-        preparedStatement.setObject(11, dto.getLocationId());
-        preparedStatement.setObject(12, dto.getLocationType());
-        preparedStatement.setObject(13, dto.getRefCode());
-        preparedStatement.setObject(14, dto.getRefType());
-        preparedStatement.setObject(15, dto.getUnit());
-        preparedStatement.setObject(16, dto.getQuantity());
-        preparedStatement.setObject(17, dto.getUnitCost());
-        preparedStatement.setObject(18, dto.getUnitCostAtTime());
-        preparedStatement.setObject(19, dto.getTransCode());
-        preparedStatement.setObject(20, DateUtils.toTimestamp(dto.getExpiredDate()));
-        preparedStatement.setObject(21, dto.getReason());
-        preparedStatement.setObject(22, dto.getAction());
-        preparedStatement.setObject(23, context.getCompanyId());
-        preparedStatement.setObject(24, dto.getId());
+        preparedStatement.setObject(8, dto.getLotCode());
+        preparedStatement.setObject(9, dto.getItemId());
+        preparedStatement.setObject(10, dto.getItemCode());
+        preparedStatement.setObject(11, dto.getSiteId());
+        preparedStatement.setObject(12, dto.getSiteCode());
+        preparedStatement.setObject(13, dto.getWarehouseId());
+        preparedStatement.setObject(14, dto.getWarehouseCode());
+        preparedStatement.setObject(15, dto.getLocationId());
+        preparedStatement.setObject(16, dto.getLocationCode());
+        preparedStatement.setObject(17, dto.getLocationType());
+        preparedStatement.setObject(18, dto.getRefCode());
+        preparedStatement.setObject(19, dto.getRefType());
+        preparedStatement.setObject(20, dto.getUnit());
+        preparedStatement.setObject(21, dto.getQuantity());
+        preparedStatement.setObject(22, dto.getUnitCost());
+        preparedStatement.setObject(23, dto.getUnitCostAtTime());
+        preparedStatement.setObject(24, dto.getTransCode());
+        preparedStatement.setObject(25, DateUtils.toTimestamp(dto.getExpiredDate()));
+        preparedStatement.setObject(26, dto.getReason());
+        preparedStatement.setObject(27, dto.getAction());
+        preparedStatement.setObject(28, context.getCompanyId());
+        preparedStatement.setObject(29, dto.getId());
     }
 
 
@@ -487,8 +503,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
         dto.setUnitBase(rs.getString("unit_base"));
         dto.setStandardCost(rs.getDouble("standard_cost"));
         dto.setSiteId(rs.getLong("site_id"));
+        dto.setSiteCode(rs.getString("site_code"));
         dto.setWarehouseId(rs.getLong("warehouse_id"));
+        dto.setWarehouseCode(rs.getString("warehouse_code"));
         dto.setLocationId(rs.getLong("location_id"));
+        dto.setLocationCode(rs.getString("location_code"));
         dto.setLocationType(rs.getString("location_type"));
         dto.setRefCode(rs.getString("ref_code"));
         dto.setRefType(rs.getString("ref_type"));
@@ -521,8 +540,11 @@ public class LotTransactionCustomRepo extends AbstractSqlProvider {
                                 .refType(rs.getString("to_ref_type"))
                                 .refCode(toRefCode)
                                 .siteId(rs.getLong("to_site_id"))
+                                .siteCode(rs.getString("to_site_code"))
                                 .warehouseId(rs.getLong("to_warehouse_id"))
+                                .warehouseCode(rs.getString("to_warehouse_code"))
                                 .locationId(rs.getLong("to_location_id"))
+                                .locationCode(rs.getString("to_location_code"))
                                 .locationType(rs.getString("to_location_type"))
                                 .unit(rs.getString("to_unit"))
                                 .quantity(Optional.ofNullable(dto.getQuantity()).orElse(0D))

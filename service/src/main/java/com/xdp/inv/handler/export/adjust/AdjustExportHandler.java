@@ -1,16 +1,16 @@
 package com.xdp.inv.handler.export.adjust;
 
-import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.handler.export.AbstractExportHandler;
 import com.xdp.inv.handler.export.ExportResponse;
+import com.xdp.inv.model.InvHeader;
 import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.InvTransactionRepo;
-import com.xdp.scm_inv.sdk.utils.StringUtils;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.dto.InvHeaderDTO;
 import com.xdp.scm_inv.sdk.dto.InvTransactionDTO;
 import com.xdp.scm_inv.sdk.utils.ApplicationConstants;
 import com.xdp.scm_inv.sdk.utils.IdCollector;
+import com.xdp.scm_inv.sdk.utils.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -44,11 +44,6 @@ public class AdjustExportHandler extends AbstractExportHandler<InvHeaderDTO, Inv
     @Override
     protected Long getHeaderId(InvHeaderDTO header) {
         return header.getId();
-    }
-
-    @Override
-    protected Long getSiteId(InvHeaderDTO header) {
-        return null;
     }
 
     @Override

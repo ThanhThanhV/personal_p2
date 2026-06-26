@@ -1,6 +1,7 @@
 package com.xdp.scm_inv.sdk.dto;
 
 // import com.fasterxml.jackson.annotation.JsonFormat;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.lib.utils.MapperUtils;
 import com.xdp.lib.utils.SnowflakeId;
 import com.xdp.scm_inv.sdk.utils.DateUtils;
@@ -28,21 +29,47 @@ import static com.xdp.scm_inv.sdk.utils.ApplicationConstants.TransactionType;
 // Lich su Lo hang hoa
 public class LotHistoryDTO extends XDPBaseDTO {
 
+    @Schema(description = "ID inv đầu phiếu")
     Long invHeaderId;
 
+    @Schema(description = "ID inv transaction")
     Long invTransactionId;
 
+    @Schema(description = "ID lô hàng master")
     Long lotMasterId;
 
+    @Deprecated
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
+    @Schema(description = "Mã vật tư / hàng hóa")
+    String itemCode;
+
+    @Deprecated
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "Mã nhà máy / chi nhánh")
+    String siteCode;
+
+    @Deprecated
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
+
+    @Schema(description = "Kho mã")
     String warehouseCode;
+
+    @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Deprecated
+    @Schema(description = "ID vị trí kho (Zone/Rack/Row)")
     Long locationId;
+
+    @Schema(description = "Mã vị trí kho (Zone/Rack/Row)")
+    String locationCode;
+
+    @Schema(description = "Loại vị trí kho")
     String locationType;
 
     // Ngay giao dich
@@ -51,46 +78,67 @@ public class LotHistoryDTO extends XDPBaseDTO {
             pattern = "yyyy-MM-dd'T'HH:mm:ssZ",
             timezone = "Asia/Ho_Chi_Minh"
     )*/
+    @Schema(description = "Ngày giao dịch")
     Instant transDate;
 
+    @Schema(description = "Mã loại giao dịch")
     String transCode;
 
+    @Schema(description = "Loại giao dịch")
     String transType;
 
+    @Schema(description = "Action")
     String action;
 
+    @Schema(description = "Command")
     String command;
 
+    @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     @Builder.Default
+    @Schema(description = "Số lượng giao dịch")
     Double quantity = 0D;
 
     @Builder.Default
+    @Schema(description = "Số lượng tồn kho khả dụng (Available)")
     Double available = 0D;
 
+    @Schema(description = "Transaction tham chiếu")
     String transactionRef;
 
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     @Builder.Default
+    @Schema(description = "Đơn giá vốn vật tư")
     Double unitCost = 0D;
 
     // Total amount = unitCost * quantity
+    @Schema(description = "Tổng giá trị / Tổng số tiền")
     BigDecimal totalAmount;
 
     // Quan ly lo Goc
+    @Schema(description = "Parent loại")
     String parentType;
 
+    @Schema(description = "ID cấp cha")
     Long parentId;
 
+    @Schema(description = "Week")
     String week;
 
+    @Schema(description = "Old data")
     Map<String, Object> oldData;
 
+    @Schema(description = "Source lô hàng ids")
     List<Long> sourceLotIds;
+
+    @Schema(description = "Mã lô hàng master")
+    String lotCode;
 
     private static LotHistoryDTO initHistory(
             LotMasterDTO lotMasterDTO,
@@ -102,10 +150,15 @@ public class LotHistoryDTO extends XDPBaseDTO {
 
         historyDTO.setId(SnowflakeId.getInstance().nextId());
         historyDTO.setLotMasterId(lotMasterDTO.getId());
+        historyDTO.setLotCode(lotMasterDTO.getCode());
         historyDTO.setItemId(lotMasterDTO.getItemId());
+        historyDTO.setItemCode(lotMasterDTO.getItemCode());
         historyDTO.setSiteId(lotMasterDTO.getSiteId());
+        historyDTO.setSiteCode(lotMasterDTO.getSiteCode());
         historyDTO.setWarehouseId(lotMasterDTO.getWarehouseId());
+        historyDTO.setWarehouseCode(lotMasterDTO.getWarehouseCode());
         historyDTO.setLocationId(lotMasterDTO.getLocationId());
+        historyDTO.setLocationCode(lotMasterDTO.getLocationCode());
         historyDTO.setLocationType(lotMasterDTO.getLocationType());
         historyDTO.setParentId(lotMasterDTO.getId());
         historyDTO.setParentType(LotMasterDTO.class.getSimpleName());

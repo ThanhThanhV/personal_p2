@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.service;
 
 import com.xdp.inv.model.InvHeader;
@@ -172,3 +173,4 @@ public class WarehouseSummaryService {
         return YearMonth.parse(month, MONTH_FORMAT).minusMonths(1).format(MONTH_FORMAT);
     }
 }
+*/

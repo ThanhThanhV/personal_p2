@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.report.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.xdp.inv.dto.report.response.InvHeaderResponse;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
@@ -15,6 +16,7 @@ import java.util.Optional;
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class InventoryInboundOutboundRequest {
 
+    @Schema(description = "ID vật tư / hàng hóa")
     Long itemId;
 
     String codeTransaction; // ma giao dich
@@ -23,10 +25,13 @@ public class InventoryInboundOutboundRequest {
 
     LocalDateTime transDate; // ngay giao dich
 
+    @Schema(description = "ID lô hàng")
     Long lotId;
 
+    @Schema(description = "ID nhà máy / chi nhánh")
     Long siteId;
 
+    @Schema(description = "ID kho hàng")
     Long warehouseId;
 
     BigDecimal quantity; // so luong
@@ -35,16 +40,22 @@ public class InventoryInboundOutboundRequest {
 
     String transactionType; // loai giao dich
 
+    @Schema(description = "Mã vật tư / hàng hóa")
     String itemCode;
 
+    @Schema(description = "Tên vật tư / hàng hóa")
     String itemName;
 
+    @Schema(description = "Mã số lô hàng")
     String lotCode;
 
+    @Schema(description = "Nhà máy tên")
     String siteName;
 
+    @Schema(description = "Kho tên")
     String warehouseName;
 
+    @Schema(description = "Unit tên")
     String unitName;
 
     Boolean canceled; // da bi huy hay chua

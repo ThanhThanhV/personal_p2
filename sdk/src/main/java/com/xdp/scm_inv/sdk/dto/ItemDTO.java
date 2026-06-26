@@ -29,68 +29,92 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
     String code;
 
+    @Schema(description = "Sku")
     String sku;
 
+    @Schema(description = "Tên đối tượng")
     String name;
 
+    @Schema(description = "Mô tả / Ghi chú")
     String description;
 
     // Base unit
+    @Schema(description = "Đơn vị tính giao dịch")
     String unit;
 
     // Item Type lay o trong Category
+    @Schema(description = "Vật tư/hàng hóa loại")
     String itemType;
 
     // Loai hang hoa
+    @Schema(description = "ID goods loại")
     Long goodsTypeId;
 
     // Xuat su
+    @Schema(description = "ID goods origin")
     Long goodsOriginId;
 
     // Nhom hang hoa
+    @Schema(description = "ID goods nhóm")
     Long goodsGroupId;
+    @Schema(description = "Goods nhóm mã")
     String goodsGroupCode;
 
     // Thuoc tinh hang hoa
+    @Schema(description = "ID goods property")
     Long goodsPropertyId;
 
     // Phuong thuc tinh gia
+    @Schema(description = "Phương pháp tính giá vốn (AVERAGE, FIFO, LOT...)")
     String pricingMethod;
 
     // Chi phi tieu chuan (Danh cho Phuong phap tinh gia = SC)
+    @Schema(description = "Giá tiêu chuẩn")
     Double standardCost;
 
+    @Schema(description = "Last giá vốn")
     Double lastCost;
 
+    @Schema(description = "Average giá vốn")
     Double averageCost;
 
     // So ngay mua toi thieu cua hang hoa don vi tinh ngay
+    @Schema(description = "Lead time")
     Integer leadTime;
 
     // Ton kho an toan
+    @Schema(description = "Safety stock")
     Long safetyStock;
 
     // Luu kho
+    @Schema(description = "Stock")
     Boolean stock;
 
     // So ngay hang ton kho
+    @Schema(description = "Hạn sử dụng (số ngày)")
     Integer shelfLife;
 
     // Muc ton kho nho nhat
+    @Schema(description = "Min on hand")
     Integer minOnHand;
 
     // Muc ton kho lon nhat
+    @Schema(description = "Max on hand")
     Integer maxOnHand;
 
     // Tai khoan ke toan
+    @Schema(description = "ID tài khoản")
     String accountId;
 
     // Tai khoan doanh thu
+    @Schema(description = "Revenue tài khoản")
     String revenueAccount;
 
     // Tai khoan ke toan
+    @Schema(description = "Cogs tài khoản")
     String cogsAccount;
 
     // Trong luong vat tu
@@ -109,10 +133,19 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
     @Schema(name = "oldMaterialNumber", description = "Ma vat tu thay the (Lay tu Danh muc Vat tu)")
     String oldMaterialNumber;
 
+    @Schema(name = "vendorId", description = "ID nha cung cap")
+    Long vendorId;
+
+    @Schema(name = "orgId", description = "ID to chuc")
+    Long orgId;
+
+    @Schema(description = "Converted quantities")
     Map<String, Double> convertedQuantities;
 
+    @Schema(description = "Exchanges")
     List<ItemExchangeDTO> exchanges;
 
+    @Schema(description = "Stock units")
     List<Map<String, Object>> stockUnits;
 
     public static ItemDTO toDTO(ItemSuggestResponse response) {
@@ -133,6 +166,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, Double standardCost,
                    Integer leadTime, Long safetyStock, Boolean stock, Integer shelfLife,
                    Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount, String cogsAccount,
+                   Long vendorId, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -158,6 +192,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.accountId = accountId;
         this.cogsAccount = cogsAccount;
         this.revenueAccount = revenueAccount;
+        this.vendorId = vendorId;
+        this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);
@@ -170,6 +206,7 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
                    String pricingMethod, Double standardCost, Integer leadTime, Long safetyStock, Boolean stock,
                    Integer shelfLife, Integer minOnHand, Integer maxOnHand, String accountId, String revenueAccount,
                    String cogsAccount, Double grossWeight, String weightUnit, String size, String oldMaterialNumber,
+                   Long vendorId, Long orgId,
                    Long companyId, Instant createDate, String createBy, Instant modifiedDate,
                    String updateBy, Long version, Integer status) {
         this.id = id;
@@ -200,6 +237,8 @@ public class ItemDTO extends XDPBaseDTO implements CacheId<Long>, CouchDbEntity 
         this.weightUnit = weightUnit;
         this.size = size;
         this.oldMaterialNumber = oldMaterialNumber;
+        this.vendorId = vendorId;
+        this.orgId = orgId;
 
         // Info Audit
         setAuditFields(companyId, createDate, createBy, modifiedDate, updateBy, version, status);

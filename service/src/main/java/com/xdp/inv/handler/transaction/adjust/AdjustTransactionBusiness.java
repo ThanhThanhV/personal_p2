@@ -55,9 +55,10 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             InvTransactionDTO record,
             RefTransactionResponse refResponse,
             boolean showError,
-            String configWarehouse,
             Map<Long, List<InfoMessageDTO>> infoMessages
     ) {
+        // co the lay configWarehouse tu record neu can
+        //String configWarehouse = record.getConfigWarehouse();
         Long id = record.getId();
         Long checkId = record.getCheckId();
         Long itemId = record.getItemId();
@@ -87,7 +88,6 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
 
         InvTransactionDTO transaction = refResponse.getInvTransactionDTOMap().get(id);
         if (ObjectUtils.isEmpty(transaction)) {
-            record.setSiteId(header.getSiteId());
             record.setInvHeaderId(header.getId());
             transaction = InvTransactionDTO.create(context, header.getTransaction(), record);
         } else {
@@ -116,6 +116,7 @@ public class AdjustTransactionBusiness extends AbstractBusinessHandler<InvTransa
             baseUnit = itemDTO.getUnit();
         }
         transaction.setUnitBase(baseUnit);
+        transaction.setBaseQuantity(baseQuantity);
 
         if (ObjectUtils.isEmpty(baseQuantity) && baseQuantity < 0) {
             handleInfoMessages(showError, infoMessages, id, "quantity",

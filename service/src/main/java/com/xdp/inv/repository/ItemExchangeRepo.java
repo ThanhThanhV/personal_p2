@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 @Repository
 public interface ItemExchangeRepo extends BaseRepo<ItemExchange, Long> {
 
+    List<ItemExchange> findByCompanyId(Long companyId);
+
     @Query("SELECT e FROM ItemExchange e WHERE e.companyId = :companyId AND e.id = :id")
     Optional<ItemExchange> findByCompanyIdAndId(@Param("companyId") Long companyId,
                                                 @Param("id") Long id);

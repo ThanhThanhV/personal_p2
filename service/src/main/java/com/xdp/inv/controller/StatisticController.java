@@ -1,3 +1,4 @@
+/*
 package com.xdp.inv.controller;
 
 import com.xdp.inv.service.StatisticService;
@@ -20,13 +21,15 @@ public class StatisticController {
 
     private final StatisticService statisticService;
 
-    /**
+    */
+/**
      * Tạo thống kê kho lưu trữ cho site và warehouse cụ thể
      *
      * @param siteId      ID của site
      * @param warehouseId ID của warehouse
      * @return Response kết quả thống kê
-     */
+     *//*
+
     @PostMapping("/warehouse/{siteId}/{warehouseId}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createWarehouseStatistic(
@@ -44,12 +47,14 @@ public class StatisticController {
         }
     }
 
-    /**
+    */
+/**
      * Tạo thống kê kho lưu trữ cho tất cả warehouse trong site
      *
      * @param siteId ID của site
      * @return Response kết quả thống kê
-     */
+     *//*
+
     @PostMapping("/warehouse/site/{siteId}")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createWarehouseStatisticForSite(
@@ -65,11 +70,13 @@ public class StatisticController {
         }
     }
 
-    /**
+    */
+/**
      * Tạo thống kê kho lưu trữ cho tất cả site và warehouse
      *
      * @return Response kết quả thống kê
-     */
+     *//*
+
     @PostMapping("/warehouse/all")
     @ActionMapping(action = ApplicationPermission.CREATE)
     public ResponseEntity<?> createWarehouseStatisticForAll(
@@ -85,13 +92,15 @@ public class StatisticController {
         }
     }
 
-    /**
+    */
+/**
      * Lấy thông tin thống kê kho lưu trữ cho site và warehouse cụ thể
      *
      * @param siteId      ID của site
      * @param warehouseId ID của warehouse
      * @return Response thông tin thống kê
-     */
+     *//*
+
     @GetMapping("/warehouse/{siteId}/{warehouseId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseStatistic(
@@ -109,12 +118,14 @@ public class StatisticController {
         }
     }
 
-    /**
+    */
+/**
      * Lấy thông tin thống kê kho lưu trữ cho toàn bộ site
      *
      * @param siteId ID của site
      * @return Response thông tin thống kê
-     */
+     *//*
+
     @GetMapping("/warehouse/site/{siteId}")
     @ActionMapping(action = ApplicationPermission.VIEW)
     public ResponseEntity<?> getWarehouseStatisticForSite(
@@ -131,3 +142,4 @@ public class StatisticController {
         }
     }
 }
+*/

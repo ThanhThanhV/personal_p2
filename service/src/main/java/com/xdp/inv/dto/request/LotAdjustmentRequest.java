@@ -1,5 +1,6 @@
 package com.xdp.inv.dto.request;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -17,21 +18,25 @@ public class LotAdjustmentRequest {
     /**
      * ID của lot cần điều chỉnh
      */
+    @Schema(description = "ID lô hàng")
     private Long lotId;
     
     /**
      * Số lượng điều chỉnh (dương = tăng, âm = giảm)
      */
+    @Schema(description = "Số lượng giao dịch")
     private Double quantity;
     
     /**
      * Lý do điều chỉnh
      */
+    @Schema(description = "Reason")
     private String reason;
     
     /**
      * Ghi chú bổ sung
      */
+    @Schema(description = "Note")
     private String note;
 }
 
