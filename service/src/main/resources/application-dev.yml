@@ -6,7 +6,7 @@ DB_USERNAME: xdp
 DB_PASSWORD: gjEyCJRruMz28kw96OWXy5JBN9pOROXT
 DB_NAME: nspace
 DB_URL: jdbc:postgresql://${DB_HOST:172.16.101.39}:${DB_PORT:5432}/${DB_NAME:nspace}?stringtype=unspecified&characterEncoding=UTF-8
-DATE_FORMAT: "yyyy-MM-dd'T'HH:mm:ssZ"
+DATE_FORMAT: yyyy-MM-dd'T'HH:mm:ssXXX
 TZ: "Asia/Ho_Chi_Minh"
 API_KEY: test
 ZOOKEEPER_URL: 172.16.101.36:2181
