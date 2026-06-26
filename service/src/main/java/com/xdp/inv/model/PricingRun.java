@@ -1,5 +1,6 @@
 package com.xdp.inv.model;
 
+import com.xdp.inv.dto.response.PricingRunResponse;
 import com.xdp.lib.annotation.IdSnowflake;
 import com.xdp.lib.models.PersistableEntity;
 import jakarta.persistence.Entity;
@@ -11,6 +12,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.List;
 
 @Entity
 @Data
@@ -69,4 +72,32 @@ public class PricingRun extends PersistableEntity<Long> {
     private String runBy;
 
     private String errorMessage;
+
+    public PricingRunResponse toDto() {
+        return PricingRunResponse.builder()
+                .id(getId())
+                .pricingConfigId(getPricingConfigId())
+                .period(getPeriod())
+                .state(getState())
+                .triggerType(getTriggerType())
+                .failureType(getFailureType())
+                .startedAt(getStartedAt())
+                .finishedAt(getFinishedAt())
+                .durationMs(getDurationMs())
+                .totalTransactions(getTotalTransactions())
+                .failedTransactions(getFailedTransactions())
+                .runBy(getRunBy())
+                .errorMessage(getErrorMessage())
+                .build();
+    }
+
+    public static List<PricingRunResponse> toDtoList(List<PricingRun> runs) {
+        if (runs == null || runs.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        return runs.stream()
+                .map(PricingRun::toDto)
+                .toList();
+    }
 }

@@ -61,7 +61,7 @@ public class PeriodicPricingService {
             throw new BusinessException("Method requires PERIODIC AVERAGE");
         }*/
 
-        PricingRun run = pricingRunService.createRun(context, config.getConfig().getId(), period, triggerType);
+        PricingRun run = pricingRunService.getRun(context, config.getConfig().getId(), period, triggerType);
 
         long totalTransactions = 0;
 
