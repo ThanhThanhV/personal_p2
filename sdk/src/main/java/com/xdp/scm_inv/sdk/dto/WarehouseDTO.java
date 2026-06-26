@@ -29,15 +29,18 @@ public class WarehouseDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "ID cha")
     Long parentId;
 
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
-
     @Schema(description = "Phân loại kho")
     String type;
 
     @Schema(description = "Tên đối tượng")
     String name;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
 
     // import,export,import_export
     @Schema(description = "Policy")

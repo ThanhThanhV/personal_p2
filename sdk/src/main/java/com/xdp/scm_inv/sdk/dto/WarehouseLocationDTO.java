@@ -28,12 +28,15 @@ public class WarehouseLocationDTO extends XDPBaseDTO implements CacheId<Long> {
     @Schema(description = "ID cấp cha (Vị trí cha)")
     Long parentId = 0L;
 
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã vị trí")
-    String code;
-
     @Schema(description = "Tên vị trí")
     String name;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã vị trí")
+    public String getCode() {
+        return super.getCode();
+    }
 
     @Schema(description = "Loại vị trí (ZONE, RACK, ROW, BIN, etc.)")
     String type;

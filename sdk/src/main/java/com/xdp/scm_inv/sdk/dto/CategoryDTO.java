@@ -21,12 +21,15 @@ import java.util.Map;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class CategoryDTO extends XDPBaseDTO implements CacheId<Long> {
 
-    @CacheIndex(name = "code", priority = 10)
-    @Schema(description = "Mã đối tượng / Mã giao dịch")
-    String code;
-
     @Schema(description = "Phân loại (IN/OUT/TRANSFER...)")
     String type;
+
+    @Override
+    @CacheIndex(name = "code", priority = 10)
+    @Schema(description = "Mã đối tượng / Mã giao dịch")
+    public String getCode() {
+        return super.getCode();
+    }
 
     @Schema(description = "Tên đối tượng")
     String name;
