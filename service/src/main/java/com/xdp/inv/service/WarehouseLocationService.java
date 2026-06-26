@@ -289,4 +289,35 @@ public class WarehouseLocationService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public List<WarehouseLocationDTO> getChildren(RequestContext context, Long warehouseId, Long parentId) {
+        Long companyId = context.getCompanyId();
+        List<WarehouseLocation> locations;
+
+        if (parentId != null) {
+            locations = repo.findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(companyId, parentId, 1);
+        } else if (warehouseId != null) {
+            locations = repo.findRootLocationsByWarehouse(companyId, warehouseId, 1);
+        } else {
+            return Collections.emptyList();
+        }
+
+        return locations.stream()
+                .map(loc -> WarehouseLocationDTO.builder()
+                        .id(loc.getId())
+                        .code(loc.getCode())
+                        .name(loc.getName())
+                        .type(loc.getType())
+                        .warehouseId(loc.getWarehouseId())
+                        .parentId(loc.getParentId())
+                        .pathCode(loc.getPathCode())
+                        .pathName(loc.getPathName())
+                        .level(loc.getLevel())
+                        .description(loc.getDescription())
+                        .companyId(loc.getCompanyId())
+                        .status(loc.getStatus())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
 }

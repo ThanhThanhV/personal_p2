@@ -219,4 +219,20 @@ public interface WarehouseLocationRepo extends BaseRepo<WarehouseLocation, Long>
             @Param("keyword") String keyword
     );
 
+    @Query("""
+            SELECT wl
+            FROM WarehouseLocation wl
+            WHERE wl.companyId = :companyId
+              AND wl.warehouseId = :warehouseId
+              AND (wl.parentId = 0 OR wl.parentId IS NULL)
+              AND wl.status = :status
+            ORDER BY wl.code ASC
+            """)
+    List<WarehouseLocation> findRootLocationsByWarehouse(
+            @Param("companyId") Long companyId,
+            @Param("warehouseId") Long warehouseId,
+            @Param("status") Integer status
+    );
+
+    List<WarehouseLocation> findByCompanyIdAndParentIdAndStatusOrderByCodeAsc(Long companyId, Long parentId, Integer status);
 }

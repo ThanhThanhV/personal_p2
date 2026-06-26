@@ -251,4 +251,18 @@ public interface WarehouseRepo extends BaseRepo<Warehouse, Long> {
             @Param("siteId") List<Long> siteId,
             @Param("status") Integer status
     );
+
+    @Query("""
+            SELECT w
+            FROM Warehouse w
+            WHERE w.companyId = :companyId
+              AND (w.siteCode in :siteCodes)
+              AND (-1 = :status OR w.status = :status)
+            ORDER BY w.name, w.createDate DESC
+            """)
+    Stream<Warehouse> findByCompanyIdAndSiteCodeInAndStatus(
+            @Param("companyId") Long companyId,
+            @Param("siteCodes") List<String> siteCodes,
+            @Param("status") Integer status
+    );
 }

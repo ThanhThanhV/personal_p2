@@ -31,6 +31,10 @@ public class WarehouseSearch extends BasicSearch {
     @Builder.Default
     Set<String> siteCodes = Set.of("#");
 
+    @Schema(description = "Chế độ lazy load cây vị trí (chỉ hiển thị kho gốc khi không tìm kiếm)")
+    @Builder.Default
+    Boolean lazy = false;
+
     public void setSiteIds(Set<Long> siteIds) {
         this.siteIds = ObjectUtils.isEmpty(siteIds) ? Set.of(-1L) : siteIds;
     }
