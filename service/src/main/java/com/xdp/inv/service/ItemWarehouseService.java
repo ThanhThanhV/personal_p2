@@ -44,10 +44,10 @@ public class ItemWarehouseService {
                 context.getCompanyId(),
                 search.getKeyword(),
                 search.getItemCode(),
-                search.getWarehouseIds(),
-                search.getLocationIds(),
-                search.getSiteIds(),
-                search.getItemIds(),
+                search.getWarehouseCodes(),
+                search.getLocationCodes(),
+                search.getSiteCodes(),
+                search.getItemCodes(),
                 search.getUnits(),
                 pageable
         );
@@ -64,10 +64,10 @@ public class ItemWarehouseService {
                     context.getCompanyId(),
                     search.getKeyword(),
                     search.getItemCode(),
-                    search.getWarehouseIds(),
-                    search.getLocationIds(),
-                    search.getSiteIds(),
-                    search.getItemIds(),
+                    search.getWarehouseCodes(),
+                    search.getLocationCodes(),
+                    search.getSiteCodes(),
+                    search.getItemCodes(),
                     search.getUnits()
             ).toList();
         }
@@ -182,9 +182,9 @@ public class ItemWarehouseService {
             grouped.put(StringUtils.buildMultiKey(siteCode, warehouseCode, itemCode), dto);
         });
 
-        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByIds(context, filterItemIds);
+        // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
+        Set<String> filterItemCodes = new HashSet<>(itemCodes);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemCodes);
 
         List<InfoExchangeDTO> infoExchangeDTOs = new ArrayList<>();
 
@@ -274,22 +274,22 @@ public class ItemWarehouseService {
 
     @Transactional(readOnly = true)
     public List<ItemWarehouse> restoreItemWarehouse(RequestContext context, List<LotTransaction> lotTransactions) {
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> warehouseCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
 
         // Du lieu khoi phuc theo key
         Map<String, Double> restoreQuantityByMap = new HashMap<>();
 
         lotTransactions.forEach(tx -> {
             if (ObjectUtils.isNotEmpty(tx.getSiteCode())) {
-                siteIds.add(tx.getSiteCode());
+                siteCodes.add(tx.getSiteCode());
             }
             if (ObjectUtils.isNotEmpty(tx.getWarehouseCode())) {
-                warehouseIds.add(tx.getWarehouseCode());
+                warehouseCodes.add(tx.getWarehouseCode());
             }
             if (ObjectUtils.isNotEmpty(tx.getItemCode())) {
-                itemIds.add(tx.getItemCode());
+                itemCodes.add(tx.getItemCode());
             }
 
             String itemItemWarehouseKey = buildItemWarehouseKey(tx);
@@ -299,7 +299,7 @@ public class ItemWarehouseService {
         });
 
         // Lay thong tin Ton kho
-        Map<String, ItemWarehouse> itemWarehouseByMap = getItemWarehouseByMap(context, siteIds, warehouseIds, itemIds);
+        Map<String, ItemWarehouse> itemWarehouseByMap = getItemWarehouseByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         // Thuc hien tru vao kho
         adjustItemWarehouse(context, itemWarehouseByMap, restoreQuantityByMap);
@@ -600,30 +600,33 @@ public class ItemWarehouseService {
     // Price data source — context APIs
     // -------------------------------------------------------------------------
 
-    private static final Set<String> SUPPORTED_LIST_FILTERS =
-            Set.of("itemIds", "warehouseIds", "siteIds", "locationIds", "goodsGroupIds", "goodsTypeIds");
+    private static final Set<String> SUPPORTED_STRING_FILTERS =
+            Set.of("itemCodes", "warehouseCodes", "siteCodes", "locationCodes");
+    private static final Set<String> SUPPORTED_LONG_FILTERS =
+            Set.of("goodsGroupIds", "goodsTypeIds");
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> getItemWarehouseByContext(RequestContext context, Map<String, Object> data) {
         if (data == null || data.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
+            throw new BusinessException("itemCodes must not be null or empty");
         }
 
-        Map<String, Set<Long>> filters = extractListFilters(data);
+        Map<String, Set<String>> stringFilters = extractStringFilters(data);
+        Map<String, Set<Long>> longFilters = extractLongFilters(data);
 
-        Set<Long> itemIds = filters.getOrDefault("itemIds", Collections.emptySet());
-        if (itemIds.isEmpty()) {
-            throw new BusinessException("itemIds must not be null or empty");
+        Set<String> itemCodes = stringFilters.getOrDefault("itemCodes", Collections.emptySet());
+        if (itemCodes.isEmpty()) {
+            throw new BusinessException("itemCodes must not be null or empty");
         }
 
-        Set<Long> warehouseIds  = filters.getOrDefault("warehouseIds",  Set.of(-1L));
-        Set<Long> siteIds       = filters.getOrDefault("siteIds",       Set.of(-1L));
-        Set<Long> locationIds   = filters.getOrDefault("locationIds",   Set.of(-1L));
-        Set<Long> goodsGroupIds = filters.getOrDefault("goodsGroupIds", Set.of(-1L));
-        Set<Long> goodsTypeIds  = filters.getOrDefault("goodsTypeIds",  Set.of(-1L));
+        Set<String> warehouseCodes  = stringFilters.getOrDefault("warehouseCodes",  Set.of("-1"));
+        Set<String> siteCodes       = stringFilters.getOrDefault("siteCodes",       Set.of("-1"));
+        Set<String> locationCodes   = stringFilters.getOrDefault("locationCodes",   Set.of("-1"));
+        Set<Long> goodsGroupIds     = longFilters.getOrDefault("goodsGroupIds",     Set.of(-1L));
+        Set<Long> goodsTypeIds      = longFilters.getOrDefault("goodsTypeIds",      Set.of(-1L));
 
         try (Stream<ItemWarehouseResponse> stream =
-                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemIds, warehouseIds, siteIds, locationIds, goodsGroupIds, goodsTypeIds)) {
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), itemCodes, warehouseCodes, siteCodes, locationCodes, goodsGroupIds, goodsTypeIds)) {
             return stream
                     .filter(Objects::nonNull)
                     .map(ItemWarehouseDTO::toDTO)
@@ -633,9 +636,10 @@ public class ItemWarehouseService {
 
     @Transactional(readOnly = true)
     public List<ItemWarehouseDTO> listAll(RequestContext context) {
-        Set<Long> wildcard = Set.of(-1L);
+        Set<String> wildcardString = Set.of("-1");
+        Set<Long> wildcardLong = Set.of(-1L);
         try (Stream<ItemWarehouseResponse> stream =
-                     itemWarehouseRepo.findByContext(context.getCompanyId(), wildcard, wildcard, wildcard, wildcard, wildcard, wildcard)) {
+                     itemWarehouseRepo.findByContext(context.getCompanyId(), wildcardString, wildcardString, wildcardString, wildcardString, wildcardLong, wildcardLong)) {
             return stream
                     .filter(Objects::nonNull)
                     .map(ItemWarehouseDTO::toDTO)
@@ -661,14 +665,34 @@ public class ItemWarehouseService {
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Set<Long>> extractListFilters(Map<String, Object> data) {
+    private Map<String, Set<String>> extractStringFilters(Map<String, Object> data) {
+        Map<String, Set<String>> filters = new HashMap<>();
+        for (String key : SUPPORTED_STRING_FILTERS) {
+            if (data.containsKey(key)) {
+                filters.put(key, toStringSet(data.get(key)));
+            }
+        }
+        return filters;
+    }
+
+    private Map<String, Set<Long>> extractLongFilters(Map<String, Object> data) {
         Map<String, Set<Long>> filters = new HashMap<>();
-        for (String key : SUPPORTED_LIST_FILTERS) {
+        for (String key : SUPPORTED_LONG_FILTERS) {
             if (data.containsKey(key)) {
                 filters.put(key, toLongSet(data.get(key)));
             }
         }
         return filters;
+    }
+
+    private Set<String> toStringSet(Object raw) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return Collections.emptySet();
+        }
+        return list.stream()
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .collect(Collectors.toSet());
     }
 
     private Set<Long> toLongSet(Object raw) {

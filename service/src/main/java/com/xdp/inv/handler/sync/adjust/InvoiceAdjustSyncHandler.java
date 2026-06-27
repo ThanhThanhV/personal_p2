@@ -70,8 +70,8 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
         }
 
         BigDecimal totalAmount = BigDecimal.ZERO;
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteCodes = new HashSet<>();
+        Set<String> itemCodes = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -91,14 +91,14 @@ public class InvoiceAdjustSyncHandler extends BaseSyncHandler {
             totalAmount = totalAmount.add(transaction.getTotalAmount());
             invTransactionDTOs.add(transaction);
 
-            siteIds.add(transaction.getSiteCode());
-            itemIds.add(transaction.getItemCode());
+            siteCodes.add(transaction.getSiteCode());
+            itemCodes.add(transaction.getItemCode());
         }
         headerDTO.setTotalAmount(totalAmount.doubleValue());
 
-        // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
+        // Luu y: Tim kiem xong du lieu itemCodes se bi xoa di ---> Vi the khong mang itemCodes di tim kiem cai khac duoc
+        Set<String> filterItemCodes = new HashSet<>(itemCodes);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemCodes);
 
         Map<Long, LotMasterDTO> lotMasterDTOByMap = lotService.getLotMasterMapByRefIds(context, refIds);
 

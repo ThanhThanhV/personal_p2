@@ -202,26 +202,4 @@ public class ItemSiteService {
                 .collect(Collectors.toList());
     }
 
-    /** Trich cac filter dang list (itemIds, siteIds, ...) tu "data" cua context request. */
-    private Map<String, Set<Long>> extractListFilters(Map<String, Object> data) {
-        Map<String, Set<Long>> filters = new HashMap<>();
-        for (String key : SUPPORTED_LIST_FILTERS) {
-            if (data.containsKey(key)) {
-                filters.put(key, toLongSet(data.get(key)));
-            }
-        }
-        return filters;
-    }
-
-    private Set<Long> toLongSet(Object raw) {
-        if (!(raw instanceof List<?> list) || list.isEmpty()) {
-            return Collections.emptySet();
-        }
-
-        return list.stream()
-                .filter(Objects::nonNull)
-                .map(v -> v instanceof Number number ? number.longValue() : Long.parseLong(v.toString()))
-                .collect(Collectors.toSet());
-    }
-
 }

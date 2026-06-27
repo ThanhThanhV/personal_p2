@@ -99,6 +99,8 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
+            String siteCode,
+            String warehouseCode,
             double poQuantity,
             double grQuantity,
             double invQuantity,
@@ -109,9 +111,9 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
                 .companyId(context.getCompanyId())
                 .poHeaderCode(dto.getPoHeaderCode())
                 .poTransactionId(dto.getPoTransactionId())
-                .itemCode(dto.getPoItemId())
-                .siteCode(dto.getPoSiteId())
-                .warehouseCode(dto.getPoWarehouseId())
+                .itemCode(itemDTO.getCode())
+                .siteCode(siteCode)
+                .warehouseCode(warehouseCode)
                 .unit(itemDTO.getUnit())
                 .poQuantity(poQuantity)
                 .grQuantity(grQuantity)
@@ -131,15 +133,17 @@ public class PoReceivingBalance extends PersistableEntity<Long> {
             RequestContext context,
             PoGrInvUsageDTO dto,
             ItemDTO itemDTO,
+            String siteCode,
+            String warehouseCode,
             double poQuantity,
             double grQuantity,
             double invQuantity,
             double quantity
     ) {
         this.setPoHeaderCode(dto.getPoHeaderCode());
-        this.setItemCode(dto.getPoItemId());
-        this.setSiteCode(dto.getPoSiteId());
-        this.setWarehouseCode(dto.getPoWarehouseId());
+        this.setItemCode(itemDTO.getCode());
+        this.setSiteCode(siteCode);
+        this.setWarehouseCode(warehouseCode);
         this.setUnit(itemDTO.getUnit());
         this.setPoQuantity(poQuantity);
         this.setGrQuantity(grQuantity);

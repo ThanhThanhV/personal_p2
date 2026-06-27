@@ -86,7 +86,7 @@ public class LotTransaction extends PersistableEntity<Long> {
 
     String action;
 
-    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, Long lotId, String lotCode, Double quantity, Double unitCost) {
+    public static LotTransaction createReserve(RequestContext context, InvTransaction invTransaction, Item item, String lotCode, Double quantity, Double unitCost) {
         return LotTransaction.builder()
                 .id(SnowflakeId.getInstance().nextId())
                 .companyId(context.getCompanyId())

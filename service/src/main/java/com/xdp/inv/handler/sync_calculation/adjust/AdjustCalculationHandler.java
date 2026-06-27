@@ -136,10 +136,10 @@ public class AdjustCalculationHandler
         Map<String, LotTransactionDTO> lastLotTransactionByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
-        Set<Long> lotIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> lotIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
 
         // Lay command tu transCode
         String command = ApplicationConstants.AdjustmentType.fromCode(header.getTransaction())
@@ -197,7 +197,7 @@ public class AdjustCalculationHandler
 
         // Lay danh sach LotMaster can dieu chinh
         List<LotMasterDTO> lotMasterDTOs = isSync
-                ? lotService.getLotMasterDTOsByIds(context, lotIds)
+                ? lotService.getLotMasterDTOsByCodes(context, lotIds)
                 : lotService.getLotMasterDTOs(context, lotIds, itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOs)) {

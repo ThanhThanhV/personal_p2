@@ -172,7 +172,7 @@ public class ErpGL extends GlTransHeaderDTO {
             secondaryCostElementId = invAccountingS.stream().filter(e -> CompareUtil.compare(e.getId(), accountResponse.getId())).map(InvAccounting::getSecondaryCostElementId).findFirst().orElse(null);
         }
         return GlTransDetailsDTO.builder().accountId(accountDto.getId()).description(description).isTax(false).recordType(recordType.getValue()).
-                localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemCode()).segments(segments).
+                localAmount(accountResponse.getAmount()).referenceItemId(accountResponse.getItemId()).segments(segments).
                 transactionAmount(accountResponse.getAmount()).secondaryCostElementId(secondaryCostElementId).build();
     }
 

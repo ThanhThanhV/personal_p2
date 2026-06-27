@@ -44,9 +44,9 @@ public class GiSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
         Set<Long> refIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
@@ -85,8 +85,8 @@ public class GiSyncHandler extends BaseSyncHandler {
         }*/
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
+        Set<String> filterItemIds = new HashSet<>(itemIds);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemIds);
 
         // Lay du lieu ItemSite
         Map<String, ItemSiteDTO> itemSiteDTOByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
@@ -99,7 +99,7 @@ public class GiSyncHandler extends BaseSyncHandler {
         ApplicationConstants.TransactionType transactionType = ApplicationConstants.TransactionType.fromValue(headerDTO.getTransType());
         List<LotMasterDTO> lotMasterDTOs = switch (transactionType) {
             case GI_RET -> lotService.getLotMasterListByRefIds(context, refIds);
-            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+            case SI, GI_SO -> lotService.getLotMasterDTOs(context, Set.of("-1"), itemIds, siteIds, warehouseIds);
             default -> Collections.emptyList();
         };
 

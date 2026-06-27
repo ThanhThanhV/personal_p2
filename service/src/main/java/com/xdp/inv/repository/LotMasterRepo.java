@@ -171,12 +171,11 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                         lot.code AS code,
                         lot.item_code AS itemCode,
                         item.name AS itemName,
-                        lot.item_id AS itemId,
                         lot.receiver_date AS receiverDate,
-                        lot.site_id AS siteId,
-                        lot.warehouse_id AS warehouseId,
+                        lot.site_code AS siteCode,
+                        lot.warehouse_code AS warehouseCode,
                         lot.expired_date AS expiredDate,
-                        lot.location_id AS locationId,
+                        lot.location_code AS locationCode,
                         lot.location_type AS locationType,
                         lot.quantity AS quantity,
                         lot.unit AS unit,
@@ -206,13 +205,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                                 w.name
                         END AS locationName
                     FROM {h-schema}lot_master lot
-                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
-                    LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
+                    LEFT JOIN {h-schema}item ON item.code = lot.item_code
+                    LEFT JOIN {h-schema}warehouse w ON w.code = lot.location_code
                     WHERE lot.company_id = :cid
-                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
-                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
-                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
-                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND ('#' IN :siteCodes OR lot.site_code IN :siteCodes)
+                      AND ('#' IN :warehouseCodes OR lot.warehouse_code IN :warehouseCodes)
+                      AND ('#' IN :itemCodes OR lot.item_code IN :itemCodes)
+                      AND ('#' = :locationCode OR lot.location_code = :locationCode)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -234,7 +233,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                              WHERE i.company_id = :cid
                                AND i.entity = 'Site'
                                AND i.involve_id = :uid
-                               AND i.entity_id = lot.site_id
+                               AND s.code = lot.site_code
                                AND (
                                      i.role = 'admin'
                                      OR (
@@ -252,13 +251,13 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
             countQuery = """
                     SELECT COUNT(*)
                     FROM {h-schema}lot_master lot
-                    LEFT JOIN {h-schema}item ON item.id = lot.item_id
-                    LEFT JOIN {h-schema}warehouse w ON w.id = lot.location_id
+                    LEFT JOIN {h-schema}item ON item.code = lot.item_code
+                    LEFT JOIN {h-schema}warehouse w ON w.code = lot.location_code
                     WHERE lot.company_id = :cid
-                      AND (-1 IN :siteIds OR lot.site_id IN :siteIds)
-                      AND (-1 IN :warehouseIds OR lot.warehouse_id IN :warehouseIds)
-                      AND (-1 IN :itemIds OR lot.item_id IN :itemIds)
-                      AND (-1 = :locationId OR lot.location_id = :locationId)
+                      AND ('#' IN :siteCodes OR lot.site_code IN :siteCodes)
+                      AND ('#' IN :warehouseCodes OR lot.warehouse_code IN :warehouseCodes)
+                      AND ('#' IN :itemCodes OR lot.item_code IN :itemCodes)
+                      AND ('#' = :locationCode OR lot.location_code = :locationCode)
                       AND (LOWER(lot.code) LIKE CONCAT('%', LOWER(:lotCode), '%') OR :lotCode = '#')
                       AND (LOWER(
                             CONCAT(
@@ -280,7 +279,7 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                              WHERE i.company_id = :cid
                                AND i.entity = 'Site'
                                AND i.involve_id = :uid
-                               AND i.entity_id = lot.site_id
+                               AND s.code = lot.site_code
                                AND (
                                      i.role = 'admin'
                                      OR (
@@ -299,12 +298,12 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
     Page<LotMasterResponse> search(
             @Param("cid") Long cid,
             @Param("uid") String uid,
-            @Param("siteIds") Set<Long> siteIds,
-            @Param("warehouseIds") Set<Long> warehouseIds,
-            @Param("locationId") Long locationId,
+            @Param("siteCodes") Set<String> siteCodes,
+            @Param("warehouseCodes") Set<String> warehouseCodes,
+            @Param("locationCode") String locationCode,
             @Param("lotCode") String lotCode,
             @Param("itemCode") String itemCode,
-            @Param("itemIds") Set<Long> itemIds,
+            @Param("itemCodes") Set<String> itemCodes,
             @Param("fromExpired") Instant fromExpired,
             @Param("toExpired") Instant toExpired,
             @Param("fromUnitCost") BigDecimal fromUnitCost,
@@ -466,19 +465,19 @@ public interface LotMasterRepo extends BaseRepo<LotMaster, Long> {
                     lot.available AS available
                 FROM LotMaster lot
                 WHERE lot.companyId = :companyId
-                  AND lot.itemId = :itemId
-                  AND (-1 = :warehouseId OR lot.warehouseId = :warehouseId)
-                  AND lot.locationId = :locationId
+                  AND lot.itemCode = :itemCode
+                  AND ('#' = :warehouseCode OR lot.warehouseCode = :warehouseCode)
+                  AND lot.locationCode = :locationCode
                   AND (:unit = '#' OR lot.unit = :unit)
                   AND lot.status = :status
                 ORDER BY lot.createDate DESC
             """)
     Stream<LotBasicResponse> getLotsByTransaction(
             @Param("companyId") Long companyId,
-            @Param("itemId") Long itemId,
+            @Param("itemCode") String itemCode,
             @Param("unit") String unit,
-            @Param("warehouseId") Long warehouseId,
-            @Param("locationId") Long locationId,
+            @Param("warehouseCode") String warehouseCode,
+            @Param("locationCode") String locationCode,
             @Param("status") Integer status
     );
 

@@ -24,10 +24,10 @@ public class InvAuditDetailResponse {
     private Long id;
     @Schema(description = "ID Kiểm kê")
     private Long auditId;
-    @Schema(description = "ID vật tư / hàng hóa")
-    private Long itemId;
-    @Schema(description = "ID lô hàng")
-    private Long lotId;
+    @Schema(description = "Mã vật tư / hàng hóa")
+    private String itemId;
+    @Schema(description = "Mã lô hàng")
+    private String lotId;
     @Schema(description = "Mã vật tư / hàng hóa")
     private String itemCode;
     @Schema(description = "Mã số lô hàng")

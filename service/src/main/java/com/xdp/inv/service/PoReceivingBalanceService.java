@@ -7,6 +7,8 @@ import com.xdp.inv.repository.PoReceivingBalanceRepo;
 import com.xdp.lib.dto.RequestContext;
 import com.xdp.scm_inv.sdk.client.ItemClient;
 import com.xdp.scm_inv.sdk.dto.ItemDTO;
+import com.xdp.scm_inv.sdk.dto.SiteDTO;
+import com.xdp.scm_inv.sdk.dto.WarehouseDTO;
 import com.xdp.scm_po.sdk.api.SharedRefUsagePoAPI;
 import com.xdp.scm_po.sdk.dto.PoGrInvUsageDTO;
 import lombok.AccessLevel;
@@ -35,6 +37,8 @@ public class PoReceivingBalanceService {
     final ItemExchangeService itemExchangeService;
     final SharedRefUsagePoAPI sharedRefUsagePoAPI;
     final ItemClient itemClient;
+    final SiteService siteService;
+    final WarehouseService warehouseService;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void syncFromGrHeaderCodes(
@@ -73,16 +77,22 @@ public class PoReceivingBalanceService {
         // Load du lieu cu
         Map<Long, PoReceivingBalance> oldBalanceMap = loadBalanceMap(cid, poTransactionIds);
 
+        // Load site and warehouse map by IDs to resolve their codes
+        Map<Long, SiteDTO> siteDTOMap = siteService.getMapByIds(context, siteIds);
+        Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapByIds(context, warehouseIds);
+        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
+
+        Set<String> siteCodes = siteDTOMap.values().stream().map(SiteDTO::getCode).collect(Collectors.toSet());
+        Set<String> warehouseCodes = warehouseDTOMap.values().stream().map(WarehouseDTO::getCode).collect(Collectors.toSet());
+        Set<String> itemCodes = itemDTOMap.values().stream().map(ItemDTO::getCode).collect(Collectors.toSet());
+
         // Load ton kho
         Map<String, ItemWarehouse> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseByMap(cid, itemIds, warehouseIds, siteIds);
+                itemWarehouseService.getItemWarehouseByMap(cid, itemCodes, warehouseCodes, siteCodes);
 
         if (ObjectUtils.isEmpty(itemWarehouseMap)) {
             return;
         }
-
-        // Load item de quy doi PO quantity  item.unit
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByID(context, itemIds);
 
         List<PoReceivingBalance> balances = new ArrayList<>();
         Map<String, ItemWarehouse> updatedWarehouseMap = new HashMap<>();
@@ -115,8 +125,11 @@ public class PoReceivingBalanceService {
             // delta là phan chenh lech cong/tru vao itemWarehouse.quantityPo
             double delta = newQuantity - oldQuantity;
 
+            String siteCode = siteDTOMap.containsKey(dto.getPoSiteId()) ? siteDTOMap.get(dto.getPoSiteId()).getCode() : null;
+            String warehouseCode = warehouseDTOMap.containsKey(dto.getPoWarehouseId()) ? warehouseDTOMap.get(dto.getPoWarehouseId()).getCode() : null;
+
             PoReceivingBalance balance = buildBalance(
-                    context, oldBalance, dto, item,
+                    context, oldBalance, dto, item, siteCode, warehouseCode,
                     poQuantity, grQuantity, invQuantity, newQuantity
             );
 
@@ -124,7 +137,10 @@ public class PoReceivingBalanceService {
 
             if (Math.abs(delta) > EPS) {
                 updateWarehouseQuantityPo(
-                        dto,
+                        item.getCode(),
+                        warehouseCode,
+                        warehouseCode,
+                        siteCode,
                         delta,
                         itemWarehouseMap,
                         updatedWarehouseMap
@@ -153,9 +169,9 @@ public class PoReceivingBalanceService {
                      poReceivingBalanceRepo.findByCompanyIdAndPoTransactionIdIn(cid, poTransactionIds)) {
 
             return stream.collect(Collectors.toMap(
-                    PoReceivingBalance::getPoTransactionId,
-                    Function.identity(),
-                    (a, b) -> b
+                     PoReceivingBalance::getPoTransactionId,
+                     Function.identity(),
+                     (a, b) -> b
             ));
         }
     }
@@ -165,16 +181,18 @@ public class PoReceivingBalanceService {
             PoReceivingBalance oldBalance,
             PoGrInvUsageDTO dto,
             ItemDTO item,
+            String siteCode,
+            String warehouseCode,
             double poQuantity,
             double grQuantity,
             double invQuantity,
             double quantity
     ) {
         if (oldBalance == null) {
-            return PoReceivingBalance.create(context, dto, item, poQuantity, grQuantity, invQuantity, quantity);
+            return PoReceivingBalance.create(context, dto, item, siteCode, warehouseCode, poQuantity, grQuantity, invQuantity, quantity);
         }
 
-        oldBalance.update(context, dto, item, poQuantity, grQuantity, invQuantity, quantity);
+        oldBalance.update(context, dto, item, siteCode, warehouseCode, poQuantity, grQuantity, invQuantity, quantity);
 
         return oldBalance;
     }
@@ -196,7 +214,7 @@ public class PoReceivingBalanceService {
 
         Double converted = itemExchangeService.convertQuantity(
                 context,
-                dto.getPoItemId(),
+                item.getCode(),
                 item.getUnit(),
                 dto.getPoUnit(),
                 quantity
@@ -206,16 +224,19 @@ public class PoReceivingBalanceService {
     }
 
     private void updateWarehouseQuantityPo(
-            PoGrInvUsageDTO dto,
+            String itemCode,
+            String warehouseCode,
+            String locationCode,
+            String siteCode,
             double delta,
             Map<String, ItemWarehouse> itemWarehouseMap,
             Map<String, ItemWarehouse> updatedWarehouseMap
     ) {
         String key = itemWarehouseService.buildItemWarehouseKey(
-                dto.getPoItemId(),
-                dto.getPoWarehouseId(),
-                dto.getPoWarehouseId(),
-                dto.getPoSiteId()
+                itemCode,
+                warehouseCode,
+                locationCode,
+                siteCode
         );
 
         ItemWarehouse itemWarehouse = itemWarehouseMap.get(key);

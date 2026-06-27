@@ -71,7 +71,7 @@ public class WarehouseLocationService {
         if (parentId != null && !parentId.equals(0L)) {
             WarehouseLocation parent = repo.findByCompanyIdAndId(context.getCompanyId(), parentId).orElse(null);
             if (parent != null && Boolean.TRUE.equals(parent.getIsLeaf())) {
-                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parentId);
+                boolean hasStock = itemWarehouseRepo.existsActiveInventoryByLocation(context.getCompanyId(), parent.getCode());
                 if (hasStock) {
                     throw new BusinessException(
                             ApplicationConstants.ValidationCode.warehouse_location_validate_invalid_parent_has_stock
@@ -240,18 +240,18 @@ public class WarehouseLocationService {
         }
     }
 
-    public Map<Long, LocationResolved> buildLocationMap(Long companyId) {
+    public Map<String, LocationResolved> buildLocationMap(Long companyId) {
         List<WarehouseLocation> all = repo.findByCompanyId(companyId);
         Map<Long, WarehouseLocation> locationMap = all.stream()
                 .collect(Collectors.toMap(WarehouseLocation::getId, Function.identity()));
 
-        Map<Long, String> warehouseNameMap = warehouseRepo.findByCompanyId(companyId).stream()
-                .collect(Collectors.toMap(Warehouse::getId, Warehouse::getName));
+        Map<String, String> warehouseNameMap = warehouseRepo.findByCompanyId(companyId).stream()
+                .collect(Collectors.toMap(Warehouse::getCode, Warehouse::getName, (a, b) -> a));
 
-        Map<Long, LocationResolved> result = new HashMap<>();
+        Map<String, LocationResolved> result = new HashMap<>();
         for (WarehouseLocation wl : all) {
             LocationResolved resolved = new LocationResolved();
-            resolved.setLocationId(wl.getId());
+            resolved.setLocationCode(wl.getCode());
             resolved.setWarehouse(warehouseNameMap.get(wl.getWarehouseCode()));
 
             WarehouseLocation current = wl;
@@ -272,7 +272,7 @@ public class WarehouseLocationService {
                 }
                 current = locationMap.get(current.getParentId());
             }
-            result.put(wl.getId(), resolved);
+            result.put(wl.getCode(), resolved);
         }
         return result;
     }
@@ -303,12 +303,7 @@ public class WarehouseLocationService {
         if (ObjectUtils.isEmpty(findCodes)) {
             return Stream.empty();
         }
-        try (Stream<WarehouseResponse> stream = repo.findWarehouseByCodes(context.getCompanyId(), findCodes)) {
-            return stream;
-        } catch (Exception e) {
-            log.error("---> Error findPathNameByIds, companyId={}, ids={}, error={}", context.getCompanyId(), findCodes, e.getMessage());
-            return Stream.empty();
-        }
+        return repo.findWarehouseByCodes(context.getCompanyId(), findCodes);
     }
 
     @Transactional(readOnly = true)

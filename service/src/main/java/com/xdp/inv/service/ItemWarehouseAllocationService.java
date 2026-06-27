@@ -47,6 +47,7 @@ public class ItemWarehouseAllocationService {
 
     final ItemSiteService itemSiteService;
     final ItemWarehouseService itemWarehouseService;
+    final ItemService itemService;
     final LotService lotService;
     final ItemExchangeService itemExchangeService;
     final ConfigService configService;

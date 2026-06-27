@@ -577,7 +577,7 @@ public class CalculationBusiness {
             String itemWarehouseKey,
             boolean isSync,
             List<LotHistoryDTO> processLotHistories,
-            Map<Long, String> pricingMethodItemByMap,
+            Map<String, String> pricingMethodItemByMap,
             Map<Long, LotMasterDTO> updateLotMasterDTOByMap
     ) {
         double remainQty = Optional.ofNullable(dto.getQuantity()).orElse(0D);
@@ -649,8 +649,8 @@ public class CalculationBusiness {
 
     public static String buildKeyItemSite(boolean isCompany, LotTransactionDTO dto, boolean transfer) {
         String unit = dto.getUnit();
-        Long itemId = dto.getItemCode();
-        Long siteId = dto.getSiteCode();
+        String itemId = dto.getItemCode();
+        String siteId = dto.getSiteCode();
 
         if (transfer) {
             unit = dto.getLotTransactionTransferDTO().getUnit();
@@ -659,7 +659,7 @@ public class CalculationBusiness {
 
         // Group by unit + itemId + siteId
         return isCompany
-                ? StringUtils.buildMultiKey(unit, itemId, 0)
+                ? StringUtils.buildMultiKey(unit, itemId, "0")
                 : StringUtils.buildMultiKey(unit, itemId, siteId);
     }
 

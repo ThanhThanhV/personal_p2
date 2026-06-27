@@ -16,7 +16,7 @@ public interface WarehouseResponse {
 
     String getType();
 
-    Long getLocationId();
+    String getLocationCode();
 
     Integer getStatus();
 

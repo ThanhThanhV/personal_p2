@@ -114,41 +114,43 @@ public class GiImportHandler extends AbstractImportHandler {
                 .collect(Collectors.toSet());
 
         Map<String, WarehouseResponse> warehouseResponseByMap = ObjectUtils.isNotEmpty(locationCodes)
-                ? warehouseService
+                ? warehouseLocationService
                 .findWarehouseByCodes(context, locationCodes)
-                .collect(Collectors.toMap(WarehouseResponse::get, Function.identity()))
+                .collect(Collectors.toMap(WarehouseResponse::getLocationCode, Function.identity(), (a, b) -> a))
                 : new HashMap<>();
+
+        Set<String> warehouseCodes = new HashSet<>();
 
         // Gan du lieu va Validate
         headers.forEach(dto -> {
             dto.getTransactions().forEach(transaction -> {
                 if (ObjectUtils.isNotEmpty(transaction.getLotMasterDTOs())) {
                     transaction.getLotMasterDTOs().stream()
-                            .map(LotMasterDTO::getId)
+                            .map(LotMasterDTO::getCode)
                             .filter(ObjectUtils::isNotEmpty)
-                            .forEach(lotIds::add);
+                            .forEach(lotCodes::add);
                 }
 
-                Long locationId = transaction.getLocationCode();
+                String locationCode = transaction.getLocationCode();
 
-                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationId);
+                WarehouseResponse warehouseResponse = warehouseResponseByMap.get(locationCode);
                 if (ObjectUtils.isNotEmpty(warehouseResponse)) {
-                    Long warehouseId = warehouseResponse.getId();
-                    transaction.setWarehouseCode(warehouseId);
-                    warehouseIds.add(warehouseId);
+                    String warehouseCode = warehouseResponse.getCode();
+                    transaction.setWarehouseCode(warehouseCode);
+                    warehouseCodes.add(warehouseCode);
                 }
             });
         });
 
-        if (ObjectUtils.isEmpty(lotIds)) lotIds.add(-1L);
+        if (ObjectUtils.isEmpty(lotCodes)) lotCodes.add("-1");
 
         // Load LotMasterDTOs và map
         List<LotMasterDTO> lotMasterDTOs = new ArrayList<>();
-        Map<Long, LotMasterDTO> lotMasterMap = lotMasterRepo
-                .getLotMasterDTOsBy(context.getCompanyId(), lotIds, itemIds, siteIds, warehouseIds, 1)
+        Map<String, LotMasterDTO> lotMasterMap = lotMasterRepo
+                .getLotMasterDTOsBy(context.getCompanyId(), lotCodes, itemCodes, siteCodes, warehouseCodes, 1)
                 .peek(lotMasterDTOs::add)
                 .collect(Collectors.toConcurrentMap(
-                        LotMasterDTO::getId,
+                        LotMasterDTO::getCode,
                         Function.identity(),
                         (a, b) -> a
                 ));
@@ -156,18 +158,19 @@ public class GiImportHandler extends AbstractImportHandler {
         response.setLotMasterDTOMap(lotMasterMap);
 
         // Lay du lieu ItemSite
-        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+        Map<String, ItemSiteDTO> itemSiteByMap = itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
         response.setItemSiteDTOMap(new HashMap<>(itemSiteByMap));
 
         // Lay du lieu Warehouse neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseDTOMap())) {
-            Map<Long, WarehouseDTO> warehouseDTOMap = warehouseService.getMapDTOByIds(context, warehouseIds);
+            Map<String, WarehouseDTO> warehouseDTOMap = warehouseService.getByCodes(context, warehouseCodes).stream()
+                    .collect(Collectors.toMap(WarehouseDTO::getCode, Function.identity(), (a, b) -> a));
             response.setWarehouseDTOMap(new HashMap<>(warehouseDTOMap));
         }
 
         // Load WarehouseLocation neu chua co
         if (ObjectUtils.isEmpty(response.getWarehouseLocationDTOMap())) {
-            Map<Long, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getMapByIds(context, locationIds);
+            Map<String, WarehouseLocationDTO> warehouseLocationDTOMap = warehouseLocationService.getByCodes(context, locationCodes);
             response.setWarehouseLocationDTOMap(new HashMap<>(warehouseLocationDTOMap));
         }
     }

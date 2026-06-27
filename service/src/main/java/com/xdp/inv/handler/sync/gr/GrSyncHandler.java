@@ -39,8 +39,8 @@ public class GrSyncHandler extends BaseSyncHandler {
         String refHeaderCode = headerDTO.getCode();
         copyHeader(context, headerDTO, true);
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
         List<InvTransactionDTO> invTransactionDTOs = new ArrayList<>();
         List<InvAccountingDTO> invAccountingDTOs = new ArrayList<>();
 
@@ -68,8 +68,8 @@ public class GrSyncHandler extends BaseSyncHandler {
         }
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = new HashSet<>(itemIds);
-        Map<Long, ItemDTO> itemDTOByMap = itemClient.getMapByID(context, filterItemIds);
+        Set<String> filterItemIds = new HashSet<>(itemIds);
+        Map<String, ItemDTO> itemDTOByMap = itemClient.getMapByCodes(context, filterItemIds);
 
         // Lay thong tin tai khoan tu ERP
         TransCoaDTO transCoaDTO = executeErpMdService.getTransByCode(context, headerDTO.getTransCode());

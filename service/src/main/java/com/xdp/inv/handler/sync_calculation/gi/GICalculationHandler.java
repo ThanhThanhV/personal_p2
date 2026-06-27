@@ -208,16 +208,16 @@ public class GICalculationHandler
             RequestContext context,
             List<LotTransactionDTO> lotTransactions,
             boolean isCompany,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds,
-            Set<Long> itemIds,
-            Set<Long> lotIds,
+            Set<String> siteIds,
+            Set<String> warehouseIds,
+            Set<String> itemIds,
+            Set<String> lotIds,
             Map<String, List<LotTransactionDTO>> lotTransactionSiteMap,
             Map<String, List<LotTransactionDTO>> lotTransactionWarehouseMap,
             Map<String, LotTransactionDTO> lastLotTransactionMap,
             Map<String, Double> totalAvailableMap,
             Map<String, String> pricingMethodByMap,
-            Map<Long, String> pricingMethodItemByMap
+            Map<String, String> pricingMethodItemByMap
     ) {
         for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
@@ -260,10 +260,10 @@ public class GICalculationHandler
     private Map<String, List<LotMasterDTO>> loadLotMasterData(
             RequestContext context,
             InvHeaderDTO header,
-            Set<Long> lotIds,
-            Set<Long> itemIds,
-            Set<Long> siteIds,
-            Set<Long> warehouseIds
+            Set<String> lotIds,
+            Set<String> itemIds,
+            Set<String> siteIds,
+            Set<String> warehouseIds
     ) {
         boolean checkApp = false;
 
@@ -278,7 +278,7 @@ public class GICalculationHandler
                 ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
                 : lotService.getLotMasterDTOGroupByMap(
                 context,
-                Set.of(-1L),
+                Set.of("-1"),
                 itemIds,
                 siteIds,
                 warehouseIds
@@ -497,10 +497,10 @@ public class GICalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        Set<String> lotIds = new HashSet<>();
 
         Map<String, List<LotTransactionDTO>> lotTransactionSiteMap = new HashMap<>();
         Map<String, List<LotTransactionDTO>> lotTransactionWarehouseMap = new HashMap<>();
@@ -508,7 +508,7 @@ public class GICalculationHandler
 
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-        Map<Long, String> pricingMethodItemByMap = new HashMap<>();
+        Map<String, String> pricingMethodItemByMap = new HashMap<>();
 
         prepareLotTransactionData(
                 context,
@@ -731,10 +731,10 @@ public class GICalculationHandler
         List<ItemSiteHistoryDTO> processItemSiteHistories = new ArrayList<>();
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
-        Set<Long> lotIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
+        Set<String> lotIds = new HashSet<>();
 
         // Lay danh sach va Map Item tu LotTransaction
         Map<String, List<LotTransactionDTO>> lotTransactionDTOSiteGroupByMap = new HashMap<>();
@@ -742,7 +742,7 @@ public class GICalculationHandler
         Map<String, LotTransactionDTO> lastLotTransactionDTOByMap = new HashMap<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
         Map<String, String> pricingMethodByMap = new HashMap<>();
-        Map<Long, String> pricingMethodItemByMap = new HashMap<>();
+        Map<String, String> pricingMethodItemByMap = new HashMap<>();
 
         for (LotTransactionDTO tranDTO : lotTransactions) {
             Optional.ofNullable(tranDTO.getSiteCode()).ifPresent(siteIds::add);
@@ -800,7 +800,7 @@ public class GICalculationHandler
         // Map thong tin LotMasterDTO theo key: unit + itemId + siteId + warehouseId
         Map<String, List<LotMasterDTO>> lotMasterDTOGroupByMap = checkApp
                 ? lotService.getLotMasterDTOGroupByMap(context, lotIds)
-                : lotService.getLotMasterDTOGroupByMap(context, Set.of(-1L), itemIds, siteIds, warehouseIds);
+                : lotService.getLotMasterDTOGroupByMap(context, Set.of("-1"), itemIds, siteIds, warehouseIds);
 
         if (ObjectUtils.isEmpty(lotMasterDTOGroupByMap)) {
             ValidateUtils.handleError(validate, ApplicationConstants.ValidationCode.not_support_state, isThrow);
@@ -1033,13 +1033,33 @@ public class GICalculationHandler
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
     ) {
+        Set<String> itemCodes = DTOs.stream().map(InvTransactionDTO::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
+
         processRefUsage(
                 context,
                 headerDTO,
                 DTOs,
                 ApplicationConstants.Application.scm_so_service,
                 this::validRefUsage,
-                this::buildGIDORefUsage,
+                dto -> {
+                    ItemDTO item = itemMap.get(dto.getItemCode());
+                    Long targetItemId = item != null ? item.getId() : null;
+                    return RefUsageSoDTO.builder()
+                            // Nguon du lieu
+                            .sourceType(ApplicationConstants.TransactionType.DO.getValue())
+                            .sourceCode(dto.getRefHeaderCode())
+                            .sourceTransId(dto.getRefId())
+                            // Dich du lieu
+                            .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
+                            .targetCode(dto.getHeaderCode())
+                            .targetTransId(dto.getId())
+                            .targetItemId(targetItemId)
+                            // Thong tin du lieu Dich
+                            .quantity(dto.getQuantity())
+                            .unit(dto.getUnit())
+                            .build();
+                },
                 refUsageSoProcessor,
                 false
         );
@@ -1100,22 +1120,7 @@ public class GICalculationHandler
         allocation.setState(AllocationState.RELEASED.name());
     }
 
-    private RefUsageSoDTO buildGIDORefUsage(InvTransactionDTO dto) {
-        return RefUsageSoDTO.builder()
-                // Nguon du lieu
-                .sourceType(ApplicationConstants.TransactionType.DO.getValue())
-                .sourceCode(dto.getRefHeaderCode())
-                .sourceTransId(dto.getRefId())
-                // Dich du lieu
-                .targetType(ApplicationConstants.TransactionType.INV_GI.getValue())
-                .targetCode(dto.getHeaderCode())
-                .targetTransId(dto.getId())
-                .targetItemId(dto.getItemCode())
-                // Thong tin du lieu Dich
-                .quantity(dto.getQuantity())
-                .unit(dto.getUnit())
-                .build();
-    }
+
 
     @Override
     public void saveBatchOptionAll(

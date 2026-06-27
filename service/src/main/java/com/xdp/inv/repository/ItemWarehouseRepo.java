@@ -354,8 +354,39 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
     )
     Optional<ItemWarehouseResponse> getItemWareHouseBy(
             @Param("cid") Long cid,
-            @Param("warehouseCode") Long warehouseCode,
-            @Param("itemCode") Long itemCode
+            @Param("warehouseCode") String warehouseCode,
+            @Param("itemCode") String itemCode
+    );
+
+    @Query(
+            value = """
+                    SELECT
+                        i.id                 AS id,
+                        SUM(iw.available)    AS available,
+                        i.unit               AS unit,
+                        i.code               AS code,
+                        i.name               AS name,
+                        i.pricing_method     AS pricingMethod
+                    FROM {h-schema}item_warehouse iw
+                    INNER JOIN {h-schema}item i ON i.code = iw.item_code
+                    WHERE iw.company_id   = :cid
+                      AND ('-1' = :warehouseCode OR iw.warehouse_code = :warehouseCode)
+                      AND iw.location_code  = :locationCode
+                      AND iw.item_code      = :itemCode
+                    GROUP BY
+                        i.id,
+                        i.unit,
+                        i.code,
+                        i.name,
+                        i.pricing_method
+                    """,
+            nativeQuery = true
+    )
+    Optional<ItemWarehouseResponse> getItemWareHouseBy(
+            @Param("cid") Long cid,
+            @Param("warehouseCode") String warehouseCode,
+            @Param("locationCode") String locationCode,
+            @Param("itemCode") String itemCode
     );
 
     @Query(value = """
@@ -637,7 +668,7 @@ public interface ItemWarehouseRepo extends BaseRepo<ItemWarehouse, Long> {
             """)
     boolean existsActiveInventoryByLocation(
             @Param("companyId") Long companyId,
-            @Param("locationCode") Long locationCode
+            @Param("locationCode") String locationCode
     );
 
 }

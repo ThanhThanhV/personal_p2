@@ -34,7 +34,7 @@ public class ItemExchangeService {
         validateUnique(context, request);
         // Create a temporary Item object for the factory method
         Item tempItem = new Item();
-        tempItem.setId(request.getItemCode());
+        tempItem.setCode(request.getItemCode());
         ItemExchange entity = ItemExchange.of(context, tempItem, request);
         ItemExchange saved = itemExchangeRepo.save(entity);
 
@@ -71,8 +71,8 @@ public class ItemExchangeService {
     }
 
     @Transactional(readOnly = true)
-    public List<ItemExchange> listActiveByItem(RequestContext context, Long itemId) {
-        return itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemId);
+    public List<ItemExchange> listActiveByItem(RequestContext context, String itemCode) {
+        return itemExchangeRepo.findActiveByItem(context.getCompanyId(), itemCode);
     }
 
     /**

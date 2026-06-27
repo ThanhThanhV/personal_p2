@@ -12,7 +12,7 @@ import com.xdp.inv.repository.InvHeaderRepo;
 import com.xdp.inv.repository.ItemRepo;
 import com.xdp.inv.repository.LotMasterRepo;
 import com.xdp.inv.repository.SiteRepo;
-import com.xdp.inv.service.WarehouseService;
+import com.xdp.inv.service.WarehouseLocationService;
 import com.xdp.md.sdk.dto.UnitInfo;
 import com.xdp.md.sdk.shared.UnitSharedService;
 import com.xdp.user.share.UserService;
@@ -33,7 +33,7 @@ import java.util.stream.Collectors;
 public class SlowMovingReportService {
 
     private final InvHeaderRepo invHeaderRepo;
-    private final WarehouseService warehouseService;
+    private final WarehouseLocationService warehouseLocationService;
     private final ItemRepo itemRepo;
     private final SiteRepo siteRepo;
     private final UnitSharedService unitSharedService;
@@ -72,15 +72,15 @@ public class SlowMovingReportService {
         allTransactions.addAll(transferMerge);
 
         // 2. Map thông tin vị trí kho
-        Map<Long, LocationResolved> locationMap = warehouseService.buildLocationMap(companyId);
+        Map<String, LocationResolved> locationMap = warehouseLocationService.buildLocationMap(companyId);
 
         // 3. Map các danh mục
-        Map<Long, Item> itemMap = getItemMap(companyId);
+        Map<String, Item> itemMap = getItemMap(companyId);
         Map<String, String> unitNameMap = getUnitNameMap(companyId);
-        Map<Long, String> siteNameMap = getSiteNameMap(companyId);
-        Map<Long, String> lotCodeMap = getLotCodeMap(companyId);
-        Map<Long, BigDecimal> lotAvailableMap = getLotAvailableMap(companyId);
-        Map<Long, BigDecimal> lotTotalAmountMap = getLotTotalAmountMap(companyId); // Thêm map total_amount
+        Map<String, String> siteNameMap = getSiteNameMap(companyId);
+        Map<String, String> lotCodeMap = getLotCodeMap(companyId);
+        Map<String, BigDecimal> lotAvailableMap = getLotAvailableMap(companyId);
+        Map<String, BigDecimal> lotTotalAmountMap = getLotTotalAmountMap(companyId); // Thêm map total_amount
 
         // 4. Map thông tin người tạo
         Map<String, String> userFullNameMap = getUserFullNameMap(companyId, allTransactions, uid);
@@ -117,14 +117,14 @@ public class SlowMovingReportService {
         for (Object[] row : rawList) {
             try {
                 SlowMovingRequest dto = new SlowMovingRequest();
-                dto.setItemCode(toLong(row[0]));
+                dto.setItemCode(toString(row[0]));
                 dto.setTransactionCode(toString(row[1]));
                 dto.setDocumentNumber(toString(row[2]));
                 dto.setTransDate(toLocalDateTime(row[3]));
-                dto.setLotCode(toLong(row[4]));
-                dto.setSiteCode(toLong(row[5]));
-                dto.setWarehouseCode(toLong(row[6]));
-                dto.setLocationCode(toLong(row[7]));
+                dto.setLotCode(toString(row[4]));
+                dto.setSiteCode(toString(row[5]));
+                dto.setWarehouseCode(toString(row[6]));
+                dto.setLocationCode(toString(row[7]));
                 dto.setDescription(toString(row[8]));
                 dto.setCreateBy(toString(row[9]));
                 dto.setQuantity(toBigDecimal(row[10]));
@@ -140,9 +140,9 @@ public class SlowMovingReportService {
         return result;
     }
 
-    private Map<Long, Item> getItemMap(Long companyId) {
+    private Map<String, Item> getItemMap(Long companyId) {
         List<Item> items = itemRepo.findByCompanyId(companyId);
-        return items.stream().collect(Collectors.toMap(Item::getId, item -> item));
+        return items.stream().filter(item -> item.getCode() != null).collect(Collectors.toMap(Item::getCode, item -> item, (a, b) -> a));
     }
 
     private Map<String, String> getUnitNameMap(Long companyId) {
@@ -156,33 +156,35 @@ public class SlowMovingReportService {
                 ));
     }
 
-    private Map<Long, String> getSiteNameMap(Long companyId) {
+    private Map<String, String> getSiteNameMap(Long companyId) {
         List<Site> sites = siteRepo.findByCompanyId(companyId);
-        return sites.stream().collect(Collectors.toMap(Site::getId, Site::getName));
+        return sites.stream().filter(site -> site.getCode() != null).collect(Collectors.toMap(Site::getCode, Site::getName, (a, b) -> a));
     }
 
-    private Map<Long, String> getLotCodeMap(Long companyId) {
+    private Map<String, String> getLotCodeMap(Long companyId) {
         List<LotMaster> lots = lotMasterRepo.findByCompanyId(companyId);
-        return lots.stream().collect(Collectors.toMap(LotMaster::getId, LotMaster::getCode));
+        return lots.stream().filter(lot -> lot.getCode() != null).collect(Collectors.toMap(LotMaster::getCode, LotMaster::getCode, (a, b) -> a));
     }
 
-    private Map<Long, BigDecimal> getLotAvailableMap(Long companyId) {
+    private Map<String, BigDecimal> getLotAvailableMap(Long companyId) {
         List<LotMaster> lots = lotMasterRepo.findByCompanyId(companyId);
         return lots.stream()
-                .filter(lot -> lot.getAvailable() != null)
+                .filter(lot -> lot.getCode() != null && lot.getAvailable() != null)
                 .collect(Collectors.toMap(
-                        LotMaster::getId,
-                        lot -> BigDecimal.valueOf(lot.getAvailable())
+                        LotMaster::getCode,
+                        lot -> BigDecimal.valueOf(lot.getAvailable()),
+                        (a, b) -> a
                 ));
     }
 
-    private Map<Long, BigDecimal> getLotTotalAmountMap(Long companyId) {
+    private Map<String, BigDecimal> getLotTotalAmountMap(Long companyId) {
         List<LotMaster> lots = lotMasterRepo.findByCompanyId(companyId);
         return lots.stream()
-                .filter(lot -> lot.getTotalAmount() != null)
+                .filter(lot -> lot.getCode() != null && lot.getTotalAmount() != null)
                 .collect(Collectors.toMap(
-                        LotMaster::getId,
-                        LotMaster::getTotalAmount   // trực tiếp, vì getTotalAmount() đã là BigDecimal
+                        LotMaster::getCode,
+                        LotMaster::getTotalAmount,
+                        (a, b) -> a
                 ));
     }
 
@@ -220,13 +222,13 @@ public class SlowMovingReportService {
     }
 
     private SlowMovingRowRequest buildReportRow(SlowMovingRequest txn,
-                                                Map<Long, LocationResolved> locationMap,
-                                                Map<Long, Item> itemMap,
+                                                Map<String, LocationResolved> locationMap,
+                                                Map<String, Item> itemMap,
                                                 Map<String, String> unitNameMap,
-                                                Map<Long, String> siteNameMap,
-                                                Map<Long, String> lotCodeMap,
-                                                Map<Long, BigDecimal> lotAvailableMap,
-                                                Map<Long, BigDecimal> lotTotalAmountMap,
+                                                Map<String, String> siteNameMap,
+                                                Map<String, String> lotCodeMap,
+                                                Map<String, BigDecimal> lotAvailableMap,
+                                                Map<String, BigDecimal> lotTotalAmountMap,
                                                 Map<String, String> userFullNameMap) {
 
         String siteName = siteNameMap.get(txn.getSiteCode());

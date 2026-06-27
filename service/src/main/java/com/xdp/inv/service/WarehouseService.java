@@ -261,8 +261,8 @@ public class WarehouseService {
     }
 
     @Transactional(readOnly = true)
-    public Page<Warehouse> searchBySiteId(RequestContext context, Long siteId, BasicSearch search, Pageable pageable) {
-        return repo.searchBySiteId(context.getCompanyId(), siteId, search.getKeyword(), search.getStatus(), pageable);
+    public Page<Warehouse> searchBySiteId(RequestContext context, String siteCode, BasicSearch search, Pageable pageable) {
+        return repo.searchBySiteId(context.getCompanyId(), siteCode, search.getKeyword(), search.getStatus(), pageable);
     }
 
     @Transactional(readOnly = true)

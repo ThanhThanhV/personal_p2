@@ -83,17 +83,17 @@ public class WarehouseInventoryService {
         log.info("Số dòng trong kỳ (sau group theo thời điểm giao dịch): {}", trongKyMap.size());
 
         // 5. Load master data
-        Set<Long> itemIds = trongKyMap.keySet().stream().map(GroupKey::itemId).collect(Collectors.toSet());
-        Set<Long> siteIds = trongKyMap.keySet().stream().map(GroupKey::siteId).collect(Collectors.toSet());
-        Set<Long> warehouseIds = trongKyMap.keySet().stream().map(GroupKey::warehouseId).collect(Collectors.toSet());
-        MasterData md = loadMasterData(companyId, itemIds, siteIds, warehouseIds);
+        Set<String> itemCodes = trongKyMap.keySet().stream().map(GroupKey::itemCode).collect(Collectors.toSet());
+        Set<String> siteCodes = trongKyMap.keySet().stream().map(GroupKey::siteCode).collect(Collectors.toSet());
+        Set<String> warehouseCodes = trongKyMap.keySet().stream().map(GroupKey::warehouseCode).collect(Collectors.toSet());
+        MasterData md = loadMasterData(companyId, itemCodes, siteCodes, warehouseCodes);
 
         // 6. Xây dựng danh sách chi tiết (giống bảng trong_ky join với ton_dau)
         List<TransactionResponse> details = new ArrayList<>();
         for (Map.Entry<GroupKey, TrongKy> entry : trongKyMap.entrySet()) {
             GroupKey gk = entry.getKey();
             TrongKy tk = entry.getValue();
-            TonDau td = tonDauMap.getOrDefault(new Key(gk.itemId(), gk.siteId(), gk.warehouseId()), new TonDau());
+            TonDau td = tonDauMap.getOrDefault(new Key(gk.itemCode(), gk.siteCode(), gk.warehouseCode()), new TonDau());
 
             // Tính tồn đầu kỳ theo công thức SQL
             BigDecimal slTonDau = td.slNhapDk.subtract(td.slXuatDk)
@@ -114,9 +114,9 @@ public class WarehouseInventoryService {
             BigDecimal slTonCuoi = slTonDau.add(slNhapTk).subtract(slXuatTk);
 
             // Lấy thông tin master
-            Item item = md.items().get(gk.itemId());
-            Site site = md.sites().get(gk.siteId());
-            Warehouse wh = md.warehouses().get(gk.warehouseId());
+            Item item = md.items().get(gk.itemCode());
+            Site site = md.sites().get(gk.siteCode());
+            Warehouse wh = md.warehouses().get(gk.warehouseCode());
             String unitName = item != null ? md.units().get(item.getUnit()) : null;
             String itemGroup = item != null && item.getGoodsGroupId() != null ? md.categories().get(item.getGoodsGroupId()) : null;
             String itemType = item != null && item.getGoodsTypeId() != null ? md.categories().get(item.getGoodsTypeId()) : null;
@@ -124,15 +124,14 @@ public class WarehouseInventoryService {
             String periodMonth = gk.transDateTime().getYear() + "-" + String.format("%02d", gk.transDateTime().getMonthValue());
 
             details.add(new TransactionResponse(
-                    gk.itemId(),
-                    item != null ? item.getCode() : null,
+                    gk.itemCode(),
                     item != null ? item.getName() : null,
                     unitName,
                     itemGroup,
                     itemType,
-                    gk.siteId(),
+                    gk.siteCode(),
                     site != null ? site.getName() : null,
-                    gk.warehouseId(),
+                    gk.warehouseCode(),
                     wh != null ? wh.getName() : null,
                     periodMonth,
                     slTonDau,
@@ -192,17 +191,21 @@ public class WarehouseInventoryService {
     // ===================== MASTER DATA =====================
 
     private MasterData loadMasterData(Long companyId,
-                                      Set<Long> itemIds,
-                                      Set<Long> siteIds,
-                                      Set<Long> warehouseIds) {
-        Map<Long, Item> items = itemRepo.findAllByIdInAndCompanyId(itemIds, companyId)
-                .stream().collect(Collectors.toMap(Item::getId, i -> i));
+                                      Set<String> itemCodes,
+                                      Set<String> siteCodes,
+                                      Set<String> warehouseCodes) {
+        Map<String, Item> items = itemRepo.findAllByCompanyIdAndCodeIn(companyId, itemCodes)
+                .stream().collect(Collectors.toMap(Item::getCode, i -> i, (a, b) -> a));
 
-        Map<Long, Site> sites = siteRepo.findAllByIdInAndCompanyId(siteIds, companyId)
-                .stream().collect(Collectors.toMap(Site::getId, s -> s));
+        Map<String, Site> sites;
+        try (Stream<Site> sStream = siteRepo.findByCompanyIdAndCodeIn(companyId, siteCodes)) {
+            sites = sStream.collect(Collectors.toMap(Site::getCode, s -> s, (a, b) -> a));
+        }
 
-        Map<Long, Warehouse> warehouses = warehouseRepo.findAllByIdInAndCompanyId(warehouseIds, companyId)
-                .stream().collect(Collectors.toMap(Warehouse::getId, w -> w));
+        Map<String, Warehouse> warehouses;
+        try (Stream<Warehouse> wStream = warehouseRepo.findByCompanyIdAndCodeIn(companyId, warehouseCodes)) {
+            warehouses = wStream.collect(Collectors.toMap(Warehouse::getCode, w -> w, (a, b) -> a));
+        }
 
         List<UnitInfo> unitInfos = unitSharedService.getAllUnitInfoByCompany(companyId, null, 1);
         Map<String, String> units = unitInfos.stream()
@@ -227,10 +230,10 @@ public class WarehouseInventoryService {
 
     // ===================== LỚP DỮ LIỆU TRUNG GIAN =====================
 
-    record Key(Long itemId, Long siteId, Long warehouseId) {
+    record Key(String itemCode, String siteCode, String warehouseCode) {
     }
 
-    record GroupKey(Long itemId, Long siteId, Long warehouseId, LocalDateTime transDateTime) {
+    record GroupKey(String itemCode, String siteCode, String warehouseCode, LocalDateTime transDateTime) {
     }
 
     static class TonDau {
@@ -382,9 +385,9 @@ public class WarehouseInventoryService {
     }
 
     record MasterData(
-            Map<Long, Item> items,
-            Map<Long, Site> sites,
-            Map<Long, Warehouse> warehouses,
+            Map<String, Item> items,
+            Map<String, Site> sites,
+            Map<String, Warehouse> warehouses,
             Map<String, String> units,
             Map<Long, String> categories
     ) {
@@ -392,38 +395,38 @@ public class WarehouseInventoryService {
 
     public List<InputReportsByAccountResponse> reportByAccount(Long companyId, InventoryReportFilter search) {
         LocalDateTime now = LocalDateTime.now();
-        List<Long> itemIds = search.getItemIds();
+        List<String> itemCodes = search.getItemCodes();
         LocalDateTime fromDate = search.getFromDate() != null ? search.getFromDate() : DateUtils.startOfYear(now);
         LocalDateTime toDate = search.getToDate() != null ? search.getToDate() : DateUtils.endOfYear(now);
         List<TransactionRequest> all = loadAll(companyId).stream()
-                .filter(t -> itemIds == null || itemIds.isEmpty() || itemIds.contains(t.getItemCode()))
+                .filter(t -> itemCodes == null || itemCodes.isEmpty() || itemCodes.contains(t.getItemCode()))
                 .filter(t -> t.getTransDate() != null && !t.getTransDate().isAfter(toDate))
                 .toList();
 
-        Set<Long> itemIdsSet = all.stream()
-                .map(TransactionRequest::getItemId)
+        Set<String> itemCodesSet = all.stream()
+                .map(TransactionRequest::getItemCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Set<Long> warehouseIdsSet = all.stream()
-                .map(TransactionRequest::getWarehouseId)
+        Set<String> warehouseCodesSet = all.stream()
+                .map(TransactionRequest::getWarehouseCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        Set<Long> siteIdsSet = all.stream()
-                .map(TransactionRequest::getSiteId)
+        Set<String> siteCodesSet = all.stream()
+                .map(TransactionRequest::getSiteCode)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        MasterData masterData = loadMasterData(companyId, itemIdsSet, siteIdsSet, warehouseIdsSet);
+        MasterData masterData = loadMasterData(companyId, itemCodesSet, siteCodesSet, warehouseCodesSet);
 
         // ===== GROUP: account → warehouse → item =====
-        Map<String, Map<Long, Map<Long, List<TransactionRequest>>>> grouped =
+        Map<String, Map<String, Map<String, List<TransactionRequest>>>> grouped =
                 all.stream().collect(Collectors.groupingBy(
                         t -> t.getDebit() == null ? "UNKNOWN" : t.getDebit(),
                         Collectors.groupingBy(
-                                TransactionRequest::getWarehouseId,
-                                Collectors.groupingBy(TransactionRequest::getItemId)
+                                TransactionRequest::getWarehouseCode,
+                                Collectors.groupingBy(TransactionRequest::getItemCode)
                         )
                 ));
 
@@ -432,7 +435,7 @@ public class WarehouseInventoryService {
         for (var accEntry : grouped.entrySet()) {
 
             String debit = accEntry.getKey();
-            Map<Long, Map<Long, List<TransactionRequest>>> warehouseMap = accEntry.getValue();
+            Map<String, Map<String, List<TransactionRequest>>> warehouseMap = accEntry.getValue();
 
             InputReportsByAccountResponse accRes = new InputReportsByAccountResponse();
             accRes.setAccountId(debit);
@@ -443,21 +446,21 @@ public class WarehouseInventoryService {
 
             for (var whEntry : warehouseMap.entrySet()) {
 
-                Long warehouseId = whEntry.getKey();
-                Map<Long, List<TransactionRequest>> itemMap = whEntry.getValue();
+                String warehouseCode = whEntry.getKey();
+                Map<String, List<TransactionRequest>> itemMap = whEntry.getValue();
 
                 InputWarehouseResponse whRes = new InputWarehouseResponse();
-                Warehouse wh = masterData.warehouses.get(warehouseId);
+                Warehouse wh = masterData.warehouses.get(warehouseCode);
                 if (wh != null) {
                     whRes.setWarehouseCode(wh.getCode());
                     whRes.setWarehouseName(wh.getName());
                 }
-                whRes.setWarehouseCode(warehouseId);
+                whRes.setWarehouseCode(warehouseCode);
                 List<InputItemsResponse> itemResponses = new ArrayList<>();
 
                 for (var itemEntry : itemMap.entrySet()) {
 
-                    Long itemId = itemEntry.getKey();
+                    String itemCode = itemEntry.getKey();
                     List<TransactionRequest> trans = itemEntry.getValue();
 
                     List<TransactionRequest> before = trans.stream()
@@ -498,13 +501,13 @@ public class WarehouseInventoryService {
                     BigDecimal gtTonCuoi = gtTonDau.add(gtNhap).subtract(gtXuat);
 
                     InputItemsResponse itemRes = new InputItemsResponse();
-                    Item item = masterData.items().get(itemId);
+                    Item item = masterData.items().get(itemCode);
                     if (item != null) {
                         itemRes.setItemCode(item.getCode());
                         itemRes.setItemName(item.getName());
                         itemRes.setUnit(masterData.units().get(item.getUnit()));
                     }
-                    itemRes.setItemCode(String.valueOf(itemId));
+                    itemRes.setItemCode(itemCode);
                     itemRes.setSlTonDau(zero(slTonDau));
                     itemRes.setGtTonDau(zero(gtTonDau));
                     itemRes.setSlNhapTk(zero(slNhap));

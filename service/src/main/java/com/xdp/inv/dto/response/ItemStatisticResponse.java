@@ -5,7 +5,7 @@ public interface ItemStatisticResponse {
 
     String getPricingMethod();
 
-    Long getWarehouseId();
+    String getWarehouseCode();
 
     Double getUnitCost();
 

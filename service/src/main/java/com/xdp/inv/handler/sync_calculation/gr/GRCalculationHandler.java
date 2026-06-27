@@ -138,9 +138,9 @@ public class GRCalculationHandler
         List<LotHistoryDTO> processLotHistories = new ArrayList<>();
         Map<String, Double> totalAvailableByMap = new HashMap<>();
 
-        Set<Long> siteIds = new HashSet<>();
-        Set<Long> warehouseIds = new HashSet<>();
-        Set<Long> itemIds = new HashSet<>();
+        Set<String> siteIds = new HashSet<>();
+        Set<String> warehouseIds = new HashSet<>();
+        Set<String> itemIds = new HashSet<>();
         Set<String> refHeaderCodes = new HashSet<>();
 
         // Lay danh sach va Map Item tu InvTransaction
@@ -150,8 +150,8 @@ public class GRCalculationHandler
         Map<Long, Long> lotWithTransactionByMap = new HashMap<>();
 
         // Luu y: Tim kiem xong du lieu itemIds se bi xoa di ---> Vi the khong mang itemIds di tim kiem cai khac duoc
-        Set<Long> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemId).collect(Collectors.toSet());
-        Map<Long, ItemDTO> itemDTOMap = itemClient.getMapByIds(context, filterItemIds);
+        Set<String> filterItemIds = invTransactions.stream().filter(Objects::nonNull).map(InvTransactionDTO::getItemCode).collect(Collectors.toSet());
+        Map<String, ItemDTO> itemDTOMap = itemClient.getMapByCodes(context, filterItemIds);
 
         for (InvTransactionDTO tranDTO : invTransactions) {
             Optional.ofNullable(tranDTO.getRefHeaderCode()).ifPresent(refHeaderCodes::add);
@@ -218,7 +218,7 @@ public class GRCalculationHandler
             lastInvTransactionDTOByMap.put(itemSiteKey, tranDTO);
 
             // Gan LotId cho Transaction
-            tranDTO.setLotCode(lotMasterDTO.getId());
+            tranDTO.setLotCode(lotMasterDTO.getCode());
 
             // Map ID lot voi Transaction
             lotWithTransactionByMap.put(lotMasterDTO.getId(), tranDTO.getId());
@@ -287,33 +287,36 @@ public class GRCalculationHandler
             InvHeaderDTO headerDTO,
             List<InvTransactionDTO> DTOs
     ) {
+        Set<String> itemCodes = DTOs.stream().map(InvTransactionDTO::getItemCode).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<String, ItemDTO> itemMap = itemClient.getMapByCodes(context, itemCodes);
+
         processRefUsage(
                 context,
                 headerDTO,
                 DTOs,
                 ApplicationConstants.Application.scm_po_service,
                 this::validRefUsage,
-                this::buildGRPORefUsage,
+                dto -> {
+                    ItemDTO item = itemMap.get(dto.getItemCode());
+                    Long targetItemId = item != null ? item.getId() : null;
+                    return RefUsagePoDTO.builder()
+                            // Nguon du lieu
+                            .sourceType(ApplicationConstants.TransactionType.GR.getValue())
+                            .sourceCode(dto.getRefHeaderCode())
+                            .sourceTransId(dto.getRefId())
+                            // Dich du lieu
+                            .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
+                            .targetCode(dto.getHeaderCode())
+                            .targetTransId(dto.getId())
+                            .targetItemId(targetItemId)
+                            // Thong tin du lieu Dich
+                            .quantity(dto.getQuantity())
+                            .unit(dto.getUnit())
+                            .build();
+                },
                 refUsagePoProcessor,
                 false
         );
-    }
-
-    private RefUsagePoDTO buildGRPORefUsage(InvTransactionDTO dto) {
-        return RefUsagePoDTO.builder()
-                // Nguon du lieu
-                .sourceType(ApplicationConstants.TransactionType.GR.getValue())
-                .sourceCode(dto.getRefHeaderCode())
-                .sourceTransId(dto.getRefId())
-                // Dich du lieu
-                .targetType(ApplicationConstants.TransactionType.INV_GR.getValue())
-                .targetCode(dto.getHeaderCode())
-                .targetTransId(dto.getId())
-                .targetItemId(dto.getItemCode())
-                // Thong tin du lieu Dich
-                .quantity(dto.getQuantity())
-                .unit(dto.getUnit())
-                .build();
     }
 
     @Override

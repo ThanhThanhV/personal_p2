@@ -161,18 +161,14 @@ public class SyncInvoiceService {
         Map<String, WarehouseDTO> warehouseByCodeMap = warehouseList.stream()
                 .collect(Collectors.toMap(WarehouseDTO::getCode, java.util.function.Function.identity(), (e, r) -> e));
 
-        Set<Long> itemIds = itemMap.keySet();
-        Set<Long> siteIds = siteList.stream().map(SiteDTO::getId).collect(Collectors.toSet());
-        Set<Long> warehouseIds = warehouseList.stream().map(WarehouseDTO::getId).collect(Collectors.toSet());
-
         Map<Long, LotMasterDTO> lotMasterMap =
                 lotService.getLotMasterMapByRefIds(context, refIds);
 
         Map<String, ItemWarehouseDTO> itemWarehouseMap =
-                itemWarehouseService.getItemWarehouseDTOByMap(context, siteIds, warehouseIds, itemIds);
+                itemWarehouseService.getItemWarehouseDTOByMap(context, siteCodes, warehouseCodes, itemCodes);
 
         Map<String, ItemSiteDTO> itemSiteMap =
-                itemSiteService.getItemSiteDTOByMap(context, siteIds, itemIds);
+                itemSiteService.getItemSiteDTOByMap(context, siteCodes, itemCodes);
 
         boolean isCompany = configService.isCompany(context);
 
@@ -240,9 +236,9 @@ public class SyncInvoiceService {
             SiteDTO site = request.getSiteByCodeMap().get(tran.getSiteCode());
             WarehouseDTO warehouse = request.getWarehouseByCodeMap().get(tran.getWarehouseCode());
 
-            if (item != null) tran.setItemCode(item.getId());
-            if (site != null) tran.setSiteCode(site.getId());
-            if (warehouse != null) tran.setWarehouseCode(warehouse.getId());
+            if (item != null) tran.setItemCode(item.getCode());
+            if (site != null) tran.setSiteCode(site.getCode());
+            if (warehouse != null) tran.setWarehouseCode(warehouse.getCode());
 
             // Khong dieu chinh so luong
             tran.setQuantity(0.0);
@@ -530,7 +526,7 @@ public class SyncInvoiceService {
         }
 
         String lotKey = RedisLockService.LockKeyBuilder.lot(
-                context.getCompanyId(), lotMasterDTO.getId()
+                context.getCompanyId(), lotMasterDTO.getCode()
         );
 
         redisLockService.execute(lotKey, () -> {
@@ -590,7 +586,7 @@ public class SyncInvoiceService {
 
             lotTranMap.put(lotTransactionDTO.getId(), lotTransactionDTO);
 
-            invTransaction.setLotCode(lotMasterDTO.getId());
+            invTransaction.setLotCode(lotMasterDTO.getCode());
 
             if (baseQuantity > currentAvailable) {
                 ValidateUtils.handleErrorByKey(request.getErrors(), invHeader.getCode(),

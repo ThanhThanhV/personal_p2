@@ -118,23 +118,23 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public Page<LotMasterResponse> search(RequestContext context, LotSearch search, Pageable pageable) {
-        if (ObjectUtils.isNotEmpty(search.getSiteCode()) && search.getSiteCode() != -1L) {
-            search.setSiteIds(Set.of(search.getSiteCode()));
+        if (ObjectUtils.isNotEmpty(search.getSiteCode()) && !"-1".equals(search.getSiteCode())) {
+            search.setSiteCodes(Set.of(search.getSiteCode()));
         }
 
-        if (ObjectUtils.isNotEmpty(search.getWarehouseCode()) && search.getWarehouseCode() != -1L) {
-            search.setWarehouseIds(Set.of(search.getWarehouseCode()));
+        if (ObjectUtils.isNotEmpty(search.getWarehouseCode()) && !"-1".equals(search.getWarehouseCode())) {
+            search.setWarehouseCodes(Set.of(search.getWarehouseCode()));
         }
 
         return lotMasterRepo.search(
                 context.getCompanyId(),
                 context.getRequester(),
-                search.getSiteIds(),
-                search.getWarehouseIds(),
+                search.getSiteCodes(),
+                search.getWarehouseCodes(),
                 search.getLocationCode(),
                 search.getLotCode(),
                 search.getItemCode(),
-                search.getItemIds(),
+                search.getItemCodes(),
                 search.getFromExpired(),
                 search.getToExpired(),
                 search.getFromUnitCost(),
@@ -601,7 +601,7 @@ public class LotService {
         List<LotHistory> lotDetails = new ArrayList<>();
 
         for (LotAdjustmentRequest adjustment : adjustments) {
-            LotMaster lot = getLotById(context, adjustment.getLotCode());
+            LotMaster lot = getLotByCode(context, adjustment.getLotCode());
             // Sử dụng method tự động tạo lịch sử từ LotMaster
             lotDetails.add(lot.adjustQuantity(context, adjustment.getQuantity(), adjustment.getReason()));
 
@@ -628,7 +628,7 @@ public class LotService {
         List<LotMaster> lotsToClose = new ArrayList<>();
 
         for (LotCloseRequest closeRequest : closeRequests) {
-            LotMaster lot = getLotById(context, closeRequest.getLotCode());
+            LotMaster lot = getLotByCode(context, closeRequest.getLotCode());
             // Sử dụng method tự động tạo lịch sử từ LotMaster
             lot.close(context, closeRequest.getReason());
             lotsToClose.add(lot);
@@ -657,24 +657,24 @@ public class LotService {
 
         // Validate cùng item
         if (validationRules.isSameItemRequired()) {
-            Set<Long> itemIds = lots.stream().map(LotMaster::getItemId).collect(Collectors.toSet());
-            if (itemIds.size() > 1) {
+            Set<String> itemCodes = lots.stream().map(LotMaster::getItemCode).collect(Collectors.toSet());
+            if (itemCodes.size() > 1) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_item);
             }
         }
 
         // Validate cùng site
         if (validationRules.isSameSiteRequired()) {
-            Set<Long> siteIds = lots.stream().map(LotMaster::getSiteId).collect(Collectors.toSet());
-            if (siteIds.size() > 1) {
+            Set<String> siteCodes = lots.stream().map(LotMaster::getSiteCode).collect(Collectors.toSet());
+            if (siteCodes.size() > 1) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_site);
             }
         }
 
         // Validate cùng warehouse
         if (validationRules.isSameWarehouseRequired()) {
-            Set<Long> warehouseIds = lots.stream().map(LotMaster::getWarehouseId).collect(Collectors.toSet());
-            if (warehouseIds.size() > 1) {
+            Set<String> warehouseCodes = lots.stream().map(LotMaster::getWarehouseCode).collect(Collectors.toSet());
+            if (warehouseCodes.size() > 1) {
                 throw new BusinessException(ValidationCode.lot_master_validate_not_same_merge_warehouse);
             }
         }
@@ -723,7 +723,7 @@ public class LotService {
      */
     @Transactional(readOnly = true)
     public List<LotBasicResponse> getLotsByItemIdAndWarehouseId(RequestContext context, LotItemSearch search) {
-        return lotMasterRepo.findByCompanyIdAndItemIdAndWarehouseId(context.getCompanyId(), search.getItemCode(), search.getUnit(), search.getWarehouseCode(),
+        return lotMasterRepo.findByCompanyIdAndItemCodeAndWarehouseCode(context.getCompanyId(), search.getItemCode(), search.getUnit(), search.getWarehouseCode(),
                 ApplicationConstants.ENTITY_ACTIVE);
     }
 
@@ -789,7 +789,7 @@ public class LotService {
             }
 
             // Find ItemWarehouse record with the appropriate unit
-            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteIdAndWarehouseIdAndItemIdAndUnit(
+            Optional<ItemWarehouse> itemWarehouseOpt = itemWarehouseRepo.findByCompanyIdAndSiteCodeAndWarehouseCodeAndItemCodeAndUnit(
                     context.getCompanyId(), request.getSiteCode(), request.getWarehouseCode(),
                     request.getItemCode(), warehouseUnit);
 
@@ -852,7 +852,7 @@ public class LotService {
             updatedActions.add(action);
 
             // Trừ thực tế số lượng lot
-            LotMaster lot = getLotById(context, action.getLotCode());
+            LotMaster lot = getLotByCode(context, action.getLotCode());
             LotActionInfo lotActionInfo = LotActionInfo.createPick(ApplicationConstants.Command.DECREASE);
 
             LotHistory history = lot.split(context, action.getQuantity(), lotActionInfo, lot);
@@ -872,21 +872,21 @@ public class LotService {
         // Update ItemWarehouse allocated quantities (subtract allocated since we're executing the pick)
         for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
             String[] parts = entry.getKey().split(":");
-            Long itemId = Long.valueOf(parts[0]);
-            Long warehouseId = Long.valueOf(parts[1]);
-            Long siteId = Long.valueOf(parts[2]);
+            String itemCode = parts[0];
+            String warehouseCode = parts[1];
+            String siteCode = parts[2];
             String unit = parts[3];
             Double quantity = entry.getValue();
 
             LotPickRequest tempRequest = LotPickRequest.builder()
-                    .itemId(itemId)
-                    .warehouseId(warehouseId)
-                    .siteId(siteId)
+                    .itemCode(itemCode)
+                    .warehouseCode(warehouseCode)
+                    .siteCode(siteCode)
                     .unit(unit)
                     .build();
 
             log.debug("Approving pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
-                    itemId, warehouseId, unit, quantity);
+                    itemCode, warehouseCode, unit, quantity);
 
             // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
@@ -934,21 +934,21 @@ public class LotService {
         // Update ItemWarehouse allocated quantities (subtract allocated since we're cancelling)
         for (Map.Entry<String, Double> entry : allocatedReductions.entrySet()) {
             String[] parts = entry.getKey().split(":");
-            Long itemId = Long.valueOf(parts[0]);
-            Long warehouseId = Long.valueOf(parts[1]);
-            Long siteId = Long.valueOf(parts[2]);
+            String itemCode = parts[0];
+            String warehouseCode = parts[1];
+            String siteCode = parts[2];
             String unit = parts[3];
             Double quantity = entry.getValue();
 
             LotPickRequest tempRequest = LotPickRequest.builder()
-                    .itemId(itemId)
-                    .warehouseId(warehouseId)
-                    .siteId(siteId)
+                    .itemCode(itemCode)
+                    .warehouseCode(warehouseCode)
+                    .siteCode(siteCode)
                     .unit(unit)
                     .build();
 
             log.debug("Cancelling pick: Updating warehouse allocation for item={}, warehouse={}, unit={}, quantity={}",
-                    itemId, warehouseId, unit, quantity);
+                    itemCode, warehouseCode, unit, quantity);
 
             // The updateItemWarehouseAllocated method will handle unit conversion
             updateItemWarehouseAllocated(context, tempRequest, quantity, false);
